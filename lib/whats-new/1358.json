@@ -1,0 +1,6 @@
+{
+ "issue": 1358,
+ "date": "2026-12-04",
+ "en": { "title": "The Inbox count reads right with one or two things waiting", "body": "The count beside Marketing board now says “One thing waiting on you” and “Two things waiting on you”, so a screen reader no longer says “1 things”." },
+ "ar": { "title": "عدّاد الصندوق بيتقري صح لما يكون فيه حاجة أو حاجتين مستنيينك", "body": "العدّاد اللي جنب لوحة التسويق بقى بيقول «حاجة واحدة مستنياك» و«حاجتين مستنيينك»، فقارئ الشاشة مبقاش بيقول «1 حاجات»." }
+}

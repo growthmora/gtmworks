@@ -175,7 +175,7 @@ test('install and update restart no service once the worker runs', t => {
   const result=install.run('open',...args);
   assert.equal(result.status,0,`${args.join(' ')||'install'}: ${result.stderr}`);
   const commands=install.commands();
-  const started=commands.findIndex(command=>/compose .*-f docker-compose\.install\.yml( -f docker-compose\.engines\.yml)? up -d (--no-deps )?--wait --wait-timeout 300( (auth )?(hermes )?web worker)?$/.test(command));
+  const started=commands.findIndex(command=>/compose .*-f docker-compose\.install\.yml( -f docker-compose\.engines\.yml)? up -d (--no-deps )?--wait --wait-timeout 300( (auth )?(hermes )?web worker( plan-board)?)?$/.test(command));
   assert.ok(started>=0,commands.join('\n'));
   assert.deepEqual(commands.slice(started+1).filter(command=>/ (up|restart|stop|down)\b|--force-recreate/.test(command)),[],`${args.join(' ')||'install'}:\n${commands.join('\n')}`);
  }
@@ -210,7 +210,7 @@ test('a repeat install or update recreates the gateway only when its inputs chan
   assert.ok(recreate>=0,`${what} changed recreates the gateway:\n${commands.join('\n')}`);
   assert.match(commands[recreate],/--force-recreate/,what);
   assert.ok(stop>=0 && stop<recreate,`${what}: the running worker stops before the gateway is recreated:\n${commands.join('\n')}`);
-  assert.ok(commands.slice(recreate).some(command=>/ up -d [^\n]*worker$/.test(command)),`${what}: the worker starts again`);
+  assert.ok(commands.slice(recreate).some(command=>/ up -d [^\n]*worker( plan-board)?$/.test(command)),`${what}: the worker starts again`);
  }
  // A gateway that is not running is started, and an unchanged one stays put after that.
  rmSync(join(install.directory,'state/gateway'));

@@ -10,6 +10,7 @@ import type { BoardAnswer, BoardCardSeen } from '@/app/card-window';
 import type { CardLine } from '@/lib/business-lines-skill.mjs';
 import { useLineWords } from '@/app/card-line';
 import './board-archive.css';
+import { counted } from '@/lib/i18n.mjs';
 
 // Archiving and restoring Cards on the Engine's board (spec #831, #842; design-reference-card: cwArchive, cwUndo,
 // cwRestore, cwConfirm, the board's archive icon, .arch-list). One Card from its window's More menu, several from select
@@ -77,7 +78,7 @@ export function useArchive({company,cards,onBoard,onChange}:{company:string,card
  const quoted=(title:string)=>language==='ar'?<>«<bdi>{title}</bdi>»</>:<>“<bdi>{title}</bdi>”</>;
  const leftLine=left&&(()=>{ const [before,after]=t(`board${left.restore?'Restore':'Archive'}Left${left.titles.length>1?'Many':'One'}`,'\u0000').split('\u0000');
   return <p role="alert" className="work-error bsel-left">{before}{left.titles.map((title,n)=><Fragment key={n}>{n>0&&t('boardNamesJoin')}{quoted(title)}</Fragment>)}{after}</p>; })();
- const confirm=confirming&&<ArchiveConfirm stops={confirming.stops} heading={confirming.ids.length>1?t('archiveConfirmMany',confirming.ids.length):t('archiveConfirmOne')}
+ const confirm=confirming&&<ArchiveConfirm stops={confirming.stops} heading={t(...counted('archiveConfirm',confirming.ids.length))}
   confirm={()=>{ const {ids,done}=confirming; setConfirming(null); void archive(ids,{stop:true,done}); }} cancel={()=>setConfirming(null)}/>;
  return {archive,restore,confirm,left:leftLine,clearLeft:()=>setLeft(null)};
 }

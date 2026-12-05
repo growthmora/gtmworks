@@ -1,0 +1,6 @@
+{
+ "issue": 1407,
+ "date": "2026-12-04",
+ "en": { "title": "A reply lost when the Engine restarts can be discarded", "body": "When the Engine restarts while an agent works on your message, the chat now says the reply was lost, instead of saying nothing, and Discard lets the agent go on with the messages you sent after it." },
+ "ar": { "title": "الرد اللي ضاع لما المحرك يشتغل من الأول تقدر تشيله", "body": "لما المحرك يشتغل من الأول والوكيل شغال على رسالتك، الشات بقى بيقول إن الرد ضاع بدل ما يسكت، و«شيله» بيخلي الوكيل يكمّل على الرسايل اللي بعتها بعده." }
+}

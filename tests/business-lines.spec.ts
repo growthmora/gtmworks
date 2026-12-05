@@ -246,7 +246,7 @@ test('an Administrator removes a line: told how many Cards carry it, refused whi
  // Archived, it leaves an archived Card, which keeps the slug; an open Card made meanwhile makes the server refuse, with
  // how many.
  open.status='archived';
- await openRemoval(page,'rs-learning-2','2 archived cards carry this line. They keep its short name and show it marked as not a line.');
+ await openRemoval(page,'rs-learning-2','Two archived cards carry this line. They keep its short name and show it marked as not a line.');
  const late=fake.settings.kanban.create({title:'Late promo',tenant:'rs-learning-2',assignee:profile});
  const [request]=await Promise.all([page.waitForRequest(sent=>!!sent.headers()['next-action']),row.locator('#bl-rs-learning-2-remove-go').click()]);
  removeAction={url:request.url(),headers:request.headers()};

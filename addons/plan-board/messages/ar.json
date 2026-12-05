@@ -1,0 +1,22 @@
+{
+  "planBoards": "بوردات الخطة",
+  "sampleBoard": "خطة المحتوى",
+  "placeholderNote": "أول شكل لبورد الخطة. القوايم والكروت جايين بعد كده.",
+  "openBoard": "افتح {0}",
+  "allBoards": "كل بوردات الخطة",
+  "listIdeas": "أفكار",
+  "listDoing": "شغالين عليها",
+  "listDone": "خلصت",
+  "listEmpty": "مفيش كروت لسه",
+  "yourRole": "دورك هنا: {0}",
+  "roleOwner": "أدمن",
+  "roleManager": "مدير",
+  "roleContributor": "مساهم",
+  "roleViewer": "مشاهد",
+  "live": "متصل",
+  "liveClosed": "الاتصال اتقطع",
+  "shortcutsHint": "دوس ? عشان تشوف اختصارات الكيبورد",
+  "shortcutsTitle": "اختصارات الكيبورد",
+  "shortcutHelp": "يظهر أو يخفي اختصارات الكيبورد",
+  "close": "إغلاق"
+}

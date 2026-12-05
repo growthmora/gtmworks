@@ -115,7 +115,7 @@ test('the default model says what every Agent runs on, and a member reads it wit
   await expect.element(screen.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await screen.unmount();
   await renderNode(<DefaultModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000942" owner={false} agents={crew([gpt, opus, gpt])} options={options}/>, 'ar');
-  await expect.poll(defaultLine).toBe(ar.settingsDefaultDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  await expect.poll(defaultLine).toBe(ar.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
   expect(document.body.textContent).not.toContain('Follows');
 });
 
@@ -125,11 +125,11 @@ test('an Administrator applies a default model after a confirmation naming the A
   const agents = crew([gpt, gpt, opus]);
   const screen = await renderNode(<><ToastHost/><DefaultModel readAt={Date.now()} company={applied} owner agents={agents} options={options}/><EachAgent readAt={Date.now()} company={applied} owner models={{ default: { options }, agents }}/></>);
   await expect.element(screen.getByRole('radio', { name: /gpt-5.5/ })).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(defaultLine).toBe(en.settingsDefaultDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
+  await expect.poll(defaultLine).toBe(en.settingsDefaultDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', gpt));
   // Picking sends nothing; the apply does, after a confirmation that names the Agent that runs on another model.
   await screen.getByRole('button', { name: en.settingsApply }).click();
   const dialog = screen.getByRole('dialog', { name: en.settingsDefaultConfirm.replace('{0}', gpt) });
-  await expect.element(dialog.getByText(en.settingsDefaultConfirmOver.replace('{0}', '1'))).toBeVisible();
+  await expect.element(dialog.getByText(en.settingsDefaultConfirmOverOne.replace('{0}', '1'))).toBeVisible();
   expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Ads']);
   expect(engine.sent).toEqual([]);
   await dialog.getByRole('button', { name: en.settingsApply }).click();
@@ -447,7 +447,7 @@ test('the section says every Agent holds one Fallback model, or how many hold an
   await expect.element(one.getByText(en.settingsModelsOwnerOnly)).toBeVisible();
   await one.unmount();
   const differ = await renderNode(<FallbackModel readAt={Date.now()} company="20000000-0000-0000-0000-000000000938" owner={false} agents={team([{ model: opus }, { model: null }, { model: opus }, null])} options={options}/>, 'ar');
-  await expect.poll(heldLine).toBe(ar.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  await expect.poll(heldLine).toBe(ar.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
   await expect.element(differ.getByText(ar.settingsFallbackUnread.replace('{0}', 'Notes'))).toBeVisible();
 });
 
@@ -457,14 +457,14 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   const screen = await renderNode(<><ToastHost/><FallbackModel readAt={Date.now()} company={fallback} owner agents={team([{ model: null }, { model: null }, { model: opus }])} options={options}/></>);
   // The picker starts on what most Agents hold.
   await expect.element(screen.getByRole('radio', { name: new RegExp(en.settingsFallbackNone) })).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(heldLine).toBe(en.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', en.settingsFallbackNone));
+  await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', en.settingsFallbackNone));
   // Picking sends nothing; the apply does, once confirmed.
   await screen.getByRole('radio', { name: /claude-opus-4-6/ }).click();
   expect(engine.sent).toEqual([]);
   await screen.getByRole('button', { name: en.settingsApply }).click();
   const dialog = screen.getByRole('dialog', { name: en.settingsFallbackConfirm.replace('{0}', opus) });
   await expect.element(dialog).toBeVisible();
-  await expect.element(dialog.getByText(en.settingsFallbackConfirmOver.replace('{0}', '2'))).toBeVisible();
+  await expect.element(dialog.getByText(en.settingsFallbackConfirmOverTwo.replace('{0}', '2'))).toBeVisible();
   expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead', 'Writer']);
   // Cancel writes nothing.
   await dialog.getByRole('button', { name: en.cancel }).click();
@@ -476,7 +476,7 @@ test('an Administrator applies a Fallback model after a confirmation that names 
   engine.answer(200, { model: opus, savedAt: Date.now(), agents: [{ agent: 'fb-0', name: 'Lead', outcome: 'written' }, { agent: 'fb-1', name: 'Writer', outcome: 'unreachable' }, { agent: 'fb-2', name: 'Ads', outcome: 'unchanged' }] });
   await expect.element(screen.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
   // The Agents written hold it now; the one not written still holds its own, so one differs.
-  await expect.poll(heldLine).toBe(en.settingsFallbackDiffer.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
+  await expect.poll(heldLine).toBe(en.settingsFallbackDifferFew.replace('{0}', '1').replace('{1}', '3').replace('{2}', opus));
   // Applying again asks first, naming the one Agent that still holds another.
   await screen.getByRole('button', { name: en.settingsApply }).click();
   await expect.element(screen.getByRole('dialog').getByText('Writer')).toBeVisible();
@@ -568,7 +568,7 @@ test('a Company with no image backend is told so, and a member reads what makes 
   await arNone.unmount();
   const member = await renderNode(<ImagesMadeWith readAt={Date.now()} company="20000000-0000-0000-0000-000000001134" owner={false}
     agents={imageTeam([{ name: 'OpenAI (Codex auth)' }, { name: 'FAL.ai' }])} options={imageOptions}/>, 'ar');
-  await expect.poll(imageLine).toBe(ar.settingsImagesDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', ar.settingsImagesChatgpt));
+  await expect.poll(imageLine).toBe(ar.settingsImagesDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', ar.settingsImagesChatgpt));
   expect(document.querySelectorAll('#md-images [role=radio]')).toHaveLength(0);
   await expect.element(member.getByText(ar.settingsImagesOwnerOnly)).toBeVisible();
   await member.unmount();
@@ -589,7 +589,7 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   // Every job the description names is listed, a made-up one too, and one nobody picked says the Engine chooses.
   for (const job of jobs) await expect.element(screen.getByRole('group', { name: job.name })).toBeVisible();
   await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsAll.replace('{0}', en.settingsSideJobsEngineChoice));
-  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsSideJobsEngineChoice));
+  await expect.poll(() => jobLine('vision')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', en.settingsSideJobsEngineChoice));
   // Picking sends nothing; the apply does, for that one job, once confirmed.
   const title = screen.getByRole('group', { name: 'Title Generation' });
   await title.getByRole('combobox', { name: en.settingsSideJobsModelField.replace('{0}', 'Title Generation') }).selectOptions(opus);
@@ -601,7 +601,7 @@ test('the side jobs the Engine describes are listed, each saying the Engine choo
   engine.answer(200, { value: opus, savedAt: Date.now(), agents: [{ agent: 'job-0', name: 'Lead', outcome: 'written' }, { agent: 'job-1', name: 'Writer', outcome: 'refused' }] });
   // The Agent whose write was not kept is named; the others hold it.
   await expect.element(title.getByRole('alert')).toHaveTextContent(en.settingsApplyNotWritten.replace('{0}', 'Writer'));
-  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDiffer.replace('{0}', '1').replace('{1}', '2').replace('{2}', opus));
+  await expect.poll(() => jobLine('title_generation')).toBe(en.settingsSideJobsDifferTwo.replace('{0}', '1').replace('{1}', '2').replace('{2}', opus));
   // Leaving one to the Engine asks first, naming the Agent that holds another, and sends no model.
   const vision = screen.getByRole('group', { name: 'Vision' });
   await vision.getByRole('button', { name: en.settingsApply }).click();

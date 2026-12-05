@@ -1112,3 +1112,42 @@ test('a sign-in the vendor refuses is answered with its reason and logged once w
   assert.deepEqual([JSON.parse(lines[2]).app,JSON.parse(lines[2]).reason,JSON.parse(lines[2]).message],['tiktok-ads','engine','Internal error at /opt/data/mcp']);
  } finally { await fake.close(); }
 });
+
+// #1363: the Engine probes every server it tests on one event loop, and one probe ending cancels another under way. The
+// fake fails any test begun while another runs, so each app's true state is read only when a Company's tests reach its
+// Engine one after another, whichever tab asked; the list never waits for them, and another Company's Engine is tested
+// at the same time (ADR 0018: an Engine per Company).
+test('a Company\'s app tests reach its Engine one at a time, from two tabs at once, and each app reads its true state', async () => {
+ const other='10000000-0000-0000-0000-000000000003';
+ const otherLead={...leadRow,agent:'3a000000-0000-0000-0000-000000000099',profile:companyProfile(other)};
+ const fake=await engineServing(company); const otherFake=await engineServing(other);
+ /** @type {()=>void} */ let release=()=>{};
+ try {
+  const keys=['klaviyo','apollo','meta-ads'];
+  // Each Engine holds the probe it is running until the assertions release it, then answers every later one at once.
+  const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
+  for(const [engine,owned] of [[fake,company],[otherFake,other]]) {
+   makeProfile(engine,companyProfile(owned));
+   engine.settings.profiles.get(companyProfile(owned)).config.mcp_servers=Object.fromEntries(keys.map(key=>[key,installed(key)]));
+   for(const key of ['klaviyo','apollo']) engine.settings.appTokens.add(`${companyProfile(owned)}:${key}`);
+   engine.settings.appTestPause=held;
+  }
+  const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
+  const elsewhere=sessions(otherFake,{person:member,isOwner:false,signIns:[],agents:[otherLead]});
+  const expected={klaviyo:'connected',apollo:'connected','meta-ads':'attention'};
+  const tab=()=>keys.map(app=>withDriver(DRIVER,driverAt(fake),()=>testCompanyApp(someone.db,{company,app})));
+  const tested=[...tab(),...tab()];
+  const otherTested=withDriver(DRIVER,driverAt(otherFake),()=>testCompanyApp(elsewhere.db,{company:other,app:'klaviyo'}));
+  for(let wait=0;!(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size)&&wait<1000;wait++) await new Promise(resolve=>setTimeout(resolve,5));
+  assert.ok(fake.settings.appTestsOpen.size&&otherFake.settings.appTestsOpen.size,'two Companies are tested at the same time');
+  // The list is drawn while the tests wait their turn.
+  const listed=await withDriver(DRIVER,driverAt(fake),()=>readCompanyApps(someone.db,{company,test:false}));
+  assert.deepEqual(keys.map(key=>listed?.find(app=>app.key===key)?.state),['checking','checking','checking']);
+  assert.equal(fake.settings.appTestsOpen.size,1,'the list answered while a test was still with the Engine');
+  release();
+  const answers=await Promise.all(tested);
+  assert.deepEqual(answers.map(answer=>answer?.state),[...keys,...keys].map(key=>expected[key]),'each app reads its true state, in both tabs');
+  assert.equal(fake.settings.appTestsAtOnce,1,'the Engine never held two tests of the Company at once');
+  assert.equal((await otherTested)?.state,'connected');
+ } finally { release(); await fake.close(); await otherFake.close(); }
+});

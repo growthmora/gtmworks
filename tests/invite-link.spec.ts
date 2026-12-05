@@ -90,7 +90,8 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  expect(laneRows(`select l.label,l.role,l.used_at is null unused,l.secret_hash=${`'${hash(secret)}'`} hashed,(select array_agg(agent_id) from public.company_link_agents a where a.link_id=l.id) agents from public.company_links l`))
   .toEqual([{label:joiner.name,role:'viewer',unused:true,hashed:true,agents:[seo]}]);
  expect(laneRows(`select count(*)::int n from public.company_links l where l::text like '%${secret}%'`)).toEqual([{n:0}]);
- expect(laneRows(`select actor_id,details->>'label' label from public.company_log where action='invite_link_made'`)).toEqual([{actor_id:omar,label:joiner.name}]);
+ // The line names the chosen Agent by its id (#1432).
+ expect(laneRows(`select actor_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_made'`)).toEqual([{actor_id:omar,label:joiner.name,agents:[seo]}]);
 
  // A link preview fetches the page with a GET, as WhatsApp's does (#948): the link stays unused.
  const preview=await page.request.get(link,{headers:{'user-agent':'WhatsApp/2.23.20.0'}});
@@ -114,7 +115,11 @@ test('the Administrator makes an Invite link, a preview leaves it unused, and th
  const [member]=laneRows(`select m.role,p.name,m.person_id from public.members m join public.people p on p.id=m.person_id join auth.users u on u.id=m.person_id where m.company_id='${company}' and u.email='${joiner.email}'`);
  expect(member).toMatchObject({role:'viewer',name:joiner.name});
  expect(laneRows(`select used_by from public.company_links`)).toEqual([{used_by:member.person_id}]);
- expect(laneRows(`select actor_id,person_id,details->>'label' label from public.company_log where action='invite_link_used'`)).toEqual([{actor_id:member.person_id,person_id:member.person_id,label:joiner.name}]);
+ expect(laneRows(`select actor_id,person_id,details->>'label' label,details->'agents' agents from public.company_log where action='invite_link_used'`)).toEqual([{actor_id:member.person_id,person_id:member.person_id,label:joiner.name,agents:[seo]}]);
+ // The Activity log names the Agent the link gives after its Role, on the line for the link and the one for the join.
+ await page.goto('/c/rs-learning/log');
+ for(const act of ['made an invite link for','joined with the invite link for'])
+  await expect(page.locator('.lg-body').filter({has:page.locator('.lg-act',{hasText:act})}).locator('.lg-change')).toHaveText('Viewer · sees SEO');
 
  // The same link a second time is refused, opened or sent, and makes nobody.
  const late=await (await browser.newContext()).newPage();

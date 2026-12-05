@@ -158,8 +158,8 @@ export function DefaultModel({company,owner,agents,options,readAt}:{company:stri
  const rows=[...options,...(extra?[extra]:[])];
  return <section className="dp-sec" aria-labelledby="md-h-default" id="md-default"><Label id="md-h-default" info={t('settingsModelsDefaultHint')}>{t('settingsModelsDefault')}</Label>
   <ApplyBar apply={apply} id="md-default" owner={owner} blocked={!rows.length} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsModelsNoModel')} textOf={value=>value??''}
-   words={{all:t('settingsDefaultAll','{0}'),differ:t('settingsDefaultDiffer','{0}','{1}','{2}'),unread:t('settingsDefaultUnread','{0}'),confirm:t('settingsDefaultConfirm','{0}'),
-    confirmOver:t('settingsDefaultConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}>
+   words={{all:t('settingsDefaultAll','{0}'),differKey:'settingsDefaultDiffer',unread:t('settingsDefaultUnread','{0}'),confirm:t('settingsDefaultConfirm','{0}'),
+    confirmOverKey:'settingsDefaultConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsModelsOwnerOnly':'settingsDefaultError')}}>
    {rows.length?<div className="panel-card" role="radiogroup" aria-labelledby="md-h-default" aria-busy={apply.applying||undefined}>
     <ModelRows idOf={option=>option?`mdl-def-${option.provider}-${option.model}`:'mdl-def-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}/></div>
     :<div className="panel-card"><p className="panel-empty">{t('settingsModelsNoChoice')}</p></div>}
@@ -181,8 +181,8 @@ export function FallbackModel({company,owner,agents,options,readAt}:{company:str
  const rows:(ModelOption|null)[]=[null,...options,...(extra?[extra]:[])];
  return <section className="dp-sec" aria-labelledby="md-h-fallback" id="md-fallback"><Label id="md-h-fallback" info={t('settingsFallbackHint')}>{t('settingsFallback')}</Label>
   <ApplyBar apply={apply} id="md-fallback" owner={owner} ownerOnly={t('settingsModelsOwnerOnly')} nameOf={value=>modelName(value)??t('settingsFallbackNone')} textOf={value=>value??t('settingsFallbackNone')}
-   words={{all:t('settingsFallbackAll','{0}'),differ:t('settingsFallbackDiffer','{0}','{1}','{2}'),unread:t('settingsFallbackUnread','{0}'),confirm:t('settingsFallbackConfirm','{0}'),
-    confirmOver:t('settingsFallbackConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}>
+   words={{all:t('settingsFallbackAll','{0}'),differKey:'settingsFallbackDiffer',unread:t('settingsFallbackUnread','{0}'),confirm:t('settingsFallbackConfirm','{0}'),
+    confirmOverKey:'settingsFallbackConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='fallbackNotAllowed'?'settingsModelsOwnerOnly':'settingsFallbackError')}}>
    <div className="panel-card" role="radiogroup" aria-labelledby="md-h-fallback" aria-busy={apply.applying||undefined}>
     <ModelRows idOf={option=>option?`mdl-fb-${option.provider}-${option.model}`:'mdl-fb-none'} options={rows} value={apply.value} disabled={apply.applying} pick={apply.pick} extra={extra}
      none={{title:t('settingsFallbackNone'),hint:t('settingsFallbackNoneHint')}}/></div>
@@ -226,8 +226,8 @@ export function ImagesMadeWith({company,owner,agents,options,readAt}:{company:st
    :options.length===0
    ?<div className="panel-card"><p className="panel-empty">{t('settingsImagesNoBackend')}</p></div>
    :<ApplyBar apply={apply} id="md-images" owner={owner} blocked={!optionsOf(apply.value)} ownerOnly={t('settingsImagesOwnerOnly')} nameOf={label} textOf={text}
-     words={{all:t('settingsImagesAll','{0}'),differ:t('settingsImagesDiffer','{0}','{1}','{2}'),unread:t('settingsImagesUnread','{0}'),confirm:t('settingsImagesConfirm','{0}'),
-      confirmOver:t('settingsImagesConfirmOver','{0}'),error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError'),
+     words={{all:t('settingsImagesAll','{0}'),differKey:'settingsImagesDiffer',unread:t('settingsImagesUnread','{0}'),confirm:t('settingsImagesConfirm','{0}'),
+      confirmOverKey:'settingsImagesConfirmOver',error:code=>t(code==='imageNotAllowed'?'settingsImagesOwnerOnly':code==='imageNotEnabled'?'settingsImagesNotEnabled':'settingsImagesError'),
       missing:t('settingsImagesMissing','{0}')}}>
      <div className="panel-card" role="radiogroup" aria-labelledby="md-h-images" aria-busy={apply.applying||undefined}>
       {rows.map((option,index)=>{ const on=option.name===apply.value; return <button type="button" className="panel-row" role="radio" id={`mdl-img-${index}`} key={option.name}
@@ -270,8 +270,8 @@ function SideJobRow({company,owner,agents,job,options,readAt}:{company:string,ow
  return <div className="md-job" id={id} role="group" aria-labelledby={`${id}-name`}>
   <p className="panel-row__t" id={`${id}-name`}><bdi>{job.name}</bdi></p>
   <ApplyBar apply={apply} id={id} owner={owner} ownerOnly="" nameOf={value=>modelName(value)??choice} textOf={value=>value??choice}
-   words={{all:t('settingsSideJobsAll','{0}'),differ:t('settingsSideJobsDiffer','{0}','{1}','{2}'),unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
-    confirmOver:t('settingsSideJobsConfirmOver','{0}'),error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
+   words={{all:t('settingsSideJobsAll','{0}'),differKey:'settingsSideJobsDiffer',unread:t('settingsSideJobsUnread','{0}'),confirm:t('settingsSideJobsConfirm','{0}',job.name),
+    confirmOverKey:'settingsSideJobsConfirmOver',error:code=>t(code==='settingModelNotEnabled'?'settingsModelsNotEnabled':code==='settingNotAllowed'?'settingsSideJobsOwnerOnly':code==='settingUnknown'?'settingsSideJobsGone':'settingsSideJobsError')}}>
    <label className="set-field"><span className="set-label">{t('settingsSideJobsModelField',job.name)}</span>
     <select className="set-input" id={`${id}-model`} value={apply.value??''} disabled={apply.applying} aria-busy={apply.applying||undefined}
      onChange={event=>apply.pick(event.target.value||null)}>

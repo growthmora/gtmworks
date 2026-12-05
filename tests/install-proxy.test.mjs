@@ -142,7 +142,9 @@ test('the gateway passes a Company\'s Hermes dashboard and its sockets to the we
  assert.ok(body,'the dashboard has its own location');
  const path=new RegExp(at.trim().replace(/^~\s*/,''));
  for(const asked of ['/c/rs-learning/hermes','/c/rs-learning/hermes/','/c/rs-learning/hermes/api/ws']) assert.ok(path.test(asked),asked);
- for(const other of ['/c/rs-learning/hermesx','/c/rs-learning/chat']) assert.ok(!path.test(other),other);
+ // The Plan board Add-on's pages and its socket are gated there the same way (#1366).
+ for(const asked of ['/c/rs-learning/plan/addon','/c/rs-learning/plan/addon/live']) assert.ok(path.test(asked),asked);
+ for(const other of ['/c/rs-learning/hermesx','/c/rs-learning/chat','/c/rs-learning/plan/addonx']) assert.ok(!path.test(other),other);
  assert.match(body,/proxy_pass http:\/\/\$web;/);
  assert.match(body,/proxy_set_header Upgrade \$http_upgrade;/);
  assert.match(body,/proxy_buffering off;/);
