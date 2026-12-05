@@ -50,7 +50,8 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
  const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
- const stopped=await target.engine.turns.stop({conversation:steer.conversation});
+ // The Turn named, checked again by the holder as it stops: the one checked above may have ended while the Engine was read.
+ const stopped=await target.engine.turns.stop({conversation:steer.conversation,turn:steer.run});
  return stopped==='unreachable'?{error:'conversationEngineNotReached',status:502}:{stopped:stopped==='stopped'};
 }
 

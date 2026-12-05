@@ -303,6 +303,22 @@ test('each Turn names the Engine\'s row of its message, a queued one\'s too, so 
  assert.deepEqual(turnRows(conversation),[rowOf('DELAY 1\nREPLY first'),rowOf('DELAY 1\nREPLY second')]);
 });
 
+test('a Stop that names a Turn which has ended stops nothing, and the queued Turn begun since runs on to its reply',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'DELAY 1\nREPLY second'});
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>openTurn(conversation)===second.turn,'the queued Turn to begin');
+ // The page's Stop named the first Turn, which ended while the Engine was looked up.
+ assert.equal(await stopTurn({conversation,turn:first.turn}),'notRunning');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]),[[first.turn,'done'],[second.turn,'done']]);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='assistant').map(row=>row.content),['first','second']);
+});
+
 test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
