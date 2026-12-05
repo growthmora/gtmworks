@@ -64,7 +64,9 @@ test('About shows the installed version, What\'s new from the release notes and 
  const news=overlay.getByRole('region',{name:'What’s new'});
  await expect(news.getByRole('listitem')).toHaveCount(5);
  for(const [at,item] of notes.slice(0,5).entries()) await expect(news.getByRole('listitem').nth(at)).toContainText(`${item.en.title}${item.en.body}`);
- await news.getByText(`${notes.length-5} earlier changes`).click();
+ // Arabic names 3 to 10 changes in the plural (تغييرات) and 11 and up in the singular (تغيير).
+ const older=notes.length-5, plural=older%100>=3&&older%100<=10;
+ await news.getByText(`${older} earlier changes`).click();
  await expect(news.getByRole('listitem')).toHaveCount(notes.length);
  await expect(news.getByRole('listitem').last()).toContainText(notes.at(-1)!.en.title);
  const licenses=overlay.getByRole('region',{name:'Licenses'});
@@ -90,7 +92,7 @@ test('About shows the installed version, What\'s new from the release notes and 
   const arabic=overlay.getByRole('region',{name:'الجديد'});
   await expect(arabic.getByRole('listitem').first()).toContainText(`${notes[0].ar.title}${notes[0].ar.body}`);
   await expect(arabic).not.toContainText(notes[0].en.title);
-  await expect(arabic.getByText(`${notes.length-5} تغييرات أقدم`)).toBeVisible();
+  await expect(arabic.getByText(`${older} ${plural?'تغييرات':'تغيير'} أقدم`)).toBeVisible();
   await expect(overlay.getByRole('region',{name:'التراخيص'}).getByRole('link',{name:/^ملاحظات الأطراف التانية/})).toHaveAttribute('href','/licenses/third-party');
   // Nothing sideways on a phone, in the language that reads right to left.
   await page.setViewportSize({width:390,height:844});

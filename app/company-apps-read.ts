@@ -51,7 +51,8 @@ export async function readApps(reader:Reader) {
  held.set(key,{apps,at:Date.now(),list});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
- // test is its own request, in Settings' queue of four, and no row waits for another.
+ // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
+ // answers one Company's tests one after another (#1363).
  for(const app of apps??[]) if(app.state==='checking') void testApp(reader,key,app.key,asked,list);
 }
 
@@ -72,6 +73,17 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
  held.set(key,{...entry,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:tested.state,agents:item.agents.map(agent=>{ const fresh=states.get(agent.id); return fresh?{...agent,state:fresh.state,reason:fresh.reason}:agent; })})});
  listeners.forEach(listener=>listener());
+}
+
+// "Try again" on one app (#1025) asks that app's test alone (#1363): its row reads checking again and the other apps'
+// rows and tests are left as they are. With no list held for this reader yet, the list is read, which tests them all.
+export function retestApp(reader:Reader,app:string) {
+ if(!current(reader)) return;
+ const key=keyOf(reader); const entry=held.get(key);
+ if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader);
+ held.set(key,{...entry,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)})});
+ listeners.forEach(listener=>listener());
+ void testApp(reader,key,app,signIns,entry.list);
 }
 
 // An app was connected or disconnected: every language's read of this Company for this person is stale (no one else's

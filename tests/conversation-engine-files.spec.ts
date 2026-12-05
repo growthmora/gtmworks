@@ -171,6 +171,22 @@ test('a file the Agent named is listed under its reply and downloads, read from 
  expect(kept(),'no copy of the Agent\'s files').toEqual(before);
 });
 
+// #1319: an Agent that names its file by the bare path of its own work folder, with no MEDIA line, hands it as a tag
+// does: the file is listed under its reply and downloads, the path is never drawn, and a path outside the folder is.
+test('a file the Agent named by its bare path in its own work folder is listed under its reply, and no path is drawn',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation}=await openConversation(page,[{role:'user',content:'ابعتلي الخطة في ملف',timestamp:1},
+  {role:'assistant',content:`الخطة جاهزة.\nالمسار: /work/${profile}/report.pdf\nMEDIA:/work/${profile}/report.pdf\n/work/${profile}/gone.docx\nThe old copy is at /opt/data/old.pdf`,finish_reason:'stop',timestamp:2}]);
+ const reply=page.locator('.msg[data-author=agent]');
+ await expect(reply.locator('.bubble--agent')).toHaveText('الخطة جاهزة.\nالمسار: report.pdf\nThe old copy is at /opt/data/old.pdf',{timeout:20000,useInnerText:true});
+ await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['report.pdf','gone.docx']);
+ expect(await reply.innerHTML()).not.toMatch(/\/work\/|co-/);
+ const href=(await reply.locator('a.file-chip',{hasText:'report.pdf'}).getAttribute('href'))!;
+ expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+ expect(await (await page.request.get(href)).text()).toBe('%PDF the plan');
+ expect((await page.request.get(href.replace(/-0$/,'-1'))).status(),'the missing file is not served').toBe(404);
+});
+
 test('with the work sandbox stopped the Agent\'s file is listed and says it cannot be read now',async({page})=>{
  test.setTimeout(120000);
  fake.settings.sandboxDown=true;
@@ -183,6 +199,38 @@ test('with the work sandbox stopped the Agent\'s file is listed and says it cann
   const key=(await reply.locator('.msg-files--reply [data-file]').first().getAttribute('data-file'))!;
   expect((await page.request.get(`/c/rs-learning/files/conversation/${conversation}/${key}`)).status()).toBe(503);
  } finally { fake.settings.sandboxDown=false; }
+});
+
+// #1338: a picture or video the Engine generated lies in the profile's own generated folder and is read from the Engine
+// itself, not from the work sandbox: while the sandbox is stopped it opens all the same, and only the work folder's file
+// waits on it.
+test('with the work sandbox stopped a picture or video the Engine generated still opens, and only the work folder\'s file waits',async({page})=>{
+ test.setTimeout(120000);
+ const generated=`/opt/data/profiles/${profile}/cache/generated/images`;
+ const videos=`/opt/data/profiles/${profile}/cache/generated/videos`;
+ fake.settings.files.set(generated,[{name:'banner.png',size:png.length}]);
+ fake.settings.fileBytes.set(`${generated}/banner.png`,{body:new Uint8Array(png),type:'image/png'});
+ fake.settings.files.set(videos,[{name:'clip.mp4',size:9}]);
+ fake.settings.fileBytes.set(`${videos}/clip.mp4`,{body:'the video',type:'video/mp4'});
+ fake.settings.sandboxDown=true;
+ try {
+  const {conversation}=await openConversation(page,[{role:'user',content:'Make the banner',timestamp:1},
+   {role:'assistant',content:`Here is the banner and the plan.\nMEDIA:${generated}/banner.png\nMEDIA:${videos}/clip.mp4\nMEDIA:/work/${profile}/report.pdf`,finish_reason:'stop',timestamp:2}]);
+  const reply=page.locator('.msg[data-author=agent]');
+  await expect(reply.locator('.msg-files--reply bdi')).toHaveText(['banner.png','clip.mp4','report.pdf'],{timeout:20000});
+  await expect(reply.locator('[data-outcome=file-not-now]')).toHaveText(['report.pdf can’t be read now: the work sandbox is stopped.']);
+  const banner=reply.locator('a.file-thumb');
+  await expect(banner).toHaveCount(1);
+  await expect.poll(()=>banner.locator('img').evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
+  const href=(await banner.getAttribute('href'))!;
+  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/conversation/${conversation}/f\\d+-0$`));
+  const opened=await page.request.get(href);
+  expect(opened.status()).toBe(200);
+  expect(Buffer.from(await opened.body())).toEqual(png);
+  const video=await page.request.get((await reply.locator('a.file-chip',{hasText:'clip.mp4'}).getAttribute('href'))!);
+  expect(video.status()).toBe(200);
+  expect(await video.text()).toBe('the video');
+ } finally { fake.settings.sandboxDown=false; fake.settings.files.delete(generated); fake.settings.files.delete(videos); }
 });
 
 test('only the Conversation\'s own person downloads its files',async({page,browser})=>{

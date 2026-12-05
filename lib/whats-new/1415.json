@@ -1,0 +1,6 @@
+{
+ "issue": 1415,
+ "date": "2026-12-04",
+ "en": { "title": "Counts read right for one, two and more", "body": "Recurring tasks, the team, the activity log, the board, a card's comments and the other counts now say “one agent” and “two agents” instead of “1 agents”, and the Arabic takes its own forms for one, two, three to ten and eleven and up." },
+ "ar": { "title": "الأعداد بقت بتتقري صح لواحد واتنين وأكتر", "body": "المهام المتكررة والفريق وسجل النشاط واللوحة وتعليقات البطاقة وباقي الأعداد بقت بتقول «وكيل واحد» و«وكيلين» بدل «1 وكلاء»، والعربي بقى بياخد صيغته لواحد واتنين ومن تلاتة لعشرة ومن حداشر وطالع." }
+}

@@ -123,13 +123,13 @@ test('an Engine publishes no host port, joins its install network and its work n
  // worker's dangerous command runs (spec #831, ADR 0033 item 2): a worker's Run is single-query, which refuses one by
  // default. The dispatcher and the review dispatch are not named, so they stay as Hermes ships them, on.
  const managed=load(readFileSync('scripts/engine-managed.yml','utf8'));
- // #1055 (ADR 0040): the tools every Agent gets, for the Run API and for a board worker and team chat turn, are the
+ // #1055 (ADR 0040): the tools every Agent gets, for the Run API, a board worker and team chat turn, and a Routine (#1355), are the
  // install's once; the Engine applies them after every profile's own config, and no profile write changes them. The list
  // is lib/agent-toolsets.mjs's, its test holds the two together. The tools ADR 0018 keeps out of the Engine's own
  // container (#871) are pinned too, so a write from the Owner's Hermes dashboard turns none of them on. The board (kanban)
  // and Hermes's connections tool are not among them: every Agent gets them (spec #831, #1133).
  assert.deepEqual(managed,{terminal:{backend:'ssh',ssh_host:'sandbox',ssh_user:'pn',ssh_port:2222,ssh_key:'/opt/data/ssh/id_ed25519',ssh_sync_files:false},
-  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},
+  platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets],cron:[...managedToolsets]},
   approvals:{unattended_mode:'approve',single_query_mode:'approve'},
   bot_desktop:{auto_start:true},
   skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false},
@@ -431,7 +431,7 @@ test('an install updated by the installer before ADR 0010 keeps running without 
  assert.ok(key,install.engineEnv());
  run=install.commands();
  assert.match(run,/install-env\.mjs validate complete\n/);
- assert.match(run,/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
+ assert.match(run,/up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board\n/);
  assert.match(run,/compose --project-name gtmworks-engine-first --env-file \.engines\/first\/\.env -f scripts\/engine-template\.yml up -d --wait --wait-timeout 300/);
 });
 
@@ -440,7 +440,7 @@ test('update recreates the auth service with its password settings and waits unt
  const update=install.run();
  assert.equal(update.status,0,update.stderr);
  // compose up recreates a service whose settings changed; --wait needs auth's healthcheck to pass before success.
- assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker\n/);
+ assert.match(install.commands(),/up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board\n/);
  assert.ok(compose.services.auth.healthcheck?.test,'auth has a healthcheck for --wait');
  assert.deepEqual([compose.services.auth.environment.GOTRUE_PASSWORD_MIN_LENGTH,compose.services.auth.environment.GOTRUE_SESSIONS_TIMEBOX],['10','720h']);
 });

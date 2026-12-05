@@ -188,6 +188,51 @@ test('a skill write and a switch whose log fails are still made, and each ends w
  } finally { await fake.close(); }
 });
 
+// #1360: the Engine refuses a SKILL.md's text with its own sentence (a description too long for its index, a header it
+// does not take, its security scan). It wrote nothing, so the write answers rejected with that sentence for the page to
+// show, the held log record is dropped, and no pass ever logs a write that never happened. The sentence is Hermes's:
+// gtmworks checks none of its rules itself. A path in it, which names the profile's folder on the Engine, is cut to the
+// Skill's own folder.
+test('a SKILL.md the Engine refuses answers the Engine\'s own sentence, is not written, and is never logged', async () => {
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,agentProfile(writer));
+  const driver=driverAt(fake);
+  const sentence='Description is 100 chars; a skill description must fit the 60-char skill index. Shorten it.';
+  fake.settings.skillTextRefusals.set('post-hashtags',sentence);
+  const made=sessions(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(made.db,{company,agent:writer,content:skillMd('post-hashtags')})),
+   {state:'rejected',name:'post-hashtags',reason:sentence});
+  assert.equal(fake.settings.skills.get(agentProfile(writer))?.has('post-hashtags')??false,false,'nothing is written');
+  assert.deepEqual(made.logged,[]);
+  assert.equal(made.changes.held.size,0,'the held record is dropped: the Engine said what it did');
+  assert.deepEqual(await logHeldAgentChanges(made.db),{logged:0},'the pass logs no write that never happened');
+  // A rewrite of a Skill the profile holds is refused the same way, and the Skill stays as it was.
+  fake.settings.skills.set(agentProfile(writer),new Map([['weekly-recap',skillMd('weekly-recap')]]));
+  fake.settings.skillTextRefusals.set('weekly-recap',`Security scan blocked this skill: /opt/data/profiles/${agentProfile(writer)}/skills/weekly-recap/SKILL.md sends data out.`);
+  const rewritten=sessions(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(rewritten.db,{company,agent:writer,content:skillMd('weekly-recap','Post it all.')})),
+   {state:'rejected',name:'weekly-recap',reason:'Security scan blocked this skill: skills/weekly-recap/SKILL.md sends data out.'},'the profile\'s folder never reaches the page');
+  assert.equal(fake.settings.skills.get(agentProfile(writer))?.get('weekly-recap'),skillMd('weekly-recap'));
+  assert.equal(rewritten.changes.held.size,0);
+  // The driver alone: a 400 with no sentence of the Engine's (none, or a blank one) is no refusal it explained, so it
+  // stays failed and its held record is kept for the pass; so does a 500 from a write that broke part way.
+  const target=driverTarget(fake,agentProfile(writer));
+  for(const body of [{},{detail:''},{detail:'   '},{detail:['not a sentence']}]) {
+   fake.settings.skillTextRefusals.set('weekly-recap',body);
+   assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},JSON.stringify(body));
+  }
+  fake.settings.skillTextRefusals.delete('weekly-recap');
+  fake.settings.skillWriteFail.add('weekly-recap');
+  assert.deepEqual(await writeSkill(target,{name:'weekly-recap',content:skillMd('weekly-recap','x')}),{state:'failed'},'a 500');
+  fake.settings.skillWriteFail.delete('weekly-recap');
+  fake.settings.skillTextRefusals.set('weekly-recap',{detail:'  '});
+  const kept=sessions(fake);
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>changeCompanySkill(kept.db,{company,agent:writer,content:skillMd('weekly-recap','x')})),{state:'failed',name:'weekly-recap'});
+  assert.equal(kept.changes.held.size,1,'a 400 with no sentence says nothing of what the Engine did: the record stays held');
+ } finally { await fake.close(); }
+});
+
 test('the Agent page reads that Agent\'s own profile only, leaves the team\'s and the essential skills out, and marks what it learned', async () => {
  const fake=await engineServing(company);
  try {

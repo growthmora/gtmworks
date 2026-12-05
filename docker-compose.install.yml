@@ -126,6 +126,11 @@ services:
       # The one peer whose forwarding header names a visitor (#803, lib/client-address.mjs): the gateway, by its name on the
       # install network. A request from anywhere else, an Engine's network included, counts as its own connection.
       GTMWORKS_GATEWAY: gateway
+      # The Plan board Add-on (#1366, ADR 0045): where the app's gate calls it on the install network, and the gate key the
+      # two alone hold (lib/plan-board-gate.mjs). A release leaves the address out until the Add-on's image is published
+      # (scripts/release-assets.mjs), so the gate answers the missing page there.
+      PLAN_BOARD_ADDRESS: http://plan-board:8080
+      PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
     command: [sh, -c, "node lib/install-env.mjs validate web && exec node scripts/web-server.mjs"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(response=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
@@ -144,6 +149,17 @@ services:
       APP_ORIGIN: ${APP_ORIGIN:?Run scripts/install.sh}
       GTMWORKS_SELF_HOSTED: "true"
     command: [sh, -c, "node lib/install-env.mjs validate worker && exec node worker/index.mjs"]
+  # The Plan board Add-on (#1366, ADR 0045): a container of its own on the install network, with no published port, reached
+  # only through the app's gate, which holds the same key. Built from its own folder by a source install; a release
+  # leaves it out until its image is published (scripts/release-assets.mjs).
+  plan-board:
+    build: addons/plan-board
+    image: gtmworks-plan-board-local:1
+    restart: unless-stopped
+    # Not `:?`: compose reads this file for every command, and an install made before the key existed runs an update's
+    # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key.
+    environment:
+      PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
 volumes:
   database:
   database-config:

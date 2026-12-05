@@ -4,10 +4,14 @@ import { WebSocketServer } from 'ws';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
-import { managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
+import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { chatSocket } from './fake-hermes-socket.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
+// The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
+// docs/engine-probes/lost-turn.md).
+export const lostTurnNotice='This turn did not complete. Some actions may already have run; verify their effects before resending.';
 export const noProviderError='⚠️ Provider authentication failed: Hermes is not connected to any AI provider yet. Run `hermes model` to pick one, type `/login` in chat, or add a key with `hermes auth add <provider>`. (Advanced: put an API key such as OPENROUTER_API_KEY in /opt/data/.env.)';
 // A Run that failed before its turn began names that failure in its record with this plain line only
 // (gateway/run_turn_runner.py _resolution_failure_reply, locales/en.yaml gateway.errors.no_credentials): the cause's own
@@ -497,7 +501,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // What a Run's input says in words: the text part of its last message when it carries images (#155), or the message
  // itself, so a fake's reply, questions and approvals read a person's words as they always did.
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,lost?:boolean,discarded?:boolean,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,restart:()=>{},unknownResolutions:/** @type {{run:string,body:string}[]} */([]),runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
   cronRunsAtMost:100,startDelay:0,stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
@@ -530,6 +534,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // With `keptDelay` (ms), always keeps the request's keys after the route answered, one write per key that many ms apart,
   // as the pinned release does once the waiting Run wakes (tools/approval.py _persist_choice); 0 keeps them at once.
   keptDelay:0,
+  // The Engine's chat on its JSON-RPC socket (#1462): fake-hermes-socket.mjs's state, set once the listeners are made.
+  chat:/** @type {ReturnType<typeof chatSocket>['state']} */(/** @type {any} */(null)),
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -662,7 +668,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The install's managed configuration (ADR 0040): the Engine applies it after every profile's own config, and a list
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
-  managedConfig:/** @type {any} */({platform_toolsets:{api_server:[...managedToolsets],cli:[...managedToolsets]},agent:{disabled_toolsets:[...noAgentGets]},
+  managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
    approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines']}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
@@ -674,6 +680,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
+  // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
+  // is settles. The Engine probes on one event loop and one probe ending cancels another under way, so a test begun while
+  // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
+  appTestPause:/** @type {number|PromiseLike<unknown>} */(0),appTestsOpen:/** @type {Set<{cancelled:boolean}>} */(new Set()),appTestsAtOnce:0,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
   // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
   // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
@@ -691,6 +701,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillWriteFail:/** @type {Set<string>} */(new Set()),
   // Skills whose rewrite the Engine keeps but answers as failed, as a write whose answer is lost on the way back.
   skillWriteLost:/** @type {Set<string>} */(new Set()),
+  // Skills whose text the Engine refuses, by name, with its own sentence: as skill_manager_tool.py's checks of a
+  // SKILL.md answer (its header, its description's length, its security scan), the route answers 400 with that sentence
+  // as its detail and writes nothing (hermes_cli/web_routers/skills.py create_skill, update_skill_content). A body in
+  // place of the sentence is answered as it is, for a 400 that carries no sentence.
+  skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -710,7 +725,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (cron/jobs.py create_job). `cronOutcome` is how a run now ends ('ok' or 'error'). `routineAsks` names the Routine a
   // chat Run's input asks for: the Run makes it with the Engine's own cronjob tool, so only on a profile whose Runs are
   // offered that toolset, in that Run's own profile (tools/cronjob_tools.py).
-  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,
+  // `cronRunTakes` (ms) is how long a run now lasts: the pinned release answers the trigger only when the run has ended
+  // (web_routers/cron.py _trigger_cron_job_sync), its session listed as active meanwhile, and a second trigger while it
+  // runs is 409 (#1356). `finishCronRuns()` ends every held run now, so a test holds a long run without waiting it out.
+  // `loseCronTriggers` of them close unanswered once the run has started; `silentCronTriggers` of them start no run and
+  // never answer, as an Engine that does not answer; `cronRunsMalformed` answers the run history in a shape it never has.
+  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,cronRunTakes:0,loseCronTriggers:0,silentCronTriggers:0,cronRunsMalformed:false,
+  cronHeld:/** @type {Set<()=>void>} */(new Set()),finishCronRuns(){ for(const end of [...this.cronHeld]) end(); },
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
   // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
@@ -1083,6 +1104,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // _concurrency_limited_response; the install's default is 10, off here unless a test sets it), and a session already
  // holding `sessionQueueLimit` waiting Runs refuses the next (409 queue_full, gateway/run.py _BUSY_QUEUE_MAX_PENDING).
  const sessionTurns=new Map();
+ // The Engine restarted while a Conversation's turn ran (#1407, docs/engine-probes/lost-turn.md): each turn it was
+ // running is lost, `unknown` on its record with the admission and generation its acknowledgement names, and its events
+ // are gone; it stays held as it was (a held turn is the one a test loses). Every Run sent on its session after it waits
+ // behind it, `queued`, its events ending at once with `unknown_execution`, until resolve-unknown discards the lost one.
+ settings.restart=()=>{
+  for(const run of settings.runs) if(run.sessionId&&!run.botChat&&run.turnStarted&&!run.liveEnded) {
+   run.lost=true;
+   // The restart cuts every reader of the turn's events.
+   for(const reader of streams.get(run.id)?.readers??[]) reader.destroy();
+   streams.delete(run.id);
+  }
+ };
+ const pausedBehind=run=>settings.runs.some(each=>each.lost&&each.sessionId===run.sessionId&&each!==run);
  const play=run=>{
   const before=sessionTurns.get(run.sessionId)??Promise.resolve();
   const turn=before.then(()=>playTurn(run)).catch(()=>{});
@@ -1163,6 +1197,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // person's message and the calls made, and the Run's record names the failure.
   // So does a Run every account of whose ran out (#622, `outOfQuota`): its record names the Engine's own usage words.
   if(!run.stopped&&(settings.ending==='failed'||run.outOfAccounts)) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',settings.ending==='failed'&&settings.failure===noProviderError?{error:noProviderError}:{}); return; }
+  if(run.discarded) { found.messages.push({role:'assistant',content:lostTurnNotice,display_kind:'failed_turn',timestamp:at()}); run.liveEnded=true; return; }
   if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   const reply=settings.reply(inputText(run.input),run.asked.map(asked=>asked.answer??null),run.approvals.map(asking=>asking.choice??null),run.told??[]);
   run.output=reply;
@@ -1392,6 +1427,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      response.setHeader('Retry-After','1');
      return send(response,429,{error:{message:`Too many concurrent runs (max ${settings.runsAtOnce})`,type:'rate_limit_error',param:null,code:'rate_limit_exceeded'}});
     }
+    // A session the Engine's socket made belongs to the socket's host: the Run API refuses a turn on it, with the socket
+    // open or closed (docs/engine-probes/conversation-socket.md, lines 7.4 and 7.5; #1462).
+    if(onSession&&settings.chat.made.has(onSession)) return send(response,409,{error:{message:'permission_denied',type:'invalid_request_error',param:null,code:'permission_denied'}});
     let run=settings.runs.find(run=>key&&run.key===key);
     if(!run&&onSession&&settings.runs.filter(each=>each.sessionId===onSession&&!each.turnStarted).length>=settings.sessionQueueLimit)
      return send(response,409,{error:{message:'queue_full',type:'invalid_request_error',param:null,code:'queue_full'}});
@@ -1449,7 +1487,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      }
      streams.set(run.id,{backlog:[],next:0,ended:false,readers:new Set()});
      if(run.card&&typeof sent.session_id!=='string') madeCard(run);
-     if(typeof sent.session_id==='string') { run.sessionId=sent.session_id; run.session=sent.session_id; void play(run); }
+     if(typeof sent.session_id==='string') { run.sessionId=sent.session_id; run.session=sent.session_id; if(pausedBehind(run)) endEvents(run.id,'run.failed',{error:'unknown_execution'}); void play(run); }
     }
     // A start whose answer is lost: the run exists, but the connection closes before any answer (loseStarts of them).
     if(settings.loseStarts>0) { settings.loseStarts--; request.socket.destroy(); return; }
@@ -1467,6 +1505,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // As measured on the pinned release (#141, the install check): a Run's record has when it was made and nothing of when
     // it ended; its end is in its events.
     const times={created_at:run.created};
+    if(run.lost) return send(response,200,{object:'hermes.run',run_id:run.id,status:'unknown',session_id:run.session,admission_id:`adm${run.id.slice(-12)}`,execution_generation:1,output:'',usage:{},pending_controls:[],...times});
     if(run.sessionId&&!run.stopped) {
      // What a Run on a chosen session waits on now (#878), in the record's own shape, as below.
      const question=run.asked.find(asked=>asked.live&&!asked.settled);
@@ -1500,9 +1539,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    // The run's own routes (api_server_runs.py): stop, the answer to the question it waits for, which takes exactly
    // request_id, execution_generation and answer, and the choice for the request it waits on, which takes exactly
    // request_id, execution_generation and choice (api_server_authority_runs.py respond_run, #1139).
-   const runAction=request.url.match(/^\/p\/[^/]+\/v1\/runs\/([^/]+)\/(stop|clarify|approval)$/);
+   const runAction=request.url.match(/^\/p\/[^/]+\/v1\/runs\/([^/]+)\/(stop|clarify|approval|resolve-unknown)$/);
    if(runAction&&request.method==='POST') {
     const run=settings.runs.find(run=>run.id===runAction[1]);
+    // The acknowledgement of a lost turn (api_server_authority_runs.py resolve_unknown_run): exactly its admission and
+    // generation; it ends the turn stopped, the session closed with the Engine's own boundary row, and the Runs behind it
+    // go on. A second one answers the same receipt.
+    if(runAction[2]==='resolve-unknown') {
+     settings.unknownResolutions.push({run:runAction[1],body:raw});
+     if(!run) return send(response,404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
+     let sent=null; try { sent=JSON.parse(raw); } catch { sent=null; }
+     const admission=`adm${run.id.slice(-12)}`;
+     if(!sent||typeof sent!=='object'||Object.keys(sent).sort().join()!=='admission_id,execution_generation') return send(response,400,{error:{message:'invalid_params',code:'invalid_params'}});
+     if(sent.admission_id!==admission) return send(response,409,{error:{message:'not_found',code:'not_found'}});
+     if(sent.execution_generation!==1) return send(response,409,{error:{message:'stale_generation',code:'stale_generation'}});
+     if(!run.lost&&!run.discarded) return send(response,409,{error:{message:'stale_generation',code:'stale_generation'}});
+     if(run.lost) { run.lost=false; run.discarded=true; run.stopped=true; run.release?.(); }
+     return send(response,200,{run_id:run.id,admission_id:admission,status:'terminal',outcome:'interrupted',execution_generation:1});
+    }
+    if(run?.lost&&runAction[2]==='stop') return send(response,409,{error:{message:'unknown_execution',code:'unknown_execution'}});
     if(runAction[2]==='stop') {
      if(!run) return send(response,404,{error:{message:`Run not found: ${runAction[1]}`,code:'run_not_found'}});
      // A Run held before it began stops there too: the session's next Run goes on, as the Engine's does.
@@ -1978,7 +2033,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const ran=settings.runs.find(run=>run.session===id&&(run.profile||'default')===asked);
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0});
+    // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
@@ -2281,6 +2337,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // A switch is the profile's own (skills.disabled), on any name, listed or not. The essential skill answers ok but
     // stays on, as the Engine drops it from the disabled list (#180).
     if(skillsPath[1]==='toggle'&&request.method==='PUT') { if(name!=='hermes-agent') settings.skillsOff[body.enabled?'delete':'add'](`${scoped}:${name}`); return send(response,200,{ok:true,name,enabled:body.enabled}); }
+    if(request.method!=='GET'&&(!skillsPath[1]||skillsPath[1]==='content')&&settings.skillTextRefusals.has(name)) {
+     const refused=settings.skillTextRefusals.get(name);
+     return send(response,400,typeof refused==='string'?{detail:refused}:refused);
+    }
     if(!skillsPath[1]&&request.method==='POST') {
      if(found) return send(response,400,{detail:`A skill named '${name}' already exists.`});
      if(!settings.skills.has(scoped)) settings.skills.set(scoped,new Map());
@@ -2552,6 +2612,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // The job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
     // `active` is a run still going: no end, listed as active (#699).
     if(cronPath[2]==='runs'&&request.method==='GET') {
+     // A run history answered 200 in a shape it never has (`cronRunsMalformed`, #1356).
+     if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
      const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')??20),100));
      const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:job.name,profile:owner}))
       .sort((a,b)=>b.started_at-a.started_at).slice(0,Math.min(limit,settings.cronRunsAtMost));
@@ -2581,13 +2643,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='POST'&&cronPath[2]==='resume') { Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,paused_reason:null,next_run_at:nextRun()}); return send(response,200,annotated(job,owner)); }
     // A paused job run now is resumed and claimed at once (_trigger_cron_job_sync's force).
     if(request.method==='POST'&&cronPath[2]==='trigger') {
+     if(settings.silentCronTriggers>0) { settings.silentCronTriggers--; return; }
+     if([...settings.sessions].some(([id,found])=>found.active&&id.startsWith(`cron_${job.id}_`))) return send(response,409,{detail:'Job is already running or was claimed by another scheduler'});
      const started=Date.now()/1000;
      // What the run used (#1258): the job's own model, else its profile's; and the Skills it loaded ahead of the prompt.
      settings.cronRunsUsed.push({id:job.id,profile:owner,prompt:job.prompt,model:job.model||settings.profiles.get(owner)?.model||null,provider:job.model?job.provider:settings.profiles.get(owner)?.provider??null,skills:[...(job.skills??[])]});
-     settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,{profile:owner,started_at:started,ended_at:started+0.01,messages:[{role:'user',content:job.prompt,timestamp:started},...(settings.cronOutcome==='ok'?[{role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005}]:[])]});
-     Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
-     toBotChat(job,owner);
-     return send(response,200,annotated(job,owner));
+     const session={profile:owner,started_at:started,ended_at:started+0.01,active:settings.cronRunTakes>0,messages:[{role:'user',content:job.prompt,timestamp:started}]};
+     settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,session);
+     const lose=settings.loseCronTriggers>0; if(lose) settings.loseCronTriggers--;
+     let ended=false; let timer;
+     const end=()=>{
+      if(ended) return;
+      ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      toBotChat(job,owner);
+      // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
+      if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
+     };
+     if(settings.cronRunTakes>0) { settings.cronHeld.add(end); timer=setTimeout(end,settings.cronRunTakes); return; }
+     return end();
     }
    }
    // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
@@ -2702,6 +2778,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const held=settings.managedDelay?.(request.method||'GET',request.url||'');
   if(typeof held==='object'&&held) { Promise.resolve(held).then(()=>manage(request,response),()=>manage(request,response)); return; }
   if(held) { setTimeout(()=>manage(request,response),held); return; }
+  if(settings.appTestPause&&request.method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(request.url||'')) {
+   const probe={cancelled:false};
+   for(const other of settings.appTestsOpen) { other.cancelled=true; probe.cancelled=true; }
+   settings.appTestsOpen.add(probe); settings.appTestsAtOnce=Math.max(settings.appTestsAtOnce,settings.appTestsOpen.size);
+   const ended=()=>{ settings.appTestsOpen.delete(probe); if(probe.cancelled) send(response,500,{detail:'Internal Server Error'}); else manage(request,response); };
+   const pause=settings.appTestPause;
+   if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
+   return;
+  }
   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/sessions\/[^/]+\/messages(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
   // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
   if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
@@ -2716,6 +2801,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // methods the Screen uses, each naming its profile. A profile the Engine does not have is refused with 4064 before
  // the method runs; a display failure is 5300 with the Engine's English reason.
  const sockets=new WebSocketServer({noServer:true});
+ // The chat on the same socket (#1462): a private Conversation's sessions, Turns and the Engine's requests.
+ const chat=chatSocket(settings,{
+  skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
+  modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
+  hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+ });
+ settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{
   const url=new URL(request.url||'/','http://management');
   // The dashboard's sockets (#869, #870), each opened with a ticket POST /api/auth/ws-ticket minted, used once. The
@@ -2740,16 +2832,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(url.pathname==='/api/plugins/kanban/events') { boardEvents(request,socket,head,url,viaGate?dashboardSocket:null); return; }
   if(url.pathname!=='/api/ws'||url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
   sockets.handleUpgrade(request,socket,head,ws=>{
+   chat.opened(ws);
    // The viewer ids display.observe minted on this connection: acquire and release take only those (methods_display.py
    // _foreign_viewer_id), so an id read off the wire or minted for another connection is refused.
    const minted=new Set();
    ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true}}}));
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
+    // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
+    if(chat.answered(call)) return;
     const params=call?.params&&typeof call.params==='object'?call.params:{};
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));
     const fail=(code,message)=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,error:{code,message}}));
+    // The Engine's own chat (#1462, docs/engine-probes/conversation-socket.md): fake-hermes-socket.mjs.
+    if(await chat.call(ws,call.method,params,ok,fail)) return;
     // The Desktop's Bots editor calls (#1027; tui_gateway/methods_profiles.py): profiles.configure merges the marking
     // into the profile's ui_meta, and profiles.list names the profile's one Bot Chat as its canonical session.
     if(call.method==='profiles.list') {
@@ -2889,5 +2986,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
  const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
- return {settings,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
+ // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
+ // whose config has sessions.auto_archive on, every session not archived whose last activity is older than
+ // sessions.auto_archive_days (3 when unset) gets the archived mark. A test calls it where the Engine's tick would come.
+ const sweepStaleSessions=(now=Date.now()/1000)=>{
+  for(const [name,home] of settings.profiles) {
+   const sessionsConfig=merge(settings.configDefaults?.sessions??{},home.config?.sessions??{});
+   if(sessionsConfig.auto_archive!==true) continue;
+   const cutoff=now-Number(sessionsConfig.auto_archive_days??3)*86400;
+   for(const [id,session] of settings.sessions) {
+    if(session.profile!==name||settings.archivedSessions.has(`${name}:${id}`)) continue;
+    const times=session.messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
+    if(Math.max(session.started_at??times[0]??0,...times)<cutoff) settings.archivedSessions.add(`${name}:${id}`);
+   }
+  }
+ };
+ return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }
