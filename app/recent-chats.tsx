@@ -5,12 +5,11 @@ import Link from '@/lib/link';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { localeFor } from '@/lib/i18n.mjs';
-import { groupRecents, matchChats, recentDay } from '@/lib/sidebar.mjs';
+import { groupRecents, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
 import { publishUnread } from './unread-count';
-import { useSidebarQuery } from './sidebar-search';
 import { MoreMenu } from './more-menu';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
@@ -23,7 +22,7 @@ const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',e
 type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
 
 // The person's own Conversations in this company, by their newest message (#673), grouped by its local day (so the groups render after mount,
-// in the browser's time zone, never the server's), narrowed by the sidebar's search. Each row's menu archives it (#674;
+// in the browser's time zone, never the server's); the one search box finds any of them by its title (#1476). Each row's menu archives it (#674;
 // design-reference-card: .thread-row, .thread-more) and renames it (#881); an archived one leaves the list, which holds
 // current ones only.
 // Pinned and unread (#1479; design-reference-conversation/7-conversations-list.html): a pinned one sits in Pinned above the
@@ -77,7 +76,6 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true).catch(()=>null); },[openReply,current,company]);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
- const query=useSidebarQuery();
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
@@ -103,7 +101,6 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
  if(!chats) return <p className="sb-empty">{t('sidebarNotRead')}</p>;
- const shown=matchChats(chats,query);
  if(!chats.length) return <p className="sb-empty">{t('noChatsYet',lead)}</p>;
  const head=<div className="lhead">
   <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
@@ -111,13 +108,12 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   <span className="od-fill"/>
   {!!unread.length&&<button type="button" className="link-btn" aria-label={t('conversationsMarkAllReadNamed',unread.length)} onClick={()=>void readAll()}>{t('conversationsMarkAllRead')}</button>}
  </div>;
- if(!shown.length) return <>{head}<p className="sb-empty">{t('shellNoChatsMatch',query.trim())}</p></>;
  if(!browser) return <>{head}{confirm}{dialog}</>;
  const now=new Date();
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A pinned one is timed by
  // its own day.
  const time=(value:string,day:string)=>{ const shownDay=day==='pinned'?recentDay(value,now):day; return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
- return <>{head}{groupRecents(shown,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
+ return <>{head}{groupRecents(chats,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
   <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
   <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=>{ const here=chat.id===current; return <li key={chat.id} className="thread-row">
    <Link className={`sb-item thread-item${chat.unread?' is-unread':''}`} href={`/c/${slug}/conversations/${chat.id}`} aria-current={here?'true':undefined} title={chat.title}>

@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRows, type Page, type Response } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -11,7 +11,6 @@ import { signIn } from './sign-in';
 // progress and Waiting on you are the work's own, and a move the Engine does not take leaves the Card where it was with
 // its reason in one line. A Viewer is offered none of this and is refused on the server.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const rs='10000000-0000-0000-0000-000000000001';
 const rsProfile=`co-${rs.replaceAll('-','')}`;
 const ads=randomUUID(), adsProfile=`ag-${ads.replaceAll('-','')}`;
@@ -42,6 +41,9 @@ const windowOf=(page:Page)=>page.getByRole('dialog');
 const cardOn=(page:Page,id:string)=>page.locator(`#board-cols .kcard[data-card="${id}"]`);
 const inColumn=(page:Page,column:string,id:string)=>page.locator(`#board-cols .col[data-column="${column}"] .kcard[data-card="${id}"]`);
 const toast=(page:Page)=>page.locator('.toast');
+// The Card window's save of a publishing date (app/card-move.ts changeCard: one change a request).
+const datingSave=(response:Response)=>new URL(response.url()).pathname==='/api/board/card/edit'&&response.request().method()==='PATCH'
+ &&'publishOn' in (response.request().postDataJSON()?.change??{});
 // Carry a Card with the mouse into a column (design-reference-card: pointerdown, dragMove, pointerup).
 // The board is wide enough for all five columns, so neither end scrolls the other out of view.
 async function carry(page:Page,id:string,column:string) {
@@ -97,10 +99,14 @@ test('a Member renames a Card, edits its description, ticks one to-do and sets i
  await expect.poll(()=>task(id).body).toBe('## Steps\n- [x] Draft three ads\n- [ ] Send them for review\n- [x] Post the winner\nAds: drafts are in.');
  await expect(description.getByRole('checkbox',{name:'Draft three ads'})).toHaveAttribute('aria-checked','true');
  await expect(description.locator('.de-prog')).toHaveText('2/3 done');
- // The publishing date is gtmworks's, in the row beside the Card.
+ // The publishing date is gtmworks's, in the row beside the Card. A blocking read polled while the save is open would
+ // stop the fake Engine, which answers from this worker's process, so the test waits on the save's answer and then reads
+ // the row once (#1229).
  const details=sheet.getByRole('complementary',{name:'Card details'});
+ const dated=page.waitForResponse(datingSave);
  await details.getByLabel('Publishing date').fill('2026-12-24');
- await expect.poll(()=>rows(`select publish_on::text as day from public.kanban_cards where task_id='${id}'`)[0]?.day).toBe('2026-12-24');
+ expect((await dated).status()).toBe(200);
+ expect(laneRows(`select publish_on::text as day from public.kanban_cards where company_id='${rs}' and task_id='${id}'`)[0]?.day).toBe('2026-12-24');
  // The Card window as a person sees it while writing, and the board's filters, kept as screenshots of the run.
  await mkdir('test-results/screenshots',{recursive:true});
  for(const width of [1440,390]) { await page.setViewportSize({width,height:900}); await page.screenshot({path:`test-results/screenshots/card-edit-${width}.png`}); }

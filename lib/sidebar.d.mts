@@ -9,5 +9,4 @@ export function isNewFor(agent: { is_default: boolean, requested_by?: string | n
 export function companyAgents(db: any, company: string): Promise<CompanyAgent[]>;
 export function waitingLabel(count: number): [string, ...unknown[]];
 export const themeChoices: readonly ['light', 'dark', 'device'];
-export function matchChats<T extends { title: string }>(chats: T[], query: string): T[];
 export const moreSections: readonly (readonly [string, string, 'home' | 'folder' | 'bulb' | 'review' | 'cpu' | 'team' | 'gear' | 'shield'])[];
