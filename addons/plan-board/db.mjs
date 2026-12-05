@@ -98,8 +98,13 @@ const boardRoles=Object.freeze(/** @type {const} */(['admin','member','observer'
 /** @typedef {typeof boardRoles[number]} BoardRole */
 /** A board's visibilities. */
 const visibilities=Object.freeze(/** @type {const} */(['private','company','public']));
-/** The strongest role a person of a Company Role may have on a board. @param {string} companyRole @param {BoardRole} role @returns {BoardRole} */
+/** The strongest role a person of a Company Role may be given on a board. @param {string} companyRole @param {BoardRole} role @returns {BoardRole} */
 const cappedRole=(companyRole,role)=>companyRole==='viewer'?'observer':role;
+/**
+ * The role a person acts in on a board, from the role they were given there and their Role in the Company: a Company
+ * Administrator acts as Admin, a Company Viewer as an Observer at most. @param {string|null|undefined} companyRole @param {BoardRole} role @returns {BoardRole}
+ */
+const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(companyRole??'',role);
 /**
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, and whether they read it.
@@ -156,9 +161,13 @@ async function personOf(db,by,body) {
  if(!found) throw new Refused(404,'noSuchPerson');
  return found;
 }
-/** Whether the board would be left with no Admin among its members if this person stopped being one. @param {Connection} db @param {string} board @param {string} person */
-const lastAdmin=async(db,board,person)=>{
- const admins=(await db.query("select person_id from plan_board.members where board_id=$1 and role='admin'",[board])).map(row=>row.person_id);
+/**
+ * Whether the board would be left with no member who acts as its Admin if this person stopped being one: only an Admin
+ * still in the Company and no Viewer there counts. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ */
+const lastAdmin=async(db,by,board,person)=>{
+ const admins=(await db.query(`select m.person_id from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
+  where m.board_id=$1 and m.role='admin' and p.role<>'viewer'`,[board,by.company])).map(row=>row.person_id);
  return admins.length===1&&admins[0]===person;
 };
 /** A new invite link's address: 32 random bytes, as a URL writes them. */
@@ -382,7 +391,7 @@ export function boardStore(url) {
    const access=await readBoard(db,by,boardId);
    const members=(await db.query(`select m.person_id as id,coalesce(p.name,'') as name,m.role,p.role as "companyRole" from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.board_id=$1 order by m.added_at,m.person_id`,[access.id,by.company]))
-    .map(row=>({...row,role:cappedRole(row.companyRole,row.role)}));
+    .map(row=>({...row,role:actingRole(row.companyRole,row.role)}));
    const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
    const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked)}};
    if(access.role!=='admin') return answer;
@@ -436,7 +445,7 @@ export function boardStore(url) {
    if(!member) throw notFound();
    if(cappedRole(member.companyRole,role)!==role) throw new Refused(400,'viewerObserverOnly');
    if(member.role===role) return {id:member.id,role};
-   if(member.role==='admin'&&await lastAdmin(db,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
    await db.query('update plan_board.members set role=$3 where board_id=$1 and person_id=$2',[access.id,member.id,role]);
    await recordActivity(db,by,{board:access.id,kind:'member.role',before:{person:member.id,role:member.role},after:{person:member.id,role}});
    return {id:member.id,role};
@@ -452,7 +461,7 @@ export function boardStore(url) {
    if(leaving&&!access.member) throw notFound();
    const [member]=await db.query('select person_id as id,role from plan_board.members where board_id=$1 and person_id=$2',[access.id,idOf(personId)]);
    if(!member) throw notFound();
-   if(member.role==='admin'&&await lastAdmin(db,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
    await db.query('delete from plan_board.members where board_id=$1 and person_id=$2',[access.id,member.id]);
    await recordActivity(db,by,leaving?{board:access.id,kind:'member.left',before:{person:member.id,role:member.role}}
     :{board:access.id,kind:'member.removed',before:{person:member.id,role:member.role}});
@@ -502,7 +511,7 @@ export function boardStore(url) {
    const [link]=await db.query(`select l.board_id as board,b.name,l.role,m.role as member from plan_board.invite_links l join plan_board.boards b on b.id=l.board_id
     left join plan_board.members m on m.board_id=l.board_id and m.person_id=$3::uuid where l.token=$1 and l.company_id=$2`,[String(token),by.company,by.person||null]);
    if(!link||!by.person) throw notFound();
-   return {board:link.board,name:link.name,role:cappedRole(by.role,link.role),member:Boolean(link.member)};
+   return {board:link.board,name:link.name,role:actingRole(by.role,link.role),member:Boolean(link.member)};
   }),
   /**
    * The person joins a board by its invite link, with the role it gives (a Viewer of the Company as an Observer). One
