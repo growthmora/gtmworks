@@ -458,7 +458,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   try {
    const board=(await call(request,'POST','boards',{name:`Open card ${language}`})).body.id;
    const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
-   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id;
+   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
    const cards:Record<string,string>={};
    for(const name of ['One','Two','Three']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
    await page.goto(`${frame}/b/${board}`);
