@@ -171,7 +171,7 @@ test('the holders of the stack\'s ports are the sockets and containers inside th
 test('a job prints what already holds a port in the range once it has reserved it (#1621)', () => {
  for (const job of supabaseJobs) {
   const reserve = job.job.steps.find(step => /ci-runner\.mjs reserved-ports/.test(step.run ?? ''));
-  assert.match(reserve.run, /^\s*node scripts\/ci-runner\.mjs holders\s*$/m, label(job));
+  assert.match(reserve.run, /^\s*node scripts\/ci-runner\.mjs holders \|\| true\s*$/m, label(job));
  }
 });
 

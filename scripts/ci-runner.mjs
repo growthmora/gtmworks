@@ -30,8 +30,9 @@ export function portHolders({ sockets, containers }, range = reservedPorts) {
   ...section('containers', heldContainers, 'docker ps'), ''].join('\n');
 }
 
+// A listing that does not answer within 20 s counts as not run: the evidence never holds a job up.
 const output = (command, args) => {
- const run = spawnSync(command, args, { encoding: 'utf8' });
+ const run = spawnSync(command, args, { encoding: 'utf8', timeout: 20_000 });
  return run.status === 0 ? run.stdout : null;
 };
 
