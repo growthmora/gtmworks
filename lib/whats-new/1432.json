@@ -1,0 +1,6 @@
+{
+ "issue": 1432,
+ "date": "2026-12-04",
+ "en": { "title": "An invite link’s line in the Activity log names its agents", "body": "When an administrator makes an invite link that shows the person some agents besides the main one, the Activity log now names those agents, on the line for the link and on the line for the person joining with it." },
+ "ar": { "title": "سطر لينك الدعوة في سجل النشاط بقى بيقول وكلاءه", "body": "لما الأدمن يعمل لينك دعوة بيظهّر للشخص وكلاء غير الوكيل الرئيسي، سجل النشاط بقى بيقول الوكلاء دول، في سطر اللينك وفي سطر الشخص اللي انضم بيه." }
+}

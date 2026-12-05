@@ -11,14 +11,15 @@ import type { Made } from '@/lib/agent-made';
 // Which empty chat an Agent shows its reader (design-reference: emptyChatHTML), decided once on the server (#170).
 // `fresh`: the main Agent alone in a new workspace (#9). `main`: the main Agent once there are others, worded for a
 // Company worked alone, its Owner, or another Member, who is told which Owners make the Agent. `new`: an Agent this reader
-// has not written to yet, with its ready-made role's words or the general ones. `known`: any other Agent but the main
-// one, which is always `fresh` or `main`: its picker offers every Agent this reader sees, and `example` is its own first
-// sentence (#171). A Viewer reads the Member's wording, as the reference does (it words by isOwner alone); with no
+// has not written to yet, with its ready-made role's words or the general ones, and whom it works with: the reader alone,
+// part of the team, or every active Member (#1455; the reference draws only the first and the last). `known`: any other
+// Agent but the main one, which is always `fresh` or `main`: its picker offers every Agent this reader sees, and
+// `example` is its own first sentence (#171). A Viewer reads the Member's wording, as the reference does (it words by isOwner alone); with no
 // Owner's name to give, the request goes to "the Owner".
 export type EmptyChat=
  | {state:'fresh'}
  | {state:'main',reader:'alone'|'owner'|'member',owners:string[]}
- | {state:'new',works:'you'|'team',line:string|null,handoff:string|null,example:string,made:Made|null}
+ | {state:'new',works:'you'|'part'|'team',line:string|null,handoff:string|null,example:string,made:Made|null}
  | {state:'known',example:string|null};
 
 type Agent={id?:string,name:string,connection_id:string,speciality?:string|null,main?:boolean};
@@ -55,7 +56,7 @@ export function AgentEmptyChat({agent,empty,askOf=null,suggest,picker}:{agent:Ag
  if(empty.state==='new') return <div className="empty-chat empty-chat--agent">
   {face}
   <h2 tabIndex={-1}><bdi>{agent.name}</bdi></h2>
-  <p className="empty-chat__role">{agent.speciality&&<><bdi>{agent.speciality}</bdi>{' · '}</>}{empty.works==='you'?t('agentWorksWithYou'):t('agentWorksWithTeam')}</p>
+  <p className="empty-chat__role">{agent.speciality&&<><bdi>{agent.speciality}</bdi>{' · '}</>}{empty.works==='you'?t('agentWorksWithYou'):empty.works==='part'?t('agentWorksWithPart'):t('agentWorksWithTeam')}</p>
   {empty.made&&<MadeLine made={empty.made} where="empty"/>}
   <p>{empty.line||t('agentEmptyChat')}</p>
   {empty.handoff&&<p className="empty-chat__hand"><ShellIcon name="hand"/><span>{empty.handoff}</span></p>}
