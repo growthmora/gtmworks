@@ -196,6 +196,25 @@ test('a reader behind while a long reply is kept shorter is told each word once'
  assert.equal(told.join(''),words.join(' '));
 });
 
+test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY one'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const stop=new AbortController(); const reader=followTurns(conversation,0,stop.signal);
+ // The reader takes the first Turn's start, then is away while that Turn ends and two more begin and end.
+ const {value:start}=await reader.next();
+ assert.equal(start.turn,first.turn);
+ await sendTurn({conversation,text:'REPLY two'});
+ const third=await sendTurn({conversation,text:'REPLY three'});
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===third.turn),'the third Turn to end');
+ let end;
+ for(;;) { const {value}=await reader.next(); if(value.kind==='end') { end=value; break; } }
+ stop.abort();
+ assert.equal(end.turn,first.turn);
+});
+
 test('an Engine that cannot be reached is answered unreachable, and nothing is sent',async()=>{
  const conversation=randomUUID();
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
