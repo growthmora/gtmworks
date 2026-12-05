@@ -78,6 +78,11 @@ export function chatSocket(settings,engine) {
   dropOnSubmit:false,
   epoch:hex(12),rows:0,
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
+  // there, as a turn the Engine began while a socket that came back was still asking what it missed.
+  beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
+  // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -299,6 +304,8 @@ export function chatSocket(settings,engine) {
    const live=String(params.session_id??''); const lastSeen=Number(params.last_seen??0);
    if(!Number.isInteger(lastSeen)) return fail(-32602,'invalid params: last_seen must be an integer'),true;
    const chat=state.live.get(live);
+   const hook=state.beforeReplay; state.beforeReplay=null;
+   if(hook&&chat) hook(chat);
    const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
    return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }
