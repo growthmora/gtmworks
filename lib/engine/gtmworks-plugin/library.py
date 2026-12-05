@@ -11,7 +11,9 @@ happens in the sandbox, as the profile's own ssh user, and never on the Engine's
   `replace`, a file already of that name is replaced by renaming the hidden file onto it (a project's IDEA.md, #1497),
   never a name that is a link or a folder; with `expect` too (the SHA-256 of the file the writer read, or `none` for no
   file), only while the file is still that one, checked in the same script just before the rename, so a write that
-  landed since is kept, never replaced;
+  landed since is kept, never replaced. Every replace of one file through the plugin runs under one lock of the
+  plugin's (`_replacing`), so a person's save can never land between a generation's check and its rename; a writer
+  outside the plugin (the Agent's own file tool) takes no lock, and only the check covers it;
 - `make(target, folder, name)`: one folder;
 - `remove(target, folder, name)`: one file, or one folder that holds nothing.
 
@@ -38,6 +40,8 @@ LIMIT = 25 * 1024 * 1024
 DEPTH = 8
 NAME = re.compile(r"^[^./\\:\x00-\x1f\x7f][^/\\:\x00-\x1f\x7f]{0,127}$")
 MARK = "__GTMWORKS_LIBRARY__:"
+# One lock per file a replace writes, held while its script runs: the plugin's replaces of one file never interleave.
+_replacing: dict[tuple[str, str, str], asyncio.Lock] = {}
 # What a replace expects to find: the file's SHA-256, or no file at all.
 EXPECT = re.compile(r"^(none|[0-9a-f]{64})$")
 
@@ -252,7 +256,13 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
                 stopped.append(True)
                 return
 
-    said = await _run(command, upload_script(work, target, folder, name, size, replace, expect), counted())
+    script = upload_script(work, target, folder, name, size, replace, expect)
+    if replace:
+        lock = _replacing.setdefault((target, folder, name), asyncio.Lock())
+        async with lock:
+            said = await _run(command, script, counted())
+    else:
+        said = await _run(command, script, counted())
     if stopped:
         raise Cut()
     written = _answer(said)
