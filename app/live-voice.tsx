@@ -145,7 +145,7 @@ function chainedCall(hooks:Hooks):Call {
   let text='';
   try {
    const dataUrl=await audioUrl(blob);
-   // Nothing of a recording leaves the page once End is pressed.
+   // Once End is pressed no upload starts, and one under way is aborted (what already left may still arrive).
    if(over) return;
    upload=new AbortController();
    const response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...target,dataUrl,mimeType:blob.type||'audio/webm'}),signal:upload.signal});
