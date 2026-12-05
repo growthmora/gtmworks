@@ -10,6 +10,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
+import { AgentBubble, Bubble } from '@/app/reply-markdown';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { isAsked, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
@@ -53,31 +54,6 @@ const arrivals=(messages:ConversationRecord['messages']):Arrival[]=>{
   return {key,element:key};
  });
 };
-// A link an Agent says in its reply is one the person can open (an App's sign-in link, #1133): the words stay as the
-// Agent wrote them, each address is an anchor that opens away from the Conversation the person comes back to, and a
-// markdown link keeps its own words. An address ends where the sentence does: its trailing punctuation, and a closing
-// bracket it did not open, are the reply's.
-const linkIn=/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+)/g;
-function tidyAddress(url:string) {
- let end=url.length;
- while(end>0&&/[.,;:!?'"]/.test(url[end-1])) end--;
- let one=url.slice(0,end);
- while(one.endsWith(')')&&(one.split(')').length>one.split('(').length)) { one=one.slice(0,-1); while(one&&/[.,;:!?'"]/.test(one.at(-1)??'')) one=one.slice(0,-1); }
- return one;
-}
-function linked(text:string) {
- const parts:ReactNode[]=[]; let at=0;
- for(const found of text.matchAll(linkIn)) {
-  const index=found.index??0;
-  const markdown=found[2]!==undefined;
-  const href=markdown?/** @type {string} */(found[2]):tidyAddress(found[3]);
-  if(index>at) parts.push(text.slice(at,index));
-  parts.push(<a key={index} className="link" href={href} target="_blank" rel="noreferrer">{markdown?found[1]:href}</a>);
-  at=index+(markdown?found[0].length:href.length);
- }
- if(at<text.length) parts.push(text.slice(at));
- return parts;
-}
 // A card can be drawn first in a turn of its own and moved into the Agent's reply once it is in, which draws it again
 // as a new element: the element names its turn, so the moved card stays still.
 const madeArrival=(message:ConversationRecord['messages'][number],agent:string):Arrival=>({key:`made:${agent}`,element:`${message.kind||'m'}${message.id}/made:${agent}`});
@@ -216,7 +192,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
-   {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
+   {!!message.body.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>}>{message.body}</Bubble>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
@@ -238,7 +214,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
-   {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
+   {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
+       folds, unless it landed while its person watched it being written. */}
+   {message.body&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}

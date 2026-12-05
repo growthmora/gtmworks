@@ -147,7 +147,8 @@ for (const [language, dir, body, own] of [['en', 'ltr', 'خطة إطلاق ال�
  const screen = await render(<div className="gw" dir={dir}>{view(talk([{ ...sent, body }, { id: 2, author: 'agent', author_name: 'Mona', body: 'On it.', created_at: at }]), language, { title: body })}</div>);
  const list = screen.getByRole('list'); await expect.element(list.getByText('On it.')).toBeVisible();
  const column = list.element().getBoundingClientRect();
- const [mine, reply] = [list.getByText(body).element(), list.getByText('On it.').element()];
+ // The reply's words are a paragraph of its Markdown bubble (#1474): the bubble is what sits on the start side.
+ const [mine, reply] = [list.getByText(body).element(), list.getByText('On it.').element().closest('.bubble')!];
  const [person, agent] = [mine.getBoundingClientRect(), reply.getBoundingClientRect()];
  const [start, end] = dir === 'ltr' ? ['left', 'right'] as const : ['right', 'left'] as const;
  expect([Math.round(person[end]), Math.round(agent[start])]).toEqual([Math.round(column[end]), Math.round(column[start])]);

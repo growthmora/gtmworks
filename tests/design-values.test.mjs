@@ -116,7 +116,7 @@ export const cssTokens = text => {
 // Where each front-matter section names a gw- token: a colour or a shadow is its value, a dark one the same name with
 // -dark; a typography entry names one property; a radius, a spacing step or a motion duration or curve is its value.
 const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography', 'motion']);
-const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
+const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' || name === 'gw-font-mono' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
 
 /**
  * The gw- tokens the front matter names, as name → { light, dark }.
@@ -493,6 +493,7 @@ function rawValueExceptions() {
     ['app/settings.css', '.gw .sov .sub-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
     ['app/settings.css', '.gw .sov .pv-code', 'font-family', 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'],
     ['app/settings.css', '.gw .sov :is(.set-group__h, .set-advanced__h)', 'font-size', '16px'],
+    ['app/shell.css', '.gw .mdblock', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
     ['app/shell.css', '@keyframes gw-ring-flash 0%, 40%', 'box-shadow', 'inset 0 0 0 2px var(--text-1)'],
     ['app/shell.css', '@keyframes gw-ring-flash 100%', 'box-shadow', 'inset 0 0 0 0 transparent'],
     ['app/shell.css', '.gw :hover::-webkit-scrollbar-thumb', 'background-color', '#1C1C1C2E'],

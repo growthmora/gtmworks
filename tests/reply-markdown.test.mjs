@@ -1,0 +1,116 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseReply, plainOf } from '../lib/reply-markdown.mjs';
+
+// #1474: a reply's words are read as Markdown into parts the screen draws itself. The parts are data, never HTML: what a
+// reply holds that is not Markdown the screen draws (HTML, a script, an image from another site) stays words or goes.
+
+const text = value => ({ kind: 'text', text: value });
+
+test('a heading, a list, a table and a code block are each read as their part', () => {
+ const reply = [
+  '# Launch week at a glance',
+  'Instagram and email **beat** the plan.',
+  '',
+  '## By channel',
+  '',
+  '- 5 Instagram posts',
+  '- 4 LinkedIn posts',
+  '',
+  '1. Run the reel again',
+  '2. Move LinkedIn',
+  '',
+  '| Channel | Reach |',
+  '|---|---:|',
+  '| Instagram | 52,300 |',
+  '| LinkedIn | 14,900 |',
+  '',
+  '```python',
+  'print("hi")',
+  '```',
+ ].join('\n');
+ const parts = parseReply(reply);
+ assert.deepEqual(parts.map(part => part.kind), ['heading', 'paragraph', 'heading', 'list', 'list', 'table', 'code']);
+ assert.deepEqual(parts[0], { kind: 'heading', level: 2, inline: [text('Launch week at a glance')] });
+ assert.deepEqual(parts[1].inline, [text('Instagram and email '), { kind: 'strong', children: [text('beat')] }, text(' the plan.')]);
+ assert.equal(parts[2].level, 3);
+ assert.equal(parts[3].ordered, false);
+ assert.deepEqual(parts[3].items.map(item => item.inline), [[text('5 Instagram posts')], [text('4 LinkedIn posts')]]);
+ assert.equal(parts[4].ordered, true);
+ assert.equal(parts[4].start, 1);
+ assert.deepEqual(parts[5].align, ['start', 'end']);
+ assert.deepEqual(parts[5].head, [[text('Channel')], [text('Reach')]]);
+ assert.deepEqual(parts[5].rows, [[[text('Instagram')], [text('52,300')]], [[text('LinkedIn')], [text('14,900')]]]);
+ // A table copies as tab-separated rows, which a spreadsheet takes as rows (design-reference-conversation NOTES).
+ assert.equal(parts[5].copy, 'Channel\tReach\nInstagram\t52,300\nLinkedIn\t14,900');
+ assert.deepEqual(parts[6], { kind: 'code', lang: 'python', copy: 'print("hi")', terminal: null });
+});
+
+test('a reply still streaming reads its open code block to the end, and a half-written mark as words', () => {
+ const parts = parseReply('Here it is:\n```js\nconst a = 1;\nconst b');
+ assert.deepEqual(parts.map(part => part.kind), ['paragraph', 'code']);
+ assert.equal(parts[1].copy, 'const a = 1;\nconst b');
+ assert.deepEqual(parseReply('This is **bold so far')[0].inline, [text('This is **bold so far')]);
+ // A table's head with no rows yet is still a table.
+ assert.equal(parseReply('| A | B |\n|---|---|')[0].kind, 'table');
+});
+
+test('a nested list keeps its items under their item', () => {
+ const [list] = parseReply('- one\n  - one a\n  - one b\n- two');
+ assert.equal(list.items.length, 2);
+ assert.equal(list.items[0].blocks[0].kind, 'list');
+ assert.equal(list.items[0].blocks[0].items.length, 2);
+});
+
+test('a link opens only to the web or an address; a path is a file the reply may have handed over', () => {
+ const inline = parseReply('[site](https://example.com/a?b=1) [mail](mailto:a@example.com) [bad](javascript:alert(1)) [route](/c/acme/settings) [report](report.md) see https://example.org/x.').at(0).inline;
+ const kinds = inline.filter(part => part.kind !== 'text');
+ assert.deepEqual(kinds, [
+  { kind: 'link', href: 'https://example.com/a?b=1', children: [text('site')] },
+  { kind: 'link', href: 'mailto:a@example.com', children: [text('mail')] },
+  { kind: 'file', path: 'report.md', children: [text('report')] },
+  { kind: 'link', href: 'https://example.org/x', children: [text('https://example.org/x')] },
+ ]);
+ // A script's address and a path into gtmworks's own routes are no link: their words stay.
+ assert.match(plainOf(inline), /bad route report/);
+});
+
+test('HTML, a script and an image are words or nothing, never parts that load or run', () => {
+ const parts = parseReply('<script>alert(1)</script>\n\n<img src="https://tracker.example/p.gif">\n\n![a chart](https://cdn.example/chart.png) done');
+ const kinds = JSON.stringify(parts);
+ assert.doesNotMatch(kinds, /"kind":"(image|html)"/);
+ assert.equal(plainOf(parts[0].inline), '<script>alert(1)</script>');
+ assert.equal(plainOf(parts[1].inline), '<img src="https://tracker.example/p.gif">');
+ // An image is its words alone: nothing of it is fetched.
+ assert.equal(plainOf(parts[2].inline), 'a chart done');
+ assert.doesNotMatch(JSON.stringify(parts[2]), /cdn\.example/);
+});
+
+test('terminal colour is read onto the meanings the system has, and copied as plain words', () => {
+ const out = '\u001b[2m$\u001b[0m run\nReading… \u001b[32mdone\u001b[0m\n\u001b[1minstagram\u001b[22m \u001b[33m! below\u001b[39m \u001b[31merror\u001b[0m \u001b[34mblue\u001b[0m';
+ const [part] = parseReply('```\n' + out + '\n```');
+ assert.equal(part.kind, 'code');
+ assert.equal(part.copy, '$ run\nReading… done\ninstagram ! below error blue');
+ assert.deepEqual(part.terminal, [
+  { text: '$', tone: 'dim' }, { text: ' run\nReading… ' }, { text: 'done', tone: 'ok' }, { text: '\n' },
+  { text: 'instagram', tone: 'b' }, { text: ' ' }, { text: '! below', tone: 'warn' }, { text: ' ' }, { text: 'error', tone: 'err' },
+  { text: ' blue' },
+ ]);
+ // A block the Agent names as terminal output is drawn as one, colour or none.
+ assert.deepEqual(parseReply('```console\n$ ls\n```')[0].terminal, [{ text: '$ ls' }]);
+ // An escape outside a block is taken out of the words.
+ assert.equal(plainOf(parseReply('ok \u001b[32mgreen\u001b[0m')[0].inline), 'ok green');
+});
+
+test('a paragraph keeps the Agent\'s line breaks, and inline code is not read for marks', () => {
+ const [part] = parseReply('line one\nline `**two**` and *three*');
+ assert.deepEqual(part.inline, [text('line one'), { kind: 'break' }, text('line '), { kind: 'code', text: '**two**' }, text(' and '), { kind: 'em', children: [text('three')] }]);
+ assert.equal(plainOf(parseReply('a\\*b\\* snake_case_name')[0].inline), 'a*b* snake_case_name');
+});
+
+test('a reply full of marks left open is read in time', () => {
+ const long = '`' + '*a _b [d '.repeat(20000).trimEnd();
+ const started = performance.now();
+ assert.ok(plainOf(parseReply(long)[0].inline) === long, 'the words stay as they were written');
+ assert.ok(performance.now() - started < 1000);
+});

@@ -12,6 +12,7 @@ import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import { takeFileTags } from '@/lib/media-tags.mjs';
+import { AgentBubble } from '@/app/reply-markdown';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
@@ -73,7 +74,8 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,children}:{vie
  return <li className="turn turn--agent msg" data-author="agent" data-live>
   <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
   {!!view?.steps.length&&<StepsList steps={{list:view.steps,seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}/>}
-  {!!written&&<div className="bubble bubble--agent" dir="auto" data-writing>{written}</div>}
+  {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
+  {!!written&&<AgentBubble text={written} c={c} writing/>}
   {children}
  </li>;
 }

@@ -36,5 +36,22 @@
   "chatCardOpen": "Open the card",
   "chatAppSignIn": "{0} waits for your sign-in for {1}",
   "chatAppSignInDo": "Sign in",
-  "chatAppSignedIn": "{0} works for {1}"
+  "chatAppSignedIn": "{0} works for {1}",
+  "replyBlockTable": "Table",
+  "replyBlockCode": "Code",
+  "replyBlockTerminal": "Terminal",
+  "replyCopy": "Copy",
+  "replyCopied": "Copied",
+  "replyNotCopied": "Not copied",
+  "replyCopyTable": "Copy the table",
+  "replyCopiedTable": "Copied the table",
+  "replyNotCopiedTable": "The table could not be copied. Try again",
+  "replyCopyCode": "Copy the code",
+  "replyCopiedCode": "Copied the code",
+  "replyNotCopiedCode": "The code could not be copied. Try again",
+  "replyCopyTerminal": "Copy the terminal output",
+  "replyCopiedTerminal": "Copied the terminal output",
+  "replyNotCopiedTerminal": "The terminal output could not be copied. Try again",
+  "messageExpand": "Expand message",
+  "messageCollapse": "Collapse message"
 }
