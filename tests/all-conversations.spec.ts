@@ -11,7 +11,7 @@ const lead='a6730000-0000-0000-0000-000000000001';
 
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-test.afterAll(async()=>{ await fake?.close(); });
+test.afterEach(async()=>{ await fake?.close(); });
 
 // Sixty of the Owner's Conversations with Lead, each its own Engine session on Lead's profile (#883), the first begun
 // first and the rest an hour apart, and one of the Manager's. The oldest is answered last, so it holds the newest
@@ -82,4 +82,70 @@ test('A person reaches every Conversation of theirs from the sidebar, newest mes
  await page.goto('/c/rs-learning/conversations?tab=archived');
  await expect(page.getByRole('button',{name:'Archived 0'})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByText('No archived conversations')).toBeVisible();
+});
+
+// #1495: the Engine's own token counts on its session list, the Run a Conversation's row holds, and that Run's record
+// waiting on a question. Three current Conversations of the Owner's with Lead and one archived.
+test('A person filters their Conversations by status and archived, and orders them by tokens used, kept in their browser',async({page})=>{
+ test.setTimeout(90000);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ const now=Math.floor(Date.now()/1000);
+ const id=(g:number)=>`c1495000-0000-0000-0000-${String(g).padStart(12,'0')}`;
+ const chats=[['Launch-week emails',48000,200,'run-busy'],['Stockist outreach list',1000,200,'run-ask'],['Shelf photos',8900,100,null],['Old spring plan',90000,0,null]] as const;
+ chats.forEach(([words,input,output],index)=>fake.settings.sessions.set(`session-${id(index+1)}`,{profile,input_tokens:input,output_tokens:output,messages:[{role:'user',content:words,timestamp:now-600*(index+1)}]}));
+ fake.settings.archivedSessions.add(`${profile}:session-${id(4)}`);
+ // Lead works on the first (a Run the Engine reads as running) and waits on the person's answer in the second.
+ fake.settings.heldElsewhere=run=>run==='run-busy';
+ fake.settings.runs.push({id:'run-ask',profile,input:'Stockist outreach list',reads:0,approvals:[],asked:[{prompt_id:'ask-1',question:'Which shops first?',choices:[],multi_select:false,settled:null}]});
+ // The file's first test leaves Lead and its sixty Conversations: this one starts from Lead alone.
+ query(`do $$ begin
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','f6730000-0000-0000-0000-000000000001','Lead','General',true,'${profile}')
+   on conflict (id) do nothing;
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+  delete from public.conversations where company_id='${company}' and person_id='${owner}';
+ end $$;`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,open_runs) values
+  ${chats.map(([,,,run],index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}','{${run??''}}')`).join(',')}`);
+ await ownerSignIn(page,'/c/rs-learning/conversations');
+ const rows=page.locator('.cv-list .cv-row');
+ // The list never waits on the Engine (ADR 0030): its sessions' archived marks, and whether a held Run waits, are read
+ // behind it, and a later draw shows them once those reads are in.
+ await expect(async()=>{
+  await page.reload();
+  await expect(rows).toHaveCount(3,{timeout:2000});
+  await expect(rows.nth(1)).toContainText('Waiting on you',{timeout:2000});
+ }).toPass({timeout:30000});
+ await expect(rows.nth(0)).toContainText('Running');
+ await page.getByRole('button',{name:'Filter conversations'}).click();
+ await page.getByRole('dialog',{name:'Filter conversations'}).getByRole('checkbox',{name:/Waiting on you/}).click();
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText('Stockist outreach list');
+ await expect(page.getByRole('dialog',{name:'Filter conversations'}).getByText('1 of 3 shown')).toBeVisible();
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Clear filters'}).click();
+ await expect(rows).toHaveCount(3);
+ // By tokens used, most first, each row with its count, as the Engine counted it.
+ await page.getByRole('button',{name:'Sort: Updated'}).click();
+ await page.getByRole('menuitemradio',{name:/Tokens used/}).click();
+ await expect(rows.nth(0)).toContainText('48.2K tokens');
+ await expect(rows.nth(1)).toContainText('9K tokens');
+ await expect(rows.nth(2)).toContainText('1.2K tokens');
+ // The order stays for this person in this browser, and Both adds the archived one, idle like any other at rest.
+ await page.getByRole('button',{name:/^Both/}).click();
+ await expect(page).toHaveURL(/\?tab=both$/);
+ await expect(page.getByRole('button',{name:'Sort: Tokens used'})).toBeVisible();
+ await expect(rows).toHaveCount(4);
+ await expect(page.getByRole('list',{name:'Archived'}).locator('.cv-row')).toHaveText([/Old spring plan/]);
+ await page.getByRole('button',{name:'Filter conversations'}).click();
+ await page.getByRole('dialog',{name:'Filter conversations'}).getByRole('checkbox',{name:/Idle/}).click();
+ await expect(rows).toHaveCount(2);
+ await expect(rows.nth(0)).toContainText('Shelf photos');
+ await expect(rows.nth(1)).toContainText('Old spring plan');
+ // Show is one more choice: Current keeps the Idle filter and the order.
+ await page.getByRole('button',{name:/^Current/}).click();
+ await expect(page).toHaveURL(/\/conversations$/);
+ await expect(rows).toHaveCount(1);
+ await expect(rows.first()).toContainText('Shelf photos');
 });

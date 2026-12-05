@@ -392,6 +392,11 @@ function rawValueExceptions() {
     ['app/agent-look.css', '.gw .lk-sw:has(input:checked) .lk-sw__o', 'box-shadow', '0 0 0 2.5px var(--gw-bg-chrome), 0 0 0 4.5px var(--gw-text-1)'],
     ['app/agent-look.css', '.gw .lk-pen', 'box-shadow', '0 0 0 2.5px var(--ring, var(--gw-bg-chrome)), var(--gw-border-1) 0 0 0 .5px inset'],
     ['app/all-conversations.css', '.gw .all-convos .cv-seg', 'box-shadow', 'var(--gw-border-2) 0 0 0 0.5px inset'],
+    // The Conversations list's Filter and order (#1495; design-reference-conversation/7-conversations-list.html: .ltool,
+    // .lchip, .lempty), the reference's hairline rings as written there.
+    ['app/all-conversations.css', '.gw .all-convos .ltool', 'box-shadow', 'var(--gw-border-2) 0 0 0 1px inset'],
+    ['app/all-conversations.css', '.gw .all-convos .lchip', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
+    ['app/all-conversations.css', '.gw .all-convos .lempty', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/all-conversations.css', '.gw .all-convos .sel-box > span', 'box-shadow', 'var(--gw-border-1) 0 0 0 1.5px inset'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-card', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/apps.css', '.gw :is(.sov-apps, .apps-sheet) .app-off', 'box-shadow', 'var(--gw-border-1) 0 0 0 1px inset'],
