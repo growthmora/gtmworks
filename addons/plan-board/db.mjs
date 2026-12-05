@@ -125,8 +125,11 @@ export function boardStore(url) {
   if(!board) throw notFound();
   return board.id;
  };
- /** A list of a board of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
- const lockedList=async(db,by,id)=>{
+ /**
+  * A list of a board of the Company, its board locked for the change.
+  * @param {Connection} db @param {Asker} by @param {string} id @param {unknown} [onBoard] the board the page asked from
+  */
+ const lockedList=async(db,by,id,onBoard)=>{
   const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(id),by.company]);
   if(!found) throw notFound();
   await lockedBoard(db,by,found.board);
@@ -134,6 +137,8 @@ export function boardStore(url) {
   const [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(id)]);
   // Moved to another board before the lock was taken: the lock held is not its board's, and the page reads it again.
   if(list.board!==found.board) throw new Refused(409,'changed');
+  // Asked from the board the page shows, when it names one: a list moved away from it since is not acted on there unseen.
+  if(onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==list.board)) throw new Refused(409,'changed');
   return list;
  };
  return {
@@ -225,6 +230,13 @@ export function boardStore(url) {
     // Moved to a third board while these were being locked: the page reads the board again.
     if(list.board!==found.board&&list.board!==target) throw new Refused(409,'changed');
     if(target!==list.board) to=target;
+    // A board an Administrator asked to delete goes with what is on it (#1367): no list crosses between it and a board that
+    // stays, so the erasure takes neither one made after the request nor one from before it that was carried out of reach.
+    if(to) {
+     const erasing=await db.query(`select b.id from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+      and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=any($1::uuid[])`,[[list.board,to]]);
+     if(erasing.length===1) throw new Refused(409,'erasing');
+    }
    } else {
     list=await lockedList(db,by,listId);
     if(!oneChange) throw new Refused(400,'oneChange');
@@ -288,10 +300,10 @@ export function boardStore(url) {
   /**
    * A copy of a list, by the name given, right after it on its board, with a copy of each of its open Plan cards in the
    * same order; its colour and card limit come with it. The copy is an activity entry, and so is each card made.
-   * @param {Asker} by @param {string} listId @param {{name?:unknown}} body
+   * @param {Asker} by @param {string} listId @param {{name?:unknown,board?:unknown}} body
    */
   copyList:(by,listId,body)=>inCompany(by.company,async db=>{
-   const list=await lockedList(db,by,listId);
+   const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    const name=nameOf(body.name,512);
    const [{next}]=await db.query('select min(position) as next from plan_board.lists where board_id=$1 and position>$2',[list.board,list.position]);
@@ -315,10 +327,10 @@ export function boardStore(url) {
   /**
    * Every open Plan card of a list moved to the end of another open list of its board, in the order they were in; each
    * card moved is an activity entry.
-   * @param {Asker} by @param {string} listId @param {{list?:unknown}} body
+   * @param {Asker} by @param {string} listId @param {{list?:unknown,board?:unknown}} body
    */
   moveAllCards:(by,listId,body)=>inCompany(by.company,async db=>{
-   const list=await lockedList(db,by,listId);
+   const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    if(typeof body.list!=='string'||!uuid.test(body.list)) throw new Refused(400,'listInvalid');
    const [target]=await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null and id<>$3',[body.list.toLowerCase(),list.board,list.id]);
@@ -340,10 +352,10 @@ export function boardStore(url) {
    * A list's open Plan cards sorted: by the date they were made, newest or oldest first, by name, or by due date (the
    * cards with none last). The sort is one activity entry, with the order before and after; a sort that changes no
    * card's place writes nothing.
-   * @param {Asker} by @param {string} listId @param {{by?:unknown}} body
+   * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
   sortCards:(by,listId,body)=>inCompany(by.company,async db=>{
-   const list=await lockedList(db,by,listId);
+   const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
    if(!order) throw new Refused(400,'sortInvalid');
@@ -359,10 +371,10 @@ export function boardStore(url) {
 
   /**
    * A list's open Plan cards archived: all of them, or only the complete ones. Each card archived is an activity entry.
-   * @param {Asker} by @param {string} listId @param {{which?:unknown}} body
+   * @param {Asker} by @param {string} listId @param {{which?:unknown,board?:unknown}} body
    */
   archiveCards:(by,listId,body)=>inCompany(by.company,async db=>{
-   const list=await lockedList(db,by,listId);
+   const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    if(body.which!=='all'&&body.which!=='complete') throw new Refused(400,'whichInvalid');
    const cards=await db.query(`update plan_board.cards set archived_at=now() where list_id=$1 and archived_at is null${body.which==='complete'?' and complete':''} returning id`,[list.id]);

@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -13,7 +13,7 @@ const reviewer='20000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
-const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 
 test.describe.configure({mode:'serial'});
@@ -182,8 +182,41 @@ test('through the gate, a list menu act that cannot be made is refused and leave
   const ownBoard=(await call(other.page.request,'POST','boards',{name:'Aleem board'},aleem)).body.id;
   const ownList=(await call(other.page.request,'POST',`boards/${ownBoard}/lists`,{name:'Aleem list'},aleem)).body.id;
   expect((await call(other.page.request,'PATCH',`lists/${ownList}`,{board,position:1},aleem)).body).toEqual({error:'boardInvalid'});
+  // Asked from a board the list is not on (it moved away while the page showed it there): refused, and the page reads again.
+  for(const act of ['copy','move-cards','sort','archive-cards']) {
+   expect(await call(page.request,'POST',`lists/${list}/${act}`,{name:'A',list:shut,by:'name',which:'all',board:elsewhere}),act).toEqual({status:409,body:{error:'changed'}});
+  }
   expect((await activity(page.request,board)).length).toBe(before);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+test('a list does not cross between a board an Administrator asked to delete and a board that stays',async({browser})=>{
+ const aleemId='10000000-0000-0000-0000-000000000003', aleem='/c/aleem/plan/addon';
+ query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true)
+  on conflict (company_id,addon) do update set turned_on=true`);
+ const {context,page}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ // The Add-on deletes a waiting request's boards within seconds: while this session holds the boards table, it waits.
+ const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ try {
+  holding.stdin.write("begin;\nlock table plan_board.boards in row exclusive mode;\nselect 'held';\n");
+  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
+  const old=(await call(page.request,'POST','boards',{name:'Going'},aleem)).body.id;
+  const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},aleem)).body.id;
+  const kept=(await call(page.request,'POST','boards',{name:'Staying'},aleem)).body.id;
+  const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},aleem)).body.id;
+  // The request's cutoff falls between the two boards: the first goes, the second stays.
+  query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleemId}','plan-board',made_at-interval '1 microsecond'
+   from plan_board.boards where id='${kept}'`);
+  expect(await call(page.request,'PATCH',`lists/${oldList}`,{board:kept,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
+  expect(await call(page.request,'PATCH',`lists/${newList}`,{board:old,position:1},aleem)).toEqual({status:409,body:{error:'erasing'}});
+  holding.stdin.end();
+  // Once let go, the Add-on deletes the board asked for, and the list made after the request stays where it was.
+  await expect.poll(()=>query(`select count(*) from plan_board.boards where id='${old}'`).trim(),{timeout:15000}).toBe('0');
+  expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
+ } finally {
+  holding.kill();
+  await context.close();
+ }
 });
 
 // ---------- in the browser ----------
@@ -372,7 +405,9 @@ test('a Viewer opens a collapsed list for themselves alone, and pinned lists sta
  const mine=inside(maker.page);
  await expect.poll(()=>listNames(mine)).toEqual(['Shut','Open','Rest']);
  const [shut,open,rest]=await Promise.all(['Shut','Open','Rest'].map(name=>listOf(mine,name).boundingBox()));
- expect(open!.x-(shut!.x+shut!.width)).toBeLessThan(20);
+ const between=open!.x-(shut!.x+shut!.width);
+ expect(between).toBeGreaterThanOrEqual(0);
+ expect(between).toBeLessThan(20);
  expect(rest!.x).toBeGreaterThanOrEqual(open!.x+open!.width);
  await maker.context.close();
  const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${boardId}`);

@@ -149,10 +149,11 @@
 
     function drawList(list) {
       const over = list.cardLimit != null && list.cards.length > list.cardLimit;
-      const look = { class: `list${list.pinned ? ' pinned' : ''}${list.collapsed ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
+      const folded = list.collapsed && !openedHere.has(list.id);
+      const look = { class: `list${list.pinned ? ' pinned' : ''}${folded ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
       // A collapsed list is a narrow strip with its name and how many cards it holds; pressing it opens it again. A
       // Viewer, who changes nothing on the board, opens it for themselves alone.
-      if (list.collapsed && !openedHere.has(list.id)) {
+      if (folded) {
         const strip = el('li', look,
           el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
             onclick: () => { if (dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
@@ -389,7 +390,7 @@
     /** A copy of a list, by the name given, right after it, with its cards; it is on the page once saved. */
     function copyList(list, name) {
       draw(`[data-list="${list.id}"] .list-menu-button`);
-      write('POST', () => `lists/${list.id}/copy`, { name }).then(made => {
+      write('POST', () => `lists/${list.id}/copy`, { name, board: boardId }).then(made => {
         if (!made) return;
         const copy = { ...made };
         delete copy.spreadOut;
@@ -406,31 +407,28 @@
       target.cards.push(...cards);
       draw(`[data-list="${target.id}"] .list-menu-button`);
       warnPast(target);
-      write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id })).then(made => {
+      write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id, board: boardId })).then(made => {
         if (!made) return;
         inSavedOrder(target, made.cards);
       });
     }
     /**
      * The cards a write answered with, given their saved positions and put in that order among the places they hold on
-     * the page; a card added or moved there meanwhile keeps its own place. The answered cards may be in another list by
-     * now: each is put in order where it is.
+     * the page; a card added or moved there meanwhile keeps its own place. A card moved out of the list meanwhile is left
+     * where it went: its later move, not this answer, says where it is.
      */
     function inSavedOrder(list, answered) {
       const at = new Map(answered.map(one => [one.id, one.position]));
-      for (const one of board.lists) {
-        const slots = one.cards.flatMap((card, index) => at.has(card.id) ? [index] : []);
-        if (!slots.length) continue;
-        for (const index of slots) one.cards[index].position = at.get(one.cards[index].id);
-        const sorted = slots.map(index => one.cards[index]).sort((a, b) => a.position - b.position);
-        slots.forEach((index, n) => { one.cards[index] = sorted[n]; });
-      }
+      const slots = list.cards.flatMap((card, index) => at.has(card.id) ? [index] : []);
+      for (const index of slots) list.cards[index].position = at.get(list.cards[index].id);
+      const sorted = slots.map(index => list.cards[index]).sort((a, b) => a.position - b.position);
+      slots.forEach((index, n) => { list.cards[index] = sorted[n]; });
       draw();
     }
     /** A list's cards sorted by the store, then put on the page in its order. */
     function sortCards(list, by) {
       draw(`[data-list="${list.id}"] .list-menu-button`);
-      write('POST', () => `lists/${list.id}/sort`, { by }).then(made => {
+      write('POST', () => `lists/${list.id}/sort`, { by, board: boardId }).then(made => {
         if (made?.cards.length) inSavedOrder(list, made.cards);
       });
     }
@@ -439,7 +437,7 @@
       const gone = card => which === 'all' || card.complete;
       list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !gone(card)));
       draw(`[data-list="${list.id}"] .list-menu-button`);
-      write('POST', () => `lists/${list.id}/archive-cards`, { which }).then(made => {
+      write('POST', () => `lists/${list.id}/archive-cards`, { which, board: boardId }).then(made => {
         if (!made) return;
         const archived = new Set(made.cards);
         if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
