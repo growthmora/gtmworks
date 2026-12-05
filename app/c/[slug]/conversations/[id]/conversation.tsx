@@ -762,6 +762,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  return <TranscriptMoves box={box} messages={shown.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
+  // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
+  if(preserve.current) preserve.current={height:view.scrollHeight,top:view.scrollTop};
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}

@@ -54,13 +54,14 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
    if(mark.offsetTop<column.scrollTop) column.scrollTop=mark.offsetTop;
    else if(mark.offsetTop+mark.offsetHeight>column.scrollTop+column.clientHeight) column.scrollTop=mark.offsetTop+mark.offsetHeight-column.clientHeight;
   }
-  const turns=[...view.querySelectorAll<HTMLElement>('.turns > li')];
+  // The messages it draws, a live reply among them; not the lines a message's steps add under it (a routine, a Card).
+  const turns=[...view.querySelectorAll<HTMLElement>('.turns > li[data-author]')];
   if(!now.away) seen.current=null;
   else seen.current??={turns:new Set(turns),live:turns.find(turn=>'live' in turn.dataset)};
   setFresh(seen.current?newBelow(seen.current.turns,turns.map(turn=>({key:turn,mine:turn.dataset.author==='person'})),seen.current.live):0);
  };
  // The page's newest measure and landing, for the listeners and frames that outlive a render.
- const latest=useRef<{measure:()=>void,land:(id:number)=>void}>({measure,land:()=>{}});
+ const latest=useRef<{measure:()=>void,land:(id:number)=>void,landsOn:(wait:{id:number,next?:number})=>number}>({measure,land:()=>{},landsOn:wait=>wait.id});
  useEffect(()=>{
   const view=box.current; if(!view) return;
   let asked=0;
@@ -71,9 +72,12 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   soon();
   return ()=>{ view.removeEventListener('scroll',soon); sized.disconnect(); cancelAnimationFrame(asked); };
  },[box]);
- // A jump that waits for the messages before the oldest prompt: it lands once they are drawn and the transcript has kept
- // the reader's place (conversation.tsx's own layout effect, which runs after this one).
- const waiting=useRef<{id:number,drawn:number}|null>(null);
+ // A jump that waits for the messages before the oldest prompt: it lands once they are drawn (the oldest message drawn
+ // is another) and the transcript has kept the reader's place (conversation.tsx's own layout effect, which runs after
+ // this one). `next`: the prompt after it, for a retry's row the page replaces with the original under its own id.
+ const waiting=useRef<{id:number,first?:number,next?:number}|null>(null);
+ const frame=useRef(0);
+ const settle=()=>{ waiting.current=null; cancelAnimationFrame(frame.current); frame.current=0; };
  const land=(id:number)=>{
   const view=box.current; const element=promptAt(id);
   if(!view||!element) return;
@@ -88,15 +92,33 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   const prompt=prompts.find(each=>each.id===id);
   if(prompt) setSaid(c('movesAt',time(prompt),firstLine(prompt)));
  };
- useLayoutEffect(()=>{ latest.current={measure,land}; });
+ // The prompt a waiting jump lands on once the page is read: itself, else the one now drawn just before the prompt after it.
+ const landsOn=(wait:{id:number,next?:number})=>{
+  if(prompts.some(prompt=>prompt.id===wait.id)) return wait.id;
+  const next=wait.next===undefined?prompts.length:prompts.findIndex(prompt=>prompt.id===wait.next);
+  return prompts[next-1]?.id??wait.id;
+ };
+ useLayoutEffect(()=>{ latest.current={measure,land,landsOn}; });
  useLayoutEffect(()=>{
-  const wait=waiting.current; if(!wait||messages.length<=wait.drawn) return;
+  const wait=waiting.current; if(!wait||messages[0]?.id===wait.first) return;
   waiting.current=null;
-  requestAnimationFrame(()=>latest.current.land(wait.id));
+  frame.current=requestAnimationFrame(()=>{ frame.current=0; latest.current.land(latest.current.landsOn(wait)); });
  },[messages]);
+ useEffect(()=>()=>cancelAnimationFrame(frame.current),[]);
+ // Up from the oldest mark: once the marks before it are drawn, the keyboard moves to the one just above, if it is still there.
+ const above=useRef<{within:HTMLElement,selector:string,oldest:HTMLElement}|null>(null);
+ useLayoutEffect(()=>{
+  const up=above.current; if(!up) return;
+  const now=[...up.within.querySelectorAll<HTMLElement>(up.selector)], was=now.indexOf(up.oldest);
+  if(was===0) return;
+  above.current=null;
+  if(was>0&&document.activeElement===up.oldest) now[was-1].focus();
+ },[messages]);
+ // A later jump takes the place of one still waiting.
  const jump=(id:number)=>{
+  settle();
   if(id===prompts[0]?.id&&hasOlder) {
-   const wait={id,drawn:messages.length}; waiting.current=wait;
+   const wait={id,first:messages[0]?.id,next:prompts[1]?.id}; waiting.current=wait;
    void older().then(added=>{ if(!added&&waiting.current===wait) { waiting.current=null; latest.current.land(id); } });
   } else land(id);
  };
@@ -107,14 +129,18 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   seen.current=null; setFresh(0);
  };
 
- // The arrow keys, Home and End move between the marks of the rail or the rows of the sheet; up from the oldest reads the
- // messages before it.
+ // The arrow keys, Home and End move between the marks of the rail or the rows of the sheet, never the thread; up from the
+ // oldest reads the messages before it and moves to the mark just above once it is drawn.
  const moveIn=(event:KeyboardEvent<HTMLElement>,selector:string)=>{
   if(!/^(ArrowDown|ArrowUp|Home|End)$/.test(event.key)) return;
   const items=[...event.currentTarget.querySelectorAll<HTMLElement>(selector)];
   const at=items.indexOf(document.activeElement as HTMLElement); if(at<0) return;
   event.preventDefault();
-  if(event.key==='ArrowUp'&&at===0&&hasOlder) { void older(); return; }
+  if(event.key==='ArrowUp'&&at===0&&hasOlder) {
+   above.current={within:event.currentTarget,selector,oldest:items[0]};
+   void older().then(added=>{ if(!added) above.current=null; });
+   return;
+  }
   const next=event.key==='Home'?0:event.key==='End'?items.length-1:Math.min(items.length-1,Math.max(0,at+(event.key==='ArrowDown'?1:-1)));
   items[next].focus();
  };

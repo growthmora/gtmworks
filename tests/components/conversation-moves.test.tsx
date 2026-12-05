@@ -25,14 +25,17 @@ type Messages = ConversationRecord['messages'];
 let session: Messages = [];
 let pageSize = 1000;
 const reads: number[] = [];
+// A read of an older page waits for this, when a test holds it.
+let held: Promise<void> | null = null;
 const never = () => new Promise<Response>(() => {});
 beforeEach(() => {
- session = []; pageSize = 1000; reads.length = 0;
+ session = []; pageSize = 1000; reads.length = 0; held = null;
  vi.stubGlobal('fetch', async (url: string) => {
   if (url.includes('&intent=usage')) return Response.json({});
   if (!url.includes('&intent=read')) return never();
   const offset = Number(new URLSearchParams(url.slice(url.indexOf('?'))).get('offset') ?? 0);
   reads.push(offset);
+  if (offset && held) await held;
   const end = session.length - offset, start = Math.max(0, end - pageSize);
   return Response.json({ state: 'found', messages: session.slice(start, end), nextOffset: offset + (end - start), hasMore: start > 0 });
  });
@@ -117,6 +120,66 @@ test('pressing a mark scrolls its prompt to just under the head, rings it, makes
  await expect.element(marks.nth(1)).toHaveAttribute('aria-current', 'true');
  await expect.element(marks.nth(4)).not.toHaveAttribute('aria-current');
  await expect.poll(() => screen.container.querySelector('.transcript-pane > [aria-live]')?.textContent).toMatch(/^Your prompt at \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/);
+});
+
+test('a prompt pressed while the messages before the oldest are read is where the view stays once they land', async () => {
+ pageSize = 8;
+ let release = () => {};
+ held = new Promise(resolve => { release = resolve; });
+ const { screen, transcript } = await open(talk(6));
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await marks.first().click();
+ await expect.poll(() => reads).toEqual([0, 8]);
+ await marks.nth(2).click();
+ await expect.poll(() => Math.abs(below(view, 50) - pad), { timeout: landing }).toBeLessThan(1);
+ release();
+ await expect.poll(() => marks.all().length).toBe(6);
+ // Two frames: the one a landing left waiting would take, and one after it.
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+ expect(screen.container.querySelector('.transcript-pane > [aria-live]')?.textContent).toMatch(/Prompt 5: draft part 5/);
+ expect(Math.abs(below(view, 50) - pad), 'kept where it landed, to the whole pixel the page is put back by').toBeLessThanOrEqual(1);
+});
+
+test('up from the oldest mark reads the messages before it and moves to the mark just above, without moving the thread', async () => {
+ pageSize = 8;
+ const { screen, transcript } = await open(talk(6));
+ const view = transcript();
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await expect.poll(() => marks.all().length).toBe(4);
+ const was = below(view, 60);
+ (marks.first().element() as HTMLElement).focus();
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.poll(() => marks.all().length).toBe(6);
+ await expect.element(marks.nth(1)).toHaveFocus();
+ expect(Math.abs(below(view, 60) - was), 'the prompt in view stays where it was').toBeLessThan(1);
+});
+
+// A retry's own row stands for its message while the original is on a page not read yet (#980): once that page is read
+// the original takes its place, under its own id. The jump lands on it.
+test('pressing the oldest prompt lands on it when the page before it replaces a retry\'s row with the original', async () => {
+ await page.viewport(1440, 800);
+ const box = createRef<HTMLDivElement>();
+ const person = (id: number, body: string) => ({ id, author: 'person', body, created_at: at(id % 60) });
+ const agent = (id: number) => ({ id, author: 'agent', body: long(id), created_at: at(id % 60) });
+ const first = [person(99, 'Prompt 3: again'), agent(31), person(40, 'Prompt 4'), agent(41), person(50, 'Prompt 5'), agent(51), person(60, 'Prompt 6'), agent(61)];
+ const read = [person(20, 'Prompt 2'), agent(21), person(30, 'Prompt 3: again'), agent(31), ...first.slice(2)];
+ let older = async () => false;
+ const drawn = (messages: typeof first, hasOlder: boolean) => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
+  <TranscriptMoves box={box} messages={messages} hasOlder={hasOlder} older={() => older()}><div className="transcript" ref={box} style={{ overflowY: 'auto', paddingTop: '20px' }}><div className="transcript__col"><ol className="turns">
+   {messages.map(message => message.author === 'person'
+    ? <li key={message.id} className="turn" data-author="person" data-prompt={message.id} style={{ height: '60px' }}>{message.body}</li>
+    : <li key={message.id} className="turn" data-author="agent" style={{ height: '900px' }}>reply</li>)}
+  </ol></div></div></TranscriptMoves></div></LanguageProvider>;
+ const screen = await render(drawn(first, true));
+ older = async () => { await screen.rerender(drawn(read, false)); return true; };
+ const view = box.current!;
+ scrollTo(view, view.scrollHeight);
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await marks.first().click();
+ await expect.poll(() => marks.all().length).toBe(5);
+ await expect.poll(() => Math.abs(below(view, 30) - 20), { timeout: landing }).toBeLessThan(1);
 });
 
 test('pressing the oldest prompt read so far reads the messages before it, and lands on it', async () => {
@@ -246,7 +309,7 @@ test('scrolled up during a live Turn, the reply being written counts as a new me
  const turn = (key: string, author: 'person' | 'agent') => <li key={key} className="turn" data-author={author} style={{ height: '900px' }}>{key}</li>;
  const drawn = (live: 'none' | 'live' | 'stored') => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
   <TranscriptMoves box={box} messages={[]} hasOlder={false} older={async () => false}><div className="transcript" ref={box} style={{ overflowY: 'auto' }}><div className="transcript__col"><ol className="turns">
-   {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live === 'live' && <li key="live" className="turn" data-author="agent" data-live="" style={{ height: '900px' }}>live</li>}{live === 'stored' && <>{turn('a2', 'agent')}{turn('a3', 'agent')}</>}
+   {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live === 'live' && <li key="live" className="turn" data-author="agent" data-live="" style={{ height: '900px' }}>live</li>}{live === 'stored' && <>{turn('a2', 'agent')}<li key="a2-routine" className="note" data-kind="routine">a routine it made</li>{turn('a3', 'agent')}</>}
   </ol></div></div></TranscriptMoves></div></LanguageProvider>;
  const screen = await render(drawn('none'));
  const view = box.current!;
@@ -256,7 +319,8 @@ test('scrolled up during a live Turn, the reply being written counts as a new me
  await expect.element(screen.getByRole('button', { name: 'Scroll to bottom, 1 new message' })).toBeVisible();
  await expect.poll(() => [...screen.container.querySelectorAll('[aria-live]')].map(region => region.textContent)).toContain('1 new message');
  // Back at the end, then up again while the reply is still being written: it is one they had. Its Turn ends, the stored
- // reply takes the live one's place and one more message lands under it: only that one is new.
+ // reply takes the live one's place (with the line of a routine it made, a step of it, not a message) and one more message
+ // lands under it: only that one is new.
  scrollTo(view, view.scrollHeight);
  await expect.element(screen.getByRole('button', { name: /^Scroll to bottom/ })).not.toBeInTheDocument();
  scrollTo(view, 0);
