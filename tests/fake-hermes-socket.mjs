@@ -74,8 +74,19 @@ export function chatSocket(settings,engine) {
   commands:[...knownCommands],
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
+  // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
+  dropOnSubmit:false,
   epoch:hex(12),rows:0,
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
+  // there, as a turn the Engine began while a socket that came back was still asking what it missed.
+  beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
+  // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
+  failReplay:0,
+  // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
+  beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -101,7 +112,8 @@ export function chatSocket(settings,engine) {
  };
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
- const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,row_id:rowId,timestamp:at()}); return rowId; };
+ // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
+ const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false};
@@ -215,6 +227,8 @@ export function chatSocket(settings,engine) {
    if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
    return ok({server_requests:params.server_requests===true?serverRequests:[]}),true;
   case 'session.create': {
+   const holding=state.beforeCreate; state.beforeCreate=null;
+   if(holding) await holding;
    const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
    if(!engine.hasProfile(profile)) return fail(4064,`Profile '${profile}' does not exist.`),true;
    const now=new Date(); const pad=n=>String(n).padStart(2,'0');
@@ -245,6 +259,7 @@ export function chatSocket(settings,engine) {
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
    const userRowId=push(chat,{role:'user',content:text});
+   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
    ok({status:'streaming',user_row_id:userRowId});
    void play(chat,text);
    return true;
@@ -259,6 +274,9 @@ export function chatSocket(settings,engine) {
   }
   case 'session.interrupt': {
    const chat=chatOf(); if(!chat) return true;
+   // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
+   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
+   chat.queue=[];
    if(chat.running) {
     chat.interrupted=true; chat.steers=[];
     chat.unhold?.();
@@ -292,6 +310,9 @@ export function chatSocket(settings,engine) {
    const live=String(params.session_id??''); const lastSeen=Number(params.last_seen??0);
    if(!Number.isInteger(lastSeen)) return fail(-32602,'invalid params: last_seen must be an integer'),true;
    const chat=state.live.get(live);
+   const hook=state.beforeReplay; state.beforeReplay=null;
+   if(hook&&chat) hook(chat);
+   if(state.failReplay>0) { state.failReplay--; return fail(-32603,'replay failed'),true; }
    const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
    return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }
