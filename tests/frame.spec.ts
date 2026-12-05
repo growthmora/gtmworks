@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { signIn, openNavigation, chooseCompany, openMoreSection } from './sign-in';
 import { idle } from './navigation-measure';
-import { i18n } from '../lib/i18n.mjs';
 import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
@@ -105,14 +104,9 @@ test('an old Card\'s address leads to the board, and a settings page\'s trail le
  await expect(page).toHaveURL(/\/c\/rs-learning\/work\/board$/);
  await page.goto('/c/rs-learning/settings/work');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
- for(const [path,leaf] of [['settings/members','members']]) {
-  await page.goto(`/c/rs-learning/${path}`);
-  const crumbs=page.locator('.topbar [data-slot="breadcrumb"] li:not([role="presentation"])');
-  await expect(crumbs,path).toHaveCount(3);
-  await expect(crumbs.nth(1),path).toHaveText(i18n().t('settings'));
-  await expect(crumbs.nth(2),path).toHaveText(i18n().t(leaf));
-  await expect(crumbs.nth(1).locator('a'),path).toHaveAttribute('href','/c/rs-learning/settings');
- }
+ // The old Members page is Settings › Members (#1351): its address opens there.
+ await page.goto('/c/rs-learning/settings/members');
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
  // Settings > Agents went with the pasted Hermes (#342): its address is not found.
  await page.goto('/c/rs-learning/settings/agents');
  await expect(page.getByRole('heading',{name:'Page not found'})).toBeVisible();
@@ -174,10 +168,10 @@ test('Home has three parts in order and missing sources show unavailable, never 
  await expect(page.locator('.stats strong').first()).toHaveText(String(count));
 });
 
-// Spec #695: the Members page gives nobody an agent role; a Member's rename follows in the work list, and an old role key
+// Spec #695: Settings › Members (#1351) gives nobody an agent role; a Member's rename follows in the work list, and an old role key
 // in the members' change log reads as the plain text it was stored with. The work list reads the Company's Engine's
 // board (#845): its Card, on the fake Engine, is given to the Member in gtmworks's row beside it.
-test('the Members page offers no agent role, the work list follows a rename, and an old role key reads as stored',async({page})=>{
+test('Settings › Members offers no agent role, the work list follows a rename, and an old role key reads as stored',async({page})=>{
  const fake=await laneHermes();
  const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'ready'}).id;
  const person=randomUUID();
@@ -195,11 +189,11 @@ test('the Members page offers no agent role, the work list follows a rename, and
    insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action,before_data,after_data) values (${quote(writer.company_id)},'20000000-0000-0000-0000-000000000001','Omar',${quote(person)},${quote(initialName)},'UPDATE','{"role":"contributor","agent_role":null}','{"role":"contributor","agent_role":"writer"}');
    insert into public.kanban_cards(company_id,task_id,assignee) values (${quote(writer.company_id)},${quote(card)},${quote(person)});
    end $$;`);
-  await page.goto('/c/rs-learning/settings/members');
-  const member=page.locator('.member-row').filter({has:page.locator('strong',{hasText:initialName})});
-  await expect(member.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('contributor');
-  await expect(page.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0);
-  await expect(page.locator('.detail-row').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
+  await page.goto('/c/rs-learning/settings?section=members');
+  const settings=page.getByRole('dialog',{name:'Settings'});
+  await expect(settings.getByRole('combobox',{name:`Member role · ${initialName}`,exact:true})).toHaveValue('contributor');
+  await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
+  await expect(settings.getByRole('region',{name:'Change log'}).getByRole('listitem').filter({hasText:initialName}).filter({hasText:'Agent role: — to writer'})).toHaveCount(1);
   await page.goto('/c/rs-learning/work/list');
   const assigned=page.locator('.table tbody tr').filter({has:page.getByRole('link',{name:'Weekly report for the team',exact:true})});
   // The Assignee's name, beside its first letter as a person's.
@@ -210,11 +204,10 @@ test('the Members page offers no agent role, the work list follows a rename, and
   expect(query(`update public.people set name=${quote(renamed)} where id=${quote(person)} returning name;`)).toContain(renamed);
   await page.reload();
   await expect(assigneeName).toHaveText(renamed);
-  await page.goto('/c/rs-learning/settings/members');
-  const renamedMember=page.locator('.member-row').filter({has:page.locator('strong',{hasText:new RegExp(`^${renamed}$`)})});
-  await renamedMember.getByRole('combobox',{name:"Member role",exact:true}).selectOption('viewer');
-  await renamedMember.getByRole('button',{name:"Save",exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:"Change saved."})).toHaveText("Change saved.");
+  await page.goto('/c/rs-learning/settings?section=members');
+  await settings.getByRole('combobox',{name:`Member role · ${renamed}`,exact:true}).selectOption('viewer');
+  await settings.getByRole('button',{name:`Save · ${renamed}`,exact:true}).click();
+  await expect(settings.getByRole('row').filter({hasText:renamed}).locator('.ta-role')).toHaveText('Viewer');
   expect(JSON.parse(query(`select role from public.members where company_id=${quote(writer.company_id)} and person_id=${quote(person)}`))[0]).toEqual({role:'viewer'});
  } finally {
   query(`do $$ begin

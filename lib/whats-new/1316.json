@@ -1,0 +1,6 @@
+{
+ "issue": 1316,
+ "date": "2026-12-04",
+ "en": { "title": "An image you send shows in your message", "body": "An image you attach to a message in a conversation now shows under your words as a thumbnail that opens, instead of a line naming where the engine keeps it." },
+ "ar": { "title": "الصورة اللي بتبعتها بتظهر في رسالتك", "body": "الصورة اللي بتحطها في رسالة في المحادثة بقت بتظهر تحت كلامك كصورة صغيرة بتتفتح، بدل سطر بيقول المحرك شايلها فين." }
+}

@@ -56,16 +56,16 @@ test('the old all-companies address is not found through the proxy', async ({ pa
 
 test('a server action whose request fails shows an error and reports it', async ({ page }) => {
   watch(page);
-  await signIn(page, 'manager@example.com', '/c/rs-learning/settings/members');
-  await page.route('**/c/rs-learning/settings/members*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await signIn(page, 'manager@example.com', '/c/rs-learning/settings?section=members');
+  await page.route('**/c/rs-learning/settings*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
   // The failed request is reported to the server's log with where it happened, so a live failure can be read from `docker logs`.
   const reported = page.waitForRequest(request => request.url().endsWith('/api/client-errors') && request.postDataJSON()?.source === 'server-action');
-  // A Manager's change of a Viewer's Role, the members page's own server action; the request is aborted, so nothing changes.
-  const viewer = page.locator('.member-row').filter({ has: page.locator('strong', { hasText: /^مشاهد$/ }) });
-  await viewer.getByRole('combobox', { name: 'Member role', exact: true }).selectOption('contributor');
-  await viewer.getByRole('button', { name: 'Save' }).click();
+  // A Manager's change of a Viewer's Role in Settings › Members (#1351), a server action; the request is aborted, so
+  // nothing changes.
+  await page.getByRole('combobox', { name: 'Member role · مشاهد', exact: true }).selectOption('contributor');
+  await page.getByRole('button', { name: 'Save · مشاهد' }).click();
   await expect(alerts(page).first()).toBeVisible({ timeout: 10000 });
-  expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/rs-learning/settings/members' });
+  expect((await reported).postDataJSON()).toMatchObject({ source: 'server-action', path: '/c/rs-learning/settings' });
 });
 
 test('a rejection nobody handled is shown on the page', async ({ page }) => {

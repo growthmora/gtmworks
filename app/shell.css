@@ -7,6 +7,8 @@
 @keyframes gw-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 /* A phone's full sheet rising in: the one search box (#1476). */
 @keyframes gw-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* The speaking bars: a reply read aloud (#1482) and a thinking sound played in Your voice (#1481). */
+@keyframes gw-speak-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
 @keyframes gw-breathe { 0%, 100% { opacity: .9; } 50% { opacity: .3; } }
 @keyframes gw-modal-out { to { opacity: 0; transform: translateY(4px); } }
 /* An answered card settles (design-reference: settle; #138); its key pops and its check draws with the agent face's

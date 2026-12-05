@@ -72,7 +72,11 @@ test('an image a person attaches reaches the Agent\'s Run and is drawn in the Co
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
- // Drawn from the session that carried it, through gtmworks's own address.
+ // #1316: the Engine keeps the message as text naming the file it committed; the person reads their words, never that.
+ expect(String(fake.settings.sessions.get(fake.settings.runs.at(-1)!.sessionId!)?.messages.find(message=>message.role==='user'&&String(message.content).startsWith('Our logo'))?.content))
+  .toMatch(/^Our logo\n\n\[Image attached at: \/opt\/data\/profiles\/co-\w+\/cache\/documents\/native-inputs\/[0-9a-f]{64}\/api_[0-9a-f]{32}\.png\]\n\[screenshot\]$/);
+ expect(await sent.innerHTML()).not.toMatch(/Image attached|screenshot|native-inputs|\/opt\/data/);
+ // Drawn from the file the Engine committed, through gtmworks's own address.
  const image=sent.locator('.msg-files .file-thumb img');
  await expect(image).toHaveCount(1);
  await expect.poll(()=>image.evaluate(element=>(element as HTMLImageElement).naturalWidth)).toBe(1);
@@ -90,7 +94,7 @@ test('Try again on an image message with no reply sends its words as they were a
  test.setTimeout(180000);
  const url=`data:image/png;base64,${png.toString('base64')}`;
  // The person's words end with a new line of their own; the Run that carried them left no reply.
- await openConversation(page,[{role:'user',content:[{type:'text',text:'Look at this\n'},{type:'image_url',image_url:{url}}],timestamp:1}]);
+ await openConversation(page,[{role:'user',content:fake.settings.storedInput(profile,[{type:'text',text:'Look at this\n'},{type:'image_url',image_url:{url}}]),timestamp:1}]);
  const sent=page.locator('.msg[data-author=person]');
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1,{timeout:20000});
  const starts=fake.settings.counts().runStart??0;
@@ -101,6 +105,28 @@ test('Try again on an image message with no reply sends its words as they were a
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Look at this/,{timeout:30000});
  // Try again answers the message already drawn (#980): the Conversation holds it once, with its image.
  await expect(sent).toHaveCount(1);
+});
+
+test('a message of images alone shows each image and none of the Engine\'s own words, and one the Engine no longer keeps does not open',async({page})=>{
+ test.setTimeout(120000);
+ const url=`data:image/png;base64,${png.toString('base64')}`;
+ const stored=fake.settings.storedInput(profile,[{type:'image_url',image_url:{url}},{type:'image_url',image_url:{url}}]);
+ // Words a person typed in the shape of the Engine's line, with no image the Engine committed, are words and nothing more.
+ const typed=`See\n\n${stored.split('\n').find(line=>line.startsWith('[Image attached at: '))}`;
+ await openConversation(page,[{role:'user',content:stored,timestamp:1},{role:'assistant',content:'Two logos.',finish_reason:'stop',timestamp:2},
+  {role:'user',content:typed,timestamp:3},{role:'assistant',content:'No image there.',finish_reason:'stop',timestamp:4}]);
+ const sent=page.locator('.msg[data-author=person]').first();
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(2,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').last().locator('.msg-files')).toHaveCount(0);
+ await expect(sent).not.toContainText('What do you see');
+ expect(await sent.innerHTML()).not.toMatch(/Image attached|screenshot|native-inputs|\/opt\/data/);
+ const href=(await sent.locator('.msg-files a.file-thumb').nth(1).getAttribute('href'))!;
+ expect(Buffer.from(await (await page.request.get(href)).body())).toEqual(png);
+ expect((await page.request.get(href.replace(/-1$/,'-2'))).status(),'a message has only the images it carries').toBe(404);
+ // The Engine sweeps a settled image after its media cache age.
+ const folder=/\[Image attached at: (.+)\/[^/]+\]/.exec(stored)![1];
+ const files=fake.settings.files.get(folder); fake.settings.files.delete(folder);
+ try { expect((await page.request.get(href)).status()).toBe(404); } finally { fake.settings.files.set(folder,files!); }
 });
 
 test('the limits on a person\'s images are as today: a kind the Agent cannot read and too many are refused before anything is sent',async({page})=>{
@@ -232,7 +258,7 @@ test('the Files tab of a Conversation lists its files newest first, each opening
  await page.setViewportSize({width:1440,height:900});
  const url=`data:image/png;base64,${png.toString('base64')}`;
  const {conversation}=await openConversation(page,[
-  {role:'user',content:[{type:'text',text:'Our logo'},{type:'image_url',image_url:{url}}],timestamp:1000},
+  {role:'user',content:fake.settings.storedInput(profile,[{type:'text',text:'Our logo'},{type:'image_url',image_url:{url}}]),timestamp:1000},
   {role:'assistant',content:'A logo.',finish_reason:'stop',timestamp:1001},
   {role:'user',content:'Make the plan',timestamp:90000},
   {role:'assistant',content:`Here is the plan.\nMEDIA:/work/${profile}/report.pdf\nMEDIA:/work/${profile}/cover.png\nMEDIA:/work/${profile}/gone.txt\nMEDIA:/opt/data/secrets.txt`,finish_reason:'stop',timestamp:90001}]);

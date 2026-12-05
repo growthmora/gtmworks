@@ -27,11 +27,9 @@ test('an unknown Role, or an unknown requirement, is never allowed', () => {
 // Screens and lib/ modules ask roleAtLeast, never compare a Role's name by hand. What stays is a fact about a row, an
 // option or a value that is not the reader's Role; each is listed here with its reason, and a new one fails this test.
 const kept = [
- ['app/c/[slug]/[[...section]]/actions.ts', "before?.role==='owner'", 'the last Administrator is not demoted or removed: the row changed is an Administrator'],
- ['app/c/[slug]/[[...section]]/actions.ts', "values.role!=='owner'", 'the last Administrator is not demoted: the Role the row is given'],
- ['app/c/[slug]/[[...section]]/members.tsx', "r!=='owner'", 'the Administrator option of the Role picker: an option, not the reader'],
- ['app/c/[slug]/[[...section]]/members.tsx', "member?.role==='owner'", 'the row being edited is an Administrator, so its Role picker keeps Administrator'],
- ['app/c/[slug]/[[...section]]/members.tsx', "m.role!=='owner'", 'the member row is not an Administrator'],
+ ['app/member-actions.ts', "before.role==='owner'", 'an Administrator who is one no more has their marks taken off: the row changed is an Administrator'],
+ ['app/member-actions.ts', "change.role!=='owner'", 'an Administrator who is one no more: the Role the row is given'],
+ ['app/team-table.tsx', "key!=='owner'", 'the Administrator option of the Role picker: an option, not the reader'],
  ['app/team-table.tsx', "member.role!=='owner'", 'the team table: the row is not an Administrator'],
  ['app/team-table.tsx', "member.role==='owner'", 'the team table marks the Administrator row as seeing every Agent'],
  ['app/agent-empty-chat.tsx', "empty.reader==='owner'", "the empty chat's reader kind ('alone', 'owner', 'member'), not a Role"],

@@ -17,6 +17,7 @@ import { saveVoicePreferences } from './voice-preferences-actions';
 import { voicePreferencesRead } from '@/lib/voice-preferences.mjs';
 import { AccountChoices, DeleteAgent, CompanyName, InviteLink, PendingInviteLinks, AddMember, SettingsTeamTable } from './settings-overlay-client';
 import { EndedInvitations, type TeamEndedInvitation } from './team-table';
+import { MemberChangeLog, type MemberAudit } from './member-change-log';
 import { SettingsIcon } from './settings-icons';
 import { LookRow } from './agent-look-window';
 import PasswordSettings from './password-settings';
@@ -79,6 +80,11 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // Invite links still waiting for their Person (#951), read only for an Administrator: pending_invite_links checks that
  // Role again, and another Role asks for none.
  const links:InviteLink[]=section==='members'&&owner?(((await db.rpc('pending_invite_links',{c:company.id})).data||[]) as unknown as InviteLink[]):[];
+ // The Members' change log (#1351), newest first, for every Member of a Company with a team, as row-level security allows.
+ // A read that fails is null, said as unread rather than as an empty history, and logged.
+ const auditRead=section==='members'&&workMode!=='alone'?await db.from('member_audit').select('id,actor_id,actor_name,person_id,person_name,action,created_at,before_data,after_data').eq('company_id',company.id).order('created_at',{ascending:false}):null;
+ if(auditRead?.error) console.error('Settings: the Members\' change log not read:',company.id,auditRead.error.message||'unknown error');
+ const audit:MemberAudit[]|null=auditRead?(auditRead.error?null:(auditRead.data||[]) as MemberAudit[]):[];
  // Settings → Models draws what gtmworks stores here and reads each part the Engine backs from the browser (#791, ADR
  // 0030; app/settings-models-parts.tsx): the sign-ins, the model choices, the keys, each Provider's models and speech.
  const names=section==='models'?await readProviderNames(db,company.id):{};
@@ -113,7 +119,7 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  // A learned Skill's page (#181) at ?agent=…&skill=…; one this person has no page for opens Learning once read.
  const skillAsked=!!(query.agent&&query.skill);
  const page=section==='company'?<CompanySection t={t} company={company} solo={workMode==='alone'} count={memberCount} owner={owner} ro={ro} readAt={readAt}/>
-  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
+  :section==='members'?<MembersSection t={t} company={company} solo={workMode==='alone'} members={members} ended={ended} links={links} agents={agents} allowed={allowed} candidates={candidates} audit={audit} userId={userId} owner={owner} canManage={canManage} roleNames={roleNames} ro={ro}/>
   :section==='agents'?(agent?<AgentPage t={t} rtl={rtl} slug={slug} company={company.id} userId={userId} personName={personName} agent={agent} tab={tab} status={stateOf(agent.id).state} readAt={readAt} owner={owner} canManage={canManage} canWrite={canWrite} learning={canWrite}/>:<AgentsSection t={t} rtl={rtl} slug={slug} company={company.id} agents={agents} stateOf={agent=>stateOf(agent).state} readAt={readAt} canManage={canManage} canWrite={canWrite} owner={owner}/>)
   :section==='apps'?<AppsSection slug={slug} company={company.id} owner={owner} app={query.app} failed={query.signin==='failed'}/>
   // Voice is the Owner's and the Managers' (#863): pickSection opens it for no other Role, and only the Owner changes it.
@@ -163,9 +169,10 @@ function CompanySection({t,company,solo,count,owner,ro,readAt}:{t:T,company:{id:
  return <><Head title={t('settingsCompany')} info={t('settingsCompanySub')}/>{ro}{name}{mode}{tools}</>;
 }
 
-// The Company's Members on their own page (#612): who is in the team and which Agents each one sees, for an Owner or a
-// Manager; the names and Roles for anyone else; and, for a Company worked alone, the Owner's invitation to the first one.
-function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,userId,owner,canManage,roleNames,ro}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],userId:string,owner:boolean,canManage:boolean,roleNames:Record<string,string>,ro:ReactNode}) {
+// The Company's Members on their own page (#612): who is in the team, which Agents each one sees, and each one's Role and
+// removal (#1351), for an Administrator or a Manager; the names and Roles for anyone else; the change log of the Members for
+// everyone in a team; and, for a Company worked alone, the Owner's invitation to the first one.
+function MembersSection({t,company,solo,members,ended,links,agents,allowed,candidates,audit,userId,owner,canManage,roleNames,ro}:{t:T,company:{id:string,name:string},solo:boolean,members:Member[],ended:TeamEndedInvitation[],links:InviteLink[],agents:Agent[],allowed:Set<string>,candidates:{person_id:string,name:string,company:string}[],audit:MemberAudit[]|null,userId:string,owner:boolean,canManage:boolean,roleNames:Record<string,string>,ro:ReactNode}) {
  const count=members.length;
  const table=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem" info={t('settingsTeamHint')}>{t('settingsMembersAgents')}</Label><div className="ta sov-ta">
   <SettingsTeamTable company={company.id} members={members} ended={ended} links={links} agents={agents} allowed={allowed} userId={userId} owner={owner} candidates={candidates}/>
@@ -179,7 +186,8 @@ function MembersSection({t,company,solo,members,ended,links,agents,allowed,candi
   <InviteLink company={company.id} agents={agents}/><AddMember company={company.id} candidates={candidates} agents={agents}/></>;
  const list=<section className="dp-sec" aria-labelledby="co-h-mem"><Label id="co-h-mem">{t('members')} <span className="muted num">{count}</span></Label>
   <div className="panel-card">{members.map(member=><div className="panel-row" key={member.person_id}><span className="me__av pp-av" aria-hidden="true">{initial(member.people?.name||t('member'))}</span><span className="panel-row__text"><span className="panel-row__t"><bdi>{member.people?.name||t('member')}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="panel-row__d">{roleNames[member.role]||''}</span></span></div>)}</div></section>;
- return <><Head title={t('members')}/>{ro}{solo?invite:canManage?table:list}</>;
+ const names=Object.fromEntries(members.map(member=>[member.person_id,member.people?.name||t('member')]));
+ return <><Head title={t('members')}/>{ro}{solo?invite:<>{canManage?table:list}<MemberChangeLog t={t} audit={audit} names={names}/></>}</>;
 }
 
 
