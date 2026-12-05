@@ -3,7 +3,6 @@ import type { ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import RecentChats from '@/app/recent-chats';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { SidebarSearchProvider } from '@/app/sidebar-search';
 import '@/app/globals.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/home', useSearchParams: () => new URLSearchParams() }));
@@ -11,9 +10,9 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
 
-const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <LanguageProvider language="en"><SidebarSearchProvider>
+const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <LanguageProvider language="en">
  <RecentChats person={person} slug="rs" company={company} chats={chats} lead="Lead"/>
-</SidebarSearchProvider></LanguageProvider>;
+</LanguageProvider>;
 
 // #776: a page whose read of the Conversations failed keeps the ones the sidebar showed; a Company never shown, or another reader, gets no list and a line that says so.
 test('a failed read of the chats keeps the ones shown last for that Company', async () => {

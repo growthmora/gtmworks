@@ -113,7 +113,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **A board like the Hermes Kanban board.** Cards assigned to an Agent or a person ("Assign to me"), Agents claim and move their Cards themselves, and a Card's details cut to the minimum: the board is the Engine's own Kanban board, in the look approved in `design-reference-card/`. [decision 0065, ADR 0026, ADR 0033, #831]
 - ✅ **Archive Cards and Conversations.** One or several, with Undo and an archived filter, and an "All conversations" page. [decision 0065, ADR 0026, #667]
 - 🟡 **Delete and export a Conversation of your own.** From its menu or its row in All conversations a Member downloads it as the Engine exports its session, or deletes it for good after confirming: the Engine's session first, then gtmworks's row with what waited on it, and the Activity log names who and its title. A Run still open, or an Engine that does not answer, deletes nothing and says so. Merged; waiting for the release (#572). [#1261, #1126]
-- ⚪ **Search.** The sidebar's Search says "not available yet". [`lib/navigation.ts` placeholders]
+- 🟡 **Search.** Ctrl K (⌘ K on a Mac), or the sidebar's search button, opens one search box over any page: a person's own Conversations by their titles, the views they may open, the actions and the settings their Role allows, nothing they may not see. Merged; waiting for the release (#572). [#1476, A148]
 - ⚪ **Monthly plan.** A month of Posts with date, pillar, offering, segment and hook, built from the approved Diagnosis and shown as the calendar. [GLOSSARY.md Monthly plan, Post, Pillar; no code in app/ or lib/]
 
 ## 5. Knowledge and skills

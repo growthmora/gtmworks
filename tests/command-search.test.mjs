@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries } from '../lib/command-search.mjs';
+
+const entry = (group, name) => ({ group, id: `${group}:${name}`, name });
+
+test('every word typed must start a word of the name, in any order and letter case', () => {
+ const entries = [entry('conversations', 'Launch-week report'), entry('conversations', 'Relaunch plan'), entry('views', 'Marketing board')];
+ assert.deepEqual(findInBox(entries, 'LAUNCH').items.map(item => item.name), ['Launch-week report']);
+ assert.deepEqual(findInBox(entries, 'rep week').items.map(item => item.name), ['Launch-week report']);
+ assert.deepEqual(findInBox(entries, 'board mark').items.map(item => item.name), ['Marketing board']);
+ assert.deepEqual(findInBox(entries, 'aunch').items, []);
+});
+
+test('results come in four groups in a fixed order, Conversations, Views, Actions, Settings, up to four in each', () => {
+ const entries = [entry('settings', 'Plan settings'), entry('actions', 'Plan a card'), ...[1, 2, 3, 4, 5].map(n => entry('conversations', `Plan ${n}`)), entry('views', 'Plan board')];
+ const found = findInBox(entries, 'plan');
+ assert.deepEqual(found.groups.map(({ group, items }) => [group, items.map(item => item.name)]), [
+  ['conversations', ['Plan 1', 'Plan 2', 'Plan 3', 'Plan 4']],
+  ['views', ['Plan board']],
+  ['actions', ['Plan a card']],
+  ['settings', ['Plan settings']],
+ ]);
+ assert.deepEqual(found.items.map(item => item.name), ['Plan 1', 'Plan 2', 'Plan 3', 'Plan 4', 'Plan board', 'Plan a card', 'Plan settings']);
+ assert.deepEqual(findInBox(entries, 'board').groups.map(({ group }) => group), ['views']);
+});
+
+test('Arabic is found with its marks, tatweel and hamza seats aside', () => {
+ const entries = [entry('conversations', 'مُــهمّة إعلانات ديسمبر')];
+ assert.equal(findInBox(entries, 'اعلانات').items.length, 1);
+ assert.equal(findInBox(entries, 'مهمة دي').items.length, 1);
+ assert.equal(findInBox(entries, 'لانات').items.length, 0);
+});
+
+test('the part of a name a word matched is found in the name as written, for its mark', () => {
+ assert.deepEqual(matchSpan('Launch-week report', 'WEEK'), [7, 11]);
+ assert.deepEqual(matchSpan('Launch-week report', 'eek'), null);
+ assert.deepEqual(matchSpan('Launch-week report', ''), null);
+ // Marks and tatweel inside the matched word are part of it.
+ assert.deepEqual(matchSpan('مُــهمّة إعلانات', 'مهمة'), [0, 8]);
+ assert.deepEqual(matchSpan('مُــهمّة إعلانات', 'اعلا'), [9, 13]);
+});
+
+// The words are the message keys, so a test reads which entry is offered.
+const t = (key, ...values) => values.length ? `${key}(${values.join(',')})` : key;
+const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
+const offered = (role, writer) => boxEntries({ slug: 'acme', role, writer, agents, t });
+const named = (entries, group) => entries.filter(entry => entry.group === group).map(entry => entry.name);
+
+test('an Administrator is offered every view, the Agents, the writing actions and every setting the Role opens', () => {
+ const entries = offered('owner', true);
+ assert.deepEqual(named(entries, 'views'), ['home', 'inbox', 'marketingBoard', 'allConversations', 'numbers', 'activityLog', 'Lead', 'Mira']);
+ assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard', 'plusCommandAgent', 'searchInviteMember']);
+ assert.ok(named(entries, 'settings').includes('settingsToolKeys'));
+ assert.ok(named(entries, 'settings').includes('settingsBackup'));
+ // The install owner's Engine dashboard leaves gtmworks and is never offered here.
+ assert.ok(!named(entries, 'settings').includes('settingsEngineDashboard'));
+ const where = Object.fromEntries(entries.map(entry => [entry.name, entry.href]));
+ assert.equal(where.marketingBoard, '/c/acme/work/board');
+ assert.equal(where.Mira, '/c/acme/chat/mira');
+ assert.equal(where.newChat, '/c/acme/chat');
+ assert.equal(where.plusCommandAgent, '/c/acme/chat?new=agent');
+ assert.equal(where.settingsToolKeys, '/c/acme/settings?section=tools');
+});
+
+test('a Contributor is offered no Administrator setting and no Administrator action', () => {
+ const entries = offered('contributor', true);
+ assert.deepEqual(named(entries, 'actions'), ['newChat', 'newCard']);
+ for (const only of ['settingsToolKeys', 'settingsBackup', 'usage', 'settingsVoicePage']) assert.ok(!named(entries, 'settings').includes(only), only);
+ assert.ok(named(entries, 'settings').includes('settingsAccount'));
+});
+
+test('a Viewer is offered no writing action, and only the settings a Viewer opens', () => {
+ const entries = offered('viewer', false);
+ assert.deepEqual(named(entries, 'actions'), []);
+ assert.deepEqual(named(entries, 'settings'), ['settingsLines', 'agents', 'settingsAccount', 'settingsAboutApp']);
+ assert.ok(named(entries, 'views').includes('home'));
+});
+
+test('a Member whose Role writes but who may not write a Conversation is not offered a new one', () => {
+ assert.deepEqual(named(offered('contributor', false), 'actions'), ['newCard']);
+});
+
+test('Recent holds the three opened last, the latest first, and drops what the Role no longer opens', () => {
+ const conversation = { group: 'conversations', id: 'conversation:c1', name: 'Launch-week report', href: '/c/acme/conversations/c1' };
+ const tools = offered('owner', true).find(entry => entry.id === 'setting:tools');
+ const board = offered('owner', true).find(entry => entry.id === 'view:work/board');
+ const newCard = offered('owner', true).find(entry => entry.id === 'action:new-card');
+ let kept = [];
+ for (const entry of [conversation, tools, board, conversation, newCard]) kept = keepRecent(kept, entry);
+ assert.deepEqual(kept.map(entry => entry.id), ['action:new-card', 'conversation:c1', 'view:work/board']);
+ // A Contributor's pool has no Tool keys: a Recent row of it, kept from another Role, is not shown.
+ const asOwner = keepRecent(keepRecent([], board), tools);
+ assert.deepEqual(recentEntries(asOwner, offered('contributor', true)).map(entry => entry.id), ['view:work/board']);
+ // What is shown is the pool's own entry, in today's words; a kept Conversation is shown as kept.
+ assert.equal(recentEntries([{ ...board, name: 'Old name' }, conversation], offered('owner', true))[0].name, 'marketingBoard');
+ assert.equal(recentEntries([conversation], offered('owner', true))[0].name, 'Launch-week report');
+ // Anything else kept in the browser is not an entry.
+ assert.deepEqual(recentEntries([null, 3, { id: 'conversation:x' }, { group: 'conversations', id: 'conversation:y', name: 'Y', href: 'https://elsewhere.example' }], []), []);
+});

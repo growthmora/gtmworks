@@ -8,9 +8,13 @@ export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&!event.ct
  &&!document.querySelector('dialog[open], [role="dialog"]:not(#sidebar), [role="alertdialog"]');
 
 // The address (path and query) a new chat is opening, whose composer takes the focus once it is drawn and nothing covers it. Asking also
-// tells the frame, which closes the phone drawer as it does for a new page.
-let pendingComposerFocus:string|null=null;
+// tells the frame, which closes the phone drawer as it does for a new page. `words`, when given, are put in that box,
+// unsent: the search box's "Ask Lead about …" (#1476).
+let pendingComposerFocus:string|null=null; let pendingWords='';
 const listeners=new Set<()=>void>();
-export const askComposerFocus=(path:string)=>{ pendingComposerFocus=path; listeners.forEach(listener=>listener()); };
+export const askComposerFocus=(path:string,words='')=>{ pendingComposerFocus=path; pendingWords=words; listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
-export const takeComposerFocus=(path:string)=>{ if(pendingComposerFocus!==path) return false; pendingComposerFocus=null; return true; };
+// The words asked for (an empty string when none), or null when the focus was not asked for this address.
+export const takeComposerFocus=(path:string):string|null=>{ if(pendingComposerFocus!==path) return null; pendingComposerFocus=null; const words=pendingWords; pendingWords=''; return words; };
+// Whether words wait for a composer: the frame then leaves the focus to the composer, which takes the words with it.
+export const composerWordsWaiting=()=>!!pendingWords;

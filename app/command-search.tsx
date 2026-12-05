@@ -1,0 +1,164 @@
+'use client';
+import './command-search.css';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
+import { AgentFace } from '@/components/agent-face';
+import { askComposerFocus } from '@/lib/composer-focus';
+import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries, type BoxEntry, type BoxGroup } from '@/lib/command-search.mjs';
+// The person's own Conversations, read by the Shell's server action (app/all-conversations-actions searchBoxConversations)
+// and handed in, so this client module imports no server code.
+type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
+import { rememberOpener } from './settings-opener';
+
+// The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
+// Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
+// Conversations, the views they may open, the actions their Role may take and the settings pages their Role opens
+// (lib/command-search.mjs), never anything they may not see. The input is a combobox over one listbox: ↑ ↓ move, Enter
+// opens, Esc, Cancel or a press outside close it and give the focus back where it was. It is the browser's modal dialog,
+// so the page behind it is inert and Tab stays inside it. It is drawn on the page's body, so it opens over Settings too,
+// whose overlay makes the workspace inert; a question that holds the whole Shell (first run) keeps the key.
+
+const opens=new Set<()=>void>();
+const subscribe=()=>()=>{};
+// The sidebar's search button opens the same box.
+const openSearchBox=()=>opens.forEach(open=>open());
+export function SearchBoxButton() {
+ const {t}=useI18n();
+ return <button type="button" className="circle-btn" id="btn-search" aria-label={t('search')} title={t('search')} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={openSearchBox}><ShellIcon name="search"/></button>;
+}
+
+const groupLabel:Record<BoxGroup,string>={conversations:'searchGroupConversations',views:'searchGroupViews',actions:'searchGroupActions',settings:'searchGroupSettings'};
+const kindLabel:Record<BoxGroup,string>={conversations:'searchKindConversation',views:'searchKindView',actions:'searchKindAction',settings:'searchKindSetting'};
+// Ctrl K by the key's place, so it also works on an Arabic keyboard (where that key types «ن»).
+const searchKey=(event:KeyboardEvent)=>event.code==='KeyK'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&!event.isComposing;
+
+function Marked({name,words}:{name:string,words:string[]}) {
+ const span=words.length?matchSpan(name,words[0]):null;
+ if(!span) return <>{name}</>;
+ return <>{name.slice(0,span[0])}<mark className="hl">{name.slice(span[0],span[1])}</mark>{name.slice(span[1])}</>;
+}
+
+type Who={slug:string,company:string,person:string,role:string,writer:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>};
+export function CommandSearch(who:Who) {
+ const {slug,company,person,role,writer,agents,conversations:readConversations}=who;
+ const {t}=useI18n(); const router=useRouter();
+ const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
+ const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
+ const [open,setOpen]=useState(false); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(0);
+ const [conversations,setConversations]=useState<BoxConversation[]|null|undefined>(undefined);
+ const [kept,setKept]=useState<BoxEntry[]>([]); const [mac,setMac]=useState(false);
+ const recentKey=`gw-search-recent:${person}:${company}`;
+
+ const show=useCallback(()=>{
+  const dialog=box.current; if(!dialog||dialog.open) return;
+  if(anchor.current?.closest('[inert]:not([data-workspace])')) return;
+  returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  setQuery(''); setSelected(0); setConversations(undefined);
+  try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }
+  setMac(/mac|iphone|ipad/i.test(navigator.platform||navigator.userAgent));
+  dialog.showModal(); setOpen(true);
+  // Read every time it opens, so a Conversation renamed or started a moment ago is found.
+  readConversations(company).then(found=>setConversations(found),()=>setConversations(null));
+ },[company,recentKey,readConversations]);
+ const hide=useCallback(()=>{ box.current?.close(); },[]);
+
+ useEffect(()=>{
+  opens.add(show);
+  const keys=(event:KeyboardEvent)=>{
+   if(!searchKey(event)) return;
+   // gtmworks takes Ctrl K everywhere, the Message box included; pressed again it closes the box.
+   event.preventDefault();
+   if(box.current?.open) hide(); else show();
+  };
+  document.addEventListener('keydown',keys);
+  return ()=>{ opens.delete(show); document.removeEventListener('keydown',keys); };
+ },[show,hide]);
+
+ // The field is drawn once the box is open, and takes the focus then.
+ useEffect(()=>{ if(open) field.current?.focus(); },[open]);
+
+ const pool=useMemo(()=>boxEntries({slug,role,writer,agents,t}),[slug,role,writer,agents,t]);
+ const entries=useMemo(()=>[
+  ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent})),
+  ...pool,
+ ],[conversations,pool,slug]);
+ const wanted=query.trim();
+ const found=useMemo(()=>findInBox(entries,query),[entries,query]);
+ const recent=useMemo(()=>recentEntries(kept,pool),[kept,pool]);
+ const items=wanted?found.items:recent;
+ const current=Math.min(selected,Math.max(0,items.length-1));
+ useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
+
+ const go=(entry:BoxEntry)=>{
+  const next=keepRecent(recent,entry);
+  try { localStorage.setItem(recentKey,JSON.stringify(next)); } catch { /* storage off: Recent stays as it was */ }
+  // Opening something goes there; the focus is the page's, not the button's that opened the box.
+  returnTo.current=null; hide();
+  if(entry.group==='settings') rememberOpener();
+  if(entry.id==='action:new-chat') askComposerFocus(entry.href);
+  router.push(entry.href);
+ };
+ // No result: "Ask Lead about …" starts a new Conversation with the main Agent, the words in its box, unsent.
+ const lead=agents.find(agent=>agent.main)??agents[0];
+ const ask=()=>{ const href=`/c/${slug}/chat`; returnTo.current=null; hide(); askComposerFocus(href,wanted); router.push(href); };
+ const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
+
+ const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
+  onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
+  <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
+  <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
+  <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
+ </div>;
+ let body:ReactNode;
+ let index=0;
+ if(!wanted) body=<>{recent.length>0&&<div role="group" aria-labelledby="pal-recent"><p className="pal__label" id="pal-recent">{t('searchBoxRecent')}</p>
+  {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),entry.line].filter(Boolean).join(' · ')))}</div>}</>;
+ else body=found.groups.map(({group,items:shown})=><div key={group} role="group" aria-labelledby={`pal-g-${group}`}><p className="pal__label" id={`pal-g-${group}`}>{t(groupLabel[group])}</p>
+  {shown.map(entry=>option(entry,index++,entry.line))}</div>);
+
+ const keys=(event:React.KeyboardEvent<HTMLInputElement>)=>{
+  if(event.nativeEvent.isComposing) return;
+  if((event.key==='ArrowDown'||event.key==='ArrowUp')&&items.length) { event.preventDefault(); const n=items.length; setSelected((current+(event.key==='ArrowDown'?1:-1)+n)%n); }
+  else if(event.key==='Home'&&items.length&&!query) { event.preventDefault(); setSelected(0); }
+  else if(event.key==='Enter'&&items[current]) { event.preventDefault(); go(items[current]); }
+ };
+ const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
+ // Esc closes the box alone: a layer under it that closes on Escape (the settings overlay) never sees the key.
+ const dialog=<dialog ref={box} className="gw pal" aria-label={t('search')}
+  onKeyDown={event=>{ if(event.key!=='Escape'||event.nativeEvent.isComposing) return; event.preventDefault(); event.stopPropagation(); hide(); }}
+  onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
+  onMouseUp={event=>{ const outside=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(outside) hide(); }}
+  onClose={()=>{ setOpen(false); setQuery(''); const back=returnTo.current; returnTo.current=null; if(back?.isConnected) back.focus(); }}>
+  {open&&<div className="pal__in-box">
+   <div className="pal__top">
+    <span className="pal__sic" aria-hidden="true"><ShellIcon name="search"/></span>
+    <label className="sr-only" htmlFor="pal-q">{t('search')}</label>
+    <input ref={field} id="pal-q" className="pal__in" type="text" role="combobox" autoComplete="off" spellCheck={false} dir={query?'auto':undefined}
+     aria-expanded={items.length>0} aria-controls="pal-list" aria-autocomplete="list" aria-activedescendant={items.length?`pal-o${current}`:undefined}
+     placeholder={t('searchBoxPlaceholder')} value={query} onChange={event=>{ setQuery(event.target.value); setSelected(0); }} onKeyDown={keys}/>
+    <kbd className="kbd wide-only" aria-hidden="true">{t('searchKeyEscape')}</kbd>
+    <button type="button" className="link-btn pal__cancel" onClick={hide}>{t('cancel')}</button>
+   </div>
+   <div className="pal__body">
+    <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
+    {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
+    {wanted&&!found.items.length&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
+     <div className="pal__acts">{writer&&lead&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',lead.name,wanted)}</span></button>}
+      <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
+    {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
+    <p className="sr-only" role="status">{wanted?(found.items.length?t('searchBoxCount',found.items.length):t('searchNothing',wanted)):''}</p>
+   </div>
+   <div className="pal__foot wide-only" aria-hidden="true">
+    <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd>{t('searchKeysMove')}</span>
+    <span><kbd className="kbd">↵</kbd>{t('searchKeysOpen')}</span>
+    <span><kbd className="kbd">{t('searchKeyEscape')}</kbd>{t('searchKeysClose')}</span>
+    <span className="od-fill"/>
+    <span><kbd className="kbd">{mac?'⌘':t('searchKeyControl')}</kbd><kbd className="kbd">{t('searchKeyK')}</kbd>{t('searchKeysAnywhere')}</span>
+   </div>
+  </div>}
+ </dialog>;
+ return <span ref={anchor} hidden>{browser&&createPortal(dialog,document.body)}</span>;
+}
