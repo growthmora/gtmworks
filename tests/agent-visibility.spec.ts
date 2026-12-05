@@ -75,6 +75,17 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   await openNavigation(member);
   await expect(member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name')).toHaveText(['Lead']);
  } finally { await context.close(); }
+
+ // #1354: each switch is one line of the Activity log and of the Members change log, naming who, for whom and the Agent.
+ await page.goto('/c/rs-learning/log');
+ const lines=page.locator('.lgp-body .lg-row').filter({hasText:'Meta Ads'});
+ await expect(lines.filter({hasText:'hid an agent from مراجع'})).toHaveCount(1);
+ await expect(lines.filter({hasText:'showed an agent to مراجع'})).toHaveCount(1);
+ await expect(lines.first()).toContainText('عمر');
+ await page.goto('/c/rs-learning/settings?section=members');
+ const changes=page.locator('[aria-labelledby=co-h-log] .panel-row').filter({hasText:'Meta Ads'});
+ await expect(changes.filter({hasText:'Hid an agent'})).toContainText('مراجع');
+ await expect(changes.filter({hasText:'Showed an agent'})).toContainText('مراجع');
 });
 
 // #129 (design-reference: .switch, .switch::after): a switch's thumb travels on the spring over 320ms and fades its

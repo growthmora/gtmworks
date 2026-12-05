@@ -6735,7 +6735,8 @@ CREATE FUNCTION public.log_member_action(action text) RETURNS text
     SET search_path TO ''
     AS $$
  select case action when 'INSERT' then 'member_added' when 'UPDATE' then 'member_changed' when 'DELETE' then 'member_removed'
-  when 'GRANT_AGENT' then 'agent_granted' when 'REVOKE_AGENT' then 'agent_revoked' else lower(action) end;
+  when 'GRANT_AGENT' then 'agent_granted' when 'REVOKE_AGENT' then 'agent_revoked'
+  when 'SHOW_AGENT' then 'agent_shown' when 'HIDE_AGENT' then 'agent_hidden' else lower(action) end;
 $$;
 
 ALTER FUNCTION public.log_member_action(action text) OWNER TO postgres;
@@ -6749,9 +6750,9 @@ CREATE FUNCTION public.log_member_change() RETURNS trigger
     SET search_path TO ''
     AS $$
 begin
- insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,agent_id,action,details,source,source_id,created_at)
   values(new.company_id,new.actor_id,public.log_actor_kind(new.company_id,new.actor_id),coalesce(new.actor_name,(select name from public.people where id=new.actor_id)),
-   'member',new.person_id,public.log_member_action(new.action),public.log_member_details(new.person_name,new.before_data,new.after_data),'member_audit',new.id,new.created_at)
+   'member',new.person_id,new.agent_id,public.log_member_action(new.action),public.log_member_details(new.person_name,new.before_data,new.after_data),'member_audit',new.id,new.created_at)
   on conflict (source,source_id) do nothing;
  return null;
 end;
@@ -6771,6 +6772,7 @@ CREATE FUNCTION public.log_member_details(person_name text, before_data jsonb, a
   'person_name',person_name,
   'old_role',before_data->>'role',
   'new_role',after_data->>'role',
+  'agent_name',coalesce(after_data,before_data)->>'agent_name',
   'changed',case when before_data is not null and after_data is not null then
    (select coalesce(jsonb_agg(k order by k),'[]'::jsonb) from jsonb_object_keys(after_data) k where before_data->k is distinct from after_data->k) end));
 $$;
@@ -10521,7 +10523,7 @@ CREATE FUNCTION public.set_agent_visible(c uuid, person uuid, agent uuid, visibl
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare chosen public.hermes_agents; target public.members;
+declare chosen public.hermes_agents; target public.members; changed integer; named jsonb;
 begin
  if visible is null or not public.can_manage_company(c) then raise exception 'agentVisibilityNotAllowed' using errcode='42501'; end if;
  -- A Manager changes only the Agents they see themselves; one hidden from them is not found here either.
@@ -10533,6 +10535,17 @@ begin
  if target.role='owner' then raise exception 'ownerSeesEveryAgent' using errcode='42501'; end if;
  if visible then insert into public.member_agent_access(company_id,person_id,agent_id) values(c,person,agent) on conflict do nothing;
  else delete from public.member_agent_access where company_id=c and person_id=person and agent_id=agent;
+ end if;
+ get diagnostics changed = row_count;
+ if changed>0 then
+  -- The line keeps the Member's Role then: what a Member was at a time is read from their latest line before it
+  -- (was_company_owner_at, record_main_agent_setting, record_main_agent_app), and a line with no Role would read as
+  -- the Role they hold now.
+  named:=jsonb_build_object('agent_id',agent,'agent_name',chosen.name,'role',target.role);
+  insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,agent_id,action,before_data,after_data)
+   values(c,auth.uid(),(select name from public.people where id=auth.uid()),person,(select name from public.people where id=person),agent,
+    case when visible then 'SHOW_AGENT' else 'HIDE_AGENT' end,
+    case when not visible then named end,case when visible then named end);
  end if;
 end;
 $$;
@@ -13153,10 +13166,17 @@ CREATE TABLE public.member_audit (
     action text NOT NULL,
     before_data jsonb,
     after_data jsonb,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    agent_id uuid
 );
 
 ALTER TABLE public.member_audit OWNER TO postgres;
+
+--
+-- Name: COLUMN member_audit.agent_id; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.member_audit.agent_id IS 'The Agent a SHOW_AGENT or HIDE_AGENT line names (#1354), so the line reads only for a Member that Agent is shown to.';
 
 --
 -- Name: member_audit_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -16646,7 +16666,7 @@ CREATE POLICY agent_rules_read ON public.agent_rules FOR SELECT TO authenticated
 -- Name: member_audit audit_read; Type: POLICY; Schema: public; Owner: postgres
 --
 
-CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING (public.is_member(company_id));
+CREATE POLICY audit_read ON public.member_audit FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, agent_id)));
 
 --
 -- Name: channel_agents; Type: ROW SECURITY; Schema: public; Owner: postgres
