@@ -167,7 +167,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const readable=messages.findLast(readAloudable);
  // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
  const ended=messages.findLast((message,index)=>readAloudable(message)&&(!working||messages.slice(index+1).some(later=>!!later.turn&&later.turn!==message.turn)));
- useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at,body:ended.body}:null,latest:readable?.id??null,working});
+ useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at,body:ended.body}:null,latest:readable?.id??null,working,asking:record.asking===true});
  // On a phone, a tap on a reply, or on a person's message, opens the row under it (design-reference-conversation/NOTES.md,
  // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
  const row=useOpenRow();

@@ -66,7 +66,7 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
 type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
 type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language:Language,zone:string|undefined,
  send:(text:string)=>Promise<string|null>,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
-type Call={start:()=>Promise<void>,reply:(ended:Ended)=>void,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
+type Call={start:()=>Promise<void>,reply:(ended:Ended|null)=>void,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
 
 // The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
 // it cannot be opened. One opened after the conversation already ended is let go at once.
@@ -167,6 +167,8 @@ function chainedCall(hooks:Hooks):Call {
    if(over||phase!=='thinking') return;
    quietSound(); quietSound=()=>{};
    detector.reset();
+   // A turn with no reply to say: the panel listens again.
+   if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return; }
    set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
    void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
     if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
@@ -245,6 +247,7 @@ function liveCall(hooks:Hooks):Call {
   },
   reply(ended) {
    if(over||!asking) return;
+   if(!ended) { asking=null; rest(); return; }
    show({agent:ended.body});
    if(asking.delegation) session?.speak(asking.delegation,ended.body);
    else void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''});

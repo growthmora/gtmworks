@@ -91,3 +91,16 @@ test('a person who talks as the conversation opens is heard: speech never counts
   assert.ok(said[0][1] <= 800, 'it starts once the room has been listened to, about 300 ms on');
   assert.equal(feed(detector, at, 0.005, 1500)[0][0], 'end');
 });
+
+test('a person who talks softly as the conversation opens is heard once they pause, and a noisy room is still no turn', () => {
+  const soft = turnDetector({ turnEnd: 1 });
+  const at = { now: 0 };
+  feed(soft, at, 0.05, 500);
+  feed(soft, at, 0.005, 300);
+  const started = feed(soft, at, 0.05, 600);
+  assert.deepEqual(started.map(([heard]) => heard), ['start'], 'soft speech after a pause between words starts a turn');
+
+  const noisy = turnDetector({ turnEnd: 1 });
+  const room = { now: 0 };
+  assert.deepEqual(feed(noisy, room, 0.02, 3000), [], 'steady room noise never starts a turn');
+});

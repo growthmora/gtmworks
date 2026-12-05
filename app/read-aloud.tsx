@@ -213,9 +213,10 @@ let listening:(()=>void)|null=null;
  * it stops. */
 export function dictating(finish:(()=>void)|null) { listening=finish; }
 // A live voice conversation (#1496) takes each new reply of its Conversation as the Agent's side of it, in place of the
-// switch: it says it once, in the panel.
+// switch: it says it once, in the panel. A turn that ends with no reply to say (a question, a card, a failure) is given
+// as `null`, so the conversation listens again.
 export type Ended={id:number,at:string,body:string};
-let conversing:{conversation:string,reply:(ended:Ended)=>void}|null=null;
+let conversing:{conversation:string,reply:(ended:Ended|null)=>void}|null=null;
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
@@ -235,23 +236,29 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
   <button type="button" className="link-btn" onClick={()=>{ chooseSwitch(where,false,c); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
 }
 
-/** With the switch on, each new reply is read as its turn ends, never one already there. `ended` is the newest reply
+/** With the switch on, each new reply is read as its turn ends, never one already there. `asking`: the turn waits on the
+ * person's answer to a question. `ended` is the newest reply
  * whose turn has ended, `latest` the newest reply drawn. When the Agent is first seen working, every reply then drawn is
  * known; each ended reply not yet known is read once, and known from then on. So a reply whose turn ends while a later
  * message still waits is read then, and one that only leaves the ended ones a moment (a message being sent has no turn
  * yet) is not read again when it comes back. A newer reply takes over from one being read. */
-export function useReadNewReplies({ended,latest,working}:{ended:Ended|null,latest:number|null,working:boolean}) {
+export function useReadNewReplies({ended,latest,working,asking=false}:{ended:Ended|null,latest:number|null,working:boolean,asking?:boolean}) {
  const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
  // The replies known while the Agent works; undefined while nothing is awaited.
  const known=useRef<Set<number>|undefined>(undefined);
+ // Whether this turn gave a live voice conversation a reply to say.
+ const given=useRef(false);
  const id=ended?.id??null;
  useEffect(()=>{
-  if(!known.current) { if(working) known.current=new Set([latest,id].filter(each=>each!==null)); return; }
+  const live=!!where&&conversing?.conversation===where.conversation;
+  if(!known.current) { if(working) { known.current=new Set([latest,id].filter(each=>each!==null)); given.current=false; } return; }
   if(ended&&!known.current.has(ended.id)) {
    known.current.add(ended.id);
-   if(where&&conversing?.conversation===where.conversation) conversing.reply(ended);
+   if(live) { conversing?.reply(ended); given.current=true; }
    else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   }
+  // A turn that ends, or waits on the person's answer, with no reply given: the live conversation listens again.
+  if((!working||asking)&&live&&!given.current) { conversing?.reply(null); given.current=true; }
   if(!working) known.current=undefined;
- },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[working,id,asking]); // eslint-disable-line react-hooks/exhaustive-deps
 }
