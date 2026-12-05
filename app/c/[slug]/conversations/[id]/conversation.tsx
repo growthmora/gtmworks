@@ -412,7 +412,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
        }
-       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; setThought({text:thoughtSaid,ms:line.ms}); setThinking(true); setWorking(true); }
+       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); setThinking(true); setWorking(true); }
        else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setThinking(false); setWorking(true); }
        else if('asking' in line) {
         const card=line.asking;

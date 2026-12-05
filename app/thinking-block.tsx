@@ -24,7 +24,7 @@ export function ThinkingBlock({thought,live=false,c}:{thought:Thought,live?:bool
  if(!thought.text.trim()) return null;
  if(live) return <div className="think" data-thinking="live">
   <p className="think__live"><ShellIcon name="thought"/><span>{c('activityThinking')}</span></p>
-  <div className="think__body think__body--live" aria-hidden="true"><span>{thought.text}</span></div>
+  <div className="think__body think__body--live" aria-hidden="true" dir="auto"><span>{thought.text}</span></div>
  </div>;
  return <div className="think" data-thinking="done">
   <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={body} onClick={()=>{ setShown(!open); keepThinkingOpen(!open); }}>

@@ -10,7 +10,8 @@ const key='gtmworks:thinking-open';
 const listeners=new Set<()=>void>();
 let unkept:boolean|null=null;
 
-const read=()=>{ try { const kept=localStorage.getItem(key); if(kept!==null) return kept==='1'; } catch { /* not kept */ } return unkept??false; };
+// A press the browser refused to keep outranks what it kept before it.
+const read=()=>{ if(unkept!==null) return unkept; try { return localStorage.getItem(key)==='1'; } catch { return false; } };
 function subscribe(listener:()=>void) {
  listeners.add(listener);
  // Another tab's press is this one's too.

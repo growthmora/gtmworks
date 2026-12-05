@@ -430,3 +430,20 @@ test('a Turn with no reasoning has no thinking, and no time is kept for it',asyn
  assert.equal('thought' in end,false);
  assert.equal(thoughtTime(conversation,end.row),null);
 });
+
+test('thinking played back after the socket dropped keeps its words but no time, which this process cannot know',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nTHINK Thought while nobody listened.\nREPLY after the drop'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ const thoughts=turnEvents(conversation,0).filter(event=>event.kind==='thought');
+ assert.equal(thoughts.map(event=>event.text).join(''),'Thought while nobody listened.\n');
+ assert.ok(thoughts.every(event=>!('ms' in event)));
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ assert.equal('thought' in end,false);
+ assert.equal(thoughtTime(conversation,end.row),null);
+});

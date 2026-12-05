@@ -49,17 +49,18 @@ export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live
 // One element across them, so the first view read does not rise in over "Thinking". A turn that waits behind another
 // person's Run says whom the Agent works for (`working`), after the line.
 const beforeTheRun:LiveView={run:'',steps:[],now:null};
-export function WorkingLine({view,writing,working,agent,face,c,cb}:{view:LiveView|null,writing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
- return <ActivityLine view={view??beforeTheRun} writing={writing} working={working} agent={agent} face={face} c={c} cb={cb}/>;
+// `thinking` (#1487): the model reasons now, after a Step too, so the line says "Thinking" rather than "Writing the reply".
+export function WorkingLine({view,writing,thinking,working,agent,face,c,cb}:{view:LiveView|null,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+ return <ActivityLine view={view??beforeTheRun} writing={writing} thinking={thinking} working={working} agent={agent} face={face} c={c} cb={cb}/>;
 }
 
 // The live line (design-reference: .activity): the working dot, the Agent's face and name, then its step now: the tool
 // and the Engine's preview as the steps list reads them, "Writing the reply" between calls and after the last one, and
 // "Thinking" before the first. Each new step rises in and breathes (`is-swap`); the first does not rise.
-function ActivityLine({view,writing,working,agent,face,c,cb}:{view:LiveView,writing?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
+function ActivityLine({view,writing,thinking=false,working,agent,face,c,cb}:{view:LiveView,writing?:boolean,thinking?:boolean,working?:ReactNode,agent:string,face:string,c:StepsText,cb:StepsBidiText}) {
  const now=view.now;
- const said=now?(now.preview?cb('stepLine',stepName(now.tool,c),now.preview):[<bdi key="tool">{stepName(now.tool,c)}</bdi>]):[c(view.steps.length||writing?'activityWriting':'activityThinking')];
- const key=now?`${view.steps.length}:${now.tool}:${now.preview??''}`:`${view.steps.length}:none`;
+ const said=now?(now.preview?cb('stepLine',stepName(now.tool,c),now.preview):[<bdi key="tool">{stepName(now.tool,c)}</bdi>]):[c((view.steps.length||writing)&&!thinking?'activityWriting':'activityThinking')];
+ const key=now?`${view.steps.length}:${now.tool}:${now.preview??''}`:`${view.steps.length}:${thinking?'thinking':'none'}`;
  const [first]=useState(key);
  return <p className="activity convo-status" role="status" aria-live="polite" data-live>
   <span className="dot dot--working" aria-hidden="true"/><span aria-hidden="true"><AgentFace agent={face} size={16}/></span>
