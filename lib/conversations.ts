@@ -36,10 +36,15 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
 // An Agent's turn its person stopped (#1330) is `stopped`: its words are those it had written by then, if any.
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
+// One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), is `cut`, drawn as a
+// stopped one is.
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
+// An Agent's turn that ended with no reply, stopped (#1330) or cut off (#1408): drawn after the person's message it
+// answered, and no answer to it, so Try again sends that message.
+export const unanswered=(message?:{author?:string,stopped?:true,cut?:true})=>message?.author==='agent'&&!!(message.stopped||message.cut);
 export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_session_id,hermes_agents(connection_id,is_default)';
 // The buttons one person sees on the Engine's open permission request: the choices their role may send (`may`,
 // permission_choices) that the Engine offered, in the reference's order.

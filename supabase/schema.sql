@@ -274,6 +274,23 @@ end $$;
 ALTER FUNCTION public.agent_ask_to_open(conversation uuid, run text, call text, job text) OWNER TO postgres;
 
 --
+-- Name: agent_audience(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.agent_audience(c uuid, agent uuid) RETURNS TABLE(others boolean, everyone boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(bool_or(m.person_id<>auth.uid() and public.agent_visible_to(c,m.person_id,agent)),false),
+  coalesce(bool_and(public.agent_visible_to(c,m.person_id,agent)),false)
+ from public.members m where m.company_id=c and m.removed_at is null
+ -- An Agent the caller does not see, or no Agent of the Company, answers nothing.
+ having public.can_see_agent(c,agent) and exists(select 1 from public.hermes_agents h where h.id=agent and h.company_id=c);
+$$;
+
+ALTER FUNCTION public.agent_audience(c uuid, agent uuid) OWNER TO postgres;
+
+--
 -- Name: agent_change_listed(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -17066,6 +17083,13 @@ GRANT ALL ON FUNCTION public.agent_access_waits(r public.agent_access_requests) 
 
 REVOKE ALL ON FUNCTION public.agent_ask_to_open(conversation uuid, run text, call text, job text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.agent_ask_to_open(conversation uuid, run text, call text, job text) TO service_role;
+
+--
+-- Name: FUNCTION agent_audience(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.agent_audience(c uuid, agent uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.agent_audience(c uuid, agent uuid) TO authenticated;
 
 --
 -- Name: FUNCTION agent_change_listed(change text, setting text); Type: ACL; Schema: public; Owner: postgres
