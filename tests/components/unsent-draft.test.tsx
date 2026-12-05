@@ -185,6 +185,30 @@ test('a message on its way is no draft: leaving mid-send brings none of it back,
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('On its way');
 });
 
+test('a refused message sent again from its restored draft keeps its send key until it is changed', async () => {
+ const send = vi.fn<Send>(async () => 'conversationHermesFailed');
+ let screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Post the launch{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ const first = send.mock.calls[0][1];
+ await expect.poll(kept).toContain('Post the launch');
+ await leave();
+ // The Engine may have started that Run though its answer was lost: sent again unchanged, it is the same message.
+ screen = await box({ place: 'c1', send });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Post the launch');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][1]).toBe(first);
+ // Changed, it is a new message with its own key, after a reload too.
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), ' today');
+ await leave();
+ screen = await box({ place: 'c1', send });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Post the launch today');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(3);
+ expect(send.mock.calls[2][1]).not.toBe(first);
+});
+
 test('a send refused after its box was left keeps its words and files for the next open', async () => {
  let refuse: (failure: string | null) => void = () => {};
  const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
@@ -197,10 +221,14 @@ test('a send refused after its box was left keeps its words and files for the ne
  await expect.poll(kept).toBeNull();
  await leave();
  refuse('conversationFailed');
- await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1).toEqual({ text: 'Left mid-send', files: ['cover.png'] });
- const again = await box({ place: 'c1' });
+ await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1).toMatchObject({ text: 'Left mid-send', files: ['cover.png'] });
+ const again = await box({ place: 'c1', send });
  await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('Left mid-send');
  await expect.element(again.getByText('cover.png')).toBeVisible();
+ // Sent again unchanged, it goes with the key it was first sent with.
+ await again.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][1]).toBe(send.mock.calls[0][1]);
 });
 
 test('a box still open for the person who signed out writes nothing over the next person’s draft', async () => {

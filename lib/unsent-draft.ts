@@ -11,7 +11,9 @@
 // (CodeRabbit on #1575).
 // Every read and write is tried and let go: with storage blocked, nothing is kept and nothing breaks.
 
-export type KeptDraft={text:string,files:string[]};
+// `key` is the send key the words go with: a message refused and kept is sent again unchanged under the key it was first
+// sent with, so a Run the Engine did start is the one replayed (Codex on #1575).
+export type KeptDraft={text:string,files:string[],key?:string};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -51,13 +53,15 @@ export function draftOwnedBy(person:string):boolean {
 export function readDraft(person:string,place:string):KeptDraft|null {
  const kept=readEntry(person).drafts[place];
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
- return kept.text||kept.files.length?{text:kept.text,files:kept.files.filter(name=>typeof name==='string')}:null;
+ if(!kept.text&&!kept.files.length) return null;
+ const files=kept.files.filter(name=>typeof name==='string');
+ return typeof kept.key==='string'&&kept.key?{text:kept.text,files,key:kept.key}:{text:kept.text,files};
 }
-// The words and the attachments' names; an empty box keeps nothing.
-export function keepDraft(person:string,place:string,text:string,files:string[]) {
+// The words, the attachments' names and their send key; an empty box keeps nothing.
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
- if(text||files.length) entry.drafts[place]={text,files}; else delete entry.drafts[place];
+ if(text||files.length) entry.drafts[place]=key?{text,files,key}:{text,files}; else delete entry.drafts[place];
  writeEntry(entry);
 }
 

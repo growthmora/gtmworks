@@ -188,7 +188,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
-  setText(kept.text); setRestored(true); setKeeping(true);
+  // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
+  setText(kept.text); if(kept.key) setKey(kept.key); setRestored(true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -208,7 +209,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
  const sending=busy&&!drawn;
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost]); },[keeping,keepPerson,keepPlace,text,files,sending,lost]);
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],key); },[keeping,keepPerson,keepPlace,text,files,sending,lost,key]);
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
@@ -221,13 +222,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
  const shown=useRef(true);
  useEffect(()=>{ shown.current=true; return ()=>{ shown.current=false; }; },[]);
- function keepRefused(said:string,carried:File[],rest:string) {
+ function keepRefused(said:string,carried:File[],rest:string,sentWith:string) {
   // The browser's drafts now someone else's (another person signed in meanwhile) are theirs: nothing is written over them.
   if(shown.current||!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
   const now=readDraft(keepPerson,keepPlace);
   if(now&&(now.text!==rest||now.files.length)) return;
   const text=rest?`${said}\n${rest}`:said;
-  keepDraft(keepPerson,keepPlace,text,carried.map(file=>file.name));
+  // With words typed after an early Enter beside it, it is no longer the message that was sent, and gets a new key.
+  keepDraft(keepPerson,keepPlace,text,carried.map(file=>file.name),rest?undefined:sentWith);
   void keepDraftFiles(keepPerson,keepPlace,carried);
  }
  const taken=useRef(false);
@@ -324,7 +326,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
+  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest,key); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
