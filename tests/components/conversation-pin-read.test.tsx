@@ -24,7 +24,7 @@ const chats = [
 ];
 const draw = (current?: string) => render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><UnreadTitle/><ToastHost/></LanguageProvider>);
 const mark = vi.mocked(markConversations);
-beforeEach(() => { mark.mockClear(); document.title = 'gtmworks'; });
+beforeEach(() => { mark.mockClear(); mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats })); document.title = 'gtmworks'; });
 
 test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
  const screen = await draw();
@@ -79,4 +79,16 @@ test('Mark all as read reads every unread Conversation the list shows, 500 at a 
  await expect.element(screen.getByText('501 marked as read')).toBeVisible();
  expect(mark.mock.calls.filter(call => call[1] === 'read' && call[3] === true).map(call => call[2].length)).toEqual([500, 1]);
  await expect.element(screen.getByRole('button', { name: /Mark all/ })).not.toBeInTheDocument();
+});
+
+test('when one part of Mark all as read fails, the line says how many changed, and Undo puts back those', async () => {
+ const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
+ mark.mockImplementation(async (_company, _kind, chats) => (chats.length === 1 ? { state: 'refused' } : { state: 'done', done: chats }));
+ const screen = await render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
+ await expect.element(screen.getByText("500 changed; the rest didn't. Try again.")).toBeVisible();
+ await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();
+ mark.mockClear();
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(mark.mock.calls.map(call => [call[1], call[2].length, call[3]])).toEqual([['read', 500, false]]);
 });

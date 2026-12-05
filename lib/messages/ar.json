@@ -1706,6 +1706,7 @@
   "conversationMarkedReadToast": "اتعلّمت إنها اتقرت",
   "conversationsMarkedReadToast": "{0} اتعلّموا إنهم اتقروا",
   "conversationMarkFailed": "متغيّرتش. جرّب تاني.",
+  "conversationsPartlyMarked": "{0} اتغيّروا، والباقي متغيّرش. جرّب تاني.",
   "conversationsUnread": "{0} متقريتش",
   "conversationsMarkAllRead": "علّم الكل إنه اتقرا",
   "conversationsMarkAllReadNamed": "علّم الـ{0} إنهم اتقروا",

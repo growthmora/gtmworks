@@ -81,6 +81,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
+ // Undo puts back exactly the Conversations that changed.
+ const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
  // The action takes 500 at a time (markConversations), so a longer list goes in parts; a part that fails says so, and
  // the ones that changed stay changed and are what Undo puts back.
  const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
@@ -90,10 +92,11 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
    if(answer?.state==='done') done.push(...answer.done); else failed=true;
   }
   if(done.length) { mark(done,kind==='pin'?{pinned:on}:{unread:!on}); refresh?.(); }
-  if(failed) { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
+  // Nothing changed: say so. Some changed: say how many, with Undo for those; the caller's own line is not said.
+  if(failed&&!done.length) { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
+  if(failed) { toast(t('conversationsPartlyMarked',done.length),{icon:'x',action:undo(done,kind,!on)}); return null; }
   return done;
  };
- const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
  const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
