@@ -164,6 +164,9 @@ test('through the gate, a list menu act that cannot be made is refused and leave
   // An archived list is out of the board: none of its menu's acts reach it, and it is not moved to another board.
   for(const act of ['copy','move-cards','sort','archive-cards']) expect((await call(page.request,'POST',`lists/${shut}/${act}`,{name:'A',list,by:'name',which:'all'})).status,act).toBe(404);
   expect((await call(page.request,'PATCH',`lists/${shut}`,{board:elsewhere,position:1})).status).toBe(404);
+  for(const body of [{colour:'teal'},{collapsed:true},{pinned:true},{cardLimit:3},{watching:true}]) {
+   expect((await call(page.request,'PATCH',`lists/${shut}`,body)).status,JSON.stringify(body)).toBe(404);
+  }
   // A Viewer reads and changes nothing; another Company's Member reaches nothing, nor moves a list to this Company's board.
   for(const act of ['copy','move-cards','sort','archive-cards']) {
    expect(await call(viewer.page.request,'POST',`lists/${list}/${act}`,{name:'Mine',list:shut,by:'name',which:'all'}),act).toEqual({status:403,body:{error:'readOnly'}});

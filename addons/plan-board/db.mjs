@@ -226,6 +226,8 @@ export function boardStore(url) {
    } else {
     list=await lockedList(db,by,listId);
     if(!oneChange) throw new Refused(400,'oneChange');
+    // An archived list is out of the board: it is renamed, placed or restored, and nothing on its menu reaches it.
+    if(list.archivedAt&&!['name','position','archived'].includes(field)) throw notFound();
    }
    const about={board:list.board,list:list.id};
    /** @type {Array<{id:string,position:number}>|null} */
