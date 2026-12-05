@@ -216,7 +216,8 @@
         const at = composer.after;
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const previous = list.cards[index - 1], next = list.cards[index];
-        const card = { id: `pending-${++pending}`, list: list.id, name };
+        // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
+        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, dueComplete: false, repeat: null, reminder: null, members: [], labels: [] };
         list.cards.splice(index, 0, card);
         if (at !== 'end') composer.after = card.id;
         draft = '';
@@ -335,13 +336,17 @@
     let opened = null, popover = null, editing = null, search = '', windowKept = null;
     let colourBlind = boardPage.classList.contains('colour-blind');
     const cardOf = id => { for (const list of board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
-    const address = path => { history.pushState({ planBoard: true }, '', new URL(path, document.baseURI)); dispatchEvent(new Event('planboard:address')); };
+    const address = (path, replace = false) => {
+      history[replace ? 'replaceState' : 'pushState']({ planBoard: true }, '', new URL(path, document.baseURI));
+      dispatchEvent(new Event('planboard:address'));
+    };
 
-    function openCard(id, { push = true } = {}) {
+    /** Opens a card at its address: a new entry in the history, or in place of the one open (the arrows), so Back closes it. */
+    function openCard(id, { push = true, replace = false } = {}) {
       if (!cardOf(id) || id.startsWith('pending-')) return;
       if (!opened) windowKept = document.activeElement;
       opened = id; popover = null; editing = null; search = '';
-      if (push) address(`c/${id}`);
+      if (push) address(`c/${id}`, replace);
       drawCard();
       cardWindow.querySelector('.card-window').focus();
     }
@@ -354,20 +359,30 @@
       const front = canvas.querySelector(`[data-card="${was}"]`);
       (front ?? (windowKept?.isConnected ? windowKept : null))?.focus();
     }
-    // Back and forward walk the cards opened and the board between them.
+    // Back and forward walk the cards opened from the board and the board between them; the arrows walk in place.
     addEventListener('popstate', () => {
       const at = /\/c\/([0-9a-f-]{36})$/i.exec(location.pathname);
       if (at) openCard(at[1].toLowerCase(), { push: false }); else closeCard(false);
       dispatchEvent(new Event('planboard:address'));
     });
 
-    /** A change to the open card: drawn at once, then saved; the saved card's fields are put back as the store has them. */
-    function saveCard(card, path, method, body) {
-      drawCard();
+    /**
+     * A change to the open card: drawn at once, then saved. The card's fields are put back as the store has them only from
+     * the answer to its last change still waiting: an earlier answer does not know of the changes made after it, and
+     * would undo them on the page. A form open in a popover (the dates, the move, a label being made or edited) is not
+     * drawn again under the person's hands; the card behind it is, once the form closes.
+     */
+    const changing = new Map();
+    const redraw = () => { if (popover !== 'dates' && popover !== 'move' && !editing) drawCard(); };
+    function saveCard(card, path, method, body, { draw: now = true } = {}) {
+      if (now) drawCard();
+      changing.set(card, (changing.get(card) ?? 0) + 1);
       return write(method, () => `cards/${card.id}${path}`, body).then(made => {
-        if (!made) return;
+        const left = changing.get(card) - 1;
+        if (left) changing.set(card, left); else changing.delete(card);
+        if (!made || left) return;
         for (const field of ['name', 'start', 'due', 'dueComplete', 'repeat', 'reminder', 'members', 'labels']) card[field] = made[field];
-        drawCard();
+        redraw();
       });
     }
     function toggleMember(card, person) {
@@ -388,10 +403,12 @@
     const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
     boardPage.append(cardWindow);
 
+    /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
+    const behind = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };
     function drawCard() {
-      if (!opened || !board) { cardWindow.hidden = true; cardWindow.replaceChildren(); return; }
+      if (!opened || !board) { cardWindow.hidden = true; cardWindow.replaceChildren(); behind(false); return; }
       const found = cardOf(opened);
-      if (!found) { cardWindow.hidden = true; return; }
+      if (!found) { cardWindow.hidden = true; behind(false); return; }
       const { card, list } = found;
       // Focus inside the card stays on the control drawn in its place, or else on the card itself.
       const hadFocus = cardWindow.contains(document.activeElement);
@@ -431,6 +448,7 @@
         head, title, el('div', { class: 'card-fields' }, members, labels, dates), actions, popover && drawPopover(card, list));
       cardWindow.replaceChildren(box);
       cardWindow.hidden = false;
+      behind(true);
       if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || box).focus();
       const searchInput = box.querySelector('.popover input[type="search"]');
       if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
@@ -442,11 +460,14 @@
       const colour = colourOf(label.colour);
       return el('span', { class: `chip label pattern-${colour.hue}`, dir: 'auto', style: `--label: ${colour.value}; --ink: ${colour.ink}`, title: labelText(label), ...extra }, label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
     }
+    // The person's settings are saved one after another, in the order they were changed, so the last change is the one kept.
+    let settingsSaved = Promise.resolve();
     function colourBlindSwitch() {
       return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: colourBlind, 'data-focus': 'colour-blind', onchange: event => {
         colourBlind = event.target.checked;
         boardPage.classList.toggle('colour-blind', colourBlind);
-        api('PUT', 'me/settings', { colourBlind }).catch(() => say(t('saveFailed')));
+        const value = colourBlind;
+        settingsSaved = settingsSaved.then(() => api('PUT', 'me/settings', { colourBlind: value })).catch(() => say(t('saveFailed')));
       } }), t('colourBlind'));
     }
 
@@ -462,7 +483,8 @@
           card.name = name;
           const front = canvas.querySelector(`[data-card="${card.id}"]`);
           if (front) { front.textContent = name; front.setAttribute('aria-label', t('openCard', name)); }
-          saveCard(card, '', 'PATCH', { name });
+          // Saved without drawing the card again now: the control the person pressed to leave the title still gets the press.
+          saveCard(card, '', 'PATCH', { name }, { draw: false });
         } else text.value = card.name;
       };
       text.addEventListener('keydown', event => {
@@ -481,7 +503,7 @@
       if (card.due) {
         parts.push(el('p', { class: 'due' },
           canChange ? el('input', { type: 'checkbox', checked: card.dueComplete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
-            onchange: event => { card.dueComplete = event.target.checked; saveCard(card, '', 'PATCH', { dueComplete: card.dueComplete }); } }) : null,
+            onchange: event => { const due = card.due; card.dueComplete = event.target.checked; saveCard(card, '', 'PATCH', { dueComplete: card.dueComplete, due }); } }) : null,
           el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(card.due),
           card.dueComplete ? el('span', { class: 'badge done', text: t('complete') }) : new Date(card.due) < new Date() ? el('span', { class: 'badge overdue', text: t('overdue') }) : null));
         if (card.repeat) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('repeat')} ` }), repeatWords[card.repeat]));
@@ -542,9 +564,9 @@
               if (!made) return;
               for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
               label.id = made.id;
-              drawCard();
+              redraw();
             });
-            write('POST', () => `cards/${card.id}/labels`, () => ({ label: label.id })).then(made => { if (made) { card.labels = made.labels; drawCard(); } });
+            write('POST', () => `cards/${card.id}/labels`, () => ({ label: label.id })).then(made => { if (made && !changing.has(card)) { card.labels = made.labels; redraw(); } });
           }
           back();
         };
@@ -619,10 +641,16 @@
         saveCard(card, '', 'PATCH', { dates: { ...dates, zone } });
         cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
       };
+      // A date whose controls were left as they were keeps the instant it has, so saving from another time zone (or in
+      // the hour a clock reads twice) moves nothing; one set or changed is read on this browser's clock.
+      const shown = { startDay: startDay.value, dueDay: dueDay.value, dueTime: dueTime.value };
       const asked = () => {
-        const dueAt = dueOn.checked && dueDay.value ? new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString() : null;
+        const dueAt = !dueOn.checked || !dueDay.value ? null
+          : card.due && dueDay.value === shown.dueDay && dueTime.value === shown.dueTime ? card.due
+            : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString();
         return {
-          start: startOn.checked && startDay.value ? new Date(`${startDay.value}T00:00`).toISOString() : null,
+          start: !startOn.checked || !startDay.value ? null
+            : card.start && startDay.value === shown.startDay ? card.start : new Date(`${startDay.value}T00:00`).toISOString(),
           due: dueAt,
           repeat: dueAt && repeat.value ? repeat.value : null,
           reminder: dueAt && reminder.value !== '' ? Number(reminder.value) : null,
@@ -641,8 +669,21 @@
         el('button', { type: 'button', text: t('remove'), onclick: () => save({ start: null, due: null, repeat: null, reminder: null }) })));
     }
 
+    /** Tab and Shift+Tab go round the open card's controls, its open popover's among them: focus does not leave it while it is open. */
+    function keepFocusIn(event) {
+      const box = cardWindow.querySelector('.card-window');
+      const stops = [...box.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
+        .filter(one => !one.disabled && one.getClientRects().length);
+      if (!stops.length) { event.preventDefault(); return; }
+      const first = stops[0], last = stops[stops.length - 1];
+      if (event.shiftKey ? event.target === first || event.target === box : event.target === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    }
     /** The open card's keys: Escape closes it, Space joins or leaves it, and the arrows go to the previous or next card of its list. */
     function cardKeys(event, card, list) {
+      if (event.key === 'Tab') return keepFocusIn(event);
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Escape') { event.preventDefault(); if (popover) { popover = null; editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); } else closeCard(); return; }
       if (event.target.closest('input, textarea, select, .popover')) return;
@@ -651,7 +692,7 @@
       if (!step) return;
       const next = list.cards[list.cards.indexOf(card) + step];
       event.preventDefault();
-      if (next && !next.id.startsWith('pending-')) { opened = null; openCard(next.id); }
+      if (next && !next.id.startsWith('pending-')) openCard(next.id, { replace: true });
     }
 
     // On the board: Space on a card front (with focus or under the pointer) joins or leaves it; the arrows go from a card

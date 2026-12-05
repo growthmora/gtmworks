@@ -70,10 +70,10 @@ const labelColumns='id,name,colour';
 const iso=at=>at?at.toISOString():null;
 /** A card row with its dates as the API sends them. @param {any} card */
 const cardOf=card=>({...card,start:iso(card.start),due:iso(card.due)});
-/** A date a person set: an ISO 8601 instant, or null to take it off. @param {unknown} value @param {string} reason */
+/** A date a person set: an ISO 8601 instant with its offset (Z or ±hh:mm, so it names one instant wherever the Add-on runs), or null to take it off. @param {unknown} value @param {string} reason */
 function dateOf(value,reason) {
  if(value===null) return null;
- if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(value)) throw new Refused(400,reason);
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) throw new Refused(400,reason);
  const at=new Date(value);
  if(Number.isNaN(at.getTime())) throw new Refused(400,reason);
  return at;
@@ -364,15 +364,17 @@ export function boardStore(url) {
    * - `{name}`: its title;
    * - `{dates:{start, due, repeat, reminder, zone}}`: its dates as the dates popover saves them, all four at once, each
    *   one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in;
-   * - `{dueComplete}`: its due date marked done or not. A repeating card marked done is not left done: its due date
-   *   (and its start, by as much) moves to the next one, written as `card.repeated`.
+   * - `{dueComplete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
+   *   done is not left done: its due date (and its start, by as much) moves to the next one, written as `card.repeated`.
+   *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
+   *   answer) changes nothing, so no occurrence is skipped.
    * A card in an archived list is out of the board, and is not changed.
-   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,dueComplete?:unknown}} body
+   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,dueComplete?:unknown,due?:unknown}} body
    */
   changeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
    const card=await lockedCard(db,by,cardId);
    const asked=['position','name','dates','dueComplete'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
-   if(asked.length!==1||(body.list!==undefined&&asked[0]!=='position')) throw new Refused(400,'oneChange');
+   if(asked.length!==1||(body.list!==undefined&&asked[0]!=='position')||(body.due!==undefined&&asked[0]!=='dueComplete')) throw new Refused(400,'oneChange');
    const about=aboutCard(card);
    if(body.name!==undefined) {
     const name=nameOf(body.name,16384);
@@ -389,7 +391,8 @@ export function boardStore(url) {
    if(body.dueComplete!==undefined) {
     if(typeof body.dueComplete!=='boolean') throw new Refused(400,'dueCompleteInvalid');
     if(!card.due_at) throw new Refused(400,'dueMissing');
-    if(body.dueComplete===card.due_complete) return cardRead(db,card.id);
+    const seen=dateOf(body.due??'','dueInvalid');
+    if(body.dueComplete===card.due_complete||seen?.getTime()!==card.due_at.getTime()) return cardRead(db,card.id);
     if(body.dueComplete&&card.repeat) {
      const due=nextDue(card.due_at,card.repeat,card.repeat_zone);
      const start=card.start_at?new Date(card.start_at.getTime()+due.getTime()-card.due_at.getTime()):null;
@@ -493,19 +496,22 @@ export function boardStore(url) {
    * The reminders that came due (#1372), for each Company with boards, each in a transaction that names it: a card with
    * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members. It reaches
    * them as a notification once notifications come (#1377); until then it is recorded. A due date more than a day gone
-   * (a reminder set on an old card, or an Add-on that was stopped) is not reminded of. @returns {Promise<number>} reminders recorded
+   * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
+   * to be done soon, and a day late it is noise. One Company that fails is written to the log and the next ones are
+   * still visited. @returns {Promise<number>} reminders recorded
    */
   async remind() {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
    let recorded=0;
    for(const company of companies) {
-    recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,
       coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.due_complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length);
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+    catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
    }
    return recorded;
   },

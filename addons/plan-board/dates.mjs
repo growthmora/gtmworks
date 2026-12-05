@@ -28,9 +28,10 @@ function instantOf(clock,zone) {
  const asUtc=Date.UTC(clock.year,clock.month-1,clock.day,clock.hour,clock.minute,clock.second,clock.ms);
  /** The zone's offset from UTC at an instant. @param {number} at */
  const offsetAt=at=>{ const read=wallClock(new Date(at),zone); return Date.UTC(read.year,read.month-1,read.day,read.hour,read.minute,read.second,read.ms)-at; };
- // The offsets either side of the time asked: at a guess, at the instant it gives, and half a day before and after.
- const first=asUtc-offsetAt(asUtc);
- const candidates=[...new Set([first,asUtc-offsetAt(first),asUtc-offsetAt(asUtc-12*3600_000),asUtc-offsetAt(asUtc+12*3600_000)])];
+ // Every offset the zone has around the time asked: no zone is more than 14 hours from UTC, so the instants the wall
+ // clock could mean lie within a day either side, and the zone's offset is read every 3 hours across them.
+ const offsets=new Set(Array.from({length:19},(_,step)=>offsetAt(asUtc+(step-9)*3*3600_000)));
+ const candidates=[...offsets].map(offset=>asUtc-offset);
  const reads=candidates.filter(at=>at+offsetAt(at)===asUtc);
  return new Date(reads.length?Math.min(...reads):Math.max(...candidates));
 }

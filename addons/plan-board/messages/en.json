@@ -106,7 +106,7 @@
   "reminderHours": "{0} hours before",
   "reminderDay": "1 day before",
   "reminderDays": "{0} days before",
-  "reminderHint": "Reminders go to the card's members.",
+  "reminderHint": "The reminder is recorded for the card's members; it reaches them once notifications arrive.",
   "startAfterDue": "The start date has to be on or before the due date.",
   "save": "Save",
   "create": "Create",

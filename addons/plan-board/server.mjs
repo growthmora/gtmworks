@@ -21,5 +21,11 @@ const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Era
 // The Plan cards' reminders that came due, recorded within half a minute of their time (db.mjs remind, #1372); the local
 // stack looks every 2 seconds (scripts/web.sh), so its tests need not wait.
 const remindEvery=(Number.parseInt(process.env.PLAN_BOARD_REMIND_SECONDS??'',10)||30)*1000;
-const reminding=setInterval(()=>void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)),remindEvery);
+// One pass at a time: a pass still running when the next is due lets that one go.
+let remindingNow=false;
+const reminding=setInterval(()=>{
+ if(remindingNow) return;
+ remindingNow=true;
+ void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)).finally(()=>{ remindingNow=false; });
+},remindEvery);
 for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

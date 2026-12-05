@@ -14,12 +14,12 @@ const values={
  green:['#bbf7d0','#22c55e','#15803d'],
  yellow:['#fef08a','#eab308','#a16207'],
  orange:['#fed7aa','#f97316','#c2410c'],
- red:['#fecaca','#ef4444','#b91c1c'],
- purple:['#e9d5ff','#a855f7','#7e22ce'],
- blue:['#bfdbfe','#3b82f6','#1d4ed8'],
+ red:['#fecaca','#dc2626','#b91c1c'],
+ purple:['#e9d5ff','#9333ea','#7e22ce'],
+ blue:['#bfdbfe','#2563eb','#1d4ed8'],
  sky:['#bae6fd','#0ea5e9','#0369a1'],
  lime:['#d9f99d','#84cc16','#4d7c0f'],
- pink:['#fbcfe8','#ec4899','#be185d'],
+ pink:['#fbcfe8','#db2777','#be185d'],
  black:['#e5e7eb','#6b7280','#374151'],
 };
 // A plain shade light enough for dark ink.

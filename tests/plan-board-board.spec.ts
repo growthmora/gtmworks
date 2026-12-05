@@ -258,15 +258,19 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   let changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'Africa/Cairo'}))).body;
   expect(changed).toMatchObject({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,dueComplete:false});
   // Marked done, a repeating card's dates move on a week, on Cairo's clock.
-  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true})).body;
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-07T08:30:00.000Z'})).body;
   expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',dueComplete:false});
+  // The same mark again (a second Member who saw that due date, or a retry) names a due date the card no longer has: no
+  // occurrence is skipped.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-07T08:30:00.000Z'})).body;
+  expect(changed).toMatchObject({due:'2027-01-14T08:30:00.000Z',dueComplete:false});
   // Saved again from a browser in another zone with its repeat unchanged, the repeat keeps Cairo's clock.
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'America/New_York'}))).body;
   expect(laneRows(`select repeat_zone from plan_board.cards where id='${card.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
   expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
   // Not repeating, done stays done.
-  expect((await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true})).body.dueComplete).toBe(true);
+  expect((await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true,due:'2027-01-14T08:30:00.000Z'})).body.dueComplete).toBe(true);
   expect((await call(request,'PATCH',`cards/${card.id}`,dates({}))).body).toMatchObject({due:null,reminder:null,dueComplete:false});
   // Each change, newest first, by the Contributor, with its values before and after.
   const entries=(await activity(request,board)).filter(entry=>entry.id>since);
@@ -307,8 +311,8 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   await call(request,'PATCH',`cards/${card.id}`,dates({due:later,reminder:5}));
   await expect.poll(async()=>(await call(request,'GET',`cards/${card.id}/reminders`)).body,{timeout:15000})
    .toEqual([expect.objectContaining({due:later}),expect.objectContaining({due:soon})]);
-  // Refused: a reminder or a repeat without a due date, a start after the due, a repeat without its zone, a colour not
-  // of the thirty, a label of another board, a person not of the Company, two changes at once.
+  // Refused: a reminder or a repeat without a due date, a start after the due, a repeat without its zone, a date without
+  // its offset, a mark of done that names no due date, a colour not of the thirty, a label of another board, a person not of the Company, two changes at once.
   const other=(await call(request,'POST','boards',{name:'Other labels'})).body.id;
   const theirs=(await call(request,'GET',`boards/${other}`)).body.labels[0].id;
   for(const [method,path,body,reason] of [
@@ -317,6 +321,8 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
    ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',repeat:'daily'}),'zoneInvalid'],
    ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',reminder:7}),'reminderInvalid'],
    ['PATCH',`cards/${card.id}`,dates({due:'tomorrow'}),'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T09:00:00'}),'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,{dueComplete:true},'dueInvalid'],
    ['PATCH',`cards/${card.id}`,{name:'A',dueComplete:true},'oneChange'],
    ['POST',`boards/${board}/labels`,{name:'A',colour:'gold'},'colourInvalid'],
    ['POST',`cards/${card.id}/labels`,{label:theirs},'labelInvalid'],
@@ -492,6 +498,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
    const open=inner.getByRole('dialog',{name:'Two drafts'});
    await expect(open).toBeVisible();
+   // The arrows walk in place of the card's address: the browser's back closes the card, and forward opens it again.
+   await page.goBack();
+   await expect(open).toHaveCount(0);
+   await expect(page).toHaveURL(`${frame}/b/${board}`);
+   await page.goForward();
+   await expect(open).toBeVisible();
+   // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
+   await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
+   await page.keyboard.press('Shift+Tab');
+   await expect(open.locator(':focus')).toHaveCount(1);
+   await page.keyboard.press('Tab');
+   await expect(open.getByRole('button',{name:fill(t.moveFromList,'Ideas')})).toBeFocused();
+   await open.focus();
    // Space joins the card; the Members popover adds another and the face removes them.
    await page.keyboard.press(' ');
    await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
@@ -572,8 +591,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const again=inside(page).getByRole('dialog',{name:'Two drafts'});
    await expect(again.locator('.chip.label')).toHaveCount(2);
    await expect(inside(page).locator('#board')).toHaveClass(/colour-blind/);
+   // A title changed and left by pressing Close is saved, and the press closes the card.
+   await again.getByRole('textbox',{name:t.cardTitle}).fill('Two final');
+   const renamed=inside(page).getByRole('dialog',{name:'Two final'});
+   await renamed.getByRole('button',{name:t.closeCard}).click();
+   await expect(renamed).toHaveCount(0);
+   await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"]`)).toHaveText('Two final');
+   await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
    const kinds=(await activity(request,board)).map(entry=>entry.kind);
-   expect(kinds.slice(0,16)).toEqual(['card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+   expect(kinds.slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
     'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
     'card.created','card.created']);
   } finally {

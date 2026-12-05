@@ -255,6 +255,16 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
 });
 
+test('a Plan board label\'s thirty colours each carry their name at AA contrast, 4.5:1 or more (#1372)',async()=>{
+ const { colours } = await import('../addons/plan-board/labels.mjs');
+ assert.equal(colours.length,30);
+ const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
+ for(const colour of colours) {
+  const [a,b]=[light(colour.value),light(colour.ink)];
+  assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,`${colour.name}: ${colour.ink} on ${colour.value}`);
+ }
+});
+
 test('a repeating Plan card\'s next due date is the same time of day in the zone it was set in, a day, a week, a month or a year on (#1372)',async()=>{
  const { nextDue, repeats, reminders } = await import('../addons/plan-board/dates.mjs');
  assert.deepEqual([...repeats],['daily','weekly','monthly','yearly']);
@@ -275,6 +285,8 @@ test('a repeating Plan card\'s next due date is the same time of day in the zone
  // a time they read twice (01:30 when they go back) is the first of the two.
  assert.equal(nextDue(new Date('2027-03-13T07:30:00Z'),'daily','America/New_York').toISOString(),'2027-03-14T07:30:00.000Z');
  assert.equal(nextDue(new Date('2027-11-06T05:30:00Z'),'daily','America/New_York').toISOString(),'2027-11-07T05:30:00.000Z');
+ // East of UTC too: 02:30 in Auckland the morning its clocks go back from 03:00 is the first 02:30, at +13.
+ assert.equal(nextDue(new Date('2027-04-02T13:30:00Z'),'daily','Pacific/Auckland').toISOString(),'2027-04-03T13:30:00.000Z');
  // Without a zone, the clock is UTC's.
  assert.equal(nextDue(new Date('2026-12-03T23:30:00Z'),'daily').toISOString(),'2026-12-04T23:30:00.000Z');
 });
