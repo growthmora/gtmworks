@@ -64,7 +64,7 @@
 .gw .all-convos .lpick { position: relative; display: inline-flex; flex: none; }
 .gw .all-convos .ltool {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding-inline: 8px 10px; border: 0; border-radius: var(--gw-r-full); background: transparent;
-  box-shadow: var(--gw-border-2) 0 0 0 1px inset; font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; cursor: pointer;
+  box-shadow: var(--gw-ring-control); font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; cursor: pointer;
 }
 .gw .all-convos .ltool .gw-icon { width: 14px; height: 14px; }
 .gw .all-convos .ltool[aria-expanded="true"], .gw .all-convos .ltool.is-on { background: var(--gw-bg-active); color: var(--gw-text-1); }
@@ -89,7 +89,7 @@
   font: inherit; font-size: var(--gw-fs-sm); line-height: 1.4; text-align: start; color: var(--gw-text-1); cursor: pointer;
 }
 .gw .all-convos .fopt:focus-visible { background: var(--gw-bg-hover); outline: none; }
-.gw .all-convos .fopt .sel-box { width: 20px; height: 20px; }
+.gw .all-convos .fopt .sel-box { width: 20px; height: 20px; visibility: visible; }
 .gw .all-convos .fopt .sel-box > span { width: 18px; height: 18px; }
 .gw .all-convos .fopt[aria-checked="true"] .sel-box > span { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
 .gw .all-convos .fopt__t { flex: 1 1 0; min-width: 0; }
@@ -100,13 +100,13 @@
 .gw .all-convos .lchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 880px; margin: 0 var(--s8) var(--s4); }
 .gw .all-convos .lchip {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding-inline: 8px 6px; border: 0; border-radius: var(--gw-r-full);
-  background: var(--gw-bg-tertiary); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: pointer;
+  background: var(--gw-bg-tertiary); box-shadow: var(--gw-ring-hairline); font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: pointer;
 }
 .gw .all-convos .lchip .gw-icon { width: 12px; height: 12px; color: var(--gw-text-2); }
 .gw .all-convos .lchips__n { margin-inline-start: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
 .gw .all-convos .lempty {
   display: grid; justify-items: start; gap: 8px; align-self: stretch; max-width: 880px; padding: 16px 12px; border-radius: var(--gw-r-md);
-  background: var(--gw-bg-subtle); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset;
+  background: var(--gw-bg-subtle); box-shadow: var(--gw-ring-hairline);
 }
 .gw .all-convos .lempty__ic { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
 .gw .all-convos .lempty__ic .gw-icon { width: 18px; height: 18px; }
@@ -127,6 +127,8 @@
   /* 44px touch targets on a phone, and a panel no wider than the screen. */
   .gw .all-convos .ltool { position: relative; height: 36px; }
   .gw .all-convos .ltool::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .all-convos .lchip { position: relative; }
+  .gw .all-convos .lchip::before { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .gw .all-convos .fopt, .gw .all-convos .lpop--sort .menu__item { min-height: 44px; }
   .gw .all-convos .lpop--filter, .gw .all-convos .lpop--sort { position: fixed; top: auto; bottom: 8px; inset-inline: 8px; width: auto; max-height: 70vh; }
 }
