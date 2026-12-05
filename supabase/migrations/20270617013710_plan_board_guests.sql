@@ -137,7 +137,7 @@ $$;
 -- whose standing ended. An active Member of the Company is told so and the link stays unused, as for an invite link.
 create or replace function public.claim_invite_link(link_hash text, person uuid, person_name text, language text) returns text
 language plpgsql security definer set search_path='' as $_$
-declare link public.company_links; joined boolean; slug text;
+declare link public.company_links; joined boolean; slug text; began timestamptz;
 begin
  if link_hash is null or link_hash !~ '^[a-f0-9]{64}$' then raise exception 'inviteLinkInvalid' using errcode='55000'; end if;
  select l.* into link from public.company_links l where l.secret_hash=link_hash and l.kind in ('invite','guest') for update;
@@ -161,10 +161,13 @@ begin
   perform pg_advisory_xact_lock(hashtext(link.company_id::text),hashtext(person::text));
   if exists(select 1 from public.members m where m.company_id=link.company_id and m.person_id=person and m.removed_at is null) then
    raise exception 'alreadyMember' using errcode='23505'; end if;
-  insert into public.company_guests(company_id,person_id,link_id) values(link.company_id,person,link.id)
-   on conflict (company_id,person_id) do update set link_id=excluded.link_id,added_at=now(),removed_at=null,removed_by=null
+  -- The standing begins now, once the lock is held, not when this transaction began: a board row written for them while
+  -- it waited is from before their Guest standing, and the Add-on takes them off it (arrived). The link is used then too.
+  began:=clock_timestamp();
+  insert into public.company_guests(company_id,person_id,link_id,added_at) values(link.company_id,person,link.id,began)
+   on conflict (company_id,person_id) do update set link_id=excluded.link_id,added_at=excluded.added_at,removed_at=null,removed_by=null
    where public.company_guests.removed_at is not null;
-  update public.company_links set used_at=now(),used_by=person where id=link.id;
+  update public.company_links set used_at=began,used_by=person where id=link.id;
   insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
    values(link.company_id,person,'person',(select name from public.people where id=person),'member',person,'guest_link_used',
     jsonb_build_object('label',link.label,'person_name',(select name from public.people where id=person),'private','managers'),

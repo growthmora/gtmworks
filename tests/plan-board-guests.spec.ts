@@ -308,7 +308,15 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // were on as a Member is not theirs, and they are taken off it when they arrive.
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.multi}'`);
   const back=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'multi@example.com',role:'observer'})).body.link);
+  // Their claim waits on a lock while a row of their old board is written: the standing begins once the claim holds the
+  // lock, so that row is still from before it.
+  const writing=holding(`select pg_advisory_xact_lock(hashtext('${company}'),hashtext('${people.multi}')); select pg_sleep(1);
+   update plan_board.members set added_at=clock_timestamp() where person_id='${people.multi}' and board_id='${board}'`,1);
+  await expect.poll(sleeping).toBe(true);
   query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
+  await writing;
+  expect(laneRows(`select g.added_at>m.added_at as after from public.company_guests g join plan_board.members m on m.person_id=g.person_id
+   where g.person_id='${people.multi}' and m.board_id='${board}'`)).toEqual([{after:true}]);
   // Their old board's row 400 microseconds before their Guest standing began, in the same millisecond: still before it.
   query(`update public.company_guests set added_at=date_trunc('milliseconds',added_at)+interval '900 microseconds' where person_id='${people.multi}';
    update public.company_links set used_at=(select added_at from public.company_guests where person_id='${people.multi}') where kind='guest' and used_by='${people.multi}';
