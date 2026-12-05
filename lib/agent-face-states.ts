@@ -1,5 +1,6 @@
 import type { supabase } from './supabase';
 import { heldRoutines } from './running-routines.mjs';
+import { openTurnsOf } from './open-turns.mjs';
 import type { FaceState } from '@/components/face-life';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -31,12 +32,16 @@ const placeOf=(row:Row):FailurePlace|null=>row.failed_conversation?{conversation
 // given (app/sidebar-live). The Routines each Agent's profile runs now (#1035) are the web server's held answer for the
 // Company, merged in: an Agent whose Routine runs is working unless something waits on the reader, and the database's
 // state says everything else. An answer older than two minutes counts as none (lib/running-routines.mjs).
+// A private Conversation's Turn on the Engine's socket (#1485, ADR 0046) is work as a Conversation's Run is: its row holds
+// no Run, so the Turns this server holds open on the Company's Engine (lib/engine/turns.mjs openTurnsOf) make their
+// Agents working, whoever's Conversation it is, as the database counts every Conversation's Run.
 export async function agentFaceStates(db:Database,company:string,given?:Record<string,unknown>):Promise<{available:boolean,of:(agent:string)=>AgentFace,states:Record<string,AgentFaceState>}> {
  const {data,error}=await db.rpc('agent_face_states',{c:company});
  // Read after the database answers, so an answer that aged out while it read is not counted.
  const routines=given??heldRoutines(company);
+ const turns=new Set(openTurnsOf(company).map(open=>open.agent));
  const faces=new Map(((error?null:data) as Row[]|null||[]).map(row=>{
-  const running=Boolean(routines[row.agent]);
+  const running=Boolean(routines[row.agent])||turns.has(row.agent);
   const state:AgentFaceState=running&&row.state!=='waiting'?'working':row.state;
   return [row.agent,{state,working:running||row.working,waiting:row.waiting,
    failedAt:row.failed_at,failedIn:placeOf(row),lastWorkAt:row.last_work_at,createdAt:row.created_at,wokenAt:row.woken_at} satisfies AgentFace];
