@@ -96,6 +96,17 @@ test('through the gate, a Plan card is moved to another board, copied with the p
    expect(await call(request,'POST',`cards/${two.id}/copy`,body)).toEqual(refused);
   }
   expect(await call(observer.page.request,'POST',`cards/${two.id}/copy`,{name:'X',board:watched,list:watchedList,position:1,keep:[]})).toEqual({status:403,body:{error:'readOnly'}});
+  // Its checklists (#1374) are a part a copy keeps, to another board too, each item ticked or not as it is.
+  const steps=(await call(request,'POST',`cards/${two.id}/checklists`,{name:'Steps'})).body.made.id as string;
+  const draft=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+  await call(request,'POST',`checklists/${steps}/items`,{name:'Send'});
+  await call(request,'PATCH',`items/${draft}`,{checked:true});
+  const listed=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two with steps',board:to,list:doing,position:2**50,keep:['checklists']})).body as Card;
+  const copied=cardIn(await contents(request,to),listed.id) as unknown as {checklists:Array<{name:string,items:Array<{name:string,checked:boolean}>}>};
+  expect(copied.checklists.map(one=>({name:one.name,items:one.items.map(item=>({name:item.name,checked:item.checked}))})))
+   .toEqual([{name:'Steps',items:[{name:'Draft',checked:true},{name:'Send',checked:false}]}]);
+  const bare=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two bare',board:to,list:doing,position:2**51,keep:[]})).body as Card;
+  expect((cardIn(await contents(request,to),bare.id) as unknown as {checklists:unknown[]}).checklists).toEqual([]);
 
   // Made a template, and a card made from it is no template; a template is not a mirror's.
   expect((await call(request,'PATCH',`cards/${two.id}`,{template:true})).body.template).toBe(true);
@@ -107,9 +118,9 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   // and votes stay, and it takes that board's next number. Both boards tell of it.
   const moved=await call(request,'PATCH',`cards/${two.id}`,{board:to,list:doing,position:there.position/2});
   expect(moved.status).toBe(200);
-  expect(moved.body).toMatchObject({list:doing,labels:[away.labels[0]],members:[manager,reviewer],voters:[reviewer],due:'2027-03-01T10:00:00.000Z',template:true,number:3});
+  expect(moved.body).toMatchObject({list:doing,labels:[away.labels[0]],members:[manager,reviewer],voters:[reviewer],due:'2027-03-01T10:00:00.000Z',template:true,number:5});
   const read=await contents(request,to);
-  expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Two away','Two','There']);
+  expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Two away','Two','There','Two with steps','Two bare']);
   expect(cardIn(await contents(request,from),two.id)).toBeUndefined();
   const shifted={before:{board:from,list:ideas,position:two.position},after:{board:to,list:doing,position:there.position/2}};
   expect((await activity(request,from)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:ideas,...shifted});

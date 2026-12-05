@@ -205,7 +205,7 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1374)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
@@ -214,7 +214,10 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
   // The list menu's acts (#1380).
   ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
   // The open card's actions (#1379).
-  ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`]]) {
+  ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`],
+  // A card's checklists and their items (#1374).
+  ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
+  ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`]]) {
   const refused=await write(method,path);
   assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
  }

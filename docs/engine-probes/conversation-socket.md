@@ -368,3 +368,23 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
 ```
+
+# 5. The load (#1473)
+
+`sh docs/engine-probes/conversation-socket/load.sh` drives 1, then 4, then 8 Conversations at once through gtmworks's
+own socket holder (`lib/engine/turns.mjs`) on one socket, against the pinned Engine. Each Turn calls `skills_list` and
+the fake model holds its reply 8 s, so the Turns overlap. The measured process is the one listening on 9119, the
+Engine's dashboard (`hermes dashboard`), where the socket's sessions run. Its CPU is its CPU time over the round as a
+share of one core; its memory is its resident set, sampled every 250 ms. Run on 2026-12-05 on a 4-core host:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+host: 4 cores; each Turn calls skills_list and its reply is held 8 s by the fake model
+idle, before any Conversation: memory 204 MiB
+1 at once: 19.9 s, every Turn done; CPU 18.6 % of one core over the round; memory 209 MiB before, 324 MiB at most, 312 MiB 10 s after
+4 at once: 17.1 s, every Turn done; CPU 9.3 % of one core over the round; memory 312 MiB before, 320 MiB at most, 320 MiB 10 s after
+8 at once: 19.3 s, every Turn done; CPU 23.0 % of one core over the round; memory 321 MiB before, 325 MiB at most, 325 MiB 10 s after
+```
+
+The first Turn costs the most: the dashboard loads the agent's code once (about 105 MiB, kept after). Each further
+Conversation adds about 1 to 2 MiB, and 8 Turns at once use under a quarter of one core.

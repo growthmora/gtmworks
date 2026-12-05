@@ -5627,6 +5627,24 @@ $_$;
 ALTER FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) OWNER TO postgres;
 
 --
+-- Name: hold_conversation_session(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) RETURNS boolean
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ with written as (
+  update public.conversations v set hermes_session_id=session
+  where v.id=conversation and v.person_id=person and v.hermes_session_id in (held,session) and session ~ '^[A-Za-z0-9_.:-]{1,200}$'
+   and exists(select 1 from public.members m where m.company_id=v.company_id and m.person_id=person and m.removed_at is null and m.role<>'viewer')
+  returning 1)
+ select exists(select 1 from written);
+$_$;
+
+ALTER FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) OWNER TO postgres;
+
+--
 -- Name: in_channel(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12391,10 +12409,17 @@ CREATE TABLE public.companies (
     name text NOT NULL,
     work_mode text DEFAULT 'team'::text,
     engine_id uuid,
+    conversation_socket boolean DEFAULT false NOT NULL,
     CONSTRAINT companies_work_mode_check CHECK ((work_mode = ANY (ARRAY['alone'::text, 'team'::text])))
 );
 
 ALTER TABLE public.companies OWNER TO postgres;
+
+--
+-- Name: COLUMN companies.conversation_socket; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.companies.conversation_socket IS 'Whether its private Conversations'' Turns run on the Engine''s socket (#1473, ADR 0046): the test Company first.';
 
 --
 -- Name: company_addons; Type: TABLE; Schema: public; Owner: postgres
@@ -19258,6 +19283,13 @@ GRANT ALL ON FUNCTION public.hold_agent_change(c uuid, agent uuid, act text, ski
 
 REVOKE ALL ON FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.hold_conversation_run(conversation uuid, person uuid, run text) TO service_role;
+
+--
+-- Name: FUNCTION hold_conversation_session(conversation uuid, person uuid, held text, session text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) TO service_role;
 
 --
 -- Name: FUNCTION in_channel(ch uuid); Type: ACL; Schema: public; Owner: postgres
