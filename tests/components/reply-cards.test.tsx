@@ -163,6 +163,14 @@ test('an artifact card counts its lines while it is written, then opens the fini
  expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
 });
 
+test('an artifact whose run stopped before its block closed says so, and does not open', async () => {
+ const screen = await render(transcript(talk([sent, reply('Writing it:\n```html plan.html\n<title>Week 2 plan</title>\n<p>Mon</p>')])));
+ const card = screen.getByRole('region', { name: 'Artifact: Week 2 plan' });
+ await expect.poll(() => words(card)).toMatch(/Not finished · 2 lines/);
+ expect(card.getByRole('button', { name: 'Open' }).query()).toBeNull();
+ expect(card.element().querySelector('iframe')).toBeNull();
+});
+
 test('the cards speak Egyptian Arabic', async () => {
  const screen = await render(transcript(talk([sent], { pending: true }), { language: 'ar', live: { view: null, reply: '```html\n<p>1</p>\n<p>2</p>\n<p>3</p>\n<p>4</p>', working: true } }));
  await expect.element(screen.getByText('بيكتب… 4 سطور')).toBeVisible();

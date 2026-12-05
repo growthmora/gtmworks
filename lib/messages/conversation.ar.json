@@ -77,6 +77,7 @@
   "artifactLinesFew": "{0} سطور",
   "artifactLinesMany": "{0} سطر",
   "artifactMeta": "{0} · {1}",
+  "artifactUnfinished": "مكملش · {0}",
   "artifactVersion": "النسخة {0}",
   "artifactVersionShort": "ن{0}",
   "artifactOpen": "افتح",

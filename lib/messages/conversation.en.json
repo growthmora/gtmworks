@@ -77,6 +77,7 @@
   "artifactLinesFew": "{0} lines",
   "artifactLinesMany": "{0} lines",
   "artifactMeta": "{0} · {1}",
+  "artifactUnfinished": "Not finished · {0}",
   "artifactVersion": "Version {0}",
   "artifactVersionShort": "v{0}",
   "artifactOpen": "Open",

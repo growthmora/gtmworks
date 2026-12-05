@@ -49,20 +49,24 @@ function AgentPage({html,title,c,small=false}:{html:string,title:string,c:Text,s
 
 const artifactIcons={page:'page',svg:'image',code:'code'} as const;
 const artifactKinds={page:'artifactPage',svg:'artifactSvg',code:'replyBlockCode'} as const;
-// An artifact: "Generating… N lines" while its block is written, never a guessed share; finished, its name and lines,
+// An artifact: "Generating… N lines" while its block is written, never a guessed share; "Not finished" when its run
+// stopped first; finished, its name and lines,
 // its version in the Conversation, and Open, which draws it inside the card (NOTES: The cards a Turn leaves).
 function ArtifactCard({card,version,writing,c}:{card:Extract<Card,{kind:'artifact'}>,version:number,writing:boolean,c:Text}) {
  const [open,setOpen]=useState(false);
  const id=useId();
  const generating=card.open&&writing;
+ // A run stopped or cut off before the block closed left part of an artifact: it says so, and is never opened as finished.
+ const unfinished=card.open&&!writing;
  const title=card.title||card.name||c(artifactKinds[card.type]);
  const lines=c(...counted('artifactLines',card.lines));
- const meta=generating?<Generating lines={card.lines} c={c}/>:card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
- const end=generating?null:<>
+ const meta=generating?<Generating lines={card.lines} c={c}/>:unfinished?<bdi>{c('artifactUnfinished',lines)}</bdi>
+  :card.name?<bdi>{c('artifactMeta',card.name,lines)}</bdi>:lines;
+ const end=card.open?null:<>
   {version>0&&<span className="tcard__badge" aria-label={c('artifactVersion',version)}>{c('artifactVersionShort',version)}</span>}
   <button type="button" className="tcard__btn" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(!open)}>{c(open?'artifactClose':'artifactOpen')}</button></>;
  return <Frame icon={artifactIcons[card.type]} title={title} meta={meta} end={end} label={c('artifactLabel',title)} kind={`artifact-${card.type}`}>
-  {generating?<Placeholder/>:open&&<div className="tcard__body" id={id}>
+  {generating?<Placeholder/>:open&&!unfinished&&<div className="tcard__body" id={id}>
    {card.type==='page'?<AgentPage html={card.text} title={title} c={c}/>
     :card.type==='svg'?<SvgPicture svg={card.text} alt={title}/>
     :<CodeView text={card.text} c={c}/>}
