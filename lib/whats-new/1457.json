@@ -1,0 +1,6 @@
+{
+ "issue": 1457,
+ "date": "2026-12-04",
+ "en": { "title": "Members’ names stay in view in a wide Members table", "body": "When a team has more agents than fit, the Members table in Settings and the Team dialog keep each member’s name in place while you scroll sideways to an agent’s switches, so you always see whose row you’re on." },
+ "ar": { "title": "أسامي الأعضاء بتفضل باينة في جدول الأعضاء العريض", "body": "لما يكون عند الفريق وكلاء أكتر من اللي يكفّيهم الجدول، جدول الأعضاء في الإعدادات وفي نافذة الفريق بيسيب اسم كل عضو مكانه وانت بتتحرك بالعرض لمفاتيح الوكلاء، فتعرف دايماً انت في صف مين." }
+}
