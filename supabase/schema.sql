@@ -126,7 +126,7 @@ CREATE FUNCTION public.addons_on(c uuid) RETURNS text[]
     SET search_path TO ''
     AS $$
  select coalesce(array_agg(a.addon order by a.addon),'{}') from public.company_addons a join public.install_addons i on i.addon=a.addon
-  where a.company_id=c and a.turned_on and i.version is not null and public.is_member(c);
+  where a.company_id=c and a.turned_on and i.version is not null and (public.is_member(c) or public.is_company_guest(c));
 $$;
 
 ALTER FUNCTION public.addons_on(c uuid) OWNER TO postgres;
@@ -3062,7 +3062,7 @@ CREATE FUNCTION public.claim_invite_link(link_hash text, person uuid, person_nam
 declare link public.company_links; joined boolean; slug text;
 begin
  if link_hash is null or link_hash !~ '^[a-f0-9]{64}$' then raise exception 'inviteLinkInvalid' using errcode='55000'; end if;
- select l.* into link from public.company_links l where l.secret_hash=link_hash and l.kind='invite' for update;
+ select l.* into link from public.company_links l where l.secret_hash=link_hash and l.kind in ('invite','guest') for update;
  if not found or link.used_at is not null then raise exception 'inviteLinkUsed' using errcode='55000'; end if;
  if link.cancelled_at is not null then raise exception 'inviteLinkCancelled' using errcode='55000'; end if;
  if link.ends_at<=now() then raise exception 'inviteLinkEnded' using errcode='55000'; end if;
@@ -3076,6 +3076,20 @@ begin
    raise exception 'invalidPerson' using errcode='22023';
   end if;
   insert into public.people(id,name,language) values(person,btrim(person_name),language);
+ end if;
+ if link.kind='guest' then
+  if exists(select 1 from public.members m where m.company_id=link.company_id and m.person_id=person and m.removed_at is null) then
+   raise exception 'alreadyMember' using errcode='23505'; end if;
+  insert into public.company_guests(company_id,person_id,link_id) values(link.company_id,person,link.id)
+   on conflict (company_id,person_id) do update set link_id=excluded.link_id,added_at=now(),removed_at=null,removed_by=null
+   where public.company_guests.removed_at is not null;
+  update public.company_links set used_at=now(),used_by=person where id=link.id;
+  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+   values(link.company_id,person,'person',(select name from public.people where id=person),'member',person,'guest_link_used',
+    jsonb_build_object('label',link.label,'person_name',(select name from public.people where id=person),'private','managers'),
+    'company_links',nextval('public.company_link_log_seq'),now());
+  select c.slug into slug from public.companies c where c.id=link.company_id;
+  return slug;
  end if;
  insert into public.members(company_id,person_id,role) values(link.company_id,person,link.role::public.member_role)
   on conflict (company_id,person_id) do update set role=excluded.role,removed_at=null
@@ -5297,6 +5311,23 @@ end $_$;
 ALTER FUNCTION public.guard_shared_space_agent() OWNER TO postgres;
 
 --
+-- Name: guest_companies(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.guest_companies() RETURNS TABLE(id uuid, slug text, name text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select c.id,c.slug,c.name from public.company_guests g join public.companies c on c.id=g.company_id
+  join public.company_addons a on a.company_id=c.id and a.addon='plan-board' and a.turned_on
+  join public.install_addons i on i.addon=a.addon and i.version is not null
+ where g.person_id=auth.uid() and g.removed_at is null
+ order by c.name,c.slug;
+$$;
+
+ALTER FUNCTION public.guest_companies() OWNER TO postgres;
+
+--
 -- Name: hand_turn_message(text, text, text, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -5706,7 +5737,7 @@ CREATE FUNCTION public.invite_link_member(link_hash text, person uuid) RETURNS b
  select exists(
   select 1 from public.company_links l
   join public.members m on m.company_id=l.company_id and m.person_id=person and m.removed_at is null
-  where l.secret_hash=link_hash and l.kind='invite' and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
+  where l.secret_hash=link_hash and l.kind in ('invite','guest') and l.used_at is null and l.cancelled_at is null and l.ends_at>now()
  );
 $$;
 
@@ -5720,8 +5751,8 @@ CREATE FUNCTION public.invite_link_open(link_hash text) RETURNS TABLE(company te
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select c.name,l.role from public.company_links l join public.companies c on c.id=l.company_id
- where l.secret_hash=link_hash and l.kind='invite' and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
+ select c.name,case when l.kind='guest' then 'guest' else l.role end from public.company_links l join public.companies c on c.id=l.company_id
+ where l.secret_hash=link_hash and l.kind in ('invite','guest') and l.used_at is null and l.cancelled_at is null and l.ends_at>now();
 $$;
 
 ALTER FUNCTION public.invite_link_open(link_hash text) OWNER TO postgres;
@@ -5738,6 +5769,7 @@ CREATE FUNCTION public.invite_link_release_account(person uuid) RETURNS boolean
   raw_user_meta_data=case when u.raw_user_meta_data->'email_verified'='true'::jsonb then u.raw_user_meta_data-'email_verified' else u.raw_user_meta_data end
  where u.id=person and u.last_sign_in_at is null
   and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from public.company_guests g where g.person_id=u.id)
   and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
   returning 1)
  select exists(select 1 from released);
@@ -5758,6 +5790,7 @@ CREATE FUNCTION public.invite_link_unused_account(account_email text) RETURNS uu
   and u.email_confirmed_at is null and coalesce(u.encrypted_password,'')='' and u.last_sign_in_at is null
   and u.phone_confirmed_at is null and u.deleted_at is null and not u.is_sso_user and not u.is_anonymous
   and not exists(select 1 from public.members m where m.person_id=u.id)
+  and not exists(select 1 from public.company_guests g where g.person_id=u.id)
   and not exists(select 1 from auth.identities i where i.user_id=u.id and i.provider<>'email')
  limit 1;
 $$;
@@ -5794,6 +5827,19 @@ begin
 end $$;
 
 ALTER FUNCTION public.invitee_name(mail text) OWNER TO postgres;
+
+--
+-- Name: is_company_guest(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.is_company_guest(c uuid) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.company_guests g where g.company_id=c and g.person_id=auth.uid() and g.removed_at is null);
+$$;
+
+ALTER FUNCTION public.is_company_guest(c uuid) OWNER TO postgres;
 
 --
 -- Name: is_company_lead(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8132,6 +8178,55 @@ begin
 end $$;
 
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_end_guest(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare named text;
+begin
+ if c is null or administrator is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=administrator and m.removed_at is null and m.role='owner') then
+  raise exception 'guestRemoveNotAllowed' using errcode='42501'; end if;
+ update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
+ if not found then return false; end if;
+ select p.name into named from public.people p where p.id=guest;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
+  values(c,administrator,'person',(select name from public.people where id=administrator),'member',guest,'guest_removed',
+   jsonb_build_object('person_name',named),'company_guests',nextval('public.company_guest_log_seq'),now());
+ return true;
+end $$;
+
+ALTER FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_guest_link(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) RETURNS uuid
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare made uuid; named text:=btrim(coalesce(label,''));
+begin
+ if c is null or inviter is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=inviter and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'guestLinkNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.company_addons a where a.company_id=c and a.addon='plan-board' and a.turned_on) then
+  raise exception 'guestLinkNotAllowed' using errcode='42501'; end if;
+ if length(named) not between 1 and 120 then raise exception 'guestLinkLabel' using errcode='22023'; end if;
+ if link_hash is null or link_hash !~ '^[a-f0-9]{64}$' then raise exception 'guestLinkInvalid' using errcode='22023'; end if;
+ insert into public.company_links(company_id,kind,secret_hash,made_by,label,ends_at)
+  values(c,'guest',link_hash,inviter,named,now()+interval '7 days') returning id into made;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  values(c,inviter,'person',(select name from public.people where id=inviter),'member','guest_link_made',
+   jsonb_build_object('label',named,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+ return made;
+end $_$;
+
+ALTER FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) OWNER TO postgres;
 
 --
 -- Name: plan_board_visited(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -11728,6 +11823,61 @@ $$;
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
 
 --
+-- Name: company_links; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_links (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    kind text NOT NULL,
+    secret_hash text NOT NULL,
+    made_by uuid,
+    label text,
+    role text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    used_at timestamp with time zone,
+    used_by uuid,
+    cancelled_at timestamp with time zone,
+    person_id uuid,
+    made_on_server boolean DEFAULT false NOT NULL,
+    CONSTRAINT company_links_check CHECK (((kind <> 'invite'::text) OR ((label IS NOT NULL) AND (role IS NOT NULL)))),
+    CONSTRAINT company_links_check1 CHECK ((ends_at > created_at)),
+    CONSTRAINT company_links_check2 CHECK (((used_by IS NULL) OR (used_at IS NOT NULL))),
+    CONSTRAINT company_links_check3 CHECK (((used_at IS NULL) OR (cancelled_at IS NULL))),
+    CONSTRAINT company_links_guest_check CHECK (((kind <> 'guest'::text) OR ((label IS NOT NULL) AND (role IS NULL) AND (person_id IS NULL)))),
+    CONSTRAINT company_links_kind_check CHECK ((kind = ANY (ARRAY['invite'::text, 'password'::text, 'guest'::text]))),
+    CONSTRAINT company_links_label_check CHECK (((label IS NULL) OR ((length(btrim(label)) >= 1) AND (length(btrim(label)) <= 120)))),
+    CONSTRAINT company_links_made_on_server_check CHECK (((NOT made_on_server) OR (made_by IS NULL))),
+    CONSTRAINT company_links_password_check CHECK (((kind <> 'password'::text) OR ((person_id IS NOT NULL) AND (role IS NULL) AND (label IS NULL)))),
+    CONSTRAINT company_links_role_check CHECK ((role = ANY (ARRAY['manager'::text, 'contributor'::text, 'viewer'::text]))),
+    CONSTRAINT company_links_secret_hash_check CHECK ((secret_hash ~ '^[a-f0-9]{64}$'::text))
+);
+
+ALTER TABLE public.company_links OWNER TO postgres;
+
+--
+-- Name: company_guests; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_guests (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    link_id uuid,
+    added_at timestamp with time zone DEFAULT now() NOT NULL,
+    removed_at timestamp with time zone,
+    removed_by uuid
+);
+
+ALTER TABLE public.company_guests OWNER TO postgres;
+
+--
+-- Name: TABLE company_guests; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.company_guests IS 'A Guest of a Company: a person with no Role there, invited to Plan boards alone (#1371, ADR 0045).';
+
+--
 -- Name: members; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12523,6 +12673,19 @@ CREATE TABLE public.company_fallback_models (
 ALTER TABLE public.company_fallback_models OWNER TO postgres;
 
 --
+-- Name: company_guest_log_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.company_guest_log_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.company_guest_log_seq OWNER TO postgres;
+
+--
 -- Name: company_key_holds; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12579,39 +12742,6 @@ CREATE SEQUENCE public.company_link_log_seq
 ALTER SEQUENCE public.company_link_log_seq OWNER TO postgres;
 
 --
--- Name: company_links; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.company_links (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    company_id uuid NOT NULL,
-    kind text NOT NULL,
-    secret_hash text NOT NULL,
-    made_by uuid,
-    label text,
-    role text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    ends_at timestamp with time zone NOT NULL,
-    used_at timestamp with time zone,
-    used_by uuid,
-    cancelled_at timestamp with time zone,
-    person_id uuid,
-    made_on_server boolean DEFAULT false NOT NULL,
-    CONSTRAINT company_links_check CHECK (((kind <> 'invite'::text) OR ((label IS NOT NULL) AND (role IS NOT NULL)))),
-    CONSTRAINT company_links_check1 CHECK ((ends_at > created_at)),
-    CONSTRAINT company_links_check2 CHECK (((used_by IS NULL) OR (used_at IS NOT NULL))),
-    CONSTRAINT company_links_check3 CHECK (((used_at IS NULL) OR (cancelled_at IS NULL))),
-    CONSTRAINT company_links_kind_check CHECK ((kind = ANY (ARRAY['invite'::text, 'password'::text]))),
-    CONSTRAINT company_links_label_check CHECK (((label IS NULL) OR ((length(btrim(label)) >= 1) AND (length(btrim(label)) <= 120)))),
-    CONSTRAINT company_links_made_on_server_check CHECK (((NOT made_on_server) OR (made_by IS NULL))),
-    CONSTRAINT company_links_password_check CHECK (((kind <> 'password'::text) OR ((person_id IS NOT NULL) AND (role IS NULL) AND (label IS NULL)))),
-    CONSTRAINT company_links_role_check CHECK ((role = ANY (ARRAY['manager'::text, 'contributor'::text, 'viewer'::text]))),
-    CONSTRAINT company_links_secret_hash_check CHECK ((secret_hash ~ '^[a-f0-9]{64}$'::text))
-);
-
-ALTER TABLE public.company_links OWNER TO postgres;
-
---
 -- Name: company_log; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12636,7 +12766,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text, 'company_guests'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
 );
 
@@ -14009,6 +14139,13 @@ ALTER TABLE ONLY public.company_engines
 
 ALTER TABLE ONLY public.company_fallback_models
     ADD CONSTRAINT company_fallback_models_pkey PRIMARY KEY (company_id);
+
+--
+-- Name: company_guests company_guests_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_guests
+    ADD CONSTRAINT company_guests_pkey PRIMARY KEY (company_id, person_id);
 
 --
 -- Name: company_key_holds company_key_holds_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -15750,6 +15887,34 @@ ALTER TABLE ONLY public.company_fallback_models
     ADD CONSTRAINT company_fallback_models_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: company_guests company_guests_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_guests
+    ADD CONSTRAINT company_guests_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: company_guests company_guests_link_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_guests
+    ADD CONSTRAINT company_guests_link_id_fkey FOREIGN KEY (link_id) REFERENCES public.company_links(id) ON DELETE SET NULL;
+
+--
+-- Name: company_guests company_guests_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_guests
+    ADD CONSTRAINT company_guests_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
+-- Name: company_guests company_guests_removed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_guests
+    ADD CONSTRAINT company_guests_removed_by_fkey FOREIGN KEY (removed_by) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
 -- Name: company_key_holds company_key_holds_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -16878,6 +17043,12 @@ ALTER TABLE public.company_fallback_models ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY company_fallback_models_read ON public.company_fallback_models FOR SELECT TO authenticated USING (public.is_member(company_id));
+
+--
+-- Name: company_guests; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_guests ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: company_key_holds; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -19096,6 +19267,13 @@ GRANT ALL ON FUNCTION public.guard_member() TO service_role;
 REVOKE ALL ON FUNCTION public.guard_shared_space_agent() FROM PUBLIC;
 
 --
+-- Name: FUNCTION guest_companies(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.guest_companies() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.guest_companies() TO authenticated;
+
+--
 -- Name: FUNCTION hand_turn_message(writer text, title text, app text, at timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19326,6 +19504,13 @@ GRANT ALL ON FUNCTION public.invite_member(c uuid, mail text, member_role text, 
 --
 
 REVOKE ALL ON FUNCTION public.invitee_name(mail text) FROM PUBLIC;
+
+--
+-- Name: FUNCTION is_company_guest(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.is_company_guest(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.is_company_guest(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION is_company_lead(c uuid, agent uuid); Type: ACL; Schema: public; Owner: postgres
@@ -20081,6 +20266,20 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 --
 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION plan_board_end_guest(c uuid, guest uuid, administrator uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) TO plan_board;
+
+--
+-- Name: FUNCTION plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) TO plan_board;
 
 --
 -- Name: FUNCTION plan_board_visited(s text); Type: ACL; Schema: public; Owner: postgres
@@ -21141,6 +21340,12 @@ GRANT SELECT ON TABLE public.conversation_messages TO authenticated;
 REVOKE ALL ON FUNCTION public.written_message(m public.conversation_messages) FROM PUBLIC;
 
 --
+-- Name: TABLE company_links; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
+
+--
 -- Name: TABLE members; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21526,12 +21731,6 @@ GRANT SELECT ON TABLE public.company_fallback_models TO service_role;
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_link_agents TO service_role;
-
---
--- Name: TABLE company_links; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
 
 --
 -- Name: TABLE company_log; Type: ACL; Schema: public; Owner: postgres
