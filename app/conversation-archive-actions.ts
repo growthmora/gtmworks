@@ -32,6 +32,10 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  const {error}=await db.rpc('log_conversations_archived',{c:company,chats:written.marked,archived});
  // The session's mark is the archive: one that is written stands even when its log is not.
  if(error) logActionFailure('archiveConversations',error);
+ // Archiving a pinned Conversation unpins it (#1479), and restoring one unpins it again, so it comes back to its day,
+ // not to Pinned, also when the unpin at its archive was not written. The archive stands either way: it is the session's.
+ const {error:unpinned}=await db.rpc('pin_conversations',{c:company,chats:written.marked,pinned:false});
+ if(unpinned) logActionFailure('archiveConversations',unpinned);
  return {state:'done',done:written.marked};
 });
 
@@ -61,4 +65,18 @@ export const deleteConversation=withActionLog('deleteConversation',async functio
  if(answer==='deleted') return {state:'done'};
  if(answer==='failed') { logActionFailure('deleteConversation',new Error('the Engine deleted the session; the row was not removed')); return {state:'half'}; }
  return answer==='busy'||answer==='kept'?{state:answer}:answer==='unreachable'?{state:'down'}:{state:'refused'};
+});
+
+// A person's pin and unread mark on their own Conversations (#1479, B79, B80), kept on their rows: `pin` puts them in
+// Pinned or takes them out; `read` marks them read (opening one reads it too) or unread. Only the signed-in person's own
+// rows change (pin_conversations, read_conversations); the answer names the ones that did, so an Undo puts back exactly
+// those. Nothing is written on the Engine: both marks are about the person.
+export const markConversations=withActionLog('markConversations',async function markConversations(company:string,mark:'pin'|'read',chats:string[],on:boolean):Promise<{state:'done',done:string[]}|{state:'refused'}> {
+ const db=await supabase();
+ const ids=(Array.isArray(chats)?chats:[]).filter(isUuid).slice(0,500);
+ if(mark!=='pin'&&mark!=='read'||typeof on!=='boolean'||!ids.length||!await actionAllowed(db,'markConversations',company)) return {state:'refused'};
+ const {data,error}=mark==='pin'?await db.rpc('pin_conversations',{c:company,chats:ids,pinned:on}):await db.rpc('read_conversations',{c:company,chats:ids,seen:on});
+ if(error) { logActionFailure('markConversations',error); return {state:'refused'}; }
+ const done=((data||[]) as unknown[]).filter((id):id is string=>typeof id==='string');
+ return done.length?{state:'done',done}:{state:'refused'};
 });
