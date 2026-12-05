@@ -2,9 +2,9 @@
 // person typed, byte for byte; this reads it into blocks and inline pieces the page draws as elements, so nothing in it
 // is ever read as HTML. It reads what the description editor writes: headings, bulleted and numbered lists (nested by
 // indent), quotes, code blocks, dividers, bold, italic, struck-through and code text, links, images the card holds
-// (`files/<id>`, under the Add-on's own address) or on the web, and mentions of the board's people
-// (`[@Name](mention:<person id>)`). A link or an image whose address is anything but the web's, mail or the card's own
-// files is kept as the text it was. Beside it, the emoji the editor offers by name. A plain script, read by the page and by
+// (`files/<id>`, under the Add-on's own address), and mentions of the board's people
+// (`[@Name](mention:<person id>)`). A link to anything but the web or mail, and an image that is not one of the card's
+// own files, are kept as the text they were. Beside it, the emoji the editor offers by name. A plain script, read by the page and by
 // the Add-on's node tests alike.
 (() => {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -82,7 +82,8 @@
         const end = close !== -1 && source[close + 1] === '(' ? addressEnd(source, close + 2) : -1;
         if (end !== -1) {
           const src = source.slice(close + 2, end), alt = source.slice(at + 2, close);
-          if (fileAddress.test(src) || webAddress.test(src)) { pieces.push({ kind: 'image', src, alt }); at = end + 1; continue; }
+          // Only the card's own files: an image from elsewhere would tell its host who reads the board, and when.
+          if (fileAddress.test(src)) { pieces.push({ kind: 'image', src, alt }); at = end + 1; continue; }
           text(source.slice(at, end + 1)); at = end + 1; continue;
         }
       }

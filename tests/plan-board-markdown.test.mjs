@@ -39,9 +39,10 @@ test('inline Markdown reads as bold, italic, struck, code and links, and a link 
 test('a mention, an emoji and an image read back as what the editor wrote (#1373)',()=>{
  const person='20000000-0000-0000-0000-000000000002', file='71000000-0000-4000-8000-000000000001';
  assert.deepEqual(read(`Ask [@مدير](mention:${person}) 🎉`),[paragraph(text('Ask '),{kind:'mention',person,name:'مدير'},text(' 🎉'))]);
- // An image the card holds is under the Add-on's own address; one on the web is shown from there.
+ // An image the card holds is under the Add-on's own address.
  assert.deepEqual(read(`![cover.png](files/${file})`),[paragraph({kind:'image',src:`files/${file}`,alt:'cover.png'})]);
- assert.deepEqual(read('![a](https://example.com/a.png)'),[paragraph({kind:'image',src:'https://example.com/a.png',alt:'a'})]);
+ // One on the web is not loaded (its host would learn who reads the board, and when): it is the text it was.
+ assert.deepEqual(read('![a](https://example.com/a.png)'),[paragraph(text('![a](https://example.com/a.png)'))]);
  // A mention that names no person, or an image from elsewhere, is the text it was.
  assert.deepEqual(read('[@x](mention:nobody) ![a](javascript:x) ![b](files/../x)'),[paragraph(text('[@x](mention:nobody) ![a](javascript:x) ![b](files/../x)'))]);
 });

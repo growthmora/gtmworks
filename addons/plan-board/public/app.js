@@ -266,6 +266,8 @@
           // A copy of a card (#1380) has its dates, members and labels (#1372).
           const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card : null;
           if (after.copiedFrom && !source) return false;
+          // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
+          if (source?.description.includes('](files/')) return false;
           if (!cardOf(entry.card)) list.cards.push({ start: null, due: null, complete: false, repeat: null, reminder: null, description: '',
             ...(source && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder, description: source.description }),
             members: [...(source?.members ?? [])], labels: [...(source?.labels ?? [])], id: entry.card, list: list.id, name: after.name, position: after.position });
@@ -1036,7 +1038,7 @@
 
     /** A description's Markdown drawn as elements. */
     function drawMarkdown(markdown) {
-      const inline = pieces => pieces.map(piece => {
+      const inline = (pieces, linked = false) => pieces.map(piece => {
         switch (piece.kind) {
           case 'text': return piece.text;
           case 'break': return el('br');
@@ -1044,8 +1046,10 @@
           case 'em': return el('em', {}, inline(piece.inline));
           case 'del': return el('del', {}, inline(piece.inline));
           case 'code': return el('code', { text: piece.text });
-          case 'link': return el('a', { href: piece.href, target: '_blank', rel: 'noopener noreferrer' }, inline(piece.inline));
-          case 'image': return el('a', { href: piece.src, target: '_blank', rel: 'noopener noreferrer', class: 'image' }, el('img', { src: piece.src, alt: piece.alt, loading: 'lazy' }));
+          case 'link': return el('a', { href: piece.href, target: '_blank', rel: 'noopener noreferrer' }, inline(piece.inline, true));
+          // An image opens whole from its own link, but inside a link, which it is then part of.
+          case 'image': { const image = el('img', { src: piece.src, alt: piece.alt, loading: 'lazy' });
+            return linked ? image : el('a', { href: piece.src, target: '_blank', rel: 'noopener noreferrer', class: 'image' }, image); }
           // A mention names the person as the board knows them now, else as written.
           case 'mention': return el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${board.people.find(one => one.id === piece.person)?.name ?? piece.name}` });
           default: return null;
@@ -1253,6 +1257,9 @@
           write('POST', `cards/${id}/files?name=${encodeURIComponent(file.name || 'image')}`, file).then(made => {
             editor.uploads--;
             save.disabled = editor.uploads > 0;
+            // The editor left meanwhile (saved, cancelled or the card closed): the image is the card's file, and the text
+            // that was let go stays let go.
+            if (describing !== editor) return;
             const at = area.value.indexOf(waiting);
             if (at === -1) return;
             const caret = [area.selectionStart, area.selectionEnd];

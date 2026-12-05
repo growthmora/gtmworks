@@ -145,6 +145,24 @@ function fileName(value) {
  const name=(typeof value==='string'?value:'').replace(/^.*[\\/]/,'').replace(/[\u0000-\u001f\u007f]/g,'').trim();
  return name?[...name].slice(0,255).join(''):'image';
 }
+/**
+ * A copied card's files (#1373): each of its source's copied as its own, and its description naming the copies, so it
+ * keeps its images whatever becomes of its source. @param {Connection} db @param {string} from @param {string} to @param {string} person
+ */
+async function copyFiles(db,from,to,person) {
+ const sources=await db.query('select id from plan_board.files where card_id=$1 order by added_at,id',[from]);
+ if(!sources.length) return;
+ /** @type {Map<string,string>} */
+ const copied=new Map();
+ for(const {id} of sources) {
+  const [copy]=await db.query(`insert into plan_board.files(company_id,board_id,card_id,name,type,size,bytes,added_by,added_at)
+   select f.company_id,c.board_id,c.id,f.name,f.type,f.size,f.bytes,$3,f.added_at from plan_board.files f, plan_board.cards c where f.id=$1 and c.id=$2 returning id`,[id,to,person]);
+  copied.set(id,copy.id);
+ }
+ const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);
+ const renamed=description.replace(/files\/([0-9a-f-]{36})/gi,(/** @type {string} */ whole,/** @type {string} */ id)=>copied.has(id.toLowerCase())?`files/${copied.get(id.toLowerCase())}`:whole);
+ if(renamed!==description) await db.query('update plan_board.cards set description=$2 where id=$1',[to,renamed]);
+}
 /** A label's name: trimmed, its lines joined, at most 100 characters; it may be empty. @param {unknown} value */
 function labelName(value) {
  if(typeof value!=='string') throw new Refused(400,'nameMissing');
@@ -709,13 +727,15 @@ export function boardStore(url) {
    // Each card copied on its own, so its entry names the very card it was copied from.
    const cards=[];
    for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
-    // With its dates, its members and its labels (#1372), and its description (#1373), whose images stay its source's files.
+    // With its dates, its members and its labels (#1372), and its description (#1373), whose images are copied as the new
+    // card's own files and named so in it.
     const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,created_by)
      select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
      select company_id,board_id,$2,person_id,$3,added_at from plan_board.card_members where card_id=$1`,[source.id,made.id,by.person]);
     await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
      select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
+    await copyFiles(db,source.id,made.id,by.person);
     const card=await cardRead(db,made.id);
     await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
     cards.push(card);

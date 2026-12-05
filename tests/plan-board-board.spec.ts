@@ -405,9 +405,12 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
    ['card.file_added',null,{file:gif.body.id,name:'wave.gif',type:'image/gif',size:14}],
   ]);
   for(const entry of entries) expect([entry.person.id,entry.card]).toEqual([reviewer,card.id]);
-  // A list copied takes each card's description; its images stay the first card's files, which its board reads.
+  // A list copied takes each card's description, its images copied as the new card's own files and named so in it.
   const copied=(await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).body;
-  expect(copied.cards[0].description).toBe(kept);
+  const copy=/!\[cover\.png\]\((files\/[0-9a-f-]{36})\)/.exec(copied.cards[0].description)![1];
+  expect(copy).not.toBe(image.body.address);
+  expect(copied.cards[0].description).toBe(kept.replace(image.body.address,copy));
+  expect(Buffer.from(await (await request.get(`${addon}/${copy}`)).body()).equals(pixel)).toBe(true);
   // A Viewer reads the description and its images, and changes neither.
   read=(await call(viewer.page.request,'GET',`boards/${board}`)).body;
   expect(read.lists[0].cards[0].description).toBe(kept);
