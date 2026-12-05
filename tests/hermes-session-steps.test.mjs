@@ -285,3 +285,18 @@ test('a finished step carries Hermes\'s label from the read, a direct call none,
   assert.equal(mismatched.turns[0].steps[0].label,undefined);
  } finally { await fake.close(); }
 });
+
+// #1329: a bridge call answered success:false with no answer of each call reads failed for each call it carried, as it
+// did live, so a reopened reply keeps the state the live Step had.
+test('a bridge call that failed as a whole reads failed for each call it carried',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.sessions.set('session-bw',{profile,messages:[
+   user(1000,'Schedule it'),
+   asked(1001,[call('w1','tool_call',{calls:[{name:'cronjob_manage',arguments:{action:'create',name:'a'}}]})]),
+   result(1002,'w1','tool_call',{success:false}),
+   replied(1003,'It did not work.')]});
+  const read=await engineFor(connection(fake)).session('session-bw');
+  assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state]),[['cronjob_manage','failed']]);
+ } finally { await fake.close(); }
+});
