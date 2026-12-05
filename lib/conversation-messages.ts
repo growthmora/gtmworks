@@ -301,6 +301,8 @@ export async function readConversationFile(db:Database,{company,person,conversat
 // for the next while one plays. `unavailable` is a profile with no voice engine it can use; `notNow` an Engine that
 // cannot be reached now; `missing` a Conversation, a reply or a part that is not there.
 export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:number,parts:number}|{state:'missing'|'unavailable'|'notNow'|'failed'};
+// The thread's own page of messages (the page asks for 50), read the same way here.
+const replyPage=50;
 export async function speakConversationReply(db:Database,{company,person,conversation,reply,part}:{company:string,person:string,conversation:string,reply:number,part:number}):Promise<SpokenPart> {
  if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(part)||part<0) return {state:'missing'};
  const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
@@ -310,12 +312,17 @@ export async function speakConversationReply(db:Database,{company,person,convers
  if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'missing'};
  if(target.state==='noEngine') return {state:'unavailable'};
  if(target.state!=='found') return {state:'notNow'};
- // The reply is found as the thread draws it, so only a reply the thread offers Read aloud under is spoken: never an
- // Agent's interim words in a turn, nor a stopped or cut one.
- const read=await target.engine.sessions.all(found.hermes_session_id);
- if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
- const shown=pageMessages(read.messages,[],[],found.agent_name,target.engine.profile,true).find(message=>message.id===reply);
- if(!shown||!readAloudable(shown)) return {state:'missing'};
+ // The reply is found as the thread draws it, page by page from the newest back, each page with its turns' context: so
+ // only a reply the thread offers Read aloud under is spoken (never an Agent's interim words in a turn, nor a stopped or
+ // cut one), as far back as the thread reaches, and a recent reply costs one page.
+ let shown:PageMessage|undefined;
+ for(let offset=0;!shown;offset+=replyPage) {
+  const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit:replyPage});
+  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
+  shown=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0).find(message=>message.id===reply);
+  if(!shown&&!read.more) return {state:'missing'};
+ }
+ if(!readAloudable(shown)) return {state:'missing'};
  const parts=speechParts(shown.body);
  if(part>=parts.length) return {state:'missing'};
  const spoken=await target.engine.speech.speak({text:parts[part]});

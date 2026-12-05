@@ -107,6 +107,14 @@ test('only the Conversation\'s own person hears its replies',async({page,browser
  expect((await page.request.post('/api/conversation-speak',{data:{...body,part:1}})).status(),'a part the reply does not have').toBe(404);
  expect((await page.request.post('/api/conversation-speak',{data:{...body,reply:id+1}})).status(),'a reply the session does not hold').toBe(404);
  expect((await page.request.post('/api/conversation-speak',{data:{...body,reply:idOf(interimUid)}})).status(),'the Agent\'s interim words, which the thread does not show').toBe(404);
+ // A reply further back than the newest 1,000 messages is found as the thread finds it, page by page.
+ const long=randomUUID(); const longSession=`gtmworks-${randomUUID()}`;
+ const turns=Array.from({length:530},(_,n)=>[{role:'user',content:`Question ${n}`,message_uid:`q-${n}`,timestamp:10+2*n},{role:'assistant',content:`Answer ${n}.`,message_uid:`a-${n}`,finish_reason:'stop',timestamp:11+2*n}]).flat();
+ fake.settings.sessions.set(longSession,{profile,messages:turns});
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${long}','${company}','${omar}','${lead}','Lead','${longSession}')`);
+ const oldest=await page.request.post('/api/conversation-speak',{data:{company,conversation:long,reply:idOf('a-0'),part:0}});
+ expect(oldest.status(),'the oldest reply of a session past 1,000 messages').toBe(200);
+ expect(speaks().at(-1)?.body).toEqual({text:'Answer 0.'});
  for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
   await signIn(other,email,'/c/rs-learning/home');
