@@ -667,6 +667,9 @@
 .gw :is(.sov, .modal.team-dlg, .details) .set-input:focus { border-color: var(--gw-border-1); box-shadow: 0 0 0 3px var(--gw-bg-active); }
 .gw :is(.sov, .modal.team-dlg, .details) .set-input::placeholder { color: var(--gw-text-4); opacity: 1; }
 .gw :is(.sov, .modal.team-dlg, .details) .set-input[readonly] { cursor: default; }
+/* A multi-line box grows past the one-line input above, in the same places and after it, so it wins on order (#1454). */
+.gw :is(.sov, .modal.team-dlg, .details) .set-textarea { height: auto; min-height: 88px; padding: var(--s2) 10px; line-height: 1.7; resize: vertical; }
+.gw :is(.sov, .modal.team-dlg, .details) .set-textarea--tall { min-height: 136px; }
 /* Recurring tasks (#31) and an Agent's Routines in its details (#205; design-reference/index.html: "routines: next run,
    run now, empty state", .panel-form): each Routine's row with its schedule, next run and Run now beside its switch, the
    form that adds one or changes when it runs, the switch and the inputs they share. */
@@ -900,6 +903,9 @@
   font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased;
   transition: none; animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out);
 }
+/* A closed native dialog stays hidden from the first paint (#1414): `display: block` above would show one the server drew
+   until its own CSS arrived with its script, and a person could type into it then. */
+dialog.gw.modal:not([open]) { display: none; }
 /* The leave (design-reference: .modal.is-closing, closeModal): a dialog that waits for it before the page moves carries
    is-closing and is taken out once it has run (#130); one closed at once plays it as it closes. The gallery's scrim
    comes and goes at once, as the reference's ::backdrop does. */

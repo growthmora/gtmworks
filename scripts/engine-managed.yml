@@ -19,9 +19,9 @@ terminal:
   # scripts/engine-ssh-sync-files.sh adds `terminal.ssh_sync_files` and passes it there (default true, so an install that
   # sets nothing behaves as the release does). With it false nothing is copied in and nothing back; Agents see /work only.
   ssh_sync_files: false
-# The tools every Agent gets, held once (ADR 0040): the Run API's platform and `cli`, the platform a board worker and a
-# team chat turn use, name the same fixed list (lib/agent-toolsets.mjs, everyAgentGets), sub-agents included, with
-# gtmworks's own plugin's toolset beside it. The plugin registers its tool on the main Agent's profile only, so naming its
+# The tools every Agent gets, held once (ADR 0040): the Run API's platform, `cli`, the platform a board worker and a team
+# chat turn use, and `cron`, a Routine's run (#1355), name the same fixed list (lib/agent-toolsets.mjs, managedPlatforms
+# and everyAgentGets), sub-agents included, with gtmworks's own plugin's toolset beside it. The plugin registers its tool on the main Agent's profile only, so naming its
 # toolset everywhere offers it there alone (probe, questions 1 and 3). A managed list replaces a profile's own list, and
 # an Agent's Apps' MCP servers still join its Runs beside it, from the profile's own config.
 # tests/agent-toolsets.test.mjs holds this to lib/agent-toolsets.mjs.
@@ -29,6 +29,10 @@ platform_toolsets:
   api_server: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
     cronjob, terminal, file, code_execution, computer_use, kanban, delegation, connections, gtmworks]
   cli: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
+    cronjob, terminal, file, code_execution, computer_use, kanban, delegation, connections, gtmworks]
+  # Unnamed, a Routine's run gets Hermes's default for `cron`, without the board's tools (cron/scheduler.py). Hermes
+  # itself leaves `clarify` out of a run with no person to ask.
+  cron: [web, x_search, vision, video, image_gen, video_gen, skills, todo, memory, session_search, clarify,
     cronjob, terminal, file, code_execution, computer_use, kanban, delegation, connections, gtmworks]
 # A board worker's dangerous command runs (spec #831, ADR 0033 item 2, ADR 0020). The dispatcher runs a Card's worker as a
 # single-query Run (gateway/session_kanban.py), and a single-query Run refuses a command Hermes flags as dangerous
