@@ -24,6 +24,7 @@ import { isAsked, unanswered, type ReplyCard as Card } from '@/lib/conversations
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { FirstRunToast } from '@/app/first-run-toast';
+import { TranscriptMoves } from '@/app/conversation-moves';
 import { ShellIcon } from '@/components/shell-icon';
 import { MoreMenu } from '@/app/more-menu';
 import { useConversationArchive } from '@/app/conversation-archive';
@@ -749,12 +750,19 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
  if(!engine.page&&engine.mode==='reading') return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
- return <div className="transcript" ref={box} onScroll={event=>{
+ // The messages before the oldest read, kept where the reader is once they are drawn above (#875): from a scroll to the
+ // top, and from the rail when the oldest prompt read so far is pressed (#1480).
+ const readOlder=async()=>{
+  const view=box.current;
+  if(!view||!engine.hasMore||engine.older) return false;
+  preserve.current={height:view.scrollHeight,top:view.scrollTop};
+  const added=await engine.more();
+  if(!added) preserve.current=null;
+  return added;
+ };
+ return <TranscriptMoves box={box} messages={shown.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
-  if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80&&engine.hasMore&&!engine.older) {
-   preserve.current={height:view.scrollHeight,top:view.scrollTop};
-   void engine.more().then(added=>{ if(!added) preserve.current=null; });
-  }
+  if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80) void readOlder();
  }}><div className="transcript__col">
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
@@ -765,5 +773,5 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    retry:cutAgain&&!asking?()=>void askAgain():undefined}}/>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}
- </div></div>;
+ </div></div></TranscriptMoves>;
 }

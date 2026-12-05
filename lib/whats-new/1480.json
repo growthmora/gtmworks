@@ -1,0 +1,6 @@
+{
+ "issue": 1480,
+ "date": "2026-12-05",
+ "en": { "title": "Move around a long conversation", "body": "Beside a long conversation a rail marks each of your messages and jumps to it, the message you are reading the answer to stays at the top, and “Scroll to bottom” counts the messages that arrived below while you read further up." },
+ "ar": { "title": "اتنقّل جوّه المحادثة الطويلة", "body": "جنب المحادثة الطويلة فيه شريط بيعلّم كل رسالة من رسايلك ويوديك لها، والرسالة اللي بتقرا ردها بتفضل فوق، و«انزل لآخر المحادثة» بيعدّ الرسايل اللي وصلت تحت وانت بتقرا فوق." }
+}

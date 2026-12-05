@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { cdp, page, userEvent } from 'vitest/browser';
+// Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
+import type {} from '@vitest/browser-playwright';
+import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
+import { LanguageProvider } from '@/lib/i18n-client';
+import { newBelow, placeOf, keyOf } from '@/lib/conversation-moves';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+import '@/app/globals.css';
+import '@/app/conversation.css';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/chat', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+
+// Moving inside a long Conversation (#1480): the rail of the person's prompts, the prompt kept in view over its long
+// answer, and Scroll to bottom with the count of the messages that landed below.
+type Messages = ConversationRecord['messages'];
+// The Engine's session, newest last; a read gives the newest `page` messages from its offset back, as the route does.
+let session: Messages = [];
+let pageSize = 1000;
+const reads: number[] = [];
+const never = () => new Promise<Response>(() => {});
+beforeEach(() => {
+ session = []; pageSize = 1000; reads.length = 0;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.includes('&intent=usage')) return Response.json({});
+  if (!url.includes('&intent=read')) return never();
+  const offset = Number(new URLSearchParams(url.slice(url.indexOf('?'))).get('offset') ?? 0);
+  reads.push(offset);
+  const end = session.length - offset, start = Math.max(0, end - pageSize);
+  return Response.json({ state: 'found', messages: session.slice(start, end), nextOffset: offset + (end - start), hasMore: start > 0 });
+ });
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const long = (n: number) => Array.from({ length: 40 }, (_, line) => `Day ${line + 1} of part ${n}: two posts, one reel, a check of the numbers.`).join('\n');
+const at = (minute: number) => `2026-06-10T10:${String(minute).padStart(2, '0')}:00Z`;
+// `count` prompts, each followed by a long answer; ids count up from `from`.
+const talk = (count: number, from = 1): Messages => Array.from({ length: count }, (_, index) => {
+ const n = from + index;
+ return [
+  { id: n * 10, author: 'person' as const, author_name: 'Nour', body: `Prompt ${n}: draft part ${n} of the plan\nwith the numbers`, created_at: at(n) },
+  { id: n * 10 + 1, author: 'agent' as const, author_name: 'Mira', body: long(n), created_at: at(n) },
+ ];
+}).flat();
+
+let opens = 0;
+const open = async (messages: Messages, { language = 'en', width = 1440 }: { language?: 'en' | 'ar', width?: number } = {}) => {
+ await page.viewport(width, 800);
+ session = messages;
+ const id = `cv-moves-${++opens}`;
+ const frame: ConversationRecord = { conversation: { id, agent_id: null, agent_name: 'Mira', face: 'c-2' }, messages: [], usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false };
+ const screen = await render(<div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ height: '800px' }}><LanguageProvider language={language}>
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={frame.conversation} title="Week 2" writer><EngineLoaded initial={frame} team={false}/></ConversationView>
+ </LanguageProvider></div>);
+ const transcript = () => screen.container.querySelector<HTMLElement>('.transcript')!;
+ await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
+ return { screen, transcript };
+};
+// How far a prompt's top sits below the transcript's own top, as the reader sees it.
+const below = (view: HTMLElement, id: number) => view.querySelector(`[data-prompt="${id}"]`)!.getBoundingClientRect().top - view.getBoundingClientRect().top;
+const scrollTo = (view: HTMLElement, top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); };
+// The scroll top that puts a prompt's top at `y` below the transcript's top.
+// A smooth scroll runs for about a second: a jump is awaited until it lands, for as long as that takes.
+const landing = 5000;
+const topFor = (view: HTMLElement, id: number, y: number) => view.scrollTop + below(view, id) - y;
+
+test('the prompt in view is the last one past a third of the way down; it is kept while its answer is read, and Scroll to bottom shows past 240px', () => {
+ const prompts = [{ id: 1, top: 100, bottom: 160 }, { id: 2, top: 1000, bottom: 1060 }, { id: 3, top: 2000, bottom: 2060 }];
+ const view = (scrollTop: number) => ({ scrollTop, clientHeight: 600, scrollHeight: 3000, head: 64 });
+ expect(placeOf(prompts, view(0))).toEqual({ current: 1, kept: null, away: true });
+ expect(placeOf(prompts, view(900))).toEqual({ current: 2, kept: null, away: true });
+ expect(placeOf(prompts, view(1200)), 'scrolled into the answer, the prompt is kept').toEqual({ current: 2, kept: 2, away: true });
+ expect(placeOf(prompts, view(1900)), 'the next prompt takes its place').toEqual({ current: 3, kept: null, away: true });
+ expect(placeOf(prompts, view(2400)), 'at the end, nothing is left under it to read').toEqual({ current: 3, kept: null, away: false });
+ expect(placeOf([], view(0))).toEqual({ current: null, kept: null, away: true });
+});
+
+test('only messages that landed after the last one the reader had count, never their own and never older pages', () => {
+ const m = (id: number, author: 'person' | 'agent') => ({ id, author, body: '', created_at: at(1) });
+ const had = [m(1, 'person'), m(2, 'agent')];
+ const seen = new Set(had.map(keyOf));
+ expect(newBelow(seen, had)).toBe(0);
+ expect(newBelow(seen, [m(0, 'agent'), ...had, m(3, 'person'), m(4, 'agent'), m(5, 'agent')])).toBe(2);
+ expect(newBelow(seen, [m(9, 'agent')]), 'none of what they had is drawn').toBe(0);
+});
+
+for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
+ const short = await open(talk(3), { language });
+ await expect.element(short.screen.getByRole('navigation', { name: rail })).not.toBeInTheDocument();
+ short.screen.unmount();
+ const { screen } = await open(talk(4), { language });
+ const nav = screen.getByRole('navigation', { name: rail });
+ await expect.element(nav).toBeVisible();
+ expect(nav.getByRole('button').all()).toHaveLength(4);
+ expect(nav.getByRole('button').nth(1).element().getAttribute('aria-label')).toMatch(mark);
+ // The transcript opens at its end, so the last prompt is the one in view.
+ await expect.element(nav.getByRole('button').nth(3)).toHaveAttribute('aria-current', 'true');
+});
+
+test('pressing a mark scrolls its prompt to just under the head, rings it, makes it the current mark and says it', async () => {
+ const { screen, transcript } = await open(talk(5));
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await marks.nth(1).click();
+ await expect.poll(() => Math.abs(below(view, 20) - pad), { timeout: landing }).toBeLessThan(1);
+ await expect.element(marks.nth(1)).toHaveAttribute('aria-current', 'true');
+ await expect.element(marks.nth(4)).not.toHaveAttribute('aria-current');
+ await expect.poll(() => screen.container.querySelector('.transcript-pane > [aria-live]')?.textContent).toMatch(/^Your prompt at \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/);
+});
+
+test('pressing the oldest prompt read so far reads the messages before it, and lands on it', async () => {
+ pageSize = 8;
+ const { screen, transcript } = await open(talk(6));
+ const view = transcript();
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ await expect.poll(() => marks.all().length).toBe(4);
+ expect(reads).toEqual([0]);
+ await marks.first().click();
+ await expect.poll(() => marks.all().length, { message: 'the prompts before it join the rail' }).toBe(6);
+ expect(reads).toEqual([0, 8]);
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ await expect.poll(() => Math.abs(below(view, 30) - pad), { timeout: landing, message: 'the prompt pressed is the one it lands on' }).toBeLessThan(1);
+ await expect.element(marks.nth(2)).toHaveAttribute('aria-current', 'true');
+});
+
+test('the marks move with the arrow keys, Home and End, and Enter jumps', async () => {
+ const { screen, transcript } = await open(talk(4));
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ (marks.nth(3).element() as HTMLElement).focus();
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(marks.nth(2)).toHaveFocus();
+ await userEvent.keyboard('{Home}');
+ await expect.element(marks.first()).toHaveFocus();
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(marks.nth(1)).toHaveFocus();
+ await userEvent.keyboard('{Enter}');
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ await expect.poll(() => Math.abs(below(view, 20) - pad), { timeout: landing }).toBeLessThan(1);
+ await userEvent.keyboard('{End}');
+ await expect.element(marks.nth(3)).toHaveFocus();
+});
+
+test('while its long answer is read the prompt stays at the top, goes back up to it when pressed, and the next prompt takes its place', async () => {
+ const { screen, transcript } = await open(talk(4));
+ const view = transcript();
+ const kept = screen.getByRole('button', { name: /^Your prompt at .*: Prompt 2: draft part 2 of the plan\. Go back up to it$/ });
+ // Half way through the second answer: its prompt has scrolled away under the head.
+ scrollTo(view, topFor(view, 20, -400));
+ await expect.element(kept).toBeVisible();
+ expect(kept.element().textContent).toMatch(/^You · \d\d:\d\d.*Prompt 2: draft part 2 of the plan$/);
+ // The next prompt coming up past a third of the way down takes its place: nothing is kept while it is in view.
+ scrollTo(view, topFor(view, 30, 100));
+ await expect.element(kept).not.toBeInTheDocument();
+ scrollTo(view, topFor(view, 30, -400));
+ await expect.element(screen.getByRole('button', { name: /Prompt 3: draft part 3 of the plan\. Go back up to it$/ })).toBeVisible();
+ // Pressing it goes back up to the full prompt, which then needs no kept line.
+ scrollTo(view, topFor(view, 20, -400));
+ await kept.click();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ await expect.poll(() => Math.abs(below(view, 20) - pad), { timeout: landing }).toBeLessThan(1);
+ await expect.element(kept).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: /^Prompt 2 of 4/ })).toHaveFocus();
+});
+
+for (const [language, bottom, two, named] of [['en', 'Scroll to bottom', '2 new messages', 'Scroll to bottom, 2 new messages'], ['ar', 'انزل لآخر المحادثة', '2 رسايل جديدة', 'انزل لآخر المحادثة، 2 رسايل جديدة']] as const) test(`in ${language} scrolled up, Scroll to bottom shows; messages that land then are counted without moving the thread, and it returns to the end`, async () => {
+ const { screen, transcript } = await open(talk(4), { language });
+ const view = transcript();
+ const plain = screen.getByRole('button', { name: bottom, exact: true });
+ await expect.element(plain).not.toBeInTheDocument();
+ scrollTo(view, view.scrollHeight - view.clientHeight - 200);
+ await expect.element(plain, { message: 'within 240px of the end there is none' }).not.toBeInTheDocument();
+ scrollTo(view, 1000);
+ await expect.element(plain).toBeVisible();
+ // The Agent adds messages while the reader is up the thread: the page reads the session again when it is shown.
+ session = [...session, { id: 51, author: 'agent', author_name: 'Mira', body: 'The reel did well.', created_at: at(50) }, { id: 52, author: 'agent', author_name: 'Mira', body: 'The plan is ready.', created_at: at(51) }];
+ // A tab shown again reads it once a second at most, so it is shown until it reads.
+ await expect.poll(() => { window.dispatchEvent(new Event('focus')); return reads.length; }, { timeout: 3000 }).toBeGreaterThan(1);
+ const counted = screen.getByRole('button', { name: named });
+ await expect.element(counted).toBeVisible();
+ await expect.element(counted).toHaveTextContent(two);
+ expect(view.scrollTop, 'the thread never jumps while it is read').toBe(1000);
+ await counted.click();
+ await expect.poll(() => view.scrollHeight - view.scrollTop - view.clientHeight).toBeLessThan(2);
+ await expect.element(counted).not.toBeInTheDocument();
+ await expect.element(plain).not.toBeInTheDocument();
+});
+
+test('on a phone there is no rail: "Your prompts" in the head opens a sheet that holds the keyboard, jumps, and gives the keyboard back', async () => {
+ const { screen, transcript } = await open(talk(4), { width: 390 });
+ expect(screen.container.querySelector<HTMLElement>('.rail')?.offsetParent, 'the rail is drawn but not shown').toBeNull();
+ const button = screen.getByRole('button', { name: 'Your prompts', exact: true });
+ await expect.element(button).toBeVisible();
+ const box = button.element().getBoundingClientRect();
+ expect(box.width).toBeGreaterThanOrEqual(36);
+ expect(document.documentElement.scrollWidth, 'nothing runs past the phone\'s width').toBeLessThanOrEqual(390);
+ await button.click();
+ const sheet = screen.getByRole('dialog', { name: 'Your prompts · 4' });
+ await expect.element(sheet).toBeVisible();
+ const rows = sheet.getByRole('button').filter({ hasText: /draft part/ });
+ expect(rows.all()).toHaveLength(4);
+ await expect.element(rows.nth(3)).toHaveAttribute('aria-current', 'true');
+ expect(rows.nth(3).element().textContent).toMatch(/ · you are here$/);
+ await expect.element(rows.nth(3)).toHaveFocus();
+ expect(rows.nth(0).element().getBoundingClientRect().height).toBeGreaterThanOrEqual(56);
+ await userEvent.keyboard('{ArrowUp}');
+ await expect.element(rows.nth(2)).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(sheet).not.toBeInTheDocument();
+ await expect.element(button).toHaveFocus();
+ await button.click();
+ await screen.getByRole('dialog', { name: 'Your prompts · 4' }).getByRole('button', { name: /Prompt 1: draft part 1/ }).click();
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await expect.element(button).toHaveFocus();
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ await expect.poll(() => Math.abs(below(view, 10) - pad), { timeout: landing }).toBeLessThan(1);
+});
+
+test('under reduced motion a jump lands at once and nothing rings', async () => {
+ await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+ onTestFinished(async () => { await cdp().send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] }); });
+ const { screen, transcript } = await open(talk(4));
+ const view = transcript();
+ const pad = parseFloat(getComputedStyle(view).paddingTop);
+ await screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button').nth(1).click();
+ expect(Math.abs(below(view, 20) - pad)).toBeLessThan(1);
+ expect(view.querySelector('[data-flash]')).toBeNull();
+});
