@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ComponentProps, ReactNode } from 'react';
 import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
 import { ConversationTurns } from '@/app/conversation-thread';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -151,6 +152,22 @@ test('a reply over the fold\'s length shows folded with Expand message, and expa
  document.body.replaceChildren();
  const ar = await render(transcript(talk([sent, reply(long)]), { language: 'ar' }));
  await expect.element(ar.getByRole('button', { name: 'اعرض الرسالة كلها' })).toBeVisible();
+});
+
+// Codex on #1573: a link or Copy under the fold is reached by Tab; the folded reply opens to show it, and one in sight
+// leaves it folded.
+test('Tab onto a link under the fold opens the reply; a link in sight leaves it folded', async () => {
+ const lines = Array.from({ length: 30 }, (_, line) => `Line ${line + 1} of the plan.`);
+ const body = ['[First](https://example.com/first)', ...lines, '[Last](https://example.com/last)'].join('\n\n');
+ const screen = await render(transcript(talk([sent, reply(body)])));
+ await expect.element(screen.getByRole('button', { name: 'Expand message' })).toBeVisible();
+ const bubble = screen.container.querySelector<HTMLElement>('.turn--agent .bubble')!;
+ screen.getByRole('link', { name: 'First' }).element().focus();
+ expect(bubble.classList.contains('is-folded'), 'a link in sight').toBe(true);
+ await userEvent.keyboard('{Tab}');
+ await expect.element(screen.getByRole('link', { name: 'Last' })).toHaveFocus();
+ await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toHaveAttribute('aria-expanded', 'true');
+ expect(bubble.classList.contains('is-folded')).toBe(false);
 });
 
 // Codex on #1573: a long reply the person watched being written, with no tool step, stays open once it lands.

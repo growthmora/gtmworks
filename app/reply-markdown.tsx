@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type FocusEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
 import { isRich, parseReply, type Block, type Inline } from '@/lib/reply-markdown.mjs';
@@ -133,7 +133,16 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
   return ()=>watch.disconnect();
  },[fold]);
  const folded=fold&&long&&!open;
- const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined}>{children}</div>;
+ // A link or Copy under the fold is still reached by Tab: focus there opens the message, so it is never hidden.
+ // Where it sits is read in the message's own content: focus may already have scrolled the clipped bubble to it.
+ const reveal=(event:FocusEvent<HTMLDivElement>)=>{
+  const box=event.currentTarget;
+  // Keyboard focus only: a press of the pointer focuses what it presses, and opening then would move it from under the pointer.
+ if(!folded||!event.target.matches(':focus-visible')) return;
+  const bottom=event.target.getBoundingClientRect().bottom-box.getBoundingClientRect().top+box.scrollTop;
+  if(bottom>box.clientHeight) { box.scrollTop=0; setPressed(true); }
+ };
+ const bubble=<div ref={ref} id={id} className={`${className}${folded?' is-folded':''}`} dir="auto" data-writing={writing||undefined} onFocus={reveal}>{children}</div>;
  return <>
   {time?<div className="bubble-row">{time}{bubble}</div>:bubble}
   {fold&&long&&<button type="button" className="link-btn fold-btn" aria-expanded={!folded} aria-controls={id} onClick={()=>setPressed(!open)}>
