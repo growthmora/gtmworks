@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type FocusEvent, type UIEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -154,21 +154,38 @@ export function PendingLinks({links,cancelLink}:{links:TeamLink[],cancelLink:Can
  </ul>;
 }
 
+// A team with more Agents than fit scrolls its table sideways inside its panel (DESIGN.md) and the names column stays at
+// its starting edge (#1457): the wrap says when it is scrolled, so the column draws its edge only then, and a switch that
+// takes focus under the column is brought out beside it, in either direction.
+const scrolledAway=(event:UIEvent<HTMLDivElement>)=>Math.abs(event.currentTarget.scrollLeft)>=1;
+function clearOfNames(event:FocusEvent<HTMLDivElement>) {
+ const wrap=event.currentTarget, cell=(event.target as Element).closest('td');
+ const names=cell?.parentElement?.querySelector('.ta-names');
+ if(!cell||!names) return;
+ // After the browser's own scroll to the focused switch, which knows nothing of the column above it.
+ requestAnimationFrame(()=>{
+  const rtl=getComputedStyle(wrap).direction==='rtl', n=names.getBoundingClientRect(), c=cell.getBoundingClientRect();
+  const under=rtl?c.right-n.left:n.right-c.left;
+  if(under>0) wrap.scrollLeft+=rtl?under:-under;
+ });
+}
+
 export function TeamTable({company,members,ended,links=[],agents,allowed,userId,owner,save,makeLink,cancelLink,add,candidates,makePasswordLink,change,hint=true}:{company:string,members:TeamMember[],ended:TeamEndedInvitation[],links?:TeamLink[],agents:TeamAgent[],allowed:ReadonlySet<string>,userId:string,owner:boolean,save:SaveSwitch,makeLink?:MakeLink,cancelLink?:CancelLink,add?:AddMember,candidates?:TeamCandidate[],makePasswordLink?:MakePasswordLink,change?:ChangeMember,hint?:boolean}) {
  const {t}=useI18n();
  const [passwordLink,setPasswordLink]=useState<MadePasswordLink|null>(null);
+ const [scrolled,setScrolled]=useState(false);
  // A password link (#954): an Administrator makes one for any other Member, a Manager for any but an Administrator.
  const linkFor=(member:TeamMember)=>member.person_id!==userId&&(owner||member.role!=='owner')?makePasswordLink:undefined;
  // A Member's Role and removal (#1351), offered as the database allows them (guard_member, #774): an Administrator on every
  // row, their own too (the last Administrator stays, and the database says so); a Manager on no Administrator's row and
  // not on their own.
  const changeFor=(member:TeamMember)=>change&&(owner||(member.role!=='owner'&&member.person_id!==userId))?change:undefined;
- const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(label)}</span><span className="od-field"><span className="ta-name"><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
+ const who=(member:TeamMember)=>{const label=member.people?.name||t('member'); return <span className="ta-who"><span className="me__av pp-av" aria-hidden="true">{initial(label)}</span><span className="od-field"><span className="ta-name" title={label}><bdi>{label}</bdi>{member.person_id===userId&&<> <span className="ch-you">{t('settingsYouMark')}</span></>}</span><span className="ta-role">{t(member.role)}</span></span></span>;};
  const others=agents.filter(agent=>!agent.is_default);
- return <><div className="table-wrap"><table className="table ta-table">
-  <thead><tr><th scope="col">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>
-  <tbody>{members.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id}><th scope="row">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
-   {changing&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={changing}/>}</th>
+ return <><div className="table-wrap" data-scrolled={scrolled||undefined} onScroll={event=>setScrolled(scrolledAway(event))} onFocus={clearOfNames}><table className="table ta-table">
+  <thead><tr><th scope="col" className="ta-names">{t('settingsMember')}</th>{agents.map(agent=><th scope="col" key={agent.id}><span className="ta-ag"><AgentFace agent={agent.id} size={24}/><bdi>{agent.name}</bdi></span></th>)}</tr></thead>
+  <tbody>{members.map(member=>{const fullName=member.people?.name||t('member'), name=fullName.split(' ')[0], make=linkFor(member), changing=changeFor(member); return <tr key={member.person_id}><th scope="row" className="ta-names">{make?<span className="ta-link">{who(member)}<PasswordLinkButton person={member.person_id} name={fullName} make={make} made={setPasswordLink}/></span>:who(member)}
+    {changing&&<MemberControls key={member.role} member={member} name={fullName} owner={owner} change={changing}/>}</th>
    {agents.length>0&&<td><span className="ta-all">{t('settingsShownToAll')}</span></td>}
    {member.role==='owner'?(others.length>0&&<td colSpan={others.length}><span className="ta-all">{t('settingsOwnerSeesAll')}</span></td>)
     :others.map(agent=><td key={agent.id}><AgentSwitch company={company} target={member.person_id} agent={agent.id} agentName={agent.name} personName={name} on={allowed.has(`${member.person_id}:${agent.id}`)} label={`${member.people?.name||t('member')} · ${agent.name}`} save={save}/></td>)}
