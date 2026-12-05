@@ -1,6 +1,12 @@
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
-// its keyboard shortcut. A socket the gate closes stays closed: it is never opened again by this page.
+// its keyboard shortcut.
+//
+// Every change anyone makes reaches everyone on the board as it happens (#1369): the board's socket carries each one once
+// it is saved and in the board's activity, and the page puts it on the board. The page reads the board after its socket
+// says hello, so it holds the board up to a change and takes every later one from the socket. A socket that drops is
+// opened again and the board read again, so nothing made meanwhile is missed; one the gate closed because the person's
+// Role, membership or session ended stays closed, as the gate refuses another or tells another Role.
 //
 // The board, as a person uses it (spec #1365, lines 25, 26, 30, 31): a list is added at the end, renamed in place,
 // dragged by its head into a new order, archived from its menu and restored from Archived items; a Plan card is added at
@@ -16,11 +22,17 @@
   const origin = 2 ** 47, step = 16384;
   const status = document.getElementById('status');
   const say = text => { if (status) status.textContent = text; };
+  // This page's own name, chosen at random as it opens and sent with each write, so it knows its own changes when they
+  // come back on its socket.
+  const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+
+  /** How long to wait before trying again, after `tries` tries: at once nearly, then 1 s, 2 s, 4 s… up to 15 s. */
+  const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
 
   /** The Add-on's API, under the gate's address (the page's base). */
   async function api(method, path, body) {
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
-      method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+      method, headers: body ? { 'Content-Type': 'application/json', 'X-Plan-Board-Page': pageId } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
     });
     const read = await answer.json().catch(() => ({}));
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
@@ -53,13 +65,62 @@
     // What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
     // name is being changed, the list whose menu is open, and Archived items.
     let composer = null, draft = '', addingList = false, listDraft = '', renaming = null, menu = null, archivedOpen = false;
-    let dragged = false;
+    let dragged = false, dragging = false;
     const listOf = id => board.lists.find(list => list.id === id);
 
-    const load = () => api('GET', `boards/${boardId}`).then(read => { board = read; draw(); }, error => {
-      board = null;
-      canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
-    });
+    /**
+     * The board as the store holds it, up to its change `lastChange`; asked while a read is on its way, it is read again
+     * once that one is back, as the first may have been read before something it must hold.
+     */
+    let loading = false, loadAgain = false, lastChange = 0;
+    // A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
+    // shown may be missing some made before them).
+    let readTries = 0, readAgain = 0, behind = false;
+    const busy = () => dragging || renaming !== null;
+    const load = () => {
+      clearTimeout(readAgain);
+      if (loading) { loadAgain = true; return; }
+      // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle). A write of
+      // this page's waiting may be missing from a read now: the board is read once it is saved (write).
+      if (busy() || waiting > 0) { stale = true; return; }
+      loading = true;
+      const writesBefore = writesMade;
+      api('GET', `boards/${boardId}`).then(read => {
+        if (busy()) { stale = true; return; }
+        // A write made on the page while the board was read may be missing from what was read: the page keeps its own
+        // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
+        if (writesMade !== writesBefore) { if (waiting > 0) stale = true; else loadAgain = true; return; }
+        board = read;
+        lastChange = read.lastChange ?? 0;
+        // Every write of this page is saved and in what was read.
+        ownOnItsWay = 0;
+        readTries = 0;
+        if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
+        if (composer && !listOf(composer.list)) composer = null;
+        draw();
+      }, error => {
+        // A board deleted, or no longer the person's to see, is not read again.
+        if (error.status === 404 || error.status === 403) {
+          board = null;
+          canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+          return;
+        }
+        // The board read last stays shown, and is read again.
+        if (board) say(t('loadFailed'));
+        else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
+        behind = true;
+        // Every change that came meanwhile was saved before the next read begins, which holds it.
+        inbox.length = 0;
+        readAgain = setTimeout(load, later(readTries++));
+      }).finally(() => {
+        loading = false;
+        if (loadAgain) { loadAgain = false; load(); } else drain();
+      });
+    };
+    /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
+    const refresh = () => { if (waiting === 0) load(); else stale = true; };
+    /** A drag or a rename ended: the board read again if it was asked for meanwhile, and others' changes put on it. */
+    const idle = () => { if (stale && waiting === 0) { stale = false; load(); } else drain(); };
     /**
      * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
      * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
@@ -67,14 +128,19 @@
      * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
      * on the page meanwhile is dropped from it.
      */
-    let writes = Promise.resolve(), waiting = 0, stale = false;
+    let writes = Promise.resolve(), waiting = 0, stale = false, writesMade = 0;
+    // This page's writes saved whose change has not come back on its socket yet: a change of someone else's that comes
+    // before it was made before it, and put on the page it could undo it there, so the board is read again instead.
+    let ownOnItsWay = 0;
     /** The lists whose move is still waiting, and how many of their moves wait. */
     const moving = new Map();
     const write = (method, path, body) => {
       waiting++;
+      writesMade++;
       const run = writes.then(async () => {
         try {
           const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
+          ownOnItsWay++;
           if (made?.spreadOut) placed(made.spreadOut);
           return made;
         }
@@ -92,6 +158,99 @@
         for (const card of list.cards ?? []) if (at.has(card.id)) card.position = at.get(card.id);
       }
     };
+
+    // ---------- everyone's changes, as they happen ----------
+    /**
+     * The changes the socket brought that are not on the page yet, in the order they were made. They are put on the
+     * board while nothing of this page's own is under way: a write of its own waiting means the board is read again once
+     * it is saved (so neither undoes the other on the page), and a drag or a rename in progress takes them when it ends.
+     */
+    const inbox = [], largestInbox = 1000;
+    const received = message => {
+      if (!(message.id > lastChange)) return;
+      // Waiting to read the board again after a read failed: that read will hold this change.
+      if (behind && !loading) return;
+      // Too many waiting (behind a slow read, a drag, a rename or this page's own writes): they are let go, and the
+      // board read again once nothing holds it, a read that holds them all.
+      if (inbox.length >= largestInbox) {
+        inbox.length = 0;
+        if (loading) loadAgain = true; else if (busy() || waiting > 0) stale = true; else load();
+        return;
+      }
+      inbox.push(message);
+      drain();
+    };
+    function drain() {
+      if (!board || loading || behind || busy()) return;
+      let changed = false;
+      while (inbox.length) {
+        const message = inbox.shift();
+        if (!(message.id > lastChange)) continue;
+        lastChange = message.id;
+        // This page's own change is on it already.
+        if (message.own) { ownOnItsWay--; continue; }
+        if (waiting > 0) { stale = true; continue; }
+        if (ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
+        if (!apply(message)) { inbox.length = 0; refresh(); return; }
+        changed = true;
+      }
+      if (changed) draw();
+    }
+    const byPosition = (one, other) => one.position - other.position;
+    /**
+     * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
+     * comes back with Plan cards the page does not hold, or a change it does not know), and the board is read again.
+     */
+    function apply({ entry, spreadOut }) {
+      const after = entry.after ?? {};
+      const anyList = id => listOf(id) ?? board.archivedLists.find(list => list.id === id);
+      const cardOf = id => {
+        for (const list of board.lists) { const card = list.cards.find(one => one.id === id); if (card) return { list, card }; }
+        return null;
+      };
+      switch (entry.kind) {
+        case 'board.created': break;
+        case 'list.created':
+          if (!anyList(entry.list)) board.lists.push({ id: entry.list, name: after.name, position: after.position, archivedAt: null, cards: [] });
+          break;
+        case 'list.renamed': { const list = anyList(entry.list); if (!list) return false; list.name = after.name; break; }
+        case 'list.moved': { const list = anyList(entry.list); if (!list) return false; list.position = after.position; break; }
+        case 'list.archived': {
+          const list = listOf(entry.list);
+          if (!list) return false;
+          board.lists.splice(board.lists.indexOf(list), 1);
+          list.archivedAt = entry.at;
+          board.archivedLists.push(list);
+          if (composer?.list === list.id) composer = null;
+          if (menu === list.id) menu = null;
+          break;
+        }
+        case 'card.created': {
+          const list = listOf(after.list);
+          if (!list) return false;
+          if (!cardOf(entry.card)) list.cards.push({ id: entry.card, list: list.id, name: after.name, position: after.position });
+          break;
+        }
+        case 'card.moved': {
+          const found = cardOf(entry.card), to = listOf(after.list);
+          if (!found || !to) return false;
+          found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
+          Object.assign(found.card, { list: to.id, position: after.position });
+          to.cards.push(found.card);
+          break;
+        }
+        case 'card.renamed': { const found = cardOf(entry.card); if (!found) return false; found.card.name = after.name; break; }
+        default: return false;
+      }
+      if (spreadOut) placed(spreadOut);
+      board.lists.sort(byPosition);
+      board.archivedLists.sort(byPosition);
+      for (const list of board.lists) list.cards.sort(byPosition);
+      // A composer below a Plan card that went to another list stays open at the end of its own.
+      if (composer && composer.after !== 'end' && composer.after !== null && !listOf(composer.list)?.cards.some(card => card.id === composer.after)) composer.after = 'end';
+      return true;
+    }
+
     let pending = 0;
     /**
      * A list or a Plan card added on the page gets its id and its position once saved, here and on the page. Nothing
@@ -114,7 +273,8 @@
     };
 
     function draw(focus) {
-      // Typing in a composer goes on in the one drawn in its place.
+      // Typing in a composer goes on in the one drawn in its place, where the caret was.
+      const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
       focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
       const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
       const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, board.lists.map(drawList));
@@ -123,6 +283,7 @@
       for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
       drawArchived();
       if (focus) canvas.querySelector(focus)?.focus();
+      if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
     }
 
     function drawList(list) {
@@ -140,6 +301,8 @@
             list.name = name;
             write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) list.name = before; });
           }
+          // Others' changes held while the name was being changed.
+          queueMicrotask(idle);
         };
         input.addEventListener('keydown', event => {
           if (event.key === 'Enter') { event.preventDefault(); finish(true); draw(`[data-list="${list.id}"] .list-name`); }
@@ -310,10 +473,13 @@
         document.body.append(ghost);
         source.classList.add('is-drag-src');
         document.body.classList.add('dragging');
+        dragging = true;
       };
       const move = moved => {
         if (!ghost) {
           if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+          // The board was drawn again since the press (someone else's change): the press drags nothing.
+          if (!source.isConnected) return end(moved);
           begin();
         }
         ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
@@ -343,6 +509,9 @@
         if (!ghost) return;
         ghost.remove();
         document.body.classList.remove('dragging');
+        dragging = false;
+        // Others' changes held while it was dragged, once the drop is on its way.
+        queueMicrotask(idle);
         // The click that ends a drag on a list's name does not also start renaming it.
         dragged = true;
         setTimeout(() => { dragged = false; }, 0);
@@ -420,18 +589,62 @@
     });
 
     if (!canChange) say(t('readOnly'));
-    load();
-  }
 
-  // ---------- the live socket ----------
-  const live = document.getElementById('live');
-  if (live) {
-    const url = new URL('live', document.baseURI);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(url.href);
+    // ---------- the board's live socket ----------
+    // Opened for this board; once it says hello the board is read, and every change after that comes on it. A socket
+    // that went silent past its beats is taken as dropped.
+    const live = document.getElementById('live');
+    const role = document.body.dataset.role;
     const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
-    socket.addEventListener('message', () => show('open'));
-    socket.addEventListener('close', () => show('closed'));
+    let tries = 0, over = false, silenceAfter = 40000;
+    // The board is still shown as it was last read, or read once, so the page is never left empty.
+    const stayClosed = () => { over = true; show('closed'); if (!board && !loading) load(); };
+    function connect() {
+      const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(url.href);
+      let silence = 0;
+      const heard = () => { clearTimeout(silence); silence = setTimeout(() => socket.close(), silenceAfter); };
+      // A socket that never says hello is taken as dropped too, and the board read without it.
+      heard();
+      socket.addEventListener('message', event => {
+        heard();
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (message.kind === 'hello') {
+          // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
+          if (message.role !== role) { over = true; socket.close(); return; }
+          tries = 0;
+          // Two beats missed, and a little more, is a connection gone.
+          if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
+          heard();
+          show('open');
+          refresh();
+        } else if (message.kind === 'change') received(message);
+      });
+      socket.addEventListener('close', () => { clearTimeout(silence); void dropped(); });
+    }
+    /**
+     * The socket closed. The gate closes it when the person's Role, membership or session ends, and then says so when
+     * asked who they are (the missing page, or another Role): the page stays as it is, its socket closed. Otherwise it
+     * was dropped, and another is opened, at once and then less often while none opens.
+     */
+    async function dropped() {
+      if (over) return stayClosed();
+      show('reconnecting');
+      if (!board && !loading) load();
+      let me = null;
+      try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
+      if (me && me.role !== role) return stayClosed();
+      // A board deleted meanwhile has no socket to open again.
+      if (me) {
+        try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
+          if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
+        }
+      }
+      setTimeout(connect, later(tries++));
+    }
+    connect();
   }
 
   // ---------- keyboard shortcuts ----------

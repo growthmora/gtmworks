@@ -150,7 +150,7 @@ test('a Contributor reads the knowledge with no Edit button, and the server refu
   action={url:request.url(),headers:request.headers()};
   await expect(managerPage.locator('.toast')).toHaveText('Nothing changed.');
  } finally { await other.close(); }
- const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice','Taken over'])});
+ const refused=await page.request.post(action.url,{headers:action.headers,data:JSON.stringify([rsLearning,'voice',voice,'Taken over'])});
  expect(await refused.text()).toContain('companyKnowledgeNotAllowed');
  expect(skill()).toBe(before.skill);
  expect(logged('voice')).toEqual(before.logged);

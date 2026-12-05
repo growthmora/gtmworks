@@ -1,0 +1,47 @@
+'use client';
+import { useMemo, useState } from 'react';
+import { Bubble, MarkdownBlocks, type FilePreviews } from '@/app/reply-markdown';
+import { FilePreview, ReplyCards } from '@/app/reply-cards';
+import { isRich, parseReply } from '@/lib/reply-markdown.mjs';
+import { previewKind, splitReply } from '@/lib/reply-embeds.mjs';
+import type { MessageFile } from '@/lib/conversations';
+
+// An Agent's reply: its words drawn as Markdown in its bubble (#1474), then the cards it left (#1489): artifacts,
+// diagrams, videos and links (app/reply-cards.tsx), then the previews of the files it handed over. The order is the
+// design's (NOTES: "Where each part sits in a Turn"): the words, then the cards. One drawing for the private
+// Conversation and the Team chat (ConversationTurns) and for the reply being written (LiveTurn).
+
+type Text=(key:string,...values:unknown[])=>string;
+type FileHref=(file:MessageFile)=>string;
+
+// The previews of the files a reply handed over: a page is drawn small at once, as it comes from the Agent's own work
+// folder (NOTES: "Preview of a page"); any other opens in place from its file link in the words, with ×.
+function usePreviews(files:MessageFile[]) {
+ const [opened,setOpened]=useState<ReadonlySet<string>>(new Set());
+ const kindOf=(file:MessageFile)=>file.key&&!file.image&&file.state!=='notNow'?previewKind(file.name):null;
+ const previews:FilePreviews={
+  has:file=>!!kindOf(file)&&kindOf(file)!=='page',
+  open:file=>!!file.key&&opened.has(file.key),
+  toggle:file=>{ const key=file.key; if(!key) return; setOpened(now=>{ const next=new Set(now); if(!next.delete(key)) next.add(key); return next; }); },
+ };
+ const shown=files.flatMap(file=>{
+  const kind=kindOf(file);
+  return kind&&(kind==='page'||opened.has(file.key!))?[{file,kind}]:[];
+ });
+ return {previews,shown};
+}
+
+// `before`: how many of each artifact came earlier in the Conversation, for its version. `agent`: whose page a preview
+// shows. The bubble is drawn only when the reply has words beside its cards.
+export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false,before,agent}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean,before?:Map<string,number>,agent?:string}) {
+ const {words,cards}=useMemo(()=>splitReply(parseReply(text)),[text]);
+ const {previews,shown}=usePreviews(href?files:[]);
+ const rich=isRich(words);
+ return <>
+  {!!words.length&&<Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>
+   <MarkdownBlocks blocks={words} c={c} files={files} href={href} previews={previews}/></Bubble>}
+  <ReplyCards cards={cards} before={before} writing={writing} c={c}/>
+  {href&&shown.map(({file,kind})=><FilePreview key={file.key} file={file} kind={kind} href={href(file)} agent={agent} c={c}
+   onClose={kind==='page'?undefined:()=>previews.toggle(file)}/>)}
+ </>;
+}
