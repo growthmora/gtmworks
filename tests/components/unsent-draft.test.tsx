@@ -168,6 +168,20 @@ test('a send refused after its box was left keeps its words and files for the ne
  await expect.element(again.getByText('cover.png')).toBeVisible();
 });
 
+test('a send refused after another person signed in writes nothing over their draft', async () => {
+ let refuse: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Mine{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await leave();
+ keepDraft('p2', 'c9', 'Theirs', []);
+ // The refusal and what it writes settle inside act, before the store is read.
+ await act(async () => { refuse('conversationFailed'); await Promise.resolve(); });
+ await expect.poll(kept).toContain('Theirs');
+ expect(kept()).not.toContain('Mine');
+});
+
 test('another person on the same browser sees none of it, and the first person’s draft is gone', async () => {
  keepDraft('p1', 'c1', 'Private words', ['brief.png']);
  await keepDraftFiles('p1', 'c1', [image('brief.png')]);

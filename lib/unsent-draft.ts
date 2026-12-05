@@ -38,6 +38,14 @@ function forget() {
  try { indexedDB.deleteDatabase(database); } catch { /* blocked */ }
 }
 
+// Whether the browser's drafts are this person's, or nobody's yet; read without emptying another person's.
+export function draftOwnedBy(person:string):boolean {
+ try {
+  const raw=localStorage.getItem(entryKey);
+  const owner=raw?(JSON.parse(raw) as Partial<Entry>).person:undefined;
+  return !owner||owner===person;
+ } catch { return false; }
+}
 export function readDraft(person:string,place:string):KeptDraft|null {
  const kept=readEntry(person).drafts[place];
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
