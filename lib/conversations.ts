@@ -36,8 +36,8 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
 // An Agent's turn its person stopped (#1330) is `stopped`: its words are those it had written by then, if any.
-// One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), is `cut`, drawn as a
-// stopped one is.
+// One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), or that the Engine
+// closed with its own "did not complete" row (a lost turn discarded, #1407), is `cut`, drawn as a stopped one is.
 /** A reply that can be read aloud (#1482): an Agent's reply to a turn, not stopped or cut, with words. The thread draws
  * Read aloud under it and the speech route speaks only it, so interim words the thread does not show are never spoken. */
 export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'turn'|'stopped'|'cut'|'body'>) {

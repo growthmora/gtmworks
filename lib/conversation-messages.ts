@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { isStopRow, stoppedTurn } from './stopped-turn';
+import { isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -83,15 +83,17 @@ const hasReply=(message?:SessionMessage)=>{ const {body,paths}=messageParts(mess
 const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
 // A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos or
 // images folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not
-// attached, by its name, and never read.
+// attached, by its name, and never read. `work` marks a file of the work folder, the only one that waits on the work
+// sandbox (#1338): it is the page's own, and never leaves it.
+type NamedFile=MessageFile&{work?:true};
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
-function namedFiles(message:SessionMessage,id:number,profile:string):{files:MessageFile[],missed:string[]} {
+function namedFiles(message:SessionMessage,id:number,profile:string):{files:NamedFile[],missed:string[]} {
  const {paths,images}=messageParts(message);
- const files:MessageFile[]=Array.from({length:images},(_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
+ const files:NamedFile[]=Array.from({length:images},(_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  const missed:string[]=[];
- paths.forEach((path,n)=>{ const name=fileTagName(path);
-  if(!ownReplyFile(path,profile)) { missed.push(name); return; }
-  files.push({id:n,name,...(pictureType(name)?{image:true as const}:{}),key:`f${id}-${n}`});
+ paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
+  if(!at) { missed.push(name); return; }
+  files.push({id:n,name,...(pictureType(name)?{image:true as const}:{}),key:`f${id}-${n}`,...(at.root==='work'?{work:true as const}:{})});
  });
  return {files,missed};
 }
@@ -161,7 +163,11 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
   const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
+  // A turn the Engine closed with its own "did not complete" row (a lost turn discarded, #1407, or one that failed after
+  // its calls) is cut short too, never stopped: nobody stopped it.
+  const closedCut=stopRow.get(turn)===index&&isCutRow(message);
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
+   const short=cut||closedCut;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
@@ -171,8 +177,8 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),...(cut?{cut:true as const}:{stopped:true as const}),
-    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!cut&&cards.length?{cards}:{})});
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),
+    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{})});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)&&!stoppedLater) {
@@ -235,10 +241,12 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session:found.hermes_session_id,person:found.person_id,on:target.engine}).catch(()=>[]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0);
-  // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped the file says it cannot be
-  // read now. The sandbox is asked once, and only for a page that names one.
-  if(messages.some(message=>message.author==='agent'&&message.files?.length)&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running')
-   messages=messages.map(message=>message.author==='agent'&&message.files?{...message,files:message.files.map(file=>({...file,state:'notNow' as const}))}:message);
+  // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
+  // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,
+  // sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work folder's file.
+  const waits=messages.some(message=>message.author==='agent'&&message.files?.some(file=>(file as NamedFile).work));
+  const stopped=waits&&(await target.engine.files.sandbox().catch(()=>null))?.state!=='running';
+  messages=messages.map(message=>message.files?{...message,files:message.files.map(({work,...file}:NamedFile)=>stopped&&work&&message.author==='agent'?{...file,state:'notNow' as const}:file)}:message);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
   if(made) {

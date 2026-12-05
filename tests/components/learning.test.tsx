@@ -223,3 +223,28 @@ test('a Company with an Agent whose profile cannot be read names it, and that Ag
  expect(view.getByRole('radiogroup', { name: 'Lead' }).getByRole('radio', { name: 'يستأذن الأول' }).element().getAttribute('aria-checked')).toBe('true');
  expect(view.getByRole('radiogroup', { name: 'Writer' }).elements()).toHaveLength(0);
 });
+
+// #1312: in "Asks first" the pinned Engine (v0.23.0, tools/write_approval.py) stages every note or Skill write in the
+// profile's pending folder, and its management listener has no route that lists or approves one. The section never says
+// a suggestion waits on this page: it says the write is held and not saved, and that gtmworks has no place to approve it.
+test('"Asks first" says a new note or Skill is held unsaved, and the page never claims to list or approve it', async () => {
+ for(const language of ['en','ar'] as const) {
+  const t = i18n(language).t;
+  const view = await screen(language);
+  await expect.element(view.getByText(t('settingsLearnSuggestNone'), { exact: true })).toBeVisible();
+  const section = document.getElementById('ln-h-sug')!.closest('section')!;
+  expect(section.textContent).toContain(t('settingsLearnSuggestNone'));
+  // Only the heading's "i" is a control: nothing to approve, refuse or open.
+  expect(section.querySelectorAll('.panel-card button, .panel-card a, li')).toHaveLength(0);
+  const text = document.body.textContent ?? '';
+  expect(text).toContain(t('settingsLearnAskD'));
+  await view.unmount();
+ }
+ const en = i18n('en').t, ar = i18n('ar').t;
+ for(const key of ['settingsLearnAskD','settingsLearnSuggestHint','settingsLearnAskHint','settingsLearnTapHint','settingsLearnSuggestNone'] as const) {
+  expect(en(key), key).not.toMatch(/waits? here|for an OK here|right away[^.]*either way/i);
+  expect(ar(key), key).not.toMatch(/بتستنى هنا|موافقة هنا|في الحالتين/);
+ }
+ expect(en('settingsLearnAskD')).toMatch(/held as a suggestion/);
+ expect(en('settingsLearnSuggestNone')).toMatch(/can’t show or approve/);
+});
