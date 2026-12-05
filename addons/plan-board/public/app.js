@@ -80,8 +80,9 @@
     const load = () => {
       clearTimeout(readAgain);
       if (loading) { loadAgain = true; return; }
-      // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle).
-      if (busy()) { stale = true; return; }
+      // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle). A write of
+      // this page's waiting may be missing from a read now: the board is read once it is saved (write).
+      if (busy() || waiting > 0) { stale = true; return; }
       loading = true;
       const writesBefore = writesMade;
       api('GET', `boards/${boardId}`).then(read => {
