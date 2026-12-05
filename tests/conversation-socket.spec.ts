@@ -276,6 +276,10 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  const held=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages.filter(row=>['user','assistant'].includes(row.role));
  expect(held.map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`)).toEqual(['user','assistant(failed_turn)']);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
+ // Try again sends the words once more: the limit still holds, so the Engine ends it again and a retry is scheduled.
+ await limited.getByRole('button',{name:'Try again'}).click();
+ await expect(retry).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
 });
 
 test('Stop with a message queued behind the Turn ends both: the Agent is not left working, and the queued words stay drawn',async({page})=>{

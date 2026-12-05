@@ -620,8 +620,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A retry waiting for a rate limit's reset (#1493) says so itself; a Turn a rate limit ended is no model to fix.
  const ending=run.working||run.retry||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
  const limited=run.unfinished?.cause==='rateLimit';
- const modelCause=(named:Unfinished['cause'])=>named==='rateLimit'?undefined:named;
- const cause=ending?modelCause(run.unfinished?.cause):undefined;
+ const cause=ending&&run.unfinished?.cause!=='rateLimit'?run.unfinished?.cause:undefined;
  // The Runs Try again started (#980): each repeats the words already drawn, stamped with its own Run id, and the page
  // hides that row. The Engine keeps the words twice; the Conversation holds them once, and this tab keeps the ids so a
  // reload draws it once too.
