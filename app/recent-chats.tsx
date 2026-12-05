@@ -13,6 +13,7 @@ import { publishUnread } from './unread-count';
 import { MoreMenu } from './more-menu';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
+import { useGroupedConversations } from './projects';
 
 type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean};
 const subscribe=()=>()=>{};
@@ -77,6 +78,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
+ // A Conversation in a project the sidebar shows is listed under it (app/sidebar-projects.tsx), not here (#1497).
+ const grouped=useGroupedConversations();
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
  // Undo puts back exactly the Conversations that changed.
@@ -113,7 +116,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A pinned one is timed by
  // its own day.
  const time=(value:string,day:string)=>{ const shownDay=day==='pinned'?recentDay(value,now):day; return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
- return <>{head}{groupRecents(chats,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
+ return <>{head}{groupRecents(chats.filter(chat=>!grouped.has(chat.id)),now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
   <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
   <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=>{ const here=chat.id===current; return <li key={chat.id} className="thread-row">
    <Link className={`sb-item thread-item${chat.unread?' is-unread':''}`} href={`/c/${slug}/conversations/${chat.id}`} aria-current={here?'true':undefined} title={chat.title}>

@@ -7,7 +7,9 @@ workspace the Engine's `/api/fs/*` routes use for that profile (hermes_cli.web_r
 happens in the sandbox, as the profile's own ssh user, and never on the Engine's disk.
 
 - `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT, sent as it arrives into a hidden
-  file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing;
+  file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing; with
+  `replace`, a file already of that name is replaced by renaming the hidden file onto it (a project's IDEA.md, #1497),
+  never a name that is a link or a folder;
 - `make(target, folder, name)`: one folder;
 - `remove(target, folder, name)`: one file, or one folder that holds nothing.
 
@@ -109,18 +111,25 @@ at={shlex.quote(at)}
 
 # `ln -T` takes the name as a file always: a folder of that name made while the bytes streamed is `exists`, never a
 # folder the link lands inside (Codex, #1283).
-def upload_script(work: str, target: str, folder: str, name: str, size: int) -> str:
+# With `replace`, `mv -T` renames the hidden file onto the name in one step: a reader sees the old file or the new one,
+# never part of either, and a name that is a link or a folder is `exists`, never written through.
+def upload_script(work: str, target: str, folder: str, name: str, size: int, replace: bool = False) -> str:
     # Short and hidden whatever the name: a name of many UTF-8 bytes that fits the disk must not make it too long.
     temp = f".gtmworks-upload-{secrets.token_hex(8)}"
+    there = '[ -L "./$name" ] || [ -d "./$name" ]' if replace else '[ -e "./$name" ] || [ -L "./$name" ]'
+    place_it = (f'{{ [ -L "./$name" ] || [ -d "./$name" ]; }} && {{ printf \'{MARK}exists\\n\'; exit 45; }}\n'
+                f'mv -f -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf \'{MARK}exists\\n\'; exit 45; }}'
+                if replace else
+                f'ln -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf \'{MARK}exists\\n\'; exit 45; }}')
     return _enter(work, target, folder, make_root=not folder) + f"""
 name={shlex.quote(name)}
 tmp={shlex.quote(temp)}
-if [ -e "./$name" ] || [ -L "./$name" ]; then printf '{MARK}exists\\n'; exit 45; fi
+if {there}; then printf '{MARK}exists\\n'; exit 45; fi
 trap 'rm -f -- "./$tmp"' EXIT HUP INT TERM
 head -c {int(size) + 1} > "./$tmp" || {{ printf '{MARK}failed\\n'; exit 47; }}
 got=$(wc -c < "./$tmp" | tr -d ' ')
 [ "$got" = {int(size)} ] || {{ printf '{MARK}cut:%s\\n' "$got"; exit 48; }}
-ln -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf '{MARK}exists\\n'; exit 45; }}
+{place_it}
 printf '{MARK}done:%s\\n' "$got"
 """
 
@@ -205,7 +214,7 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
     return _said(output)
 
 
-async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK) -> dict:
+async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False) -> dict:
     """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
     LIMIT, before a byte is read."""
     target, folder, name = place(target, folder, name)
@@ -227,7 +236,7 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
                 stopped.append(True)
                 return
 
-    said = await _run(command, upload_script(work, target, folder, name, size), counted())
+    said = await _run(command, upload_script(work, target, folder, name, size, replace), counted())
     if stopped:
         raise Cut()
     written = _answer(said)

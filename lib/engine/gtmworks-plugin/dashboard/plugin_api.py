@@ -167,13 +167,13 @@ def _library_refusal(error: Exception) -> HTTPException:
 # is read.
 @router.post("/library-files")
 async def library_upload(request: Request, target: str = Query(min_length=1, max_length=64), name: str = Query(min_length=1, max_length=128),
-                         folder: str = Query(default="", max_length=1200)):
+                         folder: str = Query(default="", max_length=1200), replace: bool = Query(default=False)):
     try:
         size = int(request.headers.get("content-length") or "")
     except ValueError:
         raise HTTPException(status_code=411, detail={"code": "length"})
     try:
-        return {"ok": True, **await library.upload(target, folder, name, size, request.stream())}
+        return {"ok": True, **await library.upload(target, folder, name, size, request.stream(), replace=replace)}
     except Exception as error:
         raise _library_refusal(error)
 

@@ -26,8 +26,8 @@ type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_d
 // Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
-export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string}>}) {
- const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites}=await searchParams;
+export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string}>}) {
+ const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
@@ -83,7 +83,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
  const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
+  <main className="convo-page h-full"><AgentChat project={parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
  </Page>;
 }
 

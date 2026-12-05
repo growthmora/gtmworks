@@ -1,0 +1,237 @@
+'use client';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
+import Link from '@/lib/link';
+import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
+import { AgentFace } from '@/components/agent-face';
+import { lookChoices } from '@/lib/agent-look-words.mjs';
+import { toast } from './toast';
+import { useShellPlace } from './shell-place';
+import { useSidebarChats } from './sidebar-live';
+import { ProjectMark, markStyle, useProjects, type Placed } from './projects';
+import './archive-confirm.css';
+
+type Chat={id:string,title:string,at:string};
+const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
+const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,ArrowRight:(i,n)=>(i+1)%n,ArrowLeft:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
+
+// Projects in the sidebar (#1497; design-reference-conversation/9-projects-floating-box.html: projectsSec, prjRow,
+// prjMenu, delDlg, picker), between the Agents and the person's Conversations: each project of each Agent this person
+// sees, with its mark, its name and how many of the person's Conversations are in it, which a press folds and opens. A
+// hidden one is under "Hidden · N". Its ⋯ starts a new Conversation in it, renames it in place, gives it one of the
+// faces' eight colours, opens its idea, hides or shows it, and deletes it, which leaves the folder's files where they
+// are and offers Undo. The + opens a folder of an Agent's work folder as a project. Every act is the Engine's own,
+// through app/api/projects; the list is read back from the Engine after each.
+export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Chat[]|null}) {
+ const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
+ const {conversation:current}=useShellPlace();
+ const polled=useSidebarChats(); const chats=(polled!==undefined?polled:drawn)??[];
+ const [folded,setFolded]=useState<Record<string,boolean>>({});
+ const [showHidden,setShowHidden]=useState(false);
+ const [renaming,setRenaming]=useState<string|null>(null);
+ const [deleting,setDeleting]=useState<Placed|null>(null);
+ const [picking,setPicking]=useState(false);
+ if(!projects?.read?.on) return null;
+ const {act,refresh}=projects;
+ const all=projects.read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name})));
+ const shown=all.filter(project=>!project.hidden); const hidden=all.filter(project=>project.hidden);
+ const key=(project:Placed)=>`${project.agent} ${project.id}`;
+ const failed=(error:string)=>toast(t(error),{icon:'x'});
+ const change=async(project:Placed,body:Record<string,unknown>)=>{
+  const answer=await act({agent:project.agent,id:project.id,...body});
+  if(!answer.ok) { failed(answer.error); return false; }
+  await refresh(); return true;
+ };
+ const startIn=(project:Placed)=>router.push(`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`);
+ const remove=async(project:Placed)=>{
+  setDeleting(null);
+  if(!await change(project,{act:'delete'})) return;
+  toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),run:()=>{
+   void act({agent:project.agent,act:'make',folder:project.folder,name:project.name,...(project.color?{color:project.color}:{})}).then(answer=>{ if(!answer.ok) failed(answer.error); return refresh(); });
+  }}});
+ };
+ const row=(project:Placed)=>{
+  const n=project.conversations.length; const open=!project.hidden&&(folded[key(project)]??project.conversations.includes(current??''));
+  const here=project.conversations.includes(current??'');
+  const head=renaming===key(project)?<Rename project={project} done={async name=>{ setRenaming(null); if(name&&name!==project.name) await change(project,{act:'rename',name}); }}/>
+   :<div className="thread-row prj-row">
+    <button type="button" className={`sb-item prj-item${here?' is-active':''}${project.hidden?' is-hidden':''}`} aria-expanded={project.hidden?undefined:open}
+     aria-label={[project.name,t(...counted('projectConversations',n)),here?t('projectOpenHere'):'',project.hidden?t('projectHiddenMark'):''].filter(Boolean).join(', ')}
+     onClick={()=>{ if(!project.hidden) setFolded(was=>({...was,[key(project)]:!open})); }}>
+     <ProjectMark color={project.color}/><span className="prj-item__n"><bdi>{project.name}</bdi></span><span className="prj-n num" aria-hidden="true">{n}</span>
+     {!project.hidden&&<ShellIcon name="chevronDown" className="prj-chev"/>}</button>
+    <ProjectMenu project={project} items={[
+     ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),note:t('projectNewConversationNote',project.agentName),run:()=>startIn(project)}]),
+     {key:'rename',icon:'pencil',label:t('projectRename'),run:()=>setRenaming(key(project))}]}
+     colour={colour=>void change(project,{act:'colour',color:colour}).then(done=>{ if(done) toast(t('projectColoured',project.name,t(colourWord(colour)))); })}
+     after={[{key:'idea',icon:'bulb',label:t('projectIdeaTitle'),note:t('projectIdeaNote'),run:()=>projects.openIdea(project),apart:true},
+      project.hidden?{key:'show',icon:'eye',label:t('projectShow'),run:()=>void change(project,{act:'hidden',on:false}).then(done=>{ if(done) toast(t('projectShown',project.name),{icon:'eye'}); })}
+       :{key:'hide',icon:'eyeOff',label:t('projectHide'),note:t('projectHideNote'),run:()=>void change(project,{act:'hidden',on:true}).then(done=>{ if(done) toast(t('projectHiddenToast',project.name),{icon:'eyeOff'}); })},
+      {key:'delete',icon:'trash',label:t('projectDelete'),danger:true,apart:true,run:()=>setDeleting(project)}]}/>
+   </div>;
+  const inside=project.conversations.map(id=>chats.find(chat=>chat.id===id)).filter((chat):chat is Chat=>!!chat);
+  return <li key={key(project)} className={`prj${here?' is-active':''}`}>{head}
+   {open&&<div role="list" className="prj-convs" aria-label={t('projectConversationsIn',project.name)}>{inside.length?inside.map(chat=><div role="listitem" key={chat.id} className="thread-row prj-conv">
+    <Link className="sb-item thread-item" href={`/c/${slug}/conversations/${chat.id}`} aria-current={chat.id===current?'true':undefined} title={chat.title}><span className="od-truncate" dir="auto">{chat.title}</span></Link></div>)
+    :<p className="prj-none">{t('projectNoConversations')}</p>}</div>}
+  </li>;
+ };
+ return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects">
+  <div className="prj-head"><h2 className="sb-label" id="lbl-projects">{t('projects')}</h2>
+   <button type="button" className="ibtn prj-add" aria-label={t('projectOpenFolder')} title={t('projectOpenFolder')} aria-haspopup="dialog" onClick={()=>setPicking(true)}><ShellIcon name="plus"/></button></div>
+  <ul className="prj-list" aria-labelledby="lbl-projects">{shown.map(row)}
+   {!!hidden.length&&<li className="prj-hid"><button type="button" className="sb-item prj-hidbtn" aria-expanded={showHidden} onClick={()=>setShowHidden(!showHidden)}><ShellIcon name="eyeOff"/>
+    <span className="od-fill">{t('projectsHidden',hidden.length)}</span><span className="prj-hidbtn__a">{t(showHidden?'projectsFold':'projectsShow')}</span></button></li>}
+   {showHidden&&hidden.map(row)}
+   {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}</ul>
+  {deleting&&<DeleteProject project={deleting} cancel={()=>setDeleting(null)} confirm={()=>void remove(deleting)}/>}
+  {picking&&<FolderPicker close={()=>setPicking(false)} opened={(project,agent)=>{ setPicking(false); toast(t('projectMade',project),{icon:'folder'}); router.push(`/c/${slug}/chat/${agent.agent}?project=${encodeURIComponent(agent.id)}`); }}/>}
+ </section>;
+}
+
+// Rename in place (design: .prj-rename): Enter saves, Escape keeps the name, and an empty name keeps the old one.
+function Rename({project,done}:{project:Placed,done:(name:string|null)=>void}) {
+ const {t}=useI18n(); const [value,setValue]=useState(project.name); const input=useRef<HTMLInputElement>(null); const ended=useRef(false);
+ useEffect(()=>{ input.current?.focus(); input.current?.select(); },[]);
+ const end=(name:string|null)=>{ if(ended.current) return; ended.current=true; done(name?.trim()||null); };
+ return <><div className="prj-rename"><ProjectMark color={project.color}/><label className="sr-only" htmlFor={`rn-${project.id}`}>{t('projectName')}</label>
+  <input ref={input} id={`rn-${project.id}`} className="prj-in" value={value} maxLength={60} autoComplete="off" spellCheck={false} aria-describedby={`rnh-${project.id}`}
+   onChange={event=>setValue(event.target.value)} onBlur={()=>end(value)}
+   onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); end(value); } else if(event.key==='Escape') { event.preventDefault(); end(null); } }}/></div>
+  <p className="prj-hint" id={`rnh-${project.id}`}>{t('projectRenameHint')}</p></>;
+}
+
+type Item={key:string,icon:ShellIconName,label:string,run:()=>void,note?:string,apart?:boolean,danger?:boolean};
+// A project's ⋯ (design: prjMenu): the items, then its colours as swatches, then the rest. As every "More" menu
+// (app/more-menu.tsx): the keyboard starts on the first item, the arrows move through every item and swatch, Escape
+// gives the button the keyboard back, and a press outside closes it.
+function ProjectMenu({project,items,after,colour}:{project:Placed,items:Item[],after:Item[],colour:(colour:string)=>void}) {
+ const {t}=useI18n(); const [open,setOpen]=useState(false);
+ const box=useRef<HTMLDivElement>(null); const button=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  if(!open) return;
+  box.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+  const outside=(event:PointerEvent)=>{ if(!box.current?.contains(event.target as Node)) setOpen(false); };
+  document.addEventListener('pointerdown',outside);
+  return ()=>document.removeEventListener('pointerdown',outside);
+ },[open]);
+ const close=()=>{ setOpen(false); button.current?.focus(); };
+ const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
+  if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
+  if(event.key==='Tab') { setOpen(false); return; }
+  const move=moves[event.key]; if(!move) return;
+  event.preventDefault();
+  const list=[...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  list[move(list.indexOf(event.target as HTMLElement),list.length)]?.focus();
+ };
+ const item=(one:Item)=><Fragment key={one.key}>{one.apart&&<div className="menu__sep" role="separator"/>}
+  <button type="button" className={`menu__item${one.danger?' is-danger':''}`} role="menuitem" onClick={()=>{ close(); one.run(); }}><ShellIcon name={one.icon}/>
+   <span className="menu__t">{one.note?<><span>{one.label}</span><span className="menu__d">{one.note}</span></>:one.label}</span></button></Fragment>;
+ const label=t('projectMoreOf',project.name);
+ return <div ref={box} className="more-menu thread-menu">
+  <button ref={button} type="button" className={`thread-more${open?' is-on':''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(!open)}><ShellIcon name="dots"/></button>
+  {open&&<div className="menu more-menu__pop prj-menu" role="menu" aria-label={label} onKeyDown={keys}>
+   {items.map(item)}
+   <div className="menu__label" id={`swl-${project.id}`}>{t('projectColour')}</div>
+   <div className="swatches" role="group" aria-labelledby={`swl-${project.id}`}>{lookChoices.colour.map(one=><button key={one} type="button" className="swatch" role="menuitemradio" aria-checked={project.color===one}
+    aria-label={t(colourWord(one))} title={t(colourWord(one))} style={markStyle(one)} onClick={()=>{ close(); if(project.color!==one) colour(one); }}>{project.color===one&&<ShellIcon name="check"/>}</button>)}</div>
+   {after.map(item)}
+  </div>}
+ </div>;
+}
+
+/** A native modal dialog that opens once drawn and closes back through `onClose`, as app/archive-confirm.tsx's. */
+function useModal() {
+ const box=useRef<HTMLDialogElement>(null);
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
+ return box;
+}
+
+// Delete, with the line that the files stay (design: delDlg): Cancel has the keyboard first.
+function DeleteProject({project,cancel,confirm}:{project:Placed,cancel:()=>void,confirm:()=>void}) {
+ const {t,language}=useI18n(); const box=useModal(); const chosen=useRef(false);
+ const quoted=language==='ar'?<>«<bdi>{project.name}</bdi>»</>:<>“<bdi>{project.name}</bdi>”</>;
+ const [before,after]=t('projectDeleteTitle','{0}').split('{0}');
+ return <dialog ref={box} role="alertdialog" className="gw modal modal--sm cf-dlg prj-dlg" aria-labelledby="prj-del-t" aria-describedby="prj-del-d" onClose={()=>chosen.current?confirm():cancel()}>
+  <div className="modal__inner">
+   <header className="modal__head"><ProjectMark color={project.color} large/><div className="modal__titles"><h2 className="modal__title" id="prj-del-t">{before}{quoted}{after}</h2></div></header>
+   <div className="modal__body"><p id="prj-del-d">{t('projectDeleteSay',project.agentName,'{1}').split('{1}').map((part,index)=>index?<Fragment key={index}><bdi className="pth" dir="ltr">{project.folder}</bdi>{part}</Fragment>:part)}</p></div>
+   <footer className="modal__foot modal__foot--end">
+    <button type="button" className="btn btn--secondary" autoFocus onClick={()=>box.current?.close()}>{t('cancel')}</button>
+    <button type="button" className="btn btn--danger" onClick={()=>{ chosen.current=true; box.current?.close(); }}><ShellIcon name="trash"/>{t('projectDelete')}</button></footer>
+  </div>
+ </dialog>;
+}
+
+type Folder={name:string,project:string|null};
+// A folder of an Agent's work folder, opened as a project (design: picker): whose work folder, where in it, its
+// folders, each a choice unless it is already a project; a folder's chevron opens it. "Open as a project" makes it one,
+// named after the folder, and opens a new Conversation in it.
+function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{agent:string,id:string})=>void}) {
+ const {t}=useI18n(); const projects=useProjects(); const box=useModal();
+ const agents=(projects?.read?.agents??[]).filter(agent=>!agent.unreachable);
+ const [agent,setAgent]=useState(agents[0]?.agent??'');
+ const [at,setAt]=useState('');
+ const [read,setRead]=useState<{key:string,folders?:Folder[],error?:string}|null>(null);
+ const [made,setMade]=useState<string|null>(null);
+ const [chosen,setChosen]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false);
+ const name=agents.find(one=>one.agent===agent)?.name??'';
+ const company=projects?.company;
+ const place=`${agent} ${at}`;
+ const go=(nextAgent:string,nextAt:string)=>{ setAgent(nextAgent); setAt(nextAt); setChosen(null); setMade(null); };
+ useEffect(()=>{
+  if(!agent||!company) return;
+  let gone=false;
+  const query=new URLSearchParams({company,intent:'folders',agent,folder:at});
+  void fetch(`/api/projects?${query}`,{cache:'no-store'}).then(async answer=>{
+   const data=await answer.json().catch(()=>null) as {folders?:Folder[],error?:string}|null;
+   if(gone) return;
+   setRead(answer.ok&&Array.isArray(data?.folders)?{key:`${agent} ${at}`,folders:data.folders}:{key:`${agent} ${at}`,error:data?.error??'projectUnavailable'});
+  }).catch(()=>{ if(!gone) setRead({key:`${agent} ${at}`,error:'projectUnavailable'}); });
+  return ()=>{ gone=true; };
+ },[agent,at,company]);
+ const shown=read?.key===place?read:null;
+ const folders=shown?.folders??null; const error=made??shown?.error??null;
+ const path=(folder:string)=>at?`${at}/${folder}`:folder;
+ const make=async()=>{
+  if(!chosen||!projects) return;
+  setBusy(true);
+  const answer=await projects.act({agent,act:'make',folder:path(chosen)});
+  setBusy(false);
+  if(!answer.ok) { setMade(answer.error); return; }
+  await projects.refresh();
+  opened(chosen,{agent,id:String(answer.data.project)});
+ };
+ const segments=at?at.split('/'):[];
+ let list:ReactNode;
+ if(error) list=<li className="pk-li"><p className="pk-note" role="alert">{t(error)}</p></li>;
+ else if(!folders) list=<li className="pk-li"><p className="pk-note" role="status">{t('projectFoldersReading')}</p></li>;
+ else if(!folders.length) list=<li className="pk-li"><p className="pk-note">{t('projectFoldersNone')}</p></li>;
+ else list=folders.map(folder=>{ const selected=chosen===folder.name; return <li key={folder.name} className="pk-li">
+  <button type="button" className="pk-row" role="radio" aria-checked={selected} aria-disabled={folder.project?true:undefined} onClick={()=>{ if(!folder.project) setChosen(folder.name); }}>
+   <ShellIcon name="folder"/><span className="pk-row__txt"><span className="pk-row__n"><bdi>{folder.name}</bdi></span>{folder.project&&<span className="pk-row__m">{t('projectFolderTakenBy',folder.project)}</span>}</span>
+   {selected&&<ShellIcon name="check" className="pk-row__sel"/>}</button>
+  <button type="button" className="ibtn pk-open" aria-label={t('projectFolderOpen',folder.name)} title={t('projectFolderOpen',folder.name)} onClick={()=>go(agent,path(folder.name))}><ShellIcon name="chevron"/></button>
+ </li>; });
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg pk-dlg" aria-labelledby="pk-t" aria-describedby="pk-d" onClose={close}>
+  <div className="modal__inner">
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pk-t">{t('projectOpenFolder')}</h2><p className="modal__sub" id="pk-d">{t('projectPickerSay')}</p></div>
+    <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
+   <div className="modal__body pk-body">
+    {<div className="pk-agents" role="radiogroup" aria-label={t('projectWhoseFolder')}>{agents.map(one=><button key={one.agent} type="button" className="pk-agent" role="radio" aria-checked={one.agent===agent}
+     onClick={()=>{ if(one.agent!==agent) go(one.agent,''); }}><AgentFace agent={one.agent} name={one.name} size={18}/><span>{one.name}</span></button>)}</div>}
+    <nav className="pk-crumbs" aria-label={t('projectWhereYouAre')}><ol>
+     <li><button type="button" className="pk-crumb" aria-current={segments.length?undefined:'location'} onClick={()=>go(agent,'')}>{t('projectWorkFolderOf',name)}</button></li>
+     {segments.map((segment,index)=><li key={index}><ShellIcon name="chevron"/><button type="button" className="pk-crumb" aria-current={index===segments.length-1?'location':undefined} onClick={()=>go(agent,segments.slice(0,index+1).join('/'))}>{segment}</button></li>)}
+    </ol></nav>
+    <ul className="pk-list" role="radiogroup" aria-label={t('projectFolders')}>{list}</ul>
+   </div>
+   <footer className="modal__foot pk-foot"><p className="pk-note" role="status">{chosen?<>{t('projectPickedSay',chosen,name,'{2}').split('{2}').map((part,index)=>index?<Fragment key={index}><bdi className="pth" dir="ltr">{path(chosen)}</bdi>{part}</Fragment>:part)}</>:t('projectPickNote')}</p>
+    <button type="button" className="btn btn--secondary" onClick={()=>box.current?.close()}>{t('cancel')}</button>
+    <button type="button" className="btn btn--primary" disabled={!chosen||busy} onClick={()=>void make()}><ShellIcon name="folder"/>{t('projectOpenAs')}</button></footer>
+  </div>
+ </dialog>;
+}

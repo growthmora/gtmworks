@@ -1,0 +1,156 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1497: a folder of an Agent's work folder opened as one of the Engine's own projects, from the sidebar, with a
+// Conversation started in it working in that folder; the project's rename, colour, hide and delete (with Undo) acting on
+// the Engine's own project and leaving the folder's files; and its idea, IDEA.md, written, read back and generated. The
+// fake Engine (tests/fake-hermes-socket.mjs) holds the projects as the pinned Engine's projects.db does
+// (docs/engine-probes/conversation-socket.md, section 6), and its plugin route writes IDEA.md as the Work sandbox would.
+// Every wait is on what the page or the Engine shows, never a fixed time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const agent=randomUUID();
+const profile=`ag-${agent.replaceAll('-','')}`;
+const work=`/opt/data/work/${profile}`;
+const main=`co-${company.replaceAll('-','')}`;
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.bundledPlugin=true;
+ for(const one of [main,profile]) fake.settings.profiles.set(one,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en' where id='${omar}'`);
+ query(`do $$ begin
+  update public.companies set conversation_socket=true where id='${company}';
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+test.beforeEach(()=>{
+ fake.settings.chat.projects.clear();
+ fake.settings.files.set(work,[{name:'tidewater',isFolder:true},{name:'brief.md',size:4,mtime:1763500000}]);
+ fake.settings.files.set(`${work}/tidewater`,[{name:'launch',isFolder:true},{name:'spring-plan',isFolder:true}]);
+ fake.settings.files.set(`${work}/tidewater/launch`,[{name:'reels.md',size:3,mtime:1763500000}]);
+ fake.settings.files.set(`${work}/tidewater/spring-plan`,[]);
+});
+
+const projectsOf=()=>fake.settings.chat.projects.get(profile)?.list??[];
+const sidebar=(page:Page)=>page.locator('.prj-sec');
+const row=(page:Page,name:string)=>sidebar(page).locator('.prj-item',{hasText:name});
+const menu=async(page:Page,name:string)=>{ await page.getByRole('button',{name:`More: ${name}`,exact:true}).click(); return page.getByRole('menu',{name:`More: ${name}`}); };
+// The Agent's folder `tidewater/launch` opened as a project from the sidebar's +.
+async function openLaunch(page:Page) {
+ await sidebar(page).getByRole('button',{name:'Open a folder as a project'}).click();
+ const picker=page.getByRole('dialog',{name:'Open a folder as a project'});
+ await picker.getByRole('radio',{name:'Mira'}).click();
+ await picker.getByRole('button',{name:'Open tidewater'}).click();
+ await expect(picker.getByRole('button',{name:'tidewater'})).toHaveAttribute('aria-current','location');
+ await picker.getByRole('radio',{name:'launch'}).click();
+ await expect(picker.getByRole('status')).toContainText('tidewater/launch');
+ await picker.getByRole('button',{name:'Open as a project'}).click();
+ await expect(picker).toHaveCount(0);
+}
+
+test('a folder of the Agent\'s work folder becomes a project, and a Conversation started in it works in that folder',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await expect(sidebar(page).getByText('No projects yet. The + opens a folder as one.')).toBeVisible({timeout:20000});
+ await openLaunch(page);
+ await expect(page).toHaveURL(new RegExp(`/chat/${agent}\\?project=`),{timeout:20000});
+ expect(projectsOf().map((project:{name:string,primary_path:string})=>`${project.name} ${project.primary_path}`)).toEqual([`launch /work/${profile}/tidewater/launch`]);
+ await expect(page.getByText('Mira works in tidewater/launch.')).toBeVisible();
+ // A folder that is already a project cannot be chosen again.
+ await sidebar(page).getByRole('button',{name:'Open a folder as a project'}).click();
+ const picker=page.getByRole('dialog',{name:'Open a folder as a project'});
+ await picker.getByRole('radio',{name:'Mira'}).click();
+ await picker.getByRole('button',{name:'Open tidewater'}).click();
+ await expect(picker.getByRole('radio',{name:/launch/})).toHaveAttribute('aria-disabled','true');
+ await picker.getByRole('button',{name:'Cancel'}).click();
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('REPLY In the folder.'); await box.press('Enter');
+ await expect(page).toHaveURL(/\/conversations\//,{timeout:20000});
+ const conversation=page.url().split('/conversations/')[1];
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/In the folder\./,{timeout:20000});
+ const stored=String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+ expect((fake.settings.sessions.get(stored) as {cwd?:string}|undefined)?.cwd).toBe(`/work/${profile}/tidewater/launch`);
+ // The sidebar lists it under its project, not in the flat list, and the head names the project and its folder.
+ await expect(sidebar(page).getByRole('list',{name:'Conversations in launch'}).getByRole('link')).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.head-pill__prj')).toHaveText('launch');
+ await expect(page.locator('.prj-path')).toContainText('tidewater/launch');
+});
+
+test('a folder outside the Agent\'s own work folder cannot be opened',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ for(const folder of ['../other','/etc','tidewater/../../x']) {
+  const answer=await page.request.post('/api/projects',{data:{company,agent,act:'make',folder}});
+  expect(answer.status(),folder).toBe(400);
+  expect((await answer.json()).error).toBe('projectFolderRefused');
+ }
+ expect(projectsOf()).toEqual([]);
+});
+
+test('rename, colour, hide and delete act on the Engine\'s project, and deleting leaves the files and can be undone',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await openLaunch(page);
+ await expect(row(page,'launch')).toBeVisible({timeout:20000});
+ await (await menu(page,'launch')).getByRole('menuitem',{name:'Rename'}).click();
+ const input=page.getByLabel('Project name');
+ await input.fill('Tidewater launch'); await input.press('Enter');
+ await expect(row(page,'Tidewater launch')).toBeVisible();
+ expect(projectsOf()[0].name).toBe('Tidewater launch');
+ await (await menu(page,'Tidewater launch')).getByRole('menuitemradio',{name:'Rose'}).click();
+ await expect.poll(()=>projectsOf()[0].color).toBe('rose');
+ await (await menu(page,'Tidewater launch')).getByRole('menuitem',{name:/^Hide/}).click();
+ await expect(sidebar(page).getByRole('button',{name:'Hidden · 1 Show'})).toBeVisible();
+ expect(projectsOf()[0].archived).toBe(true);
+ await sidebar(page).getByRole('button',{name:'Hidden · 1 Show'}).click();
+ await (await menu(page,'Tidewater launch')).getByRole('menuitem',{name:'Show in the list'}).click();
+ await expect(sidebar(page).getByRole('button',{name:/^Hidden/})).toHaveCount(0);
+ expect(projectsOf()[0].archived).toBe(false);
+ await (await menu(page,'Tidewater launch')).getByRole('menuitem',{name:'Delete project'}).click();
+ const confirm=page.getByRole('alertdialog',{name:'Delete “Tidewater launch”?'});
+ await expect(confirm).toContainText('The files stay in Mira’s work folder, in tidewater/launch.');
+ await expect(confirm.getByRole('button',{name:'Cancel'})).toBeFocused();
+ await confirm.getByRole('button',{name:'Delete project'}).click();
+ await expect(row(page,'Tidewater launch')).toHaveCount(0);
+ expect(projectsOf()).toEqual([]);
+ expect(fake.settings.files.get(`${work}/tidewater/launch`)?.map((entry:{name:string})=>entry.name)).toEqual(['reels.md']);
+ await page.getByRole('button',{name:'Undo'}).click();
+ await expect(row(page,'Tidewater launch')).toBeVisible({timeout:20000});
+ expect(projectsOf().map((project:{name:string,color:string})=>`${project.name} ${project.color}`)).toEqual(['Tidewater launch rose']);
+});
+
+test('IDEA.md is written and read back, and Generate idea fills it',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await openLaunch(page);
+ await (await menu(page,'launch')).getByRole('menuitem',{name:/^The idea/}).click();
+ const idea=page.getByRole('dialog',{name:'The idea IDEA.md'});
+ await expect(idea.getByText('No idea yet')).toBeVisible({timeout:20000});
+ await idea.getByRole('button',{name:'Generate idea'}).click();
+ const text=idea.getByLabel('IDEA.md');
+ await expect(text).toHaveValue(/A spring plan for the cold brew\./,{timeout:20000});
+ expect(fake.settings.chat.oneshotAsked.input).toMatch(/reels\.md/);
+ await text.fill('# Launch\n\nReels first.');
+ await expect(idea.getByRole('status')).toHaveText('Saved',{timeout:20000});
+ await idea.getByRole('button',{name:'Close the idea'}).click();
+ await expect(idea).toHaveCount(0);
+ // Opened again, it is read back from the folder.
+ await page.locator('.prj-end').getByRole('button',{name:'The idea, IDEA.md, of launch'}).click();
+ await expect(page.getByRole('dialog',{name:'The idea IDEA.md'}).getByLabel('IDEA.md')).toHaveValue('# Launch\n\nReels first.',{timeout:20000});
+ // "Generate again" asks before it replaces it.
+ await page.getByRole('button',{name:'Generate again'}).click();
+ await expect(page.getByText('Replace this idea?')).toBeVisible();
+ await page.getByRole('button',{name:'Keep this one'}).click();
+ await expect(page.getByRole('dialog',{name:'The idea IDEA.md'}).getByLabel('IDEA.md')).toHaveValue('# Launch\n\nReels first.');
+});

@@ -1863,13 +1863,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(entry.isFolder) settings.files.delete(full); else settings.fileBytes.delete(full);
      return send(response,200,{ok:true,path,kind:entry.isFolder?'folder':'file'});
     }
-    if(entry) return send(response,409,{detail:{code:'exists'}});
+    // With `replace` (#1497) a file of that name is replaced; a folder or a link of that name stays `exists`.
+    const replacing=act==='upload'&&url.searchParams.get('replace')==='true'&&!!entry&&!entry.isFolder&&!entry.broken&&(!entry.resolves||entry.resolves===full);
+    if(entry&&!replacing) return send(response,409,{detail:{code:'exists'}});
     if(act==='folder') { settings.files.set(at,[...held,{name:given.name,isFolder:true}]); settings.files.set(full,[]); return send(response,200,{ok:true,path}); }
     const size=Number(request.headers['content-length']);
     if(!Number.isSafeInteger(size)) return send(response,411,{detail:{code:'length'}});
     if(size>25*1024*1024) return send(response,413,{detail:{code:'tooLarge',limit:25*1024*1024}});
     if(bytes.length!==size) return send(response,400,{detail:{code:'cut'}});
-    settings.files.set(at,[...held,{name:given.name,size,mtime:Math.floor(Date.now()/1000)}]);
+    settings.files.set(at,[...held.filter(one=>one!==entry),{name:given.name,size,mtime:Math.floor(Date.now()/1000)}]);
     settings.fileBytes.set(full,{body:Buffer.from(bytes)});
     return send(response,200,{ok:true,path,size});
    }

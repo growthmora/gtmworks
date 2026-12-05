@@ -269,6 +269,9 @@ async def main():
     said.append(str(await L.upload(T, '', 'a.txt', 5, chunks(b'he', b'llo'), command=cmd, work=work)))
     said.append(open(work + '/' + T + '/a.txt').read())
     await attempt('again', lambda: L.upload(T, '', 'a.txt', 5, chunks(b'other'), command=cmd, work=work), L.Exists)
+    # A project's IDEA.md (#1497): the file replaced whole, in one rename.
+    said.append(str(await L.upload(T, '', 'a.txt', 3, chunks(b'new'), command=cmd, work=work, replace=True)))
+    said.append(open(work + '/' + T + '/a.txt').read())
     await attempt('cut', lambda: L.upload(T, '', 'b.txt', 5, chunks(b'hel'), command=cmd, work=work), L.Cut)
     await attempt('more', lambda: L.upload(T, '', 'c.txt', 3, chunks(b'hel', b'lo'), command=cmd, work=work), L.Cut)
     await attempt('over', lambda: L.upload(T, '', 'd.txt', L.LIMIT + 1, chunks(b'x'), command=['false'], work=work), L.TooLarge)
@@ -283,6 +286,7 @@ async def main():
     await attempt('delete behind a link', lambda: L.remove(T, 'away', 'MEMORY.md', command=cmd, work=work), L.Missing)
     await attempt('delete a link', lambda: L.remove(T, '', 'alias', command=cmd, work=work), L.Missing)
     await attempt('upload over a link', lambda: L.upload(T, '', 'alias', 1, chunks(b'x'), command=cmd, work=work), L.Exists)
+    await attempt('replace a link', lambda: L.upload(T, '', 'alias', 1, chunks(b'x'), command=cmd, work=work, replace=True), L.Exists)
     # A folder of the upload's name made while its bytes stream (Codex, #1283): the link is never made inside it.
     async def racing():
         yield b'he'
@@ -291,6 +295,7 @@ async def main():
         yield b'llo'
     await attempt('a folder made meanwhile', lambda: L.upload(T, '', 'race.txt', 5, racing(), command=cmd, work=work), L.Exists)
     said.append('in it: ' + ' '.join(os.listdir(work + '/' + T + '/race.txt')))
+    await attempt('replace a folder', lambda: L.upload(T, '', 'race.txt', 1, chunks(b'x'), command=cmd, work=work, replace=True), L.Exists)
     # A name of many bytes that fits the disk: its hidden upload file is short whatever the name (Codex, #1283).
     wide = '\U0001F600' * 60 + '.txt'
     said.append('wide: ' + str((await L.upload(T, '', wide, 2, chunks(b'ok'), command=cmd, work=work))['size']))
@@ -313,9 +318,9 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
   const ran=spawnSync('python3',['-c',python,work],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
   assert.deepEqual(ran.stdout.trim().split('\n'),[
-   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists','cut: Cut','more: Cut','over: TooLarge',
+   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists',"{'path': 'a.txt', 'size': 3}",'new','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
-   'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists',
-   'a folder made meanwhile: Exists','in it: ','wide: 2','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
+   'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists','replace a link: Exists',
+   'a folder made meanwhile: Exists','in it: ','replace a folder: Exists','wide: 2','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);
  } finally { rmSync(work,{recursive:true,force:true}); }
 });
