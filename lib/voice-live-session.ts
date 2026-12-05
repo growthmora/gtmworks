@@ -115,9 +115,11 @@ export class LiveSession {
  }
  /** Lets go of a session that could not be opened. */
  fail() { this.finish('failed'); }
- /** Asks the session to close, and lets go of it once it has, or after a while. */
+ /** Stops the microphone, asks the session to close, and lets go of it once it has, or after a while. */
  close() {
   if(this.finished) return;
+  // The microphone stops at once: nothing more is heard once the person ends it, whatever the close waits for.
+  for(const track of this.microphone?.getTracks()??[]) track.stop();
   if(!this.send({type:'session.close'})) { this.finish('closed'); return; }
   this.closeTimer=setTimeout(()=>this.finish('closed'),CLOSE_TIMEOUT_MS);
  }

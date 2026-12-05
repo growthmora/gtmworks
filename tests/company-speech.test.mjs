@@ -400,3 +400,17 @@ test('a GPT-Live switch the log does not take is not made: no profile changes, s
   for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
  } finally { await fake.close(); }
 });
+
+test('two GPT-Live switches sent at once are made one after the other, so every profile ends on the last one', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  const [on,off]=await Promise.all([voice(owner,fake,{live:true}),voice(owner,fake,{live:false})]);
+  assert.deepEqual([on.body.live,off.body.live],[true,false]);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice.voice_chat_mode,'chained',name);
+  assert.deepEqual(owner.asked.filter(call=>call.name==='log_live_voice').map(call=>call.args.switched_on),[true,false]);
+ } finally { await fake.close(); }
+});

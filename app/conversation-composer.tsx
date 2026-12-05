@@ -408,13 +408,23 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!box.current?.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); }});
+ const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); }});
  // Nor is a new reply read aloud while the microphone records.
  const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
  useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
  // A live voice conversation (#1496), started by "Talk with {Agent}" beside the mic, takes the box's place until End:
  // what the person says goes by this box's own send, and starting it cancels a dictation.
- const live=useLiveVoice({target:voice,send:said=>send(said,newId(),[],''),starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
+ // A spoken message whose send failed after it may have reached the Engine keeps its send key: said again, it reuses it,
+ // so the Engine starts no second Run for it (as Try again does for a typed one).
+ const liveRefused=useRef<{words:string,key:string}|null>(null);
+ async function sendSpoken(said:string) {
+  const words=said.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
+  const key=liveRefused.current?.words===words?liveRefused.current.key:newId();
+  const failure=await send(said,key,[],'');
+  liveRefused.current=failure&&!notSent.has(failure)?{words,key}:null;
+  return failure;
+ }
+ const live=useLiveVoice({target:voice,send:sendSpoken,starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.

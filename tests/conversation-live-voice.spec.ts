@@ -14,6 +14,8 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
+// The Company's shared space, whose mode is the Company's own GPT-Live switch.
+const space=`cs-${company.replaceAll('-','')}`;
 const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof laneHermes>>;
 
@@ -23,10 +25,12 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ fake.settings.profiles.set(space,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en',voice_turn_end=null,voice_thinking_sound=null where id='${omar}'`);
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+  insert into public.company_shared_spaces(company_id,folder) values ('${company}','/opt/data/profiles/${space}/skills') on conflict do nothing;
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
@@ -64,6 +68,7 @@ const playing=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{stat
 const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string,end:()=>void}[]}).sounds.find(sound=>sound.state==='playing')?.end());
 const transcribed=()=>fake.settings.transcriptions.length;
 const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={voice}; };
+const companyMode=(mode:'gpt-live'|'chained')=>{ fake.settings.profiles.get(space)!.config={voice:{voice_chat_mode:mode}}; };
 
 const openConversation=async(page:Page)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
@@ -172,16 +177,24 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
  const refused=await page.request.post('/api/live-voice',{data:offer});
  expect([refused.status(),await refused.json()]).toEqual([403,{state:'off'}]);
  expect(fake.settings.liveSessions.length).toBe(before);
- // Switched on (Settings → Voice writes voice.voice_chat_mode on every profile), but no OpenAI key: still refused.
+ // The Agent's own profile on GPT-Live while the Company is off (a profile the switch missed, or the Agent changed
+ // itself), even with a key: refused, since the Company's own switch holds.
  voiceOf({silence_duration:0.5,voice_chat_mode:'gpt-live'});
+ fake.settings.profiles.get(profile)!.env={OPENAI_API_KEY:'sk-test-only-0000000000'};
+ expect((await (await page.request.get(`/api/live-voice?${at}`)).json()).live).toBe(false);
+ expect([(await page.request.post('/api/live-voice',{data:offer})).status(),fake.settings.liveSessions.length]).toEqual([403,before]);
+ delete fake.settings.profiles.get(profile)!.env;
+ // Switched on (Settings → Voice writes voice.voice_chat_mode on every profile), but no OpenAI key: still refused.
+ companyMode('gpt-live');
  expect((await page.request.post('/api/live-voice',{data:offer})).status()).toBe(403);
- // With the Company's own key the Engine opens it, and the page gets only the session's answer.
+ // With the Company's own key the Engine opens it, seeded with the Conversation's two messages, and the page gets only
+ // the session's answer.
  fake.settings.profiles.get(profile)!.env={OPENAI_API_KEY:'sk-test-only-0000000000'};
  expect((await (await page.request.get(`/api/live-voice?${at}`)).json()).live).toBe(true);
  const opened=await page.request.post('/api/live-voice',{data:offer});
  expect(opened.status()).toBe(200);
  expect(Object.keys(await opened.json())).toEqual(['sdp']);
- expect(fake.settings.liveSessions.slice(before)).toEqual([{profile,history:0}]);
+ expect(fake.settings.liveSessions.slice(before)).toEqual([{profile,history:2}]);
  // Only the Conversation's own person opens one.
  for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
@@ -191,6 +204,7 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
  }
  expect(fake.settings.liveSessions.length).toBe(before+1);
  delete fake.settings.profiles.get(profile)!.env;
+ companyMode('chained');
 });
 
 test('a turn that ends with a question, not a reply to say, leaves the conversation listening again',async({page})=>{

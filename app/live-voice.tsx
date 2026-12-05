@@ -80,37 +80,53 @@ async function microphone(over:()=>boolean):Promise<MediaStream|null> {
 }
 
 // Hermes's chained loop in the page: listen, hear the turn end, words by the Engine, a message, the reply said.
+const ROLL_MS=4000;
+const ROLL_WHILE_SPEAKING_MS=1000;
+// A turn is sent once it has run this long, so a recording never grows past what speech-to-text takes.
+const TURN_LIMIT_MS=120000;
 function chainedCall(hooks:Hooks):Call {
  const {where,target,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
  let stream:MediaStream|null=null; let context:AudioContext|null=null; let analyser:AnalyserNode|null=null;
- let recorder:MediaRecorder|null=null; let chunks:Blob[]=[];
+ // The recordings running, oldest first. Until a turn starts they roll: a new one starts every `ROLL_MS` and the oldest
+ // is let go, so a turn keeps up to two rolls of what was heard before the ear knew it had started (its first word),
+ // and no idle wait is kept. While the reply plays they roll faster, so talking over it keeps its start and little of
+ // the Agent's own voice. Once a turn starts, the oldest is the turn's, and the others go.
+ let recordings:{made:MediaRecorder,chunks:Blob[],at:number}[]=[];
  let meter:ReturnType<typeof setInterval>|null=null; let quietSound=()=>{};
- let phase:Phase='connecting'; let muted=false; let heard=false; let over=false; let said=0;
+ let phase:Phase='connecting'; let muted=false; let heard=false; let over=false; let said=0; let turnAt=0;
+ // An upload of a turn's recording that End stops.
+ let upload:AbortController|null=null;
  const detector=turnDetector({turnEnd:options.turnEnd});
  const set=(next:Phase,change:Partial<View>={})=>{ phase=next; show({phase:next,...change}); };
- const record=()=>{
-  try { recorder?.stop(); } catch {}
-  chunks=[];
+ const letGo=(recording:{made:MediaRecorder})=>{ recording.made.ondataavailable=null; try { recording.made.stop(); } catch {} };
+ const roll=()=>{
   if(!stream) return;
   const Recorder=window.MediaRecorder; let made:MediaRecorder;
   try { made=new Recorder(stream,{mimeType:'audio/webm'}); } catch { made=new Recorder(stream); }
-  made.ondataavailable=event=>{ if(recorder===made&&event.data?.size) chunks.push(event.data); };
-  recorder=made; made.start();
+  const recording={made,chunks:[] as Blob[],at:performance.now()};
+  made.ondataavailable=event=>{ if(event.data?.size) recording.chunks.push(event.data); };
+  made.start(); recordings.push(recording);
+  while(recordings.length>2) letGo(recordings.shift()!);
  };
- // What was recorded since the turn started, once its recorder has given it all.
+ // A fresh recording, with nothing heard before it.
+ const record=()=>{ recordings.forEach(letGo); recordings=[]; roll(); };
+ // The turn has started: it keeps the oldest recording.
+ const keep=()=>{ recordings.slice(1).forEach(letGo); recordings=recordings.slice(0,1); turnAt=performance.now(); };
+ // What was recorded for the turn, once its recorder has given it all.
  const recorded=()=>new Promise<Blob|null>(resolve=>{
-  const made=recorder; recorder=null;
-  const done=()=>resolve(chunks.length?new Blob(chunks,{type:chunks[0].type||'audio/webm'}):null);
-  if(!made||made.state==='inactive') { done(); return; }
-  made.ondataavailable=event=>{ if(event.data?.size) chunks.push(event.data); };
-  made.onstop=done; try { made.stop(); } catch { done(); }
+  const recording=recordings[0]; recordings.slice(1).forEach(letGo); recordings=[];
+  if(!recording) { resolve(null); return; }
+  const done=()=>resolve(recording.chunks.length?new Blob(recording.chunks,{type:recording.chunks[0].type||'audio/webm'}):null);
+  if(recording.made.state==='inactive') { done(); return; }
+  recording.made.onstop=done; try { recording.made.stop(); } catch { done(); }
  });
- // `started`: the person already talks (they talked over the reply), so the turn the ear heard start goes on.
+ // `started`: the person already talks (they talked over the reply), so the turn the ear heard start goes on, in the
+ // recording that rolled while the reply played.
  const listen=(started=false)=>{
   if(over) return;
   heard=started; if(!started) detector.reset();
   set(muted?'muted':'listening',{you:'',heard:started});
-  record();
+  if(started&&recordings.length) keep(); else record();
  };
  async function turn() {
   if(over||!heard||(phase!=='listening'&&phase!=='muted')) return;
@@ -121,7 +137,11 @@ function chainedCall(hooks:Hooks):Call {
   if(!blob) { listen(); return; }
   let text='';
   try {
-   const response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...target,dataUrl:await audioUrl(blob),mimeType:blob.type||'audio/webm'})});
+   const dataUrl=await audioUrl(blob);
+   // Nothing of a recording leaves the page once End is pressed.
+   if(over) return;
+   upload=new AbortController();
+   const response=await fetch('/api/dictation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...target,dataUrl,mimeType:blob.type||'audio/webm'}),signal:upload.signal});
    const body=await response.json().catch(()=>null) as {text?:unknown,state?:unknown}|null;
    if(over) return;
    if(response.ok&&body?.state==='unavailable') { ended('unavailable'); return; }
@@ -140,14 +160,19 @@ function chainedCall(hooks:Hooks):Call {
  const tick=()=>{
   if(!analyser||muted||over) return;
   const level=levelOf(analyser,buffer); const now=performance.now();
+  const newest=recordings.at(-1);
   if(phase==='listening') {
    const heardNow=detector.hear(level,now);
-   if(heardNow==='start') { heard=true; show({heard:true}); }
+   if(heardNow==='start') { heard=true; keep(); show({heard:true}); }
    if(heardNow==='end') void turn();
-  } else if(phase==='speaking'&&options.bargeIn&&detector.hear(level,now,{playing:true})==='start') {
-   // Talking over the reply stops it, and what they say is their next turn.
-   stopReading({quiet:true}); say(c('liveSaidInterrupted',agent));
-   listen(true);
+   else if(heard&&now-turnAt>=TURN_LIMIT_MS) void turn();
+   else if(!heard&&newest&&now-newest.at>=ROLL_MS) roll();
+  } else if(phase==='speaking'&&options.bargeIn) {
+   if(detector.hear(level,now,{playing:true})==='start') {
+    // Talking over the reply stops it, and what they say is their next turn.
+    stopReading({quiet:true}); say(c('liveSaidInterrupted',agent));
+    listen(true);
+   } else if(newest&&now-newest.at>=ROLL_WHILE_SPEAKING_MS) roll();
   }
  };
  let buffer=new Uint8Array(new ArrayBuffer(256));
@@ -170,6 +195,8 @@ function chainedCall(hooks:Hooks):Call {
    // A turn with no reply to say: the panel listens again.
    if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return; }
    set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
+   // While the reply plays, only talking over it is recorded.
+   if(options.bargeIn) record(); else { recordings.forEach(letGo); recordings=[]; }
    void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
     if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
    });
@@ -177,7 +204,11 @@ function chainedCall(hooks:Hooks):Call {
   mute(next) {
    muted=next;
    for(const track of stream?.getAudioTracks()??[]) track.enabled=!next;
-   if(phase==='listening'||phase==='muted') { detector.reset(); set(next?'muted':'listening'); }
+   if(phase==='listening'||phase==='muted') {
+    detector.reset(); set(next?'muted':'listening');
+    // Before a turn starts, nothing heard is kept across a mute.
+    if(!heard) { if(next) { recordings.forEach(letGo); recordings=[]; } else record(); }
+   }
    say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted'));
   },
   sendNow() { void turn(); },
@@ -186,8 +217,8 @@ function chainedCall(hooks:Hooks):Call {
    if(meter) clearInterval(meter);
    quietSound();
    if(phase==='speaking') stopReading({quiet:true});
-   try { recorder?.stop(); } catch {}
-   recorder=null;
+   upload?.abort();
+   recordings.forEach(letGo); recordings=[];
    for(const track of stream?.getTracks()??[]) track.stop();
    void context?.close().catch(()=>{});
   },
@@ -201,19 +232,27 @@ function liveCall(hooks:Hooks):Call {
  let session:LiveSession|null=null; let over=false; let muted=false; let exchanges=0;
  // `asking`: a request is with Hermes, its reply not yet given back to the voice (the voice may talk meanwhile).
  let asking:{delegation:string|null}|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
+ // Requests the voice hands on while one is still with Hermes wait their turn, so each reply answers its own request.
+ const waiting:{text:string,delegation:string}[]=[];
+ // A reply to "Stop listening and send" read by the Engine's voice, which the person's voice stops.
+ let reading=false;
  let phase:Phase='connecting'; let talking=false;
  // The voice model answers a bare "stop" itself and never hands it on, so the person's own words are checked once they
  // settle, as Hermes Desktop does (use-voice-live-conversation.ts UTTERANCE_SETTLE_MS).
  let settle:ReturnType<typeof setTimeout>|null=null;
  const set=(next:Phase,change:Partial<View>={})=>{ phase=next; show({phase:next,...change}); };
  const rest=()=>set(talking?'speaking':asking?'thinking':muted?'muted':'listening');
+ // The request settled: the next waiting one goes.
+ const settled=()=>{ asking=null; const next=waiting.shift(); if(next&&!over) void ask(next.text,next.delegation); else rest(); };
  async function ask(text:string,delegation:string|null) {
+  if(over) return;
+  if(asking) { if(delegation) waiting.push({text,delegation}); return; }
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
   asking={delegation};
   you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
   const failure=await send(text);
   if(over) return;
-  if(failure) { asking=null; toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); rest(); return; }
+  if(failure) { toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); settled(); return; }
   exchanges+=1;
  }
  return {
@@ -221,9 +260,10 @@ function liveCall(hooks:Hooks):Call {
    const stream=await microphone(()=>over);
    if(!stream) { if(!over) ended('denied'); return; }
    session=new LiveSession({
-    delegated:(id,prompt)=>{ if(prompt) void ask(prompt,id); },
+    delegated:(id,prompt)=>{ if(prompt&&!over) void ask(prompt,id); },
     heard:({speaker,text})=>{
      if(speaker==='user') {
+      if(reading&&text.trim()) { reading=false; stopReading({quiet:true}); say(c('liveSaidInterrupted',agent)); }
       you=lastSpeaker==='user'?you+text:text;
       if(phase==='listening'||phase==='muted') show({you:you.trim(),heard:!!you.trim()});
       if(settle) clearTimeout(settle);
@@ -247,15 +287,15 @@ function liveCall(hooks:Hooks):Call {
   },
   reply(ended) {
    if(over||!asking) return;
-   if(!ended) { asking=null; rest(); return; }
+   if(!ended) { settled(); return; }
    show({agent:ended.body});
    if(asking.delegation) session?.speak(asking.delegation,ended.body);
-   else void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''});
-   asking=null; rest();
+   else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
+   settled();
   },
   mute(next) { muted=next; session?.mute(next); rest(); say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted')); },
   sendNow() { const text=you.trim(); if(text&&(phase==='listening'||phase==='muted')) void ask(text,null); },
-  stop() { over=true; if(settle) clearTimeout(settle); stopReading({quiet:true}); session?.close(); },
+  stop() { over=true; waiting.length=0; if(settle) clearTimeout(settle); stopReading({quiet:true}); session?.close(); },
   exchanges:()=>exchanges,
  };
 }

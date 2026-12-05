@@ -4,6 +4,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { openLiveVoice, readLiveVoice } from '@/lib/live-voice';
 import { isUuid } from '@/lib/uuid.mjs';
+import { cappedBody } from '@/lib/request-body.mjs';
 
 // A live voice conversation (#1496) in the person's own Conversation (lib/live-voice.ts). GET reads what it runs with;
 // POST hands GPT-Live's WebRTC offer to the Engine, which opens the session with the Company's own OpenAI key and answers
@@ -36,8 +37,9 @@ export async function GET(request:NextRequest) {
 export async function POST(request:NextRequest) {
  try {
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'liveVoiceNotAllowed'},403);
-  const raw=await request.text(); if(raw.length>80000) return reply({error:'liveVoiceInvalid'},400);
-  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,sdp?:unknown}|null;
+  // The offer is read only up to its limit, before anything else, so no request makes the server hold more.
+  const raw=await cappedBody(request,80000); if(!raw) return reply({error:'liveVoiceInvalid'},400);
+  const body=JSON.parse(new TextDecoder().decode(raw)) as {company?:unknown,conversation?:unknown,sdp?:unknown}|null;
   const found=await person(request,body);
   if('failed' in found) return found.failed;
   const opened=await openLiveVoice(found.db,found.where,{sdp:body?.sdp});
