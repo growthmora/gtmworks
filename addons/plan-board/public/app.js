@@ -308,6 +308,13 @@
           for (const list of board.lists) for (const card of list.cards) card.labels = card.labels.filter(one => one !== gone);
           break;
         }
+        // Who is on the board, its visibility, its invite link and requests to join (#1370): nothing of the canvas
+        // changes; the visibility shown and an open Share dialog follow.
+        case 'board.visibility': if (!savingVisibility) { visibility = after.visibility; drawVisibility(); } break;
+        case 'member.added': case 'member.role': case 'member.removed': case 'member.left': case 'member.joined':
+        case 'link.made': case 'link.deleted': case 'join.asked': case 'join.declined':
+          if (shareOpen) readPeople();
+          break;
         default: return false;
       }
       if (spreadOut) placed(spreadOut);
@@ -786,7 +793,7 @@
     // joins or leaves), picks, searches, makes and edits labels in thirty colours (with a colour-blind mode, which is the
     // person's own), and sets a start date, a due date and time, a repeating rule and a reminder. The arrow keys go to the
     // previous or next card of its list. Every change goes through the same queue of writes as the board's.
-    const me = boardPage.dataset.person;
+    const myself = boardPage.dataset.person;
     const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
     const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
     const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
@@ -910,7 +917,7 @@
       const members = el('section', { class: 'card-field', 'aria-labelledby': 'card-members' }, el('h3', { id: 'card-members', text: t('members') }),
         el('ul', { class: 'faces' }, card.members.map(id => { const person = personOf(id);
           return el('li', {}, canChange
-            ? el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': t('removeMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name))
+            ? el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': t('removeCardMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name))
             : el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); }),
           canChange && el('li', {}, el('button', { type: 'button', class: 'face add', 'data-focus': 'members', 'aria-label': t('addMembers'), text: '+', onclick: () => openPopover('members') }))));
       const labels = el('section', { class: 'card-field', 'aria-labelledby': 'card-labels' }, el('h3', { id: 'card-labels', text: t('labels') }),
@@ -920,7 +927,7 @@
       const dates = el('section', { class: 'card-field', 'aria-labelledby': 'card-dates' }, el('h3', { id: 'card-dates', text: t('dates') }), drawDates(card));
 
       const actions = canChange && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('addToCard') },
-        el('button', { type: 'button', 'data-focus': 'join', text: card.members.includes(me) ? t('leave') : t('join'), onclick: () => toggleMember(card, me) }),
+        el('button', { type: 'button', 'data-focus': 'join', text: card.members.includes(myself) ? t('leave') : t('join'), onclick: () => toggleMember(card, myself) }),
         el('button', { type: 'button', 'data-focus': 'members-action', 'aria-haspopup': 'dialog', text: t('members'), onclick: () => openPopover('members') }),
         el('button', { type: 'button', 'data-focus': 'labels-action', 'aria-haspopup': 'dialog', text: t('labels'), onclick: () => openPopover('labels') }),
         el('button', { type: 'button', 'data-focus': 'dates-action', 'aria-haspopup': 'dialog', text: t('dates'), onclick: () => openPopover('dates') }));
@@ -1180,7 +1187,7 @@
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Escape') { event.preventDefault(); if (popover) { popover = null; editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); } else closeCard(); return; }
       if (event.target.closest('input, textarea, select, .popover')) return;
-      if (event.key === ' ' && canChange && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, me); return; }
+      if (event.key === ' ' && canChange && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, myself); return; }
       const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
       if (!step) return;
       const next = list.cards[list.cards.indexOf(card) + step];
@@ -1198,7 +1205,7 @@
         const found = cardOf(front?.dataset.card ?? hovered);
         if (!found || found.card.id.startsWith('pending-')) return;
         event.preventDefault();
-        toggleMember(found.card, me).then(() => {});
+        toggleMember(found.card, myself).then(() => {});
         return;
       }
       if (!front) return;
@@ -1342,13 +1349,204 @@
       for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
     });
 
+    // ---------- who is on the board, and who sees it (#1370) ----------
+    // The board's visibility, beside its name: an Admin changes it from its menu, anyone else reads it. The Share dialog
+    // lists the board's members with their role; an Admin invites a person of the Company by name or email with a role,
+    // keeps the board's invite link, changes a member's role, removes one and answers requests to join; a member leaves
+    // the board; someone who reads the board but is not on it asks to join.
+    const role = boardPage.dataset.role || null;
+    const isAdmin = role === 'admin';
+    const visiting = boardPage.dataset.visitor === 'true';
+    const me = { member: boardPage.dataset.member === 'true' };
+    const tools = document.getElementById('board-tools');
+    const roleWord = one => t({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' }[one]);
+    const visibilityWord = one => t({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' }[one]);
+    const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly'].includes(error?.reason) ? error.reason : 'saveFailed');
+    // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
+    // choice until it is answered, and a refused one goes back to what the server said.
+    // A members read that set out before a change was answered does not draw the visibility it read: a change starts a
+    // new turn when it is sent and another when it is answered (visibilityTurn).
+    let visibility = boardPage.dataset.visibility, savingVisibility = false, visibilityTurn = 0;
+    /** The Share dialog's read: members, the asker's standing, and for an Admin the link and the requests. */
+    let people = null, shareOpen = false, visibilityOpen = false, found = [], foundFor = '', typed = '', inviteRole = 'member', tab = 'members', shareSaid = '';
+    let asking = 0;
+
+    const visibilityButton = el('button', { type: 'button', class: 'visibility-button', id: 'visibility-button', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'visibility-menu',
+      onclick: () => { visibilityOpen = !visibilityOpen; drawVisibility(); if (visibilityOpen) document.querySelector('#visibility-menu button')?.focus(); } });
+    const visibilityMenu = el('div', { class: 'visibility-menu', id: 'visibility-menu', role: 'menu', 'aria-label': t('visibility'), hidden: true });
+    const visibilityText = el('span', { class: 'visibility-text', id: 'visibility-text' });
+    function drawVisibility() {
+      visibilityButton.textContent = t('visibilityIs', visibilityWord(visibility));
+      visibilityText.textContent = t('visibilityIs', visibilityWord(visibility));
+      visibilityButton.setAttribute('aria-expanded', String(visibilityOpen));
+      visibilityButton.setAttribute('aria-busy', String(savingVisibility));
+      visibilityMenu.hidden = !visibilityOpen;
+      if (!visibilityOpen) return;
+      visibilityMenu.replaceChildren(...['private', 'company', 'public'].map(one => el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(one === visibility), 'data-visibility': one,
+        disabled: savingVisibility, onclick: () => changeVisibility(one) }, el('strong', { text: visibilityWord(one) }), el('span', { text: t(`visibility${one[0].toUpperCase()}${one.slice(1)}Said`) }))));
+    }
+    async function changeVisibility(one) {
+      if (savingVisibility) return;
+      visibilityOpen = false;
+      const was = visibility;
+      visibility = one;
+      savingVisibility = one !== was;
+      if (savingVisibility) visibilityTurn++;
+      drawVisibility();
+      visibilityButton.focus();
+      if (one === was) return;
+      try { visibility = (await api('PATCH', `boards/${boardId}`, { visibility: one })).visibility ?? one; }
+      catch (error) { visibility = was; say(refusal(error)); }
+      finally { savingVisibility = false; visibilityTurn++; drawVisibility(); }
+    }
+
+    const shareButton = el('button', { type: 'button', class: 'share-button primary', id: 'share-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'share', text: t('share'),
+      onclick: () => { if (shareOpen) closeShare(); else openShare(); } });
+    const share = el('div', { class: 'share', id: 'share', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'share-title', hidden: true });
+    const askButton = el('button', { type: 'button', class: 'ask-button', id: 'ask-button', text: t('askToJoin'), onclick: () => askToJoin() });
+    if (!visiting) {
+      tools.append(isAdmin ? visibilityButton : visibilityText, visibilityMenu, shareButton);
+      if (!me.member) tools.append(askButton);
+      boardPage.append(share);
+    }
+    drawVisibility();
+
+    const readPeople = (turn = visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!savingVisibility && turn === visibilityTurn) visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); }, () => say(t('loadFailed')));
+    function drawAsk() {
+      if (me.member || !people) return;
+      askButton.disabled = people.you.asked;
+      askButton.textContent = t(people.you.asked ? 'askedToJoin' : 'askToJoin');
+    }
+    async function askToJoin() {
+      askButton.disabled = true;
+      try { await api('POST', `boards/${boardId}/requests`); if (people) people.you.asked = true; askButton.textContent = t('askedToJoin'); }
+      catch (error) { askButton.disabled = false; say(refusal(error)); }
+    }
+    function openShare() { shareOpen = true; shareButton.setAttribute('aria-expanded', 'true'); share.hidden = false; drawShare(); readPeople().then(() => share.querySelector('#invite-who, #share-title')?.focus()); }
+    function closeShare() { shareOpen = false; shareButton.setAttribute('aria-expanded', 'false'); share.hidden = true; shareSaid = ''; shareButton.focus(); }
+    /** A role picker: Admin, Member and Observer, only Observer for a Viewer of the Company. */
+    const rolePicker = (attributes, chosen, companyRole, roles = ['admin', 'member', 'observer']) => {
+      const offered = companyRole === 'viewer' ? ['observer'] : roles;
+      return el('select', attributes, offered.map(one => el('option', { value: one, selected: one === chosen, text: roleWord(one) })));
+    };
+    /** A change from the dialog: the API asked, the people read again, and a refusal said in the dialog. */
+    async function shareWrite(method, path, body) {
+      shareSaid = '';
+      try { const made = await api(method, path, body); await readPeople(); return made; }
+      catch (error) { shareSaid = refusal(error); drawShare(); return null; }
+    }
+    function drawShare() {
+      if (!shareOpen) return;
+      const focused = document.activeElement?.id;
+      const parts = [el('div', { class: 'share-head' }, el('h2', { id: 'share-title', tabindex: '-1', text: t('shareTitle') }),
+        el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeShare }))];
+      if (isAdmin) {
+        // Inviting a person of the Company, by their name or email, with a role.
+        const who = el('input', { type: 'text', id: 'invite-who', dir: 'auto', autocomplete: 'off', value: typed, placeholder: t('nameOrEmail'), 'aria-label': t('nameOrEmail'), 'aria-controls': 'invite-found' });
+        let chosen = found.length === 1 && found[0].picked ? found[0] : null;
+        // The role chosen for the invitation stays chosen as the dialog is drawn again; a Viewer of the Company is offered Observer alone.
+        const picker = rolePicker({ id: 'invite-role', 'aria-label': t('role') }, inviteRole, chosen?.companyRole);
+        picker.addEventListener('change', () => { inviteRole = picker.value; });
+        // The people found for what is typed, drawn in the dialog as it stands when they come (it may have been drawn
+        // again meanwhile); "no one" only once the search for exactly this text has answered.
+        who.addEventListener('input', async () => {
+          typed = who.value;
+          // A person picked from the list is no longer the one meant once the text changes.
+          if (chosen) { chosen = null; found = []; drawFound(); }
+          const mine = ++asking, said = typed;
+          const read = said.trim() ? await api('GET', `boards/${boardId}/people?q=${encodeURIComponent(said)}`).catch(() => []) : [];
+          if (mine !== asking) return;
+          found = read;
+          foundFor = said;
+          drawFound();
+        });
+        const list = el('ul', { class: 'found', id: 'invite-found', role: 'listbox', 'aria-label': t('nameOrEmail') });
+        const drawFound = (shown = share.querySelector('#invite-found') ?? list) => {
+          shown.replaceChildren(...found.filter(one => !one.picked).map(one => el('li', {}, el('button', { type: 'button', role: 'option', 'data-person': one.id,
+            onclick: () => { found = [{ ...one, picked: true }]; typed = one.name; drawShare(); document.getElementById('invite-role')?.focus(); } },
+          el('bdi', { text: one.name }), one.companyRole === 'viewer' ? el('span', { class: 'note', text: t('viewerObserverOnly') }) : null))));
+          if (typed.trim() && foundFor === typed && !found.length) shown.replaceChildren(el('li', { class: 'empty', text: t('noOneFound') }));
+        };
+        drawFound(list);
+        const invite = el('form', { class: 'invite', onsubmit: async event => {
+          event.preventDefault();
+          const target = chosen ? { person: chosen.id } : typed.includes('@') ? { email: typed.trim() } : foundFor === typed && found.length === 1 ? { person: found[0].id } : null;
+          if (!target) { shareSaid = t('noSuchPerson'); drawShare(); return; }
+          const made = await shareWrite('POST', `boards/${boardId}/members`, { ...target, role: picker.value });
+          if (made) { typed = ''; found = []; inviteRole = 'member'; drawShare(); document.getElementById('invite-who')?.focus(); }
+        } }, el('div', { class: 'row' }, who, picker, el('button', { type: 'submit', class: 'primary', id: 'invite-button', text: t('invite') })), list);
+        parts.push(invite);
+        // The invite link: made with the role it gives, copied, deleted.
+        const link = people?.link;
+        const linkRole = rolePicker({ id: 'link-role', 'aria-label': t('inviteLinkSaid') }, link?.role ?? 'member', undefined, ['member', 'observer']);
+        linkRole.addEventListener('change', () => { if (link) shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }); });
+        const address = link ? new URL(`${location.pathname.replace(/\/b\/[^/]+$/, '')}/join/${link.token}`, location.origin).href.replace('/plan/addon/', '/plan/') : '';
+        parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
+          el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),
+          link ? el('div', { class: 'row' }, el('input', { type: 'text', id: 'link-address', readonly: true, dir: 'ltr', value: address, 'aria-label': t('inviteLink') }),
+            el('button', { type: 'button', id: 'copy-link', text: t('copyLink'), onclick: async () => { try { await navigator.clipboard.writeText(address); shareSaid = t('linkCopied'); } catch { document.getElementById('link-address')?.select(); } drawShare(); } }),
+            el('button', { type: 'button', id: 'delete-link', text: t('deleteLink'), onclick: () => shareWrite('DELETE', `boards/${boardId}/link`) }))
+            : el('button', { type: 'button', id: 'make-link', text: t('makeLink'), onclick: () => shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }) })));
+      }
+      if (shareSaid) parts.push(el('p', { class: 'share-said', role: 'status', text: shareSaid }));
+      // Members, and for an Admin the requests to join, in two tabs.
+      const requests = people?.requests ?? [];
+      if (isAdmin) {
+        parts.push(el('div', { class: 'tabs', role: 'tablist' }, ['members', 'requests'].map(one => el('button', { type: 'button', role: 'tab', id: `tab-${one}`, 'aria-selected': String(tab === one), 'aria-controls': 'share-panel',
+          text: one === 'members' ? `${t('boardMembers')} (${people?.members.length ?? 0})` : `${t('joinRequests')} (${requests.length})`, onclick: () => { tab = one; drawShare(); document.getElementById(`tab-${one}`)?.focus(); } }))));
+      } else parts.push(el('h3', { text: t('boardMembers') }));
+      const panel = el('div', { id: 'share-panel', role: isAdmin ? 'tabpanel' : null, 'aria-labelledby': isAdmin ? `tab-${tab}` : null });
+      if (!people) panel.append(el('p', { class: 'empty', text: '…' }));
+      else if (isAdmin && tab === 'requests') {
+        panel.append(requests.length ? el('ul', { class: 'people' }, requests.map(one => {
+          const picker = rolePicker({ 'aria-label': t('approveAs', one.name), 'data-approve-role': one.id }, 'member', one.companyRole);
+          return el('li', { 'data-request': one.id }, el('bdi', { class: 'who', text: one.name }), picker,
+            el('button', { type: 'button', class: 'primary', text: t('approve'), onclick: () => shareWrite('PUT', `boards/${boardId}/requests/${one.id}`, { role: picker.value }) }),
+            el('button', { type: 'button', text: t('decline'), onclick: () => shareWrite('DELETE', `boards/${boardId}/requests/${one.id}`) }));
+        })) : el('p', { class: 'empty', text: t('noJoinRequests') }));
+      } else {
+        panel.append(el('ul', { class: 'people' }, people.members.map(one => {
+          const mine = one.id === people.you.id;
+          const name = el('bdi', { class: 'who', text: one.name });
+          const row = el('li', { 'data-member': one.id }, el('span', {}, mine ? el('bdi', { class: 'who', text: t('you', one.name) }) : name, one.companyRole === 'owner' ? el('span', { class: 'note', text: ` · ${t('companyAdmin')}` }) : null));
+          if (isAdmin) {
+            const picker = rolePicker({ 'aria-label': t('roleOf', one.name) }, one.role, one.companyRole);
+            // One's own role changed, the board is drawn again for what it now lets them do.
+            picker.addEventListener('change', () => shareWrite('PATCH', `boards/${boardId}/members/${one.id}`, { role: picker.value }).then(made => { if (made && mine) location.reload(); }));
+            if (!mine) row.append(picker, el('button', { type: 'button', 'aria-label': t('removeMember', one.name), text: t('removeFromBoard'), onclick: () => shareWrite('DELETE', `boards/${boardId}/members/${one.id}`) }));
+            else row.append(picker);
+          } else row.append(el('span', { class: 'member-role', text: roleWord(one.role) }));
+          return row;
+        })), el('p', { class: 'note', text: t('companyAdminsNote') }));
+      }
+      parts.push(panel);
+      if (people?.you.member) parts.push(el('button', { type: 'button', id: 'leave-board', class: 'leave', text: t('leaveBoard'), onclick: async () => {
+        shareSaid = '';
+        try { await api('DELETE', `boards/${boardId}/members/${people.you.id}`); location.reload(); }
+        catch (error) { shareSaid = refusal(error); drawShare(); }
+      } }));
+      share.replaceChildren(...parts);
+      if (focused) document.getElementById(focused)?.focus();
+    }
+    // A press outside the visibility menu closes it; Escape closes the menu or the Share dialog.
+    document.addEventListener('pointerdown', event => {
+      if (visibilityOpen && !event.target.closest('.visibility-menu, .visibility-button')) { visibilityOpen = false; drawVisibility(); }
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (visibilityOpen) { event.preventDefault(); visibilityOpen = false; drawVisibility(); visibilityButton.focus(); }
+      else if (shareOpen && share.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') { event.preventDefault(); closeShare(); }
+    });
+    if (!visiting && !me.member) readPeople();
+
     if (!canChange) say(t('readOnly'));
 
     // ---------- the board's live socket ----------
     // Opened for this board; once it says hello the board is read, and every change after that comes on it. A socket
     // that went silent past its beats is taken as dropped.
     const live = document.getElementById('live');
-    const role = document.body.dataset.role;
+    // The person's Role in the Company, as the page was drawn for it (`role` is their role on this board).
+    const companyRole = document.body.dataset.role;
     const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
     let tries = 0, over = false, silenceAfter = 40000;
     // The board is still shown as it was last read, or read once, so the page is never left empty.
@@ -1367,7 +1565,9 @@
         try { message = JSON.parse(event.data); } catch { return; }
         if (message.kind === 'hello') {
           // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
-          if (message.role !== role) { over = true; socket.close(); return; }
+          if (message.role !== companyRole) { over = true; socket.close(); return; }
+          // Told another role on this board than the page was drawn for (#1370): the same.
+          if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); return; }
           tries = 0;
           // Two beats missed, and a little more, is a connection gone.
           if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
@@ -1389,7 +1589,7 @@
       if (!board && !loading) load();
       let me = null;
       try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
-      if (me && me.role !== role) return stayClosed();
+      if (me && me.role !== companyRole) return stayClosed();
       // A board deleted meanwhile has no socket to open again.
       if (me) {
         try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
@@ -1398,7 +1598,8 @@
       }
       setTimeout(connect, later(tries++));
     }
-    connect();
+    // A visitor to a public board has no socket (lib/plan-board-gate.mjs): the board is read once, as it is.
+    if (visiting) { show('off'); load(); } else connect();
   }
 
   // ---------- keyboard shortcuts ----------

@@ -8134,6 +8134,21 @@ end $$;
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_visited(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_visited(s text) RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select c.id from public.companies c join public.company_addons a on a.company_id=c.id and a.addon='plan-board' and a.turned_on
+  join public.install_addons i on i.addon=a.addon and i.version is not null
+ where c.slug=s;
+$$;
+
+ALTER FUNCTION public.plan_board_visited(s text) OWNER TO postgres;
+
+--
 -- Name: post_channel_message(uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20066,6 +20081,13 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 --
 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION plan_board_visited(s text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_visited(s text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_visited(s text) TO service_role;
 
 --
 -- Name: FUNCTION post_channel_message(ch uuid, message_key uuid, message text); Type: ACL; Schema: public; Owner: postgres

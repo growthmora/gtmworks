@@ -1,8 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { uuid } from './contract.mjs';
+import { adminsAlone, uuid } from './contract.mjs';
 import { Refused } from './refused.mjs';
 import { firstLabels, isColour } from './labels.mjs';
 import { isZone, nextDue, reminders, repeats } from './dates.mjs';
@@ -58,9 +59,10 @@ function positionOf(value) {
 const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); };
 
 /**
- * Who is asking and where: the gate's person and Company (contract.mjs), and the open page the change came from, if it
- * named one, so that page knows its own changes when they come back on its socket.
- * @typedef {{person:string,company:string,page?:string}} Asker
+ * Who is asking and where: the gate's person, Company and Role there (contract.mjs), and the open page the change came
+ * from, if it named one, so that page knows its own changes when they come back on its socket. A visitor, who came by a
+ * public board's address and is no Member of the Company, has no person and the Role `visitor`.
+ * @typedef {{person:string,company:string,role:string,page?:string}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
@@ -79,7 +81,7 @@ const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); }
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, and its turn
  * on each board it locked.
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>}} Connection
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void}} Connection
  */
 
 /** An activity entry's columns, as the board's activity and its socket read them. */
@@ -107,6 +109,12 @@ const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "sta
  coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
  coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels`;
 const labelColumns='id,name,colour';
+/**
+ * Whether the person `p` (a row of plan_board.people) reads the board $2 (#1370): any board but a private one, which only
+ * its members and the Company's Administrators read. The people a Plan card's members are picked from (#1372).
+ */
+const readsBoard=`(p.role='owner' or exists(select 1 from plan_board.boards b where b.id=$2 and b.visibility<>'private')
+ or exists(select 1 from plan_board.members m where m.board_id=$2 and m.person_id=p.person_id))`;
 /** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
 const iso=at=>at?at.toISOString():null;
 /** A card row with its dates as the API sends them. @param {any} card */
@@ -172,8 +180,98 @@ async function spreadAfter(db,change,kind,owner) {
  if(spreadOut) change.spreadOut=spreadOut;
  return spreadOut;
 }
-/** @param {{id:string,name:string,made_at:Date}} row @returns {Board} */
-const boardOf=row=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString()});
+/** @param {{id:string,name:string,made_at:Date,visibility:string}} row @returns {Board} */
+const boardOf=row=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility});
+
+// Who may do what on a board (#1370, spec #1365 "Board roles"). A board's members each have a role on it: an Observer
+// reads it, a Member also changes its lists and Plan cards, an Admin also changes its settings and its members. A
+// Company Administrator acts as Admin on every board of the Company, whether on it or not; a Company Viewer is at most
+// an Observer, whatever role they were given. Who is not on a board reads it when it is the Company's (a Member of the
+// Company) or public (anyone with its address), and may ask to join it; a private board is the missing page to them.
+/** A board's roles, from the strongest. */
+const boardRoles=Object.freeze(/** @type {const} */(['admin','member','observer']));
+/** @typedef {typeof boardRoles[number]} BoardRole */
+/** A board's visibilities. */
+const visibilities=Object.freeze(/** @type {const} */(['private','company','public']));
+/** The strongest role a person of a Company Role may be given on a board. @param {string} companyRole @param {BoardRole} role @returns {BoardRole} */
+const cappedRole=(companyRole,role)=>companyRole==='viewer'?'observer':role;
+/**
+ * The role a person acts in on a board, from the role they were given there and their Role in the Company: a Company
+ * Administrator acts as Admin, a Company Viewer as an Observer at most. @param {string|null|undefined} companyRole @param {BoardRole} role @returns {BoardRole}
+ */
+const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(companyRole??'',role);
+/**
+ * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
+ * Administrator), whether they are its member, and whether they read it.
+ * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean}} Access
+ */
+/**
+ * The person's access to a board of the Company, or the missing page when it is not the Company's. With `lock`, the
+ * board is locked for the change about to be made.
+ * @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options] @returns {Promise<Access>}
+ */
+async function accessOf(db,by,id,{lock=false}={}) {
+ const [board]=await db.query(`select b.id,b.name,b.visibility from plan_board.boards b where b.id=$1 and b.company_id=$2${lock?' for update':''}`,
+  [idOf(id),by.company]);
+ if(!board) throw notFound();
+ if(lock) db.took(board.id);
+ // The person's role is read after the board is locked, in a statement of its own: one waiting on the lock then reads the
+ // role a change committed meanwhile gave or took, not the one there was when it started to wait.
+ const [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
+ board.member=member;
+ /** @type {BoardRole|null} */
+ const role=by.role==='owner'?'admin':board.member?cappedRole(by.role,board.member):null;
+ const reads=role!==null||board.visibility==='public'||(board.visibility==='company'&&by.role!=='visitor');
+ return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(board.member),reads};
+}
+/** The board when the person reads it; the missing page otherwise. @param {Connection} db @param {Asker} by @param {string} id */
+const readBoard=async(db,by,id)=>{
+ const access=await accessOf(db,by,id);
+ if(!access.reads) throw notFound();
+ return access;
+};
+/**
+ * The board, locked, when the person's role on it is at least `least`: refused with 403 when they read it but may not
+ * make the change, the missing page when they do not read it.
+ * @param {Connection} db @param {Asker} by @param {string} id @param {'member'|'admin'} least
+ */
+const boardFor=async(db,by,id,least)=>{
+ const access=await accessOf(db,by,id,{lock:true});
+ if(!access.reads) throw notFound();
+ if(access.role!=='admin'&&(least==='admin'||access.role!=='member')) throw new Refused(403,least==='admin'?'adminOnly':'readOnly');
+ return access;
+};
+/** A role a body names. @param {unknown} value @param {readonly string[]} allowed */
+const roleOf=(value,allowed=boardRoles)=>{
+ if(typeof value!=='string'||!allowed.includes(value)) throw new Refused(400,'roleInvalid');
+ return /** @type {BoardRole} */(value);
+};
+/**
+ * A person of the Company, by their id or by their email typed whole, with their Role in the Company; refused when the
+ * Company has nobody so (Guests from outside the Company come with #1371).
+ * @param {Connection} db @param {Asker} by @param {{person?:unknown,email?:unknown}} body @returns {Promise<{id:string,name:string,companyRole:string}>}
+ */
+async function personOf(db,by,body) {
+ const [found]=typeof body.person==='string'&&uuid.test(body.person)
+  ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where person_id=$1 and company_id=$2',[body.person.toLowerCase(),by.company])
+  :typeof body.email==='string'&&body.email.trim()
+   ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where email=lower($1) and company_id=$2',[body.email.trim(),by.company])
+   :[];
+ if(!found) throw new Refused(404,'noSuchPerson');
+ return found;
+}
+/**
+ * Whether the board would be left with no member who acts as its Admin if this person stopped being one: a member still
+ * in the Company who acts as Admin (actingRole) counts, so a Company Administrator on it whatever they were given, and a
+ * Viewer never. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ */
+const lastAdmin=async(db,by,board,person)=>{
+ const admins=(await db.query(`select m.person_id from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
+  where m.board_id=$1 and (p.role='owner' or (m.role='admin' and p.role<>'viewer'))`,[board,by.company])).map(row=>row.person_id);
+ return admins.length===1&&admins[0]===person;
+};
+/** A new invite link's address: 32 random bytes, as a URL writes them. */
+const newToken=()=>randomBytes(32).toString('base64url');
 
 /** What a change to a Plan card is about, for its activity entry. @param {{board:string,list:string,id:string}} card */
 const aboutCard=card=>({board:card.board,list:card.list,card:card.id});
@@ -266,7 +364,9 @@ export function boardStore(url) {
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns});
+   // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
+   const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took});
    committing=true;
    await client.query('commit');
    committed=true;
@@ -283,14 +383,8 @@ export function boardStore(url) {
    for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
   }
  };
- /** The board, locked for the change, when it is the Company's. @param {Connection} db @param {Asker} by @param {string} id */
- const lockedBoard=async(db,by,id)=>{
-  const [board]=await db.query('select id from plan_board.boards where id=$1 and company_id=$2 for update',[idOf(id),by.company]);
-  if(!board) throw notFound();
-  // Its place in the board's line is taken once it holds the board, so the line is in the order the board was locked.
-  if(!db.turns.has(board.id)) db.turns.set(board.id,takeTurn(board.id));
-  return board.id;
- };
+ /** The board, locked for a change of its lists or Plan cards, when the person is its Member or Admin. @param {Connection} db @param {Asker} by @param {string} id */
+ const lockedBoard=async(db,by,id)=>(await boardFor(db,by,id,'member')).id;
  /**
   * A list of a board of the Company, its board locked for the change.
   * @param {Connection} db @param {Asker} by @param {string} id @param {unknown} [onBoard] the board the page asked from
@@ -353,33 +447,56 @@ export function boardStore(url) {
    } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
    finally { client.release(); }
   },
-  /** A Company's boards, oldest first. @param {string} company @returns {Promise<Board[]>} */
-  boards:company=>inCompany(company,async db=>(await db.query('select id,name,made_at from plan_board.boards where company_id=$1 order by made_at,id',[company])).map(boardOf)),
-  /** One board of a Company, or null. @param {string} company @param {string} id @returns {Promise<Board|null>} */
-  async board(company,id) {
+  /**
+   * The Company's boards the person reads, oldest first: every one for a Company Administrator; for anyone else those
+   * they are on and those of the Company or public.
+   * @param {Asker} by @returns {Promise<Board[]>}
+   */
+  boards:by=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility from plan_board.boards b where b.company_id=$1
+   and ($2 or b.visibility<>'private' or exists(select 1 from plan_board.members m where m.board_id=b.id and m.person_id=$3::uuid)) order by b.made_at,b.id`,
+  [by.company,by.role==='owner',by.person||null])).map(boardOf)),
+  /**
+   * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
+   * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
+   * lets them ask. @param {Asker} by @param {string} id @returns {Promise<Access&{asked?:boolean}|null>}
+   */
+  async board(by,id) {
    if(!uuid.test(id)) return null;
-   const [row]=await inCompany(company,db=>db.query('select id,name,made_at from plan_board.boards where company_id=$1 and id=$2',[company,id.toLowerCase()]));
-   return row?boardOf(row):null;
+   try {
+    return await inCompany(by.company,async db=>{
+     const access=await accessOf(db,by,id);
+     if(access.reads) return access;
+     // Nothing of a board they do not read but whether they already asked to join it.
+     const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
+     return {...access,name:'',asked:Boolean(asked)};
+    });
+   } catch(error) { if(error instanceof Refused&&error.status===404) return null; throw error; }
   },
-  /** A new board of a Company, made by a person, in the board's activity. @param {string} company @param {string} person @param {string} name @returns {Promise<Board>} */
-  make:(company,person,name)=>inCompany(company,async db=>{
-   const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by) values($1,$2,$3) returning id,name,made_at',[company,name,person]);
+  /**
+   * A new board of the Company, its maker its first Admin, in the board's activity. It is the Company's unless the
+   * maker chose private or public.
+   * @param {Asker} by @param {string} name @param {unknown} [visibility] as the request named it @returns {Promise<Board>}
+   */
+  make:(by,name,visibility='company')=>inCompany(by.company,async db=>{
+   if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
+   const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
+   await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
    // A board starts with six unnamed labels, as recorded (#1372), in the picker's order.
    await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
-    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[company,row.id,person,firstLabels]);
-   await recordActivity(db,{company,person},{board:row.id,kind:'board.created',after:{name}});
+    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
+   await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
    return boardOf(row);
   }),
   /**
-   * The board a Plan card is on, for the card's own address (#1372): any open card of an open list of a board of the
-   * Company, or null.
-   * @param {string} company @param {string} card @returns {Promise<Board|null>}
+   * The board a Plan card is on, for the card's own address (#1372), as `board` answers it for the person: any open card
+   * of an open list of a board of the Company, or null.
+   * @param {Asker} by @param {string} card
    */
-  async cardBoard(company,card) {
+  async cardBoard(by,card) {
    if(!uuid.test(card)) return null;
-   const [row]=await inCompany(company,db=>db.query(`select b.id,b.name,b.made_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-    join plan_board.boards b on b.id=c.board_id where c.id=$1 and c.company_id=$2 and c.archived_at is null and l.archived_at is null`,[card.toLowerCase(),company]));
-   return row?boardOf(row):null;
+   const [row]=await inCompany(by.company,db=>db.query(`select c.board_id as board from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.id=$1 and c.company_id=$2 and c.archived_at is null and l.archived_at is null`,[card.toLowerCase(),by.company]));
+   return row?this.board(by,row.board):null;
   },
   /** A person's own choices on the Plan board (#1372): colour-blind mode. @param {Asker} by */
   settings:by=>inCompany(by.company,async db=>{
@@ -401,17 +518,21 @@ export function boardStore(url) {
    * @param {Asker} by @param {string} id
    */
   contents:(by,id)=>inCompany(by.company,async db=>{
-   const [board]=await db.query('select id,name from plan_board.boards where id=$1 and company_id=$2',[idOf(id),by.company]);
-   if(!board) throw notFound();
+   const {role,member,visibility,id:boardId,name}=await readBoard(db,by,id);
+   const board={id:boardId,name};
    const lists=await db.query(`select ${listColumns},exists(select 1 from plan_board.list_watchers w where w.list_id=l.id and w.person_id=$2) as watching
-    from plan_board.lists l where l.board_id=$1 order by l.pinned desc,l.position,l.created_at,l.id`,[board.id,by.person]);
+    from plan_board.lists l where l.board_id=$1 order by l.pinned desc,l.position,l.created_at,l.id`,[board.id,by.person||null]);
    const cards=await db.query(`select ${cardColumns} from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id]);
    const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
    const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(cardOf)}));
-   // Its labels in the order they were made, and the people a card's members are picked from (#1372).
+   // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
+   // (#1372). A visitor is shown only the names of the people already on its cards.
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
-   const people=await db.query('select person_id as id,name from plan_board.people where company_id=$1 order by name,person_id',[by.company]);
-   return {...board,lists:open,archivedLists:lists.filter(list=>list.archivedAt),labels,people,lastChange:last};
+   const people=by.role==='visitor'
+    ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
+    :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
+   return {...board,visibility,you:{role,member},lists:open,archivedLists:lists.filter(list=>list.archivedAt),labels,people,lastChange:last};
   },{snapshot:true}),
   /**
    * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told
@@ -458,10 +579,10 @@ export function boardStore(url) {
     if(!target) throw new Refused(400,'boardInvalid');
     // Both boards locked, always in the same order, so two lists crossing between them wait for each other in turn.
     for(const one of [found.board,target].sort()) {
-     const [locked]=await db.query('select id from plan_board.boards where id=$1 and company_id=$2 for update',[one,by.company]);
-     if(!locked) throw one===target?new Refused(400,'boardInvalid'):notFound();
-     // Its place in each board's line, as lockedBoard takes it: the move is sent to each board in the order it was locked.
-     if(!db.turns.has(locked.id)) db.turns.set(locked.id,takeTurn(locked.id));
+     // Each locked as lockedBoard locks it (its place in the board's line taken then), and only when the person is a Member
+     // or Admin of it (#1370); a board to move to that they do not read is no board they may name.
+     try { await lockedBoard(db,by,one); }
+     catch(error) { throw one===target&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
     }
     [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(listId)]);
     // Moved to a third board while these were being locked: the page reads the board again.
@@ -734,11 +855,12 @@ export function boardStore(url) {
    * nothing is written.
    * @param {Asker} by @param {string} cardId @param {{person?:unknown}} body
    */
-  addMember:(by,cardId,body)=>inCompany(by.company,async db=>{
+  addCardMember:(by,cardId,body)=>inCompany(by.company,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
    const person=body.person.toLowerCase();
-   const [known]=await db.query('select 1 from plan_board.people where company_id=$1 and person_id=$2',[by.company,person]);
+   // One who reads the board (#1370): a private board's cards are for its own people.
+   const [known]=await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,person]);
    if(!known) throw new Refused(400,'personInvalid');
    const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
     on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
@@ -746,7 +868,7 @@ export function boardStore(url) {
    return cardRead(db,card.id);
   }),
   /** A member taken off a Plan card. Not a member, nothing is written. @param {Asker} by @param {string} cardId @param {string} person */
-  removeMember:(by,cardId,person)=>inCompany(by.company,async db=>{
+  removeCardMember:(by,cardId,person)=>inCompany(by.company,async db=>{
    const card=await lockedCard(db,by,cardId);
    const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
    if(gone.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_removed',before:{person:gone[0].person_id}});
@@ -826,8 +948,14 @@ export function boardStore(url) {
    return recorded;
   },
   /** A card's recorded reminders, newest first. @param {Asker} by @param {string} cardId */
-  reminders:(by,cardId)=>inCompany(by.company,async db=>(await db.query(`select r.due_at as "due",r.reminder,r.people,r.at from plan_board.reminders r
-   where r.card_id=$1 and r.company_id=$2 order by r.id desc`,[idOf(cardId),by.company])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}))),
+  reminders:(by,cardId)=>inCompany(by.company,async db=>{
+   const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
+   if(!card) throw notFound();
+   // Read by whoever reads the board (#1370).
+   await readBoard(db,by,card.board);
+   return (await db.query(`select r.due_at as "due",r.reminder,r.people,r.at from plan_board.reminders r
+    where r.card_id=$1 order by r.id desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
+  }),
 
   /**
    * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it
@@ -835,11 +963,207 @@ export function boardStore(url) {
    * @param {Asker} by @param {string} boardId @param {{before?:number,limit?:number}} [page]
    */
   activity:(by,boardId,{before,limit=50}={})=>inCompany(by.company,async db=>{
-   const [board]=await db.query('select id from plan_board.boards where id=$1 and company_id=$2',[idOf(boardId),by.company]);
-   if(!board) throw notFound();
+   const board=await readBoard(db,by,boardId);
+   // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
    return db.query(`select ${entryColumns} from plan_board.activity a
-    where a.board_id=$1 and ($2::bigint is null or a.id<$2) order by a.id desc limit $3`,[board.id,before??null,Math.min(Math.max(limit,1),200)]);
+    where a.board_id=$1 and ($2::bigint is null or a.id<$2) and a.kind<>all($4::text[]) order by a.id desc limit $3`,
+   [board.id,before??null,Math.min(Math.max(limit,1),200),board.role==='admin'?[]:adminsAlone]);
   }),
+
+  // ---------- who is on a board, and who may see it (#1370) ----------
+
+  /**
+   * The board's people as anyone who reads it sees them: its members with their role (an Administrator's or a Viewer's
+   * as it acts), its visibility and the asker's own standing. Its Admins see too its invite link and the requests to join.
+   * @param {Asker} by @param {string} boardId
+   */
+  members:(by,boardId)=>inCompany(by.company,async db=>{
+   const access=await readBoard(db,by,boardId);
+   const members=(await db.query(`select m.person_id as id,coalesce(p.name,'') as name,m.role,p.role as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.board_id=$1 order by m.added_at,m.person_id`,[access.id,by.company]))
+    .map(row=>({...row,role:actingRole(row.companyRole,row.role)}));
+   const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
+   const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked)}};
+   if(access.role!=='admin') return answer;
+   const [link]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
+   const requests=await db.query(`select r.person_id as id,coalesce(p.name,'') as name,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
+    left join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
+   return {...answer,link:link??null,requests};
+  }),
+
+  /**
+   * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose
+   * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
+   * Nobody's email is answered back. @param {Asker} by @param {string} boardId @param {string} typed
+   */
+  invitable:(by,boardId,typed)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const said=typed.replace(/\s+/g,' ').trim();
+   if(!said) return [];
+   return db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
+    and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
+    and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);
+  }),
+
+  /**
+   * A person of the Company put on the board by an Admin, by their id or email, with a role: a Viewer of the Company as
+   * an Observer only. One who asked to join is answered so.
+   * @param {Asker} by @param {string} boardId @param {{person?:unknown,email?:unknown,role?:unknown}} body
+   */
+  addMember:(by,boardId,body)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const role=roleOf(body.role);
+   const person=await personOf(db,by,body);
+   if(cappedRole(person.companyRole,role)!==role) throw new Refused(400,'viewerObserverOnly');
+   const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$5)
+    on conflict (board_id,person_id) do nothing returning person_id`,[by.company,access.id,person.id,role,by.person]);
+   if(!made) throw new Refused(409,'alreadyMember');
+   await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,person.id]);
+   await recordActivity(db,by,{board:access.id,kind:'member.added',after:{person:person.id,role}});
+   return {id:person.id,name:person.name,role,companyRole:person.companyRole};
+  }),
+
+  /**
+   * A member's role changed by an Admin; a Company Viewer is an Observer only, and the board keeps one Admin at least.
+   * @param {Asker} by @param {string} boardId @param {string} personId @param {{role?:unknown}} body
+   */
+  changeMember:(by,boardId,personId,body)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const role=roleOf(body.role);
+   const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
+   if(!member) throw notFound();
+   if(cappedRole(member.companyRole,role)!==role) throw new Refused(400,'viewerObserverOnly');
+   if(member.role===role) return {id:member.id,role};
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   await db.query('update plan_board.members set role=$3 where board_id=$1 and person_id=$2',[access.id,member.id,role]);
+   await recordActivity(db,by,{board:access.id,kind:'member.role',before:{person:member.id,role:member.role},after:{person:member.id,role}});
+   return {id:member.id,role};
+  }),
+
+  /**
+   * A member taken off the board: by an Admin, or by themselves, leaving it. The board keeps one Admin at least.
+   * @param {Asker} by @param {string} boardId @param {string} personId
+   */
+  removeMember:(by,boardId,personId)=>inCompany(by.company,async db=>{
+   const leaving=Boolean(by.person)&&idOf(personId)===by.person;
+   const access=leaving?await accessOf(db,by,boardId,{lock:true}):await boardFor(db,by,boardId,'admin');
+   if(leaving&&!access.member) throw notFound();
+   const [member]=await db.query('select person_id as id,role from plan_board.members where board_id=$1 and person_id=$2',[access.id,idOf(personId)]);
+   if(!member) throw notFound();
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   await db.query('delete from plan_board.members where board_id=$1 and person_id=$2',[access.id,member.id]);
+   await recordActivity(db,by,leaving?{board:access.id,kind:'member.left',before:{person:member.id,role:member.role}}
+    :{board:access.id,kind:'member.removed',before:{person:member.id,role:member.role}});
+   return {id:member.id};
+  }),
+
+  /** The board's visibility, changed by an Admin. @param {Asker} by @param {string} boardId @param {{visibility?:unknown}} body */
+  changeBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   if(typeof body.visibility!=='string'||!visibilities.includes(/** @type {any} */(body.visibility))) throw new Refused(400,'visibilityInvalid');
+   if(body.visibility!==access.visibility) {
+    await db.query('update plan_board.boards set visibility=$2 where id=$1',[access.id,body.visibility]);
+    await recordActivity(db,by,{board:access.id,kind:'board.visibility',before:{visibility:access.visibility},after:{visibility:body.visibility}});
+   }
+   return {id:access.id,visibility:body.visibility};
+  }),
+
+  /**
+   * The board's invite link, made by an Admin with the role it gives (Member or Observer), or its role changed. Its
+   * address stays while it lives. @param {Asker} by @param {string} boardId @param {{role?:unknown}} body
+   */
+  setLink:(by,boardId,body)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const role=roleOf(body.role,['member','observer']);
+   const [was]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
+   if(was?.role===role) return was;
+   const [link]=await db.query(`insert into plan_board.invite_links(company_id,board_id,token,role,made_by) values($1,$2,$3,$4,$5)
+    on conflict (board_id) do update set role=excluded.role returning token,role`,[by.company,access.id,newToken(),role,by.person]);
+   await recordActivity(db,by,{board:access.id,kind:'link.made',before:was?{role:was.role}:null,after:{role}});
+   return link;
+  }),
+  /** The board's invite link deleted by an Admin: its address leads nowhere from now on. @param {Asker} by @param {string} boardId */
+  deleteLink:(by,boardId)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const [gone]=await db.query('delete from plan_board.invite_links where board_id=$1 returning role',[access.id]);
+   if(!gone) throw notFound();
+   await recordActivity(db,by,{board:access.id,kind:'link.deleted',before:{role:gone.role}});
+   return {};
+  }),
+
+  /**
+   * What an invite link of the Company leads to: the board's name and the role it gives the person who opened it (a
+   * Viewer of the Company an Observer), and whether they are on it already; the missing page for an address that is
+   * no live link. @param {Asker} by @param {string} token
+   */
+  invitation:(by,token)=>inCompany(by.company,async db=>{
+   const [link]=await db.query(`select l.board_id as board,b.name,l.role,m.role as member from plan_board.invite_links l join plan_board.boards b on b.id=l.board_id
+    left join plan_board.members m on m.board_id=l.board_id and m.person_id=$3::uuid where l.token=$1 and l.company_id=$2`,[String(token),by.company,by.person||null]);
+   if(!link||!by.person) throw notFound();
+   return {board:link.board,name:link.name,role:actingRole(by.role,link.role),member:Boolean(link.member)};
+  }),
+  /**
+   * The person joins a board by its invite link, with the role it gives (a Viewer of the Company as an Observer). One
+   * already on it keeps their role. @param {Asker} by @param {string} token
+   */
+  join:(by,token)=>inCompany(by.company,async db=>{
+   const linked='select board_id as board,role from plan_board.invite_links where token=$1 and company_id=$2';
+   const [found]=await db.query(linked,[String(token),by.company]);
+   if(!found||!by.person) throw notFound();
+   await db.query('select id from plan_board.boards where id=$1 for update',[found.board]);
+   db.took(found.board);
+   // Read again under the board's lock: a link deleted or given another role while this waited is the one there is now.
+   const [link]=await db.query(linked,[String(token),by.company]);
+   if(!link) throw notFound();
+   const role=cappedRole(by.role,link.role);
+   const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$3)
+    on conflict (board_id,person_id) do nothing returning role`,[by.company,link.board,by.person,role]);
+   if(made) {
+    await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[link.board,by.person]);
+    await recordActivity(db,by,{board:link.board,kind:'member.joined',after:{person:by.person,role}});
+   }
+   return {board:link.board};
+  }),
+
+  /**
+   * A Member of the Company asks to be on a board they are not on, the board's Admins to answer. A private board can
+   * be asked by its address, with nothing of it shown. @param {Asker} by @param {string} boardId
+   */
+  ask:(by,boardId)=>inCompany(by.company,async db=>{
+   if(!by.person) throw notFound();
+   const access=await accessOf(db,by,boardId,{lock:true});
+   if(access.member) throw new Refused(409,'alreadyMember');
+   const [asked]=await db.query(`insert into plan_board.join_requests(company_id,board_id,person_id) values($1,$2,$3)
+    on conflict (board_id,person_id) do nothing returning person_id`,[by.company,access.id,by.person]);
+   if(asked) await recordActivity(db,by,{board:access.id,kind:'join.asked',after:{person:by.person}});
+   return {asked:true};
+  }),
+  /**
+   * An Admin answers a request to join: approved with a role (a Viewer of the Company an Observer only), or declined.
+   * @param {Asker} by @param {string} boardId @param {string} personId @param {{role?:unknown}|null} approved null declines
+   */
+  answer:(by,boardId,personId,approved)=>inCompany(by.company,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const [asked]=await db.query(`select r.person_id as id,p.name,p.role as "companyRole" from plan_board.join_requests r
+    left join plan_board.people p on p.person_id=r.person_id and p.company_id=$3 where r.board_id=$1 and r.person_id=$2`,[access.id,idOf(personId),by.company]);
+   if(!asked) throw notFound();
+   if(!approved) {
+    await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,asked.id]);
+    await recordActivity(db,by,{board:access.id,kind:'join.declined',before:{person:asked.id}});
+    return {id:asked.id};
+   }
+   // One who has since left the Company can no longer be put on its board.
+   if(!asked.companyRole) throw new Refused(404,'noSuchPerson');
+   const role=roleOf(approved.role);
+   if(cappedRole(asked.companyRole,role)!==role) throw new Refused(400,'viewerObserverOnly');
+   await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,asked.id]);
+   await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$5)
+    on conflict (board_id,person_id) do nothing`,[by.company,access.id,asked.id,role,by.person]);
+   await recordActivity(db,by,{board:access.id,kind:'member.added',after:{person:asked.id,role}});
+   return {id:asked.id,name:asked.name,role,companyRole:asked.companyRole};
+  }),
+
   /**
    * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
    * the request, so a board made after the Add-on was installed again stays, and marks it erased with how many went.

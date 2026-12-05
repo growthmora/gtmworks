@@ -563,6 +563,16 @@
     },
     "companies": {
      "why": "The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372)."
+
+    },
+    "members": {
+     "why": "Who is on each Plan board and their role on it, Admin, Member or Observer (#1370): who may see and change a board, about people (ADR 0045)."
+    },
+    "invite_links": {
+     "why": "A Plan board's invite link and the role it gives whoever joins by it (#1370): who may come onto a board."
+    },
+    "join_requests": {
+     "why": "Members of the Company who asked to be on a Plan board, until one of its Admins answers (#1370)."
     }
    }
   }

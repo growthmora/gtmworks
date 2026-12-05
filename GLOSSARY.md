@@ -192,6 +192,18 @@ _Avoid_: plugin, Power-Up, extension, app, module
 A person outside the Company invited to one or more Plan boards. A Guest sees only those boards and has no Role in the Company: no Agents, no Conversations, nothing else of gtmworks.
 _Avoid_: external member, client account, Viewer
 
+**Board role / دور في البورد**:
+What a person may do on one Plan board: an Admin (أدمن) changes the board's settings and its people, a Member (عضو) changes its lists and Plan cards, an Observer (مراقب) only reads it. It is not a Role in the Company, which it never raises: a Company Administrator acts as Admin on every board of the Company, and a Company Viewer is at most an Observer. A board Member is not a Company Member; say "board member" where the two could be confused.
+_Avoid_: board permission, Power-Up role
+
+**Board visibility / مين يشوف البورد**:
+Who reads a Plan board without being on it: nobody (private), every Member of the Company (Company), or anyone with its address, signed in or not, read only (public). Someone who reads a public board without being a Member of the Company is a visitor to it, never a Guest.
+_Avoid_: Workspace visibility, sharing setting
+
+**Board invite link / لينك دعوة للبورد**:
+A link a board Admin makes for one Plan board, with the Board role it gives (Member or Observer, never Admin). Any Member of the Company who opens it joins the board; it works until the Admin deletes it. It is not an Invite link, which brings a new Person into the Company.
+_Avoid_: Invite link (the Company's), share link
+
 **Board feature / ميزة البورد**:
 A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.
 _Avoid_: Power-Up, Add-on, plugin

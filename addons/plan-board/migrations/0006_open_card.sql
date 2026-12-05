@@ -113,7 +113,9 @@ alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
  'list.archived','list.restored','card.created','card.moved','card.renamed',
  'list.copied','list.sorted','list.colourChanged','list.collapsed','list.expanded','list.pinned','list.unpinned',
- 'list.watched','list.unwatched','list.limitChanged','card.archived','card.member_added','card.member_removed','card.label_added',
+ 'list.watched','list.unwatched','list.limitChanged','card.archived',
+ 'board.visibility','member.added','member.role','member.removed','member.left','member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added',
  'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.completed',
  'card.repeat_changed','card.reminder_changed','card.repeated'));
 

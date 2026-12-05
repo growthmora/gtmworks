@@ -43,6 +43,8 @@ async function boardWith(request:APIRequestContext,name:string,lists:string[]) {
  const ids:Record<string,string>={};
  for(const list of lists) ids[list]=(await call(request,'POST',`boards/${board}/lists`,{name:list})).body.id;
  const card=(await call(request,'POST',`lists/${ids[lists[0]]}/cards`,{name:'One'})).body.id as string;
+ // The second person writes to it as a Member of the board (a Company Member not on a board only reads it, #1370).
+ expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
  return {board,lists:ids,card};
 }
 
@@ -375,7 +377,7 @@ test('the open card\'s changes by one person, its members, labels, dates and a m
   other.page.on('request',asked=>{ if(asked.method()==='GET'&&new URL(asked.url()).pathname===`${addon}/api/boards/${board}`) reads++; });
   // A member, then a label made on the board and put on the card.
   expect((await call(one.page.request,'POST',`cards/${card}/members`,{person:manager})).status).toBe(200);
-  await expect(open.getByRole('button',{name:fill(en.removeMember,managerName)})).toBeVisible({timeout:second});
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,managerName)})).toBeVisible({timeout:second});
   const label=(await call(one.page.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
   expect((await call(one.page.request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
   await expect(open.locator('.chips .chip.label')).toHaveText(['Video'],{timeout:second});
@@ -391,7 +393,7 @@ test('the open card\'s changes by one person, its members, labels, dates and a m
   await expect(open.getByRole('checkbox',{name:en.markDueComplete})).toBeChecked({timeout:second});
   // The member taken off, and the label deleted from the board, off the card too.
   expect((await call(one.page.request,'DELETE',`cards/${card}/members/${manager}`)).status).toBe(200);
-  await expect(open.getByRole('button',{name:fill(en.removeMember,managerName)})).toBeHidden({timeout:second});
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,managerName)})).toBeHidden({timeout:second});
   expect((await call(one.page.request,'DELETE',`labels/${label}`)).status).toBe(200);
   await expect(open.locator('.chips .chip.label')).toHaveCount(0,{timeout:second});
   // All of it came on the socket: the page was never read again from scratch.

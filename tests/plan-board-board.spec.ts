@@ -89,7 +89,7 @@ test('through the gate, every write of a board, a list and a Plan card is made a
    ['list.created',null,{name:'Done',position:done.position}],
    ['list.created',null,{name:'In progress',position:doing.position}],
    ['list.created',null,{name:'Ideas',position:ideas.position}],
-   ['board.created',null,{name:'Content plan'}],
+   ['board.created',null,{name:'Content plan',visibility:'company'}],
   ]);
   for(const entry of entries) {
    expect(entry.person).toEqual({id:reviewer,name:'مراجع'});
@@ -517,10 +517,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await open.getByRole('button',{name:t.addMembers}).click();
    await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
    await open.getByRole('button',{name:'مدير'}).click();
-   await expect(open.getByRole('button',{name:fill(t.removeMember,'مدير')})).toBeVisible();
-   await open.getByRole('button',{name:fill(t.removeMember,'مدير')}).click();
-   await expect(open.getByRole('button',{name:fill(t.removeMember,'مدير')})).toHaveCount(0);
-   await expect(open.getByRole('button',{name:fill(t.removeMember,'مراجع')})).toBeVisible();
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
+   await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
    // Labels: the board's six unnamed ones, one picked; a new one made with a name and a colour, then changed.
    await open.getByRole('button',{name:t.addLabels}).click();
    const labels=open.getByRole('dialog',{name:t.labels});
@@ -652,6 +652,34 @@ test('through the gate, a Plan card keeps its members, labels and dates when its
   expect((await call(request,'DELETE',`cards/${card}/labels/${theirVideo.id}`)).status).toBe(200);
   expect((await call(request,'DELETE',`cards/${card}/members/${reviewer}`)).status).toBe(200);
  } finally { await context.close(); }
+});
+
+test('through the gate, a private board\'s Plan cards take as members only people who read the board, and only its Members and Admins change them (#1370, #1372)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const manager='20000000-0000-0000-0000-000000000002';
+ try {
+  const board=(await call(admin.page.request,'POST','boards',{name:'Ours alone',visibility:'private'})).body.id as string;
+  const list=(await call(admin.page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.page.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const people=async()=>((await call(admin.page.request,'GET',`boards/${board}`)).body.people as {id:string}[]).map(person=>person.id);
+  // Not on the private board: not offered, refused as a member of its card, and the board and the card's reminders are
+  // the missing page to them.
+  expect(await people()).toContain(reviewer);
+  expect(await people()).not.toContain(manager);
+  expect(await call(admin.page.request,'POST',`cards/${card}/members`,{person:manager})).toEqual({status:400,body:{error:'personInvalid'}});
+  expect((await call(other.page.request,'GET',`cards/${card}/reminders`)).status).toBe(404);
+  expect((await call(other.page.request,'POST',`cards/${card}/members`,{person:manager})).status).toBe(404);
+  // An Observer of it reads it and may be on its cards, but changes none of them.
+  expect((await call(admin.page.request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
+  expect(await people()).toContain(manager);
+  expect((await call(admin.page.request,'POST',`cards/${card}/members`,{person:manager})).body.members).toEqual([manager]);
+  expect((await call(other.page.request,'GET',`cards/${card}/reminders`)).status).toBe(200);
+  for(const [method,path,body] of [['DELETE',`cards/${card}/members/${manager}`,undefined],['POST',`cards/${card}/labels`,{label:board}],
+   ['PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}],['POST',`boards/${board}/labels`,{name:'X',colour:'green'}]] as const) {
+   expect(await call(other.page.request,method,path,body),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
+  }
+ } finally { await Promise.all([admin.context.close(),other.context.close()]); }
 });
 
 test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
