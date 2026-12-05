@@ -122,12 +122,13 @@ test('only an Owner connects, follows or disconnects an app; a Member reads the 
  } finally { await fake.close(); }
 });
 
-test('each Agent\'s state is read from its own profile: connected, needing attention or off, and an app on before the move is the main Agent\'s', async () => {
+test('each Agent\'s state is read from its own profile: connected, waiting for a sign-in or off, and an app on before the move is the main Agent\'s', async () => {
  const fake=await engineServing(company);
  try {
   const driver=driverAt(fake);
   for(const name of [companyProfile(company),agentProfile(writer),agentProfile(analyst)]) makeProfile(fake,name);
-  // Klaviyo was connected in the Company's profile before any Agent moved; Writer's sign-in never finished.
+  // Klaviyo was connected in the Company's profile before any Agent moved; nobody signed in for Writer yet, so it waits
+  // for its sign-in (#1362).
   fake.settings.profiles.get(companyProfile(company)).config.mcp_servers={klaviyo:installed('klaviyo')};
   fake.settings.appTokens.add(`${companyProfile(company)}:klaviyo`);
   fake.settings.profiles.get(agentProfile(writer)).config.mcp_servers={klaviyo:installed('klaviyo')};
@@ -136,7 +137,7 @@ test('each Agent\'s state is read from its own profile: connected, needing atten
   const read=fake.settings.managementRequests.length;
   const apps=await withDriver(DRIVER,driver,()=>readCompanyApps(someone.db,{company}));
   const klaviyo=apps?.find(app=>app.key==='klaviyo');
-  assert.deepEqual(klaviyo?.agents.map(agent=>[agent.name,agent.state]),[['Lead','connected'],['Writer','attention'],['Analyst','off'],['Helper','connected'],['Designer',null]]);
+  assert.deepEqual(klaviyo?.agents.map(agent=>[agent.name,agent.state]),[['Lead','connected'],['Writer','waiting'],['Analyst','off'],['Helper','connected'],['Designer',null]]);
   assert.equal(klaviyo?.state,'connected');
   assert.deepEqual(klaviyo?.agents[0],{id:lead,name:'Lead',connection:leadRow.connection,main:true,own:true,state:'connected'},'nothing but the Agent and its state, never its profile');
   assert.deepEqual(apps?.find(app=>app.key==='canva')?.agents.map(agent=>agent.state),['off','off','off','off',null]);
@@ -163,7 +164,7 @@ test('the list is read without a test, each app on reads checking, and its own t
   assert.equal(klaviyo?.state,'checking');
   assert.equal(listed?.find(app=>app.key==='canva')?.state,'off');
   const tested=await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'}));
-  assert.deepEqual(tested,{state:'connected',agents:[{id:lead,state:'connected'},{id:writer,state:'attention',reason:'OAuth authentication required — no token found.'},{id:analyst,state:'off'},{id:helper,state:'connected'}]});
+  assert.deepEqual(tested,{state:'connected',agents:[{id:lead,state:'connected'},{id:writer,state:'waiting'},{id:analyst,state:'off'},{id:helper,state:'connected'}]});
   // A refused server carries the Engine's own short reason beside each Agent it refused (#947, #1025).
   fake.settings.appErrors.klaviyo='Invalid key';
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testCompanyApp(someone.db,{company,app:'klaviyo'})),{state:'attention',agents:[
@@ -197,9 +198,9 @@ test('an Agent\'s session is read from its own profile as the reader sees it, an
  } finally { await fake.close(); }
 });
 
-// #204, #1058: an Agent's details list its own profile's apps (connected, needing attention, or turned off for it). The
-// Apps it was once asked for are not listed from a copy of the request: the Engine's profile is the only record. Another
-// Agent's profile, an app not on gtmworks's list, and an Engine that cannot be read give none of them.
+// #204, #1058: an Agent's details list its own profile's apps (connected, waiting for a sign-in, needing attention, or
+// turned off for it). The Apps it was once asked for are not listed from a copy of the request: the Engine's profile
+// is the only record. Another Agent's profile, an app not on gtmworks's list, and an Engine that cannot be read give none of them.
 test('an Agent\'s connected tools are its own profile\'s apps with their states', async () => {
  const fake=await engineServing(company);
  try {
@@ -214,7 +215,7 @@ test('an Agent\'s connected tools are its own profile\'s apps with their states'
   const tools=agent=>withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent}));
   assert.deepEqual(await tools(writer),[
    {key:'canva',name:'Canva',mark:'C',state:'connected'},
-   {key:'klaviyo',name:'Klaviyo',mark:'K',state:'attention'},
+   {key:'klaviyo',name:'Klaviyo',mark:'K',state:'waiting'},
    {key:'notion',name:'Notion',mark:'N',state:'turnedOff'},
   ]);
   assert.deepEqual(await tools(lead),[{key:'amplitude',name:'Amplitude',mark:'A',state:'connected'}],'two Agents of one Company, two lists');
@@ -225,7 +226,7 @@ test('an Agent\'s connected tools are its own profile\'s apps with their states'
   // #770: listed without the tests, an app that is on reads checking, and its own test answers its state.
   assert.deepEqual((await withDriver(DRIVER,driver,()=>readAgentTools(db,{company,agent:writer,test:false}))).map(tool=>tool.state),['checking','checking','turnedOff']);
   assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'canva'})),{state:'connected'});
-  assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'klaviyo'})),{state:'attention',reason:'OAuth authentication required — no token found.'});
+  assert.deepEqual(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:writer,app:'klaviyo'})),{state:'waiting'},'never signed in to: no Engine words (#1362)');
   assert.equal(await withDriver(DRIVER,driver,()=>testAgentTool(db,{company,agent:analyst,app:'canva'})),null,'an Agent not listed for the person');
  } finally { await fake.close(); }
 });
@@ -1133,7 +1134,8 @@ test('a Company\'s app tests reach its Engine one at a time, from two tabs at on
   }
   const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
   const elsewhere=sessions(otherFake,{person:member,isOwner:false,signIns:[],agents:[otherLead]});
-  const expected={klaviyo:'connected',apollo:'connected','meta-ads':'attention'};
+  // meta-ads holds no token: it waits for its first sign-in (#1362).
+  const expected={klaviyo:'connected',apollo:'connected','meta-ads':'waiting'};
   const tab=()=>keys.map(app=>withDriver(DRIVER,driverAt(fake),()=>testCompanyApp(someone.db,{company,app})));
   const tested=[...tab(),...tab()];
   const otherTested=withDriver(DRIVER,driverAt(otherFake),()=>testCompanyApp(elsewhere.db,{company:other,app:'klaviyo'}));

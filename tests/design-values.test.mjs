@@ -499,7 +499,6 @@ function rawValueExceptions() {
     ['app/shell.css', ':root[data-theme="dark"] .gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#F5F5F552'],
     ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw :hover::-webkit-scrollbar-thumb', 'background-color', '#F5F5F52E'],
     ['app/shell.css', '@media (prefers-color-scheme: dark) :root[data-theme="device"] .gw ::-webkit-scrollbar-thumb:hover', 'background-color', '#F5F5F552'],
-    ['app/shell.css', '.gw .sb-search input:focus', 'box-shadow', '0 0 0 3px var(--gw-bg-active)'],
     ['app/shell.css', '.gw .circle-btn', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset, var(--gw-border-3) 0 0 0 0.5px'],
     ['app/shell.css', '.gw .agent-tile__plus', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],
     ['app/shell.css', '.gw .me__av', 'box-shadow', 'var(--gw-border-3) 0 0 0 0.5px inset'],

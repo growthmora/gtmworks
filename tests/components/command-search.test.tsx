@@ -1,0 +1,237 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import { CommandSearch, SearchBoxButton } from '@/app/command-search';
+import { LanguageProvider } from '@/lib/i18n-client';
+import { ShellPlace } from '@/app/shell-place';
+import { takeComposerFocus } from '@/lib/composer-focus';
+import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
+import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
+import '@/app/globals.css';
+
+const push = vi.fn();
+// The page's address below the Company layout, which the Shell's place reads: the Company's home unless a test opens another.
+const segments = vi.hoisted(() => ({ now: [] as string[] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useSelectedLayoutSegments: () => segments.now }));
+vi.mock('@/components/agent-face', () => ({ AgentFace: ({ agent }: { agent: string }) => <span data-face={agent}/> }));
+const conversations = async () => [
+ { id: 'cv-1', title: 'Launch-week report', agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' },
+ { id: 'cv-2', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' },
+];
+
+const agents = [{ id: 'lead', name: 'Lead', main: true }, { id: 'mira', name: 'Mira', main: false }];
+const drawn = (role: string, writer: boolean) => render(<LanguageProvider language="en">
+ <button type="button">Before</button><SearchBoxButton/>
+ <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} agents={agents} conversations={conversations}/>
+</LanguageProvider>);
+// Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
+const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
+
+beforeEach(() => { push.mockClear(); localStorage.clear(); segments.now = []; });
+
+test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter opens the Conversation found by its title', async () => {
+ const screen = await drawn('contributor', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ const field = screen.getByRole('combobox', { name: 'Search' });
+ await expect.element(field).toHaveFocus();
+ await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
+ await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names.')).toBeVisible();
+ await userEvent.type(field, 'week');
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
+ await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();
+ await expect.element(field).toHaveAttribute('aria-activedescendant', 'pal-o0');
+ await userEvent.keyboard('{ArrowDown}');
+ await expect.element(field).toHaveAttribute('aria-activedescendant', 'pal-o1');
+ await expect.element(screen.getByRole('option', { name: /Weekly plan/ })).toHaveAttribute('aria-selected', 'true');
+ await userEvent.keyboard('{ArrowUp}{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ // What was opened is first under Recent the next time, with its kind.
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira · Earlier']);
+});
+
+test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => {
+ const screen = await drawn('owner', true);
+ const before = screen.getByRole('button', { name: 'Before' });
+ await before.click();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await expect.element(before).toHaveFocus();
+ await screen.getByRole('button', { name: 'Search', exact: true }).click();
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});
+
+test('a Contributor is offered no Administrator setting or action', async () => {
+ const contributor = await drawn('contributor', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(contributor.getByRole('combobox'), 'backup');
+ await expect.element(contributor.getByRole('status')).toHaveTextContent('Nothing matches “backup”');
+ await userEvent.fill(contributor.getByRole('combobox'), 'agent');
+ await expect.poll(() => names(contributor)).not.toContain('Make a new agent');
+});
+
+test('an Administrator is offered the Administrator settings, and Enter opens one in the settings overlay', async () => {
+ const owner = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(owner.getByRole('combobox'), 'backup');
+ await expect.element(owner.getByRole('option', { name: /Backup/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?section=backup');
+});
+
+test('a Viewer is offered no writing action, and nothing to ask when nothing matches', async () => {
+ const screen = await drawn('viewer', false);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'new');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('Nothing matches “new”');
+ await expect.element(screen.getByRole('button', { name: /Ask Lead/ })).not.toBeInTheDocument();
+});
+
+test('with nothing found, a writer asks the main Agent in a new Conversation, or clears the search', async () => {
+ const screen = await drawn('contributor', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await expect.element(screen.getByRole('status')).toHaveTextContent('Nothing matches “brunch menu”');
+ await screen.getByRole('button', { name: 'Clear search' }).click();
+ await expect.element(screen.getByRole('combobox')).toHaveValue('');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/chat');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+// Settings opened over a Conversation keep its marks, but the page under them is out of reach (inert): Ask leaves
+// Settings for that Conversation, whose Message box then takes the words.
+test('over Settings opened on a Conversation, Ask goes back to that Conversation with the words for its Agent', async () => {
+ segments.now = ['conversations', 'cv-1'];
+ const screen = await render(<LanguageProvider language="en"><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
+  <div data-workspace="" inert><p>Launch-week report</p></div>
+  <button type="button">Before</button>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </ShellPlace></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Before' }).click();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await screen.getByRole('button', { name: 'Ask Mira about “brunch menu”' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
+ expect(takeComposerFocus('/c/rs/conversations/cv-1')).toBe('brunch menu');
+});
+
+// Every way out of Settings asks the draft first (app/settings-draft.ts): an Agent's unsaved change keeps the page, and
+// Save takes the focus, whatever was chosen in the box.
+test('over Settings with an Agent\'s unsaved change, choosing a place keeps the page and puts the focus on Save', async () => {
+ const screen = await render(<LanguageProvider language="en">
+  <div data-workspace="" inert><p>Home</p></div>
+  <button type="button" ref={registerSave}>Save</button>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </LanguageProvider>);
+ seedDraft('mira', { name: 'Mira' }); setDraftValue('name', 'Mira two');
+ onTestFinished(() => { restoreDraft(); registerSave(null); });
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'week');
+ await expect.poll(() => names(screen).length).toBeGreaterThan(0);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+});
+
+// Settings remember the page they were opened over, to return to it on close; moving to another Settings page from the box
+// keeps that page, as the overlay's own section links do.
+test('over Settings opened on a Conversation, opening another Settings page from the box keeps the way back to it', async () => {
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
+ rememberOpener();
+ history.replaceState(history.state, '', '/c/rs/settings?section=profile');
+ const screen = await render(<LanguageProvider language="en">
+  <div data-workspace="" inert><p>Launch-week report</p></div>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'members');
+ await screen.getByRole('option', { name: /^Members/ }).click();
+ expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/c\/rs\/settings/));
+ expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
+});
+
+// The Conversations are read each time the box opens: until that read is back, a search that finds nothing else says
+// it is still looking, and offers no Ask; a read from an earlier opening never replaces the current one.
+test('while the Conversations are still being read, nothing found says so and offers no Ask; an older read is ignored', async () => {
+ type Read = Awaited<ReturnType<typeof conversations>> | null;
+ const reads: ((found: Read) => void)[] = [];
+ const slow = () => new Promise<Read>(done => { reads.push(done); });
+ const screen = await render(<LanguageProvider language="en">
+  <CommandSearch slug="rs" company="co-1" person="p-reads" role="contributor" writer agents={agents} conversations={slow}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'weekly');
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Looking through your Conversations…' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: /^Ask / })).not.toBeInTheDocument();
+ // Closed and opened again before the first read is back: the second read is the one shown.
+ await userEvent.keyboard('{Escape}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'weekly');
+ await expect.poll(() => reads.length).toBe(2);
+ reads[1]([{ id: 'cv-2', title: 'Weekly plan', agent: 'lead', agentName: 'Lead', at: '2026-12-02T10:00:00Z' }]);
+ await expect.poll(() => names(screen)).toEqual(['Weekly planLead · Earlier']);
+ reads[0](null);
+ await expect.element(screen.getByText('Your Conversations could not be read just now.', { exact: false })).not.toBeInTheDocument();
+ expect(names(screen)).toEqual(['Weekly planLead · Earlier']);
+});
+
+// An Administrator's first visit to the main Agent's chat is sent on to its opening Conversation (lib/lead-opening.mjs):
+// the words asked for the new chat go with it, into that Conversation's Message box.
+test('Ask for a new chat hands its words on to the Conversation the new chat sends the Administrator to', async () => {
+ const screen = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/chat');
+ expect(takeComposerFocus('/c/rs/conversations/cv-opening?first=1')).toBe('brunch menu');
+});
+
+// An action that opens Settings (Invite member) remembers the page under it as a Settings page does.
+test('Invite member, chosen on a Conversation, opens Settings with the way back to that Conversation', async () => {
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
+ const screen = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'invite');
+ await screen.getByRole('option', { name: /^Invite/ }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
+ expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
+});
+
+// Another modal sheet (the Apps sheet, a Card) holds the page: Ctrl K waits until it closes, so nothing is opened under it.
+test('Ctrl K opens nothing while another modal sheet is open', async () => {
+ const screen = await drawn('owner', true);
+ const sheet = document.createElement('dialog'); sheet.setAttribute('aria-label', 'Connect apps'); document.body.append(sheet); sheet.showModal();
+ onTestFinished(() => { sheet.close(); sheet.remove(); });
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).not.toBeInTheDocument();
+ sheet.close();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});
+
+// A dialog drawn by Paperclip's Radix wrapper (Update ready, What's new) holds the page as a native one does; the Settings
+// overlay is the one dialog the box opens over.
+test('Ctrl K opens nothing over a Radix dialog, and opens over the Settings overlay', async () => {
+ const screen = await drawn('owner', true);
+ const radix = document.createElement('div'); radix.setAttribute('role', 'dialog'); radix.setAttribute('aria-label', 'Update ready'); document.body.append(radix);
+ onTestFinished(() => radix.remove());
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).not.toBeInTheDocument();
+ radix.remove();
+ const settings = document.createElement('div'); settings.className = 'sov'; settings.setAttribute('role', 'dialog'); settings.setAttribute('aria-modal', 'true'); document.body.append(settings);
+ onTestFinished(() => settings.remove());
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});
