@@ -27,14 +27,15 @@ function readEntry(person:string):Entry {
   if(parsed&&typeof parsed.person==='string'&&parsed.drafts&&typeof parsed.drafts==='object') entry=parsed;
  } catch { return {person,drafts:{}}; }
  if(entry?.person===person) return entry;
- // Someone else's, or nothing: theirs goes before this person writes a word.
+ // Someone else's, or nothing: theirs goes before this person writes a word, and the entry names this person from now
+ // on, drafts or none, so a late write from a box of the person before them finds it is not theirs (Codex on #1575).
  if(entry) forget();
- return {person,drafts:{}};
+ const claimed={person,drafts:{}};
+ writeEntry(claimed);
+ return claimed;
 }
 function writeEntry(entry:Entry) {
- try {
-  if(Object.keys(entry.drafts).length) localStorage.setItem(entryKey,JSON.stringify(entry)); else localStorage.removeItem(entryKey);
- } catch { /* not kept */ }
+ try { localStorage.setItem(entryKey,JSON.stringify(entry)); } catch { /* not kept */ }
 }
 function forget() {
  try { localStorage.removeItem(entryKey); } catch { /* blocked */ }

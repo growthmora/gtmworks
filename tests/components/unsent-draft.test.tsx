@@ -5,7 +5,7 @@ import { userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider, MessageBox } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
-import { keepDraft, keepDraftFiles } from '@/lib/unsent-draft';
+import { keepDraft, keepDraftFiles, readDraft } from '@/lib/unsent-draft';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
@@ -48,6 +48,8 @@ const picked = async (files: File[]) => {
 // What the lines at the top of the box say.
 const lines = (screen: { container: HTMLElement }) => screen.container.querySelector('[role=status]')?.textContent ?? '';
 const kept = () => localStorage.getItem('gtmworks:unsent');
+// The drafts kept, by place; the entry itself stays, naming whose they are.
+const drafts = () => JSON.parse(kept() ?? '{}').drafts ?? {};
 
 test('text written in one Conversation is there after leaving for another and coming back, with the notice and Undo', async () => {
  let screen = await box({ place: 'c1' });
@@ -84,7 +86,7 @@ test('Undo empties the box, says "Draft cleared", and nothing is kept', async ()
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
  await expect.poll(() => lines(screen)).toContain('Draft cleared');
  await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
- await expect.poll(kept).toBeNull();
+ await expect.poll(drafts).toEqual({});
  await leave();
  const again = await box({ place: 'c1' });
  await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('');
@@ -160,7 +162,7 @@ test('sending clears the draft', async () => {
  const screen = await box({ place: 'c1', send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Go{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
- await expect.poll(kept).toBeNull();
+ await expect.poll(drafts).toEqual({});
  await leave();
  const again = await box({ place: 'c1' });
  await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('');
@@ -180,7 +182,7 @@ test('a message on its way is no draft: leaving mid-send brings none of it back,
  const screen = await box({ place: 'c1', send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'On its way{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
- await expect.poll(kept).toBeNull();
+ await expect.poll(drafts).toEqual({});
  refuse('conversationFailed');
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('On its way');
 });
@@ -247,7 +249,7 @@ test('a send refused after its box was left keeps its words and files for the ne
  await expect.poll(kept).toContain('cover.png');
  await userEvent.keyboard('{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
- await expect.poll(kept).toBeNull();
+ await expect.poll(drafts).toEqual({});
  await leave();
  refuse('conversationFailed');
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1).toMatchObject({ text: 'Left mid-send', files: ['cover.png'] });
@@ -283,11 +285,29 @@ test('a send refused after another person signed in writes nothing over their dr
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Mine{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
  await leave();
+ // The next person's box opens, and the browser's drafts are theirs.
+ readDraft('p2', 'c9');
  keepDraft('p2', 'c9', 'Theirs', []);
  // The refusal and what it writes settle inside act, before the store is read.
  await act(async () => { refuse('conversationFailed'); await Promise.resolve(); });
  await expect.poll(kept).toContain('Theirs');
  expect(kept()).not.toContain('Mine');
+});
+
+test('a send refused after another person opened an empty box writes nothing, and their words are kept', async () => {
+ let refuse: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Mine{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await leave();
+ // The next person opens a box with nothing kept yet: the browser's drafts are theirs from now on.
+ const next = await box({ place: 'c2', person: 'p2' });
+ await act(async () => { refuse('conversationFailed'); await Promise.resolve(); });
+ expect(kept() ?? '').not.toContain('Mine');
+ await userEvent.type(next.getByRole('textbox', { name: 'Message' }), 'Theirs');
+ await expect.poll(kept).toContain('Theirs');
+ expect(JSON.parse(kept() ?? '{}').person).toBe('p2');
 });
 
 test('another person on the same browser sees none of it, and the first person’s draft is gone', async () => {
