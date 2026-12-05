@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { agentWords, isCutRow, isLimitRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -152,7 +152,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
   // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
   else if(all[index]?.role!=='user') lastOf.set(turn,index);
   if(isStopRow(all[index])) stopRow.set(turn,index);
-  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
+  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isLimitRow(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
  }
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;

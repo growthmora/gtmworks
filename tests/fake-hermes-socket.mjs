@@ -6,8 +6,9 @@ import { randomUUID } from 'node:crypto';
 // only: gtmworks's own code reaches it through lib/engine/transport.mjs's engineSocket, never through this file.
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
-// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), and `DELAY` holds
-// the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
+// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 10 of the
+// probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
 
@@ -20,8 +21,10 @@ const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
 const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
-// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md).
+// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
+// model's rate limit ended (10.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+const rateLimited='HTTP 429: Rate limit reached for requests';
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
 const usageFields=['model','input','output','reasoning','prompt','completion','total','calls','context_used','context_max','context_percent',
  'context_source','context_estimated','compressions','avg_latency_s','avg_tps','active_subagents'];
@@ -51,7 +54,8 @@ function planOf(text) {
   // Hermes's tool_call runs the tool it names (the probe calls its guarded tool through it).
   return name==='tool_call'&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
  });
- return {held:lines.some(line=>line.startsWith('DELAY ')),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply'};
+ return {held:lines.some(line=>line.startsWith('DELAY ')),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',
+  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
 }
 
 /**
@@ -77,6 +81,8 @@ export function chatSocket(settings,engine) {
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
   epoch:hex(12),rows:0,
+  // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
+  limits:/** @type {Map<string,number>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
@@ -86,7 +92,7 @@ export function chatSocket(settings,engine) {
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
-  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -110,7 +116,9 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 10.3).
+ const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
+  ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
  const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
@@ -182,6 +190,11 @@ export function chatSocket(settings,engine) {
   const plan=planOf(text);
   emit(chat,'session.info',infoOf(chat));
   emit(chat,'message.start',{turn_id:hex(12)});
+  if(plan.limit) {
+   if(!state.limits.has(text)) state.limits.set(text,Math.ceil(at()+plan.limit));
+   const resetsAt=state.limits.get(text);
+   if(at()<resetsAt) return limitedTurn(chat,text,resetsAt);
+  }
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
   let reply=plan.reply; let stepped=0;
@@ -215,7 +228,24 @@ export function chatSocket(settings,engine) {
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
   const next=chat.steers.shift()??chat.queue.shift();
-  if(next!==undefined) { push(chat,{role:'user',content:next}); return play(chat,next); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+ }
+
+ // A turn whose model calls the provider refused for its rate limit, every try (10.1–10.3): the Engine's waits and status
+ // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
+ async function limitedTurn(chat,text,resetsAt) {
+  state.held.delete(chat.live);
+  const userRow=chat.userRow;
+  const surface={layer:'provider',code:'rate_limit',retryable:true,provider:'custom',model:chat.model,provider_label:'custom',resets_at:resetsAt};
+  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error:rateLimited,error_surface:surface}});
+  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
+  emit(chat,'message.complete',{text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,
+   usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
+   error:rateLimited,recoverable:true,error_surface:surface});
+  chat.running=false; chat.interrupted=false;
+  emit(chat,'session.info',infoOf(chat));
+  const next=chat.steers.shift()??chat.queue.shift();
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
@@ -258,9 +288,23 @@ export function chatSocket(settings,engine) {
    const text=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
-   const userRowId=push(chat,{role:'user',content:text});
+   // A rewind (Desktop's regenerate and Retry, 10.4–10.6): the session is cut before the person's row named, which must
+   // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
+   // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
+   let survivors=null;
+   if(params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null) {
+    if(params.confirm_truncate!==true) return fail(4028,'truncation requires confirm_truncate=true'),true;
+    const rows=store(chat)?.messages??[];
+    const at=rows.findIndex(row=>row.role==='user'&&row.row_id===Number(params.truncate_before_row_id));
+    if(at<0) return fail(4018,'target user message is no longer in session history'),true;
+    const kept=rows.slice(0,at);
+    if(!kept.some(row=>row.role==='user')&&params.confirm_empty_truncate!==true) return fail(4028,'truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended'),true;
+    rows.splice(at);
+    survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
+   }
+   const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
-   ok({status:'streaming',user_row_id:userRowId});
+   ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
    void play(chat,text);
    return true;
   }

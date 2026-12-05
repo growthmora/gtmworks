@@ -405,6 +405,49 @@ await main(async()=>{
   'import os,sys,tempfile; os.environ["HERMES_HOME"]=tempfile.mkdtemp(); import tui_gateway.server as s; sys.__stdout__.write(str(len(s._methods)))');
  answer('9.2','the socket\'s method table in the pinned Engine holds (read in its own table)',`${table.trim().split('\n').at(-1)} methods`);
  answer('9.3','the methods this probe called, each answered',[...methodsCalled].filter(name=>!['session.model','session.rewind'].includes(name)).sort().join(', '));
+
+ // --- 10. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
+ // The fake model refuses every call 429 until LIMIT seconds after the message's first call, naming the reset in the body
+ // (`error.resets_at`). Two sessions: a rate-limited message that is the session's first, and one after a turn that
+ // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
+ // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
+ // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
+ say('--- 10. a rate limit\'s reset');
+ const limited=openSocket(); await limited.ready;
+ const alone=await create(limited); const later=await create(limited);
+ await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
+ const limitText=session=>`${mark()} ${session===alone?'alone':'after'}\nLIMIT 60\nREPLY after the reset`;
+ const texts=new Map([[alone.session_id,limitText(alone)],[later.session_id,limitText(later)]]);
+ const started=Date.now();
+ const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
+ const surface=afterEnd.complete.error_surface??{};
+ answer('10.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+  `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
+ const waits=limited.events.filter(event=>event.session_id===later.session_id&&event.type==='status.update').map(event=>String(event.payload?.text??''));
+ answer('10.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
+ const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
+ const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
+ answer('10.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ await sleep(Math.max(0,Math.max(surface.resets_at??0,aloneEnd.complete.error_surface?.resets_at??0)*1000-Date.now())+1500);
+ const resend=async(session,submitted,extra={})=>{
+  const before=limited.events.filter(event=>event.session_id===session.session_id&&event.type==='message.complete').length;
+  const got=await limited.call('prompt.submit',{session_id:session.session_id,text:texts.get(session.session_id),truncate_before_row_id:submitted.user_row_id,confirm_truncate:true,...extra});
+  if(got.error) return {error:got.error};
+  return {result:got.result,complete:await waitTurn(limited,session.session_id,before)};
+ };
+ const again=await resend(later,afterEnd.submitted);
+ const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ answer('10.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+  again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
+ const bare=await resend(alone,aloneEnd.submitted);
+ answer('10.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
+ const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ answer('10.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
+ answer('10.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ await limited.close();
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);
