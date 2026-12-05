@@ -23,6 +23,8 @@ export function placeOf(segments:readonly string[]):Omit<Place,'chat'|'card'> {
  if(first==='team') return {section:'team',agent:second};
  if(first==='conversations') return second?{section:'conversations',conversation:second}:{section:'all-conversations'};
  if(first==='work'&&second==='board'&&third) return {section:'work/board'};
+ // An Add-on's every page is its one entry's (#1367): the Plan board at /plan and each of its boards under it.
+ if(first==='plan') return {section:'plan'};
  return {section:parts.join('/')};
 }
 export const chatSections=new Set(['chat','conversations']);

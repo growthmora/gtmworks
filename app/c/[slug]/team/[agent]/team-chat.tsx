@@ -186,7 +186,7 @@ export default function TeamChat({slug,company,agent,personName,record:first,wri
     {failedTurn!==null&&record.messages.at(-1)?.id===failedTurn&&!open&&<p className="note" role="alert">{t('teamChatNotAnswered',agent.name)}</p>}
     <p className="note note--icon" data-outcome="team-chat"><ShellIcon name="stop" className="note__icon"/><span>{t('teamChatNoStop',agent.name)} <Link className="link-btn" href={`/c/${slug}/chat/${agent.id}`}>{t('teamChatPrivate')}</Link></span></p>
     {writer
-     ?<MessageBox placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>
+     ?<MessageBox key={agent.id} draft={`team-chat:${company}:${agent.id}`} placeholder={t('teamChatWrite',agent.name)} attach={false} drawn voice={{company,agent:agent.id}} to={agent.id} send={(message,sendKey)=>send(message,sendKey)}/>
      :<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
    </div>
   </div>

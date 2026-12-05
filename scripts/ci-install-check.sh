@@ -1276,6 +1276,18 @@ grep -q ' blob rose -$' looks.before || fail 'an Agent has a picked look before 
 engine_key=$(first_engine_key)
 plugin_marker="plugin-backup-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 engine_node "$engine_key" - tell "$plugin_marker" < scripts/check-install-main-agent.mjs || fail "the main Agent's plugin is in place and told an Owner's session before the backup"
+# The Plan board Add-on (#1367, ADR 0045), installed as the updater installs it, with a board of the Company's in its own
+# schema: the backup holds the board, and the restore starts the Add-on again on it.
+sh scripts/install.sh addon plan-board | tee addon-install.log || fail 'the installer installs the Plan board Add-on'
+addon_version=$(tail -n 1 addon-install.log)
+db -c "insert into public.install_addons(addon,version,state) values('plan-board','$addon_version','done') on conflict (addon) do update set version=excluded.version,state='done';
+ insert into public.company_addons(company_id,addon,turned_on) select id,'plan-board',true from public.companies order by id limit 1;" > /dev/null \
+  || fail 'the Plan board Add-on on for a Company before the backup'
+# The board is the Add-on's own row, which only its role and the stack's superuser reach.
+admin_db -c "insert into plan_board.boards(company_id,name,made_by) select c.id,'Restore board',m.person_id from public.companies c
+  join public.members m on m.company_id=c.id order by c.id, m.person_id limit 1;" > /dev/null \
+  || fail 'a board of the Plan board Add-on before the backup'
+[[ $(admin_db -c "select count(*) from plan_board.boards") == 1 ]] || fail 'the backup holds one board of the Plan board Add-on: its Company has a Member'
 sh scripts/install.sh backup || fail 'backup'
 first_archive=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ $(stat -c %a "$first_archive") == 600 ]] || fail 'private backup permissions'
@@ -1297,6 +1309,10 @@ diff -u looks.before looks.after || fail "the restore keeps every Agent's look, 
 db -c 'select name from gtmworks_install.schema_migrations order by name' > restored
 diff -u before restored || fail 'restored migration history'
 engine_node "$(first_engine_key)" - told "$plugin_marker" < scripts/check-install-main-agent.mjs || fail "the restore brings back the main Agent's plugin and what it was told"
+[[ -n $(compose ps -q --status running plan-board) ]] || fail 'the restore starts the Plan board Add-on the install had'
+[[ $(admin_db -c "select name from plan_board.boards") == 'Restore board' ]] || fail 'the restore brings back the board of the Plan board Add-on'
+[[ $(compose exec -T plan-board node -e "fetch('http://127.0.0.1:8080/').then(r=>console.log(r.status))" < /dev/null) == 404 ]] \
+  || fail 'the restored Plan board Add-on runs, and answers the missing page to a request that skips the gate'
 }
 
 # backup-engines: the backup of every Company's Engine and work folder (#386, #399, ADR 0018), split from the backup area
@@ -1547,15 +1563,35 @@ ENGINE_KEY=$(first_engine_key) docker run --rm -i --network host --add-host app.
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e ENGINE_KEY \
   -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-engine-dashboard.mjs || { docker logs --tail 80 "$(compose ps -q web)"; fail 'the Owner'"'"'s Hermes dashboard behind the gate on the pinned Engine'; }
-# The Plan board Add-on (#1366, ADR 0045): the install built its image and started it as a container of its own, with no
-# published port. A direct request to it that skips gtmworks's gate, from inside the install network, gets the missing
-# page on a page, an API route and a socket; through the gate it serves its Members only, and closes their socket when
-# their membership ends (scripts/check-install-plan-board.mjs).
+# The Plan board Add-on (#1366, #1367, ADR 0045): a fresh install runs none. The Administrator installs it from the
+# Add-ons page, which records the request alone (scripts/check-install-plan-board.mjs request), and one run of the
+# updater builds its image and starts it as a container of its own, with no published port, and writes the outcome. A
+# direct request to it that skips gtmworks's gate, from inside the install network, gets the missing page on a page, an
+# API route and a socket; through the gate it serves its Members only, closes their socket when their membership ends,
+# and once removed for the Company is the missing page while its boards stay (scripts/check-install-plan-board.mjs).
+[[ -z $(compose ps -q plan-board) ]] || fail 'a fresh install runs no Add-on before an Administrator installs one'
+plan_board_check() {
+  docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
+    --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) -e PLAN_BOARD_STEP="$1" \
+    -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
+    node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-plan-board.mjs
+}
+plan_board_check request || fail 'the Administrator asks for the Plan board Add-on'
+[[ -z $(compose ps -q plan-board) ]] || fail 'the web app records the request and starts nothing'
+# The updater runs on an install the one line made, whose installer sits at its top (scripts/get.sh in_install and
+# run_installer). This source checkout keeps it in scripts/, which finds the checkout from its own path, so a stand-in
+# there hands the updater's steps to it unchanged for this one run.
+printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
+HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
+rm -f install.sh
+cat .gtmworks-addon.log
+[[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") =~ ^done\ [0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  || fail 'the updater installed the Plan board Add-on and wrote the outcome'
 plan_board=$(compose ps -q --status running plan-board) || fail 'read the Plan board Add-on container'
-[[ -n $plan_board ]] || fail 'the install started the Plan board Add-on'
+[[ -n $plan_board ]] || fail 'the updater started the Plan board Add-on'
 [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$plan_board") == plan-board ]] || fail 'the Plan board Add-on runs as its own service'
 ! publishes_host_port "$plan_board" || fail 'the Plan board Add-on publishes no host port'
-for path in / /b/sample /api/me; do
+for path in / /b/00000000-0000-4000-8000-000000000000 /api/me; do
   skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' "http://plan-board:8080$path") || true
   [[ $skipped == 404 ]] || fail "a request to the Plan board Add-on that skips the gate gets the missing page at $path (got $skipped)"
   forged=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' \
@@ -1567,10 +1603,8 @@ done
 skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' --max-time 10 \
   -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' http://plan-board:8080/live) || true
 [[ $skipped == 404 ]] || fail "a socket to the Plan board Add-on that skips the gate is refused with the missing page (got $skipped)"
-docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
-  --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) \
-  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e SIGN_IN_EMAIL=proxy-owner@example.com -e SIGN_IN_PASSWORD=proxy-owner-password \
-  node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-plan-board.mjs || { docker logs --tail 80 "$plan_board"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate'; }
+plan_board_check gate || { docker logs --tail 80 "$plan_board"; docker logs --tail 80 "$(compose ps -q web)"; fail 'the Plan board Add-on behind gtmworks'"'"'s gate'; }
+[[ -n $(compose ps -q --status running plan-board) ]] || fail 'removing the Add-on for a Company leaves it running for the install'
 # The update the dashboard asked for was refused (#871): the same Engine runs the same image. And after its write of the
 # terminal backend, the Engine's own terminal tool, reading the root profile's config afresh as an Agent's command does,
 # runs a command in the Company's work sandbox: the managed configuration keeps the backend (scripts/engine-managed.yml).

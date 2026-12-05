@@ -1,0 +1,108 @@
+// A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
+// Conversation by its id, a Team chat by its Company and Agent. Nothing of it reaches a table or another device (ADR
+// 0033); Hermes Desktop keeps its drafts locally the same way.
+//  - The words and the names of the attachments sit in local storage, one entry for the whole browser, so a second tab
+//    reads them too.
+//  - The attachments themselves sit in the browser's database, one row for each place. A browser may clear it or refuse
+//    a large file; a name whose file is not there is one the box says could not be restored.
+// The entry names the person it is for. Another person signing in on the same browser profile finds the entry not theirs,
+// and it is emptied, files and all, before anything is read: they see none of it. Only that read, when a box opens for the
+// person signed in, empties it: a write from a box still open for the person before them leaves theirs as it is
+// (CodeRabbit on #1575).
+// Every read and write is tried and let go: with storage blocked, nothing is kept and nothing breaks.
+
+// `key` is the send key the words go with: a message refused and kept is sent again unchanged under the key it was first
+// sent with, so a Run the Engine did start is the one replayed (Codex on #1575).
+// `after` holds words typed after an early Enter whose message was refused: they wait aside, as in the open box, and come
+// into the box once that message is sent (Codex on #1575).
+export type KeptDraft={text:string,files:string[],key?:string,after?:string};
+type Entry={person:string,drafts:Record<string,KeptDraft>};
+
+const entryKey='gtmworks:unsent';
+const database='gtmworks-unsent'; const shelf='files';
+
+function readEntry(person:string):Entry {
+ let entry:Entry|null=null;
+ try {
+  const raw=localStorage.getItem(entryKey);
+  const parsed=raw?JSON.parse(raw) as Entry:null;
+  if(parsed&&typeof parsed.person==='string'&&parsed.drafts&&typeof parsed.drafts==='object') entry=parsed;
+ } catch { return {person,drafts:{}}; }
+ if(entry?.person===person) return entry;
+ // Someone else's, or nothing: theirs goes before this person writes a word, and the entry names this person from now
+ // on, drafts or none, so a late write from a box of the person before them finds it is not theirs (Codex on #1575).
+ if(entry) forget();
+ const claimed={person,drafts:{}};
+ writeEntry(claimed);
+ return claimed;
+}
+function writeEntry(entry:Entry) {
+ try { localStorage.setItem(entryKey,JSON.stringify(entry)); } catch { /* not kept */ }
+}
+function forget() {
+ try { localStorage.removeItem(entryKey); } catch { /* blocked */ }
+ opened=null;
+ try { indexedDB.deleteDatabase(database); } catch { /* blocked */ }
+}
+
+// Whether the browser's drafts are this person's, or nobody's yet; read without emptying another person's.
+export function draftOwnedBy(person:string):boolean {
+ try {
+  const raw=localStorage.getItem(entryKey);
+  const owner=raw?(JSON.parse(raw) as Partial<Entry>).person:undefined;
+  return !owner||owner===person;
+ } catch { return false; }
+}
+// A box opening for the person signed in: the browser's drafts are theirs from now on, whether or not it brings any
+// back (words typed before the code arrived win over a kept draft, and are still theirs to keep; Codex on #1575).
+export function claimDrafts(person:string) { readEntry(person); }
+export function readDraft(person:string,place:string):KeptDraft|null {
+ const kept=readEntry(person).drafts[place];
+ if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
+ if(!kept.text&&!kept.files.length) return null;
+ const files=kept.files.filter(name=>typeof name==='string');
+ return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{})};
+}
+// The words, the attachments' names and their send key; an empty box keeps nothing.
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string) {
+ if(!draftOwnedBy(person)) return;
+ const entry=readEntry(person);
+ if(text||files.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{})}; else delete entry.drafts[place];
+ writeEntry(entry);
+}
+
+let opened:Promise<IDBDatabase>|null=null;
+function open():Promise<IDBDatabase> {
+ opened??=new Promise<IDBDatabase>((resolve,reject)=>{
+  const request=indexedDB.open(database,1);
+  request.onupgradeneeded=()=>{ request.result.createObjectStore(shelf); };
+  request.onsuccess=()=>{ const db=request.result; db.onversionchange=()=>{ db.close(); opened=null; }; resolve(db); };
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('blocked'));
+ });
+ opened.catch(()=>{ opened=null; });
+ return opened;
+}
+type Shelved={person:string,files:File[]};
+async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T> {
+ const db=await open();
+ return await new Promise<T>((resolve,reject)=>{
+  const step=db.transaction(shelf,mode); const request=act(step.objectStore(shelf));
+  step.oncomplete=()=>resolve(request.result); step.onerror=()=>reject(step.error); step.onabort=()=>reject(step.error);
+ });
+}
+// The attachments themselves. Writing none takes the row away.
+export async function keepDraftFiles(person:string,place:string,files:readonly File[]):Promise<void> {
+ if(!draftOwnedBy(person)) return;
+ try {
+  if(files.length) await onShelf('readwrite',store=>store.put({person,files:[...files]} satisfies Shelved,place));
+  else await onShelf('readwrite',store=>store.delete(place));
+ } catch { /* the names stay, and say these could not be restored */ }
+}
+// The attachments kept for this place and this person; none when the browser holds none.
+export async function readDraftFiles(person:string,place:string):Promise<File[]> {
+ try {
+  const kept=await onShelf('readonly',store=>store.get(place) as IDBRequest<Shelved|undefined>);
+  return kept?.person===person&&Array.isArray(kept.files)?kept.files.filter(file=>file instanceof File):[];
+ } catch { return []; }
+}

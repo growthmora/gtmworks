@@ -194,6 +194,10 @@ export const motionTable = [
   { built: '.gw .msg-in', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><ol class="turns"><li class="turn turn--user msg msg-in"></li></ol></div></div>' },
   { built: '.gw .ac-card.card-in', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="ac-card card-in" role="group"></div></div></div>' },
   { built: '.gw.send-fly', file: 'app/shell.css', html: '<span class="gw send-fly" aria-hidden="true"><svg class="gw-icon"></svg></span>' },
+  // A reply's Copy and file link (#1474): their colour moves on hover, Copy is pressed in and its tick springs in.
+  { built: '.gw :is(.copy, .flink)', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><button type="button" class="copy">Copy</button></div></div>', held: 0.96 },
+  { built: '.gw :is(.copy, .flink)', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><a class="flink" href="#">report.md</a></div></div>', held: 1 },
+  { built: '.gw .copy.is-done .gw-icon', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><button type="button" class="copy is-done"><svg class="gw-icon"></svg></button></div></div>' },
   { built: '.gw .composer__send .gw-icon.is-morph', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__send" aria-label="Send"><svg class="gw-icon is-morph"></svg></button></div></div></div>' },
 ];
 

@@ -1,0 +1,6 @@
+{
+ "issue": 1474,
+ "date": "2026-12-05",
+ "en": { "title": "Replies show headings, lists, tables and code, and long messages fold", "body": "An agent’s reply in a chat and in the team chat now shows its headings, lists, tables and code as they are meant to read, with Copy on each table and code block, and a long message shows its first lines with Expand message." },
+ "ar": { "title": "الردود بقت بتبان بعناوينها وقوايمها وجداولها والكود، والرسايل الطويلة بتتطوي", "body": "رد الوكيل في الشات وفي شات الفريق بقى بيبان بعناوينه وقوايمه وجداوله والكود زي ما المفروض تتقري، وجنب كل جدول وكود زرار انسخ، والرسالة الطويلة بتبان أول سطورها وتحتها اعرض الرسالة كلها." }
+}
