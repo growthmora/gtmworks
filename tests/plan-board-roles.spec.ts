@@ -379,7 +379,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 // #1644: a Plan card has its own address (#1372), and a public board's card is read at it by anyone, as its board is: a
 // visitor signed out opens it alone, read only, while the same address of a card of a board that is not public is the
 // missing page through the gate and sign-in at gtmworks's frame, as the board's own address is.
-test('someone signed out opens a public board\'s card at its own address, and no other board\'s',async({browser,playwright})=>{
+test('someone signed out, or no Member of the Company, opens a public board\'s card at its own address, and no other board\'s',async({browser,playwright})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const stranger=await browser.newContext({viewport:{width:1280,height:800}});
  const visitor=await playwright.request.newContext({baseURL:new URL(admin.page.url()).origin});
@@ -418,6 +418,19 @@ test('someone signed out opens a public board\'s card at its own address, and no
   for(const {card} of [kept,company]) {
    await page.goto(`${frame}/c/${card}`);
    await expect(page).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/c/${card}`)}$`));
+  }
+  // Someone signed in who is no Member of the Company is a visitor too: the public card is theirs to read, and any
+  // other board's card is the missing page.
+  const left=await signedIn(browser,'viewer@example.com');
+  query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+  try {
+   await left.page.goto(`${frame}/c/${shared.card}`);
+   await expect(inside(left.page).getByRole('dialog',{name:'Launch post'})).toBeVisible();
+   await expect(inside(left.page).getByText(en.publicReadOnly)).toBeVisible();
+   for(const {card} of [kept,company]) expect((await left.page.goto(`${frame}/c/${card}`))?.status(),card).toBe(404);
+  } finally {
+   query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+   await left.context.close();
   }
   // Made private, the public card's address is no longer read by its visitor.
   expect((await call(admin.request,'PATCH',`boards/${shared.board}`,{visibility:'private'})).status).toBe(200);

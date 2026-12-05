@@ -39,7 +39,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
  * the card open, #1644), the board's read, and the page's own files.
  */
-export const visitorPath=new RegExp(`^/(?:b/${uuid.source.slice(1,-1)}|c/${uuid.source.slice(1,-1)}|api/boards/${uuid.source.slice(1,-1)}|app\\.js|app\\.css|tokens\\.css)$`,'i');
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards)/${id}|app\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 
