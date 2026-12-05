@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { readRun, readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
-import { readSessionMessages } from '../lib/engine/sessions.mjs';
+import { findSessionMessage, readSessionMessages } from '../lib/engine/sessions.mjs';
+import { pausedTurn } from '../lib/paused-turn.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { runEnd } from '../lib/run-outcome.mjs';
@@ -153,5 +154,72 @@ test('a start whose answer was lost stays unknown when the next attempt is answe
   const session=`gtmworks-${crypto.randomUUID()}`;
   assert.deepEqual(await startSessionRun({...connection(fake),session,input:'Hello',idempotencyKey:'lost-busy'}),{state:'unknown'});
   assert.equal(fake.settings.runs.length,1,'the lost start did make its Run');
+ } finally { await fake.close(); }
+});
+
+// #1407 (docs/engine-probes/lost-turn.md): a Conversation's turn that was running when the Engine restarted reads
+// `unknown` with the admission and generation its acknowledgement names; every Run sent after it waits behind it,
+// `queued`, and its events end at once with `unknown_execution`. Discarding the lost turn (resolve-unknown) ends it
+// stopped, with the Engine's boundary row in the session, and the Runs behind it then run and reply.
+test('a turn lost in an Engine restart reads paused, holds the Runs behind it, and its Discard lets them reply',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.liveHold=true;
+  const engine=hermesEngine(connection(fake));
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  const lost=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Make the Lead Sorter',idempotencyKey:'lost-1'}));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  fake.settings.restart();
+  const paused=await engine.read(lost);
+  assert.equal(paused.state,'paused');
+  assert.match(String(paused.discardId),/^[\w-]+@1$/,'the admission and the generation the acknowledgement names');
+  assert.equal(runEnd(paused),null,'a paused turn has not ended: the row keeps holding it');
+  fake.settings.liveHold=false;
+  const behind=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Are you there?',idempotencyKey:'lost-2'}));
+  const read=await engine.read(behind);
+  assert.equal(read.state,'running'); assert.equal(read.queued,true);
+  const ends=(await collect(readRunEvents({...connection(fake),run:behind}))).filter(event=>'end' in event);
+  assert.deepEqual(ends,[{end:'ended',failure:'unknown_execution',paused:true}],'its events end at once, saying it waits behind a lost turn');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.discardId).replace(/@1$/,'@2')),'stale','a generation that is not the lost one discards nothing');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.discardId)),'discarded');
+  assert.equal(await engine.discard(lost,/** @type {string} */(paused.discardId)),'discarded','a second Discard, from another tab, is answered the same');
+  assert.equal((await engine.read(lost)).state,'stopped');
+  for(let tries=0;tries<50&&(await engine.read(behind)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal((await engine.read(behind)).state,'completed','the message sent after it runs once it is discarded');
+  const stored=await readSessionMessages(connection(fake),session);
+  assert.deepEqual(stored.messages?.map(message=>[message.role,message.display_kind??null,String(message.content).slice(0,30)]),[
+   ['user','internal_notification','Make the Lead Sorter'],
+   ['assistant','failed_turn','This turn did not complete. So'],
+   ['user','internal_notification','Are you there?'],
+   ['assistant',null,String(fake.settings.reply('Are you there?',[],[])).slice(0,30)],
+  ]);
+ } finally { await fake.close(); }
+});
+
+// #1407: the lost turn that holds a Conversation back is found from the Run followed: that Run itself, or, for one queued
+// behind a turn the row no longer holds, the Run of the newest message the session holds. A Run queued behind a turn that
+// works, or one that works, is held by nothing lost.
+test('the lost turn holding a Conversation back is found from the Run followed, and nothing else is taken for one',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.liveHold=true;
+  const runs=hermesEngine(connection(fake));
+  const engine={runs,sessions:{find:(/** @type {string} */ session,/** @type {(message:any)=>boolean} */ matches)=>findSessionMessage(connection(fake),session,matches)}};
+  const held=async(/** @type {string} */ run,/** @type {string} */ session)=>pausedTurn(engine,{run,read:await runs.read(run),session});
+  const session=`gtmworks-${crypto.randomUUID()}`;
+  const working=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Working',idempotencyKey:'held-1'}));
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const queued=/** @type {string} */(await startSessionRun({...connection(fake),session,input:'Next',idempotencyKey:'held-2'}));
+  assert.equal(await held(working,session),null,'a turn that works holds nothing back');
+  assert.equal(await held(queued,session),null,'a Run queued behind a working turn is not held by a lost one');
+  fake.settings.restart();
+  assert.deepEqual(await held(working,session),{run:working},'the lost turn itself');
+  assert.deepEqual(await held(queued,session),{run:working},'a Run behind it, found from the session\'s newest message');
+  assert.equal(await pausedTurn(engine,{run:queued,read:await runs.read(queued),session:null}),null,'no session, nothing to find it by');
+  const other=`gtmworks-${crypto.randomUUID()}`;
+  fake.settings.liveHold=false;
+  const elsewhere=/** @type {string} */(await startSessionRun({...connection(fake),session:other,input:'Elsewhere',idempotencyKey:'held-3'}));
+  for(let tries=0;tries<50&&(await runs.read(elsewhere)).state!=='completed';tries++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(await held(elsewhere,other),null,'another session\'s Run is held by nothing');
  } finally { await fake.close(); }
 });
