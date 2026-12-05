@@ -2,7 +2,7 @@ import { isGateKey } from './contract.mjs';
 import { boardStore } from './db.mjs';
 import { planBoardServer, version } from './app.mjs';
 
-// The Plan board Add-on's container (ADR 0045, #1366, #1367): it starts the program (app.mjs) with the install's gate key
+// The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
 // and its own role's connection to gtmworks's database, after its migrations, and refuses to start without either.
 //   PLAN_BOARD_KEY=<the install's gate key> PLAN_BOARD_DATABASE_URL=<its role's connection> PORT=8080 node server.mjs
 const key=process.env.PLAN_BOARD_KEY??'';
@@ -18,4 +18,8 @@ await store.migrate();
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
 // The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
 const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+// The Plan cards' reminders that came due, recorded within half a minute of their time (db.mjs remind, #1372); the local
+// stack looks every 2 seconds (scripts/web.sh), so its tests need not wait.
+const remindEvery=(Number.parseInt(process.env.PLAN_BOARD_REMIND_SECONDS??'',10)||30)*1000;
+const reminding=setInterval(()=>void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)),remindEvery);
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

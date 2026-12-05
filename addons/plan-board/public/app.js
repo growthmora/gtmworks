@@ -56,7 +56,14 @@
     let dragged = false;
     const listOf = id => board.lists.find(list => list.id === id);
 
-    const load = () => api('GET', `boards/${boardId}`).then(read => { board = read; draw(); }, error => {
+    // A card's own address opens the board with that card open on it (#1372).
+    let startCard = boardPage.dataset.card;
+    const load = () => api('GET', `boards/${boardId}`).then(read => {
+      board = read;
+      draw();
+      if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
+      else if (opened && !cardOf(opened)) closeCard(false);
+    }, error => {
       board = null;
       canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
     });
@@ -122,6 +129,7 @@
       canvas.replaceChildren(lists);
       for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
       drawArchived();
+      drawCard();
       if (focus) canvas.querySelector(focus)?.focus();
     }
 
@@ -167,7 +175,10 @@
       const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
       if (composer?.list === list.id && composer.after === null) cards.append(drawComposer(list));
       for (const card of list.cards) {
-        cards.append(el('li', { class: 'card', 'data-card': card.id, dir: 'auto', text: card.name }));
+        // A card front opens the card at its own address on a press, or Enter once it has focus (#1372).
+        cards.append(el('li', { class: 'card', 'data-card': card.id, dir: 'auto', tabindex: '0', 'aria-label': t('openCard', card.name), text: card.name,
+          onclick: () => { if (!dragged) openCard(card.id); },
+          onkeydown: event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); openCard(card.id); } } }));
         if (composer?.list === list.id && composer.after === card.id) cards.append(drawComposer(list));
       }
       item.append(cards);
@@ -292,6 +303,382 @@
         items.length ? el('ul', {}, items) : el('p', { class: 'empty', text: t('noArchivedLists') }),
         el('button', { type: 'button', text: t('close'), onclick: () => { archivedOpen = false; drawArchived(); archivedButton.focus(); } }));
     }
+
+    // ---------- the open card (#1372) ----------
+    // A Plan card opens over its board at its own address (c/<card>), so a shared link opens it, and back closes it. In
+    // it a Member edits the title in place, moves the card by pressing its list's name, adds and removes members (Space
+    // joins or leaves), picks, searches, makes and edits labels in thirty colours (with a colour-blind mode, which is the
+    // person's own), and sets a start date, a due date and time, a repeating rule and a reminder. The arrow keys go to the
+    // previous or next card of its list. Every change goes through the same queue of writes as the board's.
+    const me = boardPage.dataset.person;
+    const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
+    const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
+    const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
+      blue: t('hueBlue'), sky: t('hueSky'), lime: t('hueLime'), pink: t('huePink'), black: t('hueBlack') };
+    const colourWords = name => { const colour = colourOf(name); const hue = hueWords[colour.hue];
+      return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
+    const repeatWords = { daily: t('repeatDaily'), weekly: t('repeatWeekly'), monthly: t('repeatMonthly'), yearly: t('repeatYearly') };
+    const reminderWords = { 0: t('reminderAtDue'), 5: t('reminderMinutes', '5'), 10: t('reminderMinutes', '10'), 15: t('reminderMinutes', '15'),
+      60: t('reminderHour'), 120: t('reminderHours', '2'), 1440: t('reminderDay'), 2880: t('reminderDays', '2') };
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
+    const when = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+    const day = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(iso));
+    const pad = number => String(number).padStart(2, '0');
+    const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+    const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    const personOf = id => board.people.find(person => person.id === id) ?? { id, name: '?' };
+    const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
+    const labelText = label => label.name || colourWords(label.colour);
+
+    /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
+    let opened = null, popover = null, editing = null, search = '', windowKept = null;
+    let colourBlind = boardPage.classList.contains('colour-blind');
+    const cardOf = id => { for (const list of board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
+    const address = path => { history.pushState({ planBoard: true }, '', new URL(path, document.baseURI)); dispatchEvent(new Event('planboard:address')); };
+
+    function openCard(id, { push = true } = {}) {
+      if (!cardOf(id) || id.startsWith('pending-')) return;
+      if (!opened) windowKept = document.activeElement;
+      opened = id; popover = null; editing = null; search = '';
+      if (push) address(`c/${id}`);
+      drawCard();
+      cardWindow.querySelector('.card-window').focus();
+    }
+    function closeCard(push = true) {
+      if (!opened) return;
+      const was = opened;
+      opened = null; popover = null; editing = null;
+      if (push) address(`b/${boardId}`);
+      drawCard();
+      const front = canvas.querySelector(`[data-card="${was}"]`);
+      (front ?? (windowKept?.isConnected ? windowKept : null))?.focus();
+    }
+    // Back and forward walk the cards opened and the board between them.
+    addEventListener('popstate', () => {
+      const at = /\/c\/([0-9a-f-]{36})$/i.exec(location.pathname);
+      if (at) openCard(at[1].toLowerCase(), { push: false }); else closeCard(false);
+      dispatchEvent(new Event('planboard:address'));
+    });
+
+    /** A change to the open card: drawn at once, then saved; the saved card's fields are put back as the store has them. */
+    function saveCard(card, path, method, body) {
+      drawCard();
+      return write(method, () => `cards/${card.id}${path}`, body).then(made => {
+        if (!made) return;
+        for (const field of ['name', 'start', 'due', 'dueComplete', 'repeat', 'reminder', 'members', 'labels']) card[field] = made[field];
+        drawCard();
+      });
+    }
+    function toggleMember(card, person) {
+      const on = card.members.includes(person);
+      card.members = on ? card.members.filter(one => one !== person) : [...card.members, person];
+      return saveCard(card, on ? `/members/${person}` : '/members', on ? 'DELETE' : 'POST', on ? undefined : { person });
+    }
+    function toggleLabel(card, label) {
+      const on = card.labels.includes(label.id);
+      card.labels = on ? card.labels.filter(one => one !== label.id) : board.labels.filter(one => one.id === label.id || card.labels.includes(one.id)).map(one => one.id);
+      return saveCard(card, on ? `/labels/${label.id}` : '/labels', on ? 'DELETE' : 'POST', on ? undefined : { label: label.id });
+    }
+    /** Space joins the card or leaves it: the open card, else the card front with focus or under the pointer. */
+    let hovered = null;
+    canvas.addEventListener('pointerover', event => { hovered = event.target.closest?.('[data-card]')?.dataset.card ?? null; });
+    canvas.addEventListener('pointerleave', () => { hovered = null; });
+
+    const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
+    boardPage.append(cardWindow);
+
+    function drawCard() {
+      if (!opened || !board) { cardWindow.hidden = true; cardWindow.replaceChildren(); return; }
+      const found = cardOf(opened);
+      if (!found) { cardWindow.hidden = true; return; }
+      const { card, list } = found;
+      const focused = document.activeElement && cardWindow.contains(document.activeElement)
+        ? (document.activeElement.dataset.focus ?? null) : null;
+      const kept = cardWindow.querySelector('.popover input[type="search"]');
+      const keptAt = kept ? [kept.selectionStart, kept.selectionEnd] : null;
+
+      const head = el('header', { class: 'card-head' },
+        canChange
+          ? el('button', { type: 'button', class: 'card-list', 'data-focus': 'list', 'aria-haspopup': 'dialog', 'aria-expanded': String(popover === 'move'),
+            'aria-label': t('moveFromList', list.name), onclick: () => { popover = popover === 'move' ? null : 'move'; drawCard(); } },
+            t('inList'), el('bdi', { text: list.name }))
+          : el('p', { class: 'card-list' }, t('inList'), el('bdi', { text: list.name })),
+        el('button', { type: 'button', class: 'card-close', 'data-focus': 'close', 'aria-label': t('closeCard'), text: '×', onclick: () => closeCard() }));
+      const title = canChange ? drawTitle(card) : el('h2', { id: 'card-title', class: 'card-title', dir: 'auto', text: card.name });
+
+      const members = el('section', { class: 'card-field', 'aria-labelledby': 'card-members' }, el('h3', { id: 'card-members', text: t('members') }),
+        el('ul', { class: 'faces' }, card.members.map(id => { const person = personOf(id);
+          return el('li', {}, canChange
+            ? el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': t('removeMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name))
+            : el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); }),
+          canChange && el('li', {}, el('button', { type: 'button', class: 'face add', 'data-focus': 'members', 'aria-label': t('addMembers'), text: '+', onclick: () => openPopover('members') }))));
+      const labels = el('section', { class: 'card-field', 'aria-labelledby': 'card-labels' }, el('h3', { id: 'card-labels', text: t('labels') }),
+        el('ul', { class: 'chips' }, board.labels.filter(label => card.labels.includes(label.id)).map(label => el('li', {}, chip(label))),
+          canChange && el('li', {}, el('button', { type: 'button', class: 'chip add', 'data-focus': 'labels', 'aria-label': t('addLabels'), text: '+', onclick: () => openPopover('labels') }))),
+        !canChange && colourBlindSwitch());
+      const dates = el('section', { class: 'card-field', 'aria-labelledby': 'card-dates' }, el('h3', { id: 'card-dates', text: t('dates') }), drawDates(card));
+
+      const actions = canChange && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('addToCard') },
+        el('button', { type: 'button', 'data-focus': 'join', text: card.members.includes(me) ? t('leave') : t('join'), onclick: () => toggleMember(card, me) }),
+        el('button', { type: 'button', 'data-focus': 'members-action', 'aria-haspopup': 'dialog', text: t('members'), onclick: () => openPopover('members') }),
+        el('button', { type: 'button', 'data-focus': 'labels-action', 'aria-haspopup': 'dialog', text: t('labels'), onclick: () => openPopover('labels') }),
+        el('button', { type: 'button', 'data-focus': 'dates-action', 'aria-haspopup': 'dialog', text: t('dates'), onclick: () => openPopover('dates') }));
+
+      const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
+        onkeydown: event => cardKeys(event, card, list) },
+        head, title, el('div', { class: 'card-fields' }, members, labels, dates), actions, popover && drawPopover(card, list));
+      cardWindow.replaceChildren(box);
+      cardWindow.hidden = false;
+      const again = focused && box.querySelector(`[data-focus="${focused}"]`);
+      if (again) again.focus();
+      const searchInput = box.querySelector('.popover input[type="search"]');
+      if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
+    }
+    function openPopover(name) { popover = popover === name ? null : name; editing = null; search = ''; drawCard(); cardWindow.querySelector('.popover input, .popover button')?.focus(); }
+
+    /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */
+    function chip(label, extra = {}) {
+      const colour = colourOf(label.colour);
+      return el('span', { class: `chip label pattern-${colour.hue}`, dir: 'auto', style: `--label: ${colour.value}; --ink: ${colour.ink}`, title: labelText(label), ...extra }, label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
+    }
+    function colourBlindSwitch() {
+      return el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: colourBlind, 'data-focus': 'colour-blind', onchange: event => {
+        colourBlind = event.target.checked;
+        boardPage.classList.toggle('colour-blind', colourBlind);
+        api('PUT', 'me/settings', { colourBlind }).catch(() => say(t('saveFailed')));
+      } }), t('colourBlind'));
+    }
+
+    function drawTitle(card) {
+      const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
+      text.value = card.name;
+      const fit = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
+      queueMicrotask(fit);
+      text.addEventListener('input', fit);
+      const finish = keep => {
+        const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+        if (keep && name && name !== card.name) {
+          card.name = name;
+          const front = canvas.querySelector(`[data-card="${card.id}"]`);
+          if (front) { front.textContent = name; front.setAttribute('aria-label', t('openCard', name)); }
+          saveCard(card, '', 'PATCH', { name });
+        } else text.value = card.name;
+      };
+      text.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = card.name; text.blur(); }
+      });
+      text.addEventListener('blur', () => finish(true));
+      return text;
+    }
+
+    function drawDates(card) {
+      if (!card.start && !card.due) return el('p', { class: 'empty', text: t('noDates') });
+      const parts = [];
+      if (card.start) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('startDate')} ` }), day(card.start)));
+      if (card.due) {
+        parts.push(el('p', { class: 'due' },
+          canChange ? el('input', { type: 'checkbox', checked: card.dueComplete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
+            onchange: event => { card.dueComplete = event.target.checked; saveCard(card, '', 'PATCH', { dueComplete: card.dueComplete }); } }) : null,
+          el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(card.due),
+          card.dueComplete ? el('span', { class: 'badge done', text: t('complete') }) : new Date(card.due) < new Date() ? el('span', { class: 'badge overdue', text: t('overdue') }) : null));
+        if (card.repeat) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('repeat')} ` }), repeatWords[card.repeat]));
+        if (card.reminder !== null) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('reminder')} ` }), reminderWords[card.reminder]));
+      }
+      return el('div', { class: 'dates' }, parts);
+    }
+
+    function drawPopover(card, list) {
+      const close = () => { const was = popover; popover = null; editing = null; drawCard(); cardWindow.querySelector(`[data-focus="${was}"], [data-focus="${was}-action"]`)?.focus(); };
+      const shell = (title, ...body) => el('div', { class: 'popover', role: 'dialog', 'aria-label': title,
+        onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } } },
+      el('div', { class: 'popover-head' }, el('h3', { text: title }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })), ...body);
+      const searchBox = placeholder => {
+        const input = el('input', { type: 'search', value: search, placeholder, 'aria-label': placeholder, dir: 'auto' });
+        input.addEventListener('input', () => { search = input.value; drawCard(); });
+        return input;
+      };
+      const matches = text => text.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+
+      if (popover === 'members') {
+        const people = board.people.filter(person => matches(person.name));
+        return shell(t('members'), searchBox(t('searchMembers')),
+          el('h4', { text: t('boardMembers') }),
+          people.length ? el('ul', { class: 'picks' }, people.map(person => el('li', {}, el('button', { type: 'button', 'data-focus': `person-${person.id}`, 'aria-pressed': String(card.members.includes(person.id)),
+            onclick: () => toggleMember(card, person.id) }, el('span', { class: 'face', 'aria-hidden': 'true' }, initials(person.name)), el('bdi', { text: person.name }),
+            card.members.includes(person.id) ? el('span', { class: 'tick', 'aria-hidden': 'true', text: '✓' }) : null)))) : el('p', { class: 'empty', text: t('noMatches') }));
+      }
+      if (popover === 'labels' && !editing) {
+        const shown = board.labels.filter(label => matches(labelText(label)));
+        return shell(t('labels'), searchBox(t('searchLabels')),
+          shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
+            el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
+              el('span', { class: 'visually-hidden', text: labelText(label) })),
+            el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
+          el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { editing = { id: null, name: search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
+          colourBlindSwitch());
+      }
+      if (popover === 'labels' && editing) {
+        const back = () => { editing = null; drawCard(); cardWindow.querySelector('.popover input')?.focus(); };
+        const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle') });
+        name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
+        let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
+        const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
+          class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
+          onclick: () => { editing.colour = colour.name; drawCard(); cardWindow.querySelector('.colours [aria-checked="true"]')?.focus(); } })));
+        const save = () => {
+          const fields = { name: editing.name.trim(), colour: editing.colour };
+          if (editing.id) {
+            const label = board.labels.find(one => one.id === editing.id);
+            Object.assign(label, fields);
+            write('PATCH', () => `labels/${label.id}`, fields);
+          } else {
+            const label = { id: `pending-${++pending}`, ...fields };
+            board.labels.push(label);
+            card.labels.push(label.id);
+            write('POST', `boards/${board.id}/labels`, fields).then(made => {
+              if (!made) return;
+              for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
+              label.id = made.id;
+              drawCard();
+            });
+            write('POST', () => `cards/${card.id}/labels`, () => ({ label: label.id })).then(made => { if (made) { card.labels = made.labels; drawCard(); } });
+          }
+          back();
+        };
+        const remove = () => {
+          const label = board.labels.find(one => one.id === editing.id);
+          board.labels.splice(board.labels.indexOf(label), 1);
+          for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
+          write('DELETE', () => `labels/${label.id}`);
+          back();
+        };
+        return shell(editing.id ? t('editLabelTitle') : t('createLabelTitle'),
+          el('div', { class: 'preview' }, preview),
+          el('label', { class: 'field' }, t('labelTitle'), name),
+          el('p', { class: 'field-name', text: t('selectColour') }), grid,
+          el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
+            el('button', { type: 'button', text: t('back'), onclick: back }),
+            editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null));
+      }
+      if (popover === 'dates') return drawDatesPopover(card, close);
+      if (popover === 'move') {
+        const choice = el('select', { 'aria-label': t('list') }, board.lists.map(one => el('option', { value: one.id, selected: one.id === list.id, text: one.name })));
+        const place = el('select', { 'aria-label': t('position') });
+        const places = () => {
+          const target = listOf(choice.value);
+          const count = target.cards.filter(one => one !== card).length + 1;
+          const at = target === list ? list.cards.indexOf(card) : count - 1;
+          place.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === at, text: String(index + 1) })));
+        };
+        choice.addEventListener('change', places);
+        places();
+        const move = () => {
+          const target = listOf(choice.value), index = Number(place.value);
+          const others = target.cards.filter(one => one !== card);
+          const before = others[index - 1], after = others[index];
+          if (target === list && list.cards.indexOf(card) === index) return close();
+          list.cards.splice(list.cards.indexOf(card), 1);
+          card.list = target.id;
+          target.cards.splice(index, 0, card);
+          popover = null;
+          draw();
+          write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
+            .then(made => { if (made) card.position = made.position; });
+          cardWindow.querySelector('.card-list')?.focus();
+        };
+        return shell(t('moveCard'), el('label', { class: 'field' }, t('list'), choice), el('label', { class: 'field' }, t('position'), place),
+          el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('move'), onclick: move })));
+      }
+      return null;
+    }
+
+    function drawDatesPopover(card, close) {
+      const now = new Date();
+      const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
+      const start = card.start ? new Date(card.start) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOn = el('input', { type: 'checkbox', checked: Boolean(card.start), 'aria-label': t('startDate') });
+      const startDay = el('input', { type: 'date', value: localDate(start), 'aria-label': t('startDateDay'), disabled: !card.start });
+      const dueOn = el('input', { type: 'checkbox', checked: Boolean(card.due), 'aria-label': t('dueDate') });
+      const dueDay = el('input', { type: 'date', value: localDate(due), 'aria-label': t('dueDateDay'), disabled: !card.due });
+      const dueTime = el('input', { type: 'time', value: localTime(due), 'aria-label': t('dueDateTime'), disabled: !card.due });
+      const repeat = el('select', { 'aria-label': t('repeat'), disabled: !card.due }, el('option', { value: '', text: t('repeatNever') }),
+        Object.entries(repeatWords).map(([value, text]) => el('option', { value, text, selected: card.repeat === value })));
+      const reminder = el('select', { 'aria-label': t('setReminder'), disabled: !card.due }, el('option', { value: '', text: t('reminderNone') }),
+        Object.entries(reminderWords).map(([value, text]) => el('option', { value, text, selected: card.reminder === Number(value) })));
+      startOn.addEventListener('change', () => { startDay.disabled = !startOn.checked; });
+      dueOn.addEventListener('change', () => { for (const field of [dueDay, dueTime, repeat, reminder]) field.disabled = !dueOn.checked; });
+      const error = el('p', { class: 'error', role: 'alert' });
+      const save = (dates) => {
+        if (dates.start && dates.due && dates.start > dates.due) { error.textContent = t('startAfterDue'); return; }
+        Object.assign(card, { start: dates.start, due: dates.due, repeat: dates.repeat, reminder: dates.reminder });
+        if (!dates.due) card.dueComplete = false;
+        popover = null;
+        saveCard(card, '', 'PATCH', { dates: { ...dates, zone } });
+        cardWindow.querySelector('[data-focus="dates-action"]')?.focus();
+      };
+      const asked = () => {
+        const dueAt = dueOn.checked && dueDay.value ? new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString() : null;
+        return {
+          start: startOn.checked && startDay.value ? new Date(`${startDay.value}T00:00`).toISOString() : null,
+          due: dueAt,
+          repeat: dueAt && repeat.value ? repeat.value : null,
+          reminder: dueAt && reminder.value !== '' ? Number(reminder.value) : null,
+        };
+      };
+      return el('div', { class: 'popover', role: 'dialog', 'aria-label': t('dates'),
+        onkeydown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } } },
+      el('div', { class: 'popover-head' }, el('h3', { text: t('dates') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })),
+      el('fieldset', {}, el('legend', { text: t('startDate') }), el('div', { class: 'row' }, startOn, startDay)),
+      el('fieldset', {}, el('legend', { text: t('dueDate') }), el('div', { class: 'row' }, dueOn, dueDay, dueTime)),
+      el('label', { class: 'field' }, t('repeat'), repeat),
+      el('label', { class: 'field' }, t('setReminder'), reminder),
+      el('p', { class: 'hint', text: t('reminderHint') }),
+      error,
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: () => save(asked()) }),
+        el('button', { type: 'button', text: t('remove'), onclick: () => save({ start: null, due: null, repeat: null, reminder: null }) })));
+    }
+
+    /** The open card's keys: Escape closes it, Space joins or leaves it, and the arrows go to the previous or next card of its list. */
+    function cardKeys(event, card, list) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Escape') { event.preventDefault(); if (popover) { popover = null; editing = null; drawCard(); cardWindow.querySelector('.card-window').focus(); } else closeCard(); return; }
+      if (event.target.closest('input, textarea, select, .popover')) return;
+      if (event.key === ' ' && canChange && event.target === event.currentTarget) { event.preventDefault(); toggleMember(card, me); return; }
+      const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
+      if (!step) return;
+      const next = list.cards[list.cards.indexOf(card) + step];
+      event.preventDefault();
+      if (next && !next.id.startsWith('pending-')) { opened = null; openCard(next.id); }
+    }
+
+    // On the board: Space on a card front (with focus or under the pointer) joins or leaves it; the arrows go from a card
+    // front with focus to the next or previous card of its list, and to the card at the same place in the list beside it.
+    document.addEventListener('keydown', event => {
+      if (opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button')) return;
+      const front = event.target.closest?.('[data-card]');
+      if (event.key === ' ' && canChange) {
+        const found = cardOf(front?.dataset.card ?? hovered);
+        if (!found || found.card.id.startsWith('pending-')) return;
+        event.preventDefault();
+        toggleMember(found.card, me).then(() => {});
+        return;
+      }
+      if (!front) return;
+      const found = cardOf(front.dataset.card);
+      if (!found) return;
+      const lists = board.lists, at = lists.indexOf(found.list), index = found.list.cards.indexOf(found.card);
+      let target = null;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') target = found.list.cards[index + (event.key === 'ArrowDown' ? 1 : -1)];
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        const beside = lists[at + ((event.key === 'ArrowRight') !== rtl ? 1 : -1)];
+        target = beside?.cards[Math.min(index, beside.cards.length - 1)];
+      } else return;
+      event.preventDefault();
+      if (target) canvas.querySelector(`[data-card="${target.id}"]`)?.focus();
+    });
 
     // ---------- dragging a list or a Plan card ----------
     function startDrag(event, source, kind) {

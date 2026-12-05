@@ -251,3 +251,23 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
 });
+
+test('a repeating Plan card\'s next due date is the same time of day in the zone it was set in, a day, a week, a month or a year on (#1372)',async()=>{
+ const { nextDue, repeats, reminders } = await import('../addons/plan-board/dates.mjs');
+ assert.deepEqual([...repeats],['daily','weekly','monthly','yearly']);
+ assert.deepEqual([...reminders],[0,5,10,15,60,120,1440,2880]);
+ const cairo='Africa/Cairo';
+ // 9:00 in Cairo on Thursday 3 December 2026 (winter: UTC+2).
+ const due=new Date('2026-12-03T07:00:00Z');
+ assert.equal(nextDue(due,'daily',cairo).toISOString(),'2026-12-04T07:00:00.000Z');
+ assert.equal(nextDue(due,'weekly',cairo).toISOString(),'2026-12-10T07:00:00.000Z');
+ assert.equal(nextDue(due,'monthly',cairo).toISOString(),'2027-01-03T07:00:00.000Z');
+ assert.equal(nextDue(due,'yearly',cairo).toISOString(),'2027-12-03T07:00:00.000Z');
+ // Across Cairo's move to summer time (the last Friday of April 2027), 9:00 stays 9:00: UTC+3 from then.
+ assert.equal(nextDue(new Date('2027-04-29T07:00:00Z'),'daily',cairo).toISOString(),'2027-04-30T06:00:00.000Z');
+ // A month without the day ends on its last day; a year without 29 February on the 28th.
+ assert.equal(nextDue(new Date('2027-01-31T07:00:00Z'),'monthly',cairo).toISOString(),'2027-02-28T07:00:00.000Z');
+ assert.equal(nextDue(new Date('2028-02-29T07:00:00Z'),'yearly',cairo).toISOString(),'2029-02-28T07:00:00.000Z');
+ // Without a zone, the clock is UTC's.
+ assert.equal(nextDue(new Date('2026-12-03T23:30:00Z'),'daily').toISOString(),'2026-12-04T23:30:00.000Z');
+});

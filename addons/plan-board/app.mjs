@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { cameThroughGate, uuid } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
+import { colours } from './labels.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -57,6 +58,7 @@ function page(at,title,body) {
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-can-change="${writes(at.role)}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
+  +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
@@ -77,12 +79,15 @@ function homePage(at,boards,refused=false) {
  return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1></header>${make}${list}</main>`);
 }
 /**
- * One board: its name, and its lists and Plan cards, which public/app.js draws from the API.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,name:string}} board
+ * One board: its name, and its lists and Plan cards, which public/app.js draws from the API; with a Plan card open on it
+ * when the address is the card's (#1372), and the person's colour-blind mode.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,name:string}} board @param {string|null} card
+ * @param {{colourBlind:boolean}} settings
  */
-function boardPage(at,board) {
+function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
- return page(at,board.name,`<main class="board" id="board" data-board="${escape(board.id)}"><a class="back" href="./">${escape(t('allBoards'))}</a><header class="board-head">`
+ return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}">`
+  +`<a class="back" href="./">${escape(t('allBoards'))}</a><header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role">${escape(t('yourRole',t(roleWords[at.role])))}</p>`
   +`<p class="live" id="live" data-live="opening" data-open="${escape(t('live'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`);
@@ -123,7 +128,7 @@ function bodyOf(request) {
 const id=`(${uuid.source.slice(1,-1)})`;
 /** @typedef {ReturnType<typeof import('./db.mjs').boardStore>} BoardStore */
 /** @typedef {{person:string,company:string}} Asker */
-/** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>]>} */
+/** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>,('personal')?]>} */
 const routes=[
  ['POST',/^\/api\/boards$/,async(store,by,_,request)=>{
   const name=boardName((await bodyOf(request)).name);
@@ -139,7 +144,18 @@ const routes=[
  ['POST',new RegExp(`^/api/boards/${id}/lists$`,'i'),async(store,by,[board],request)=>[201,await store.addList(by,board,await bodyOf(request))]],
  ['PATCH',new RegExp(`^/api/lists/${id}$`,'i'),async(store,by,[list],request)=>[200,await store.changeList(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/cards$`,'i'),async(store,by,[list],request)=>[201,await store.addCard(by,list,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.moveCard(by,card,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request))]],
+ // The open card (#1372): its members, its labels and the board's, and the reminders that came due.
+ ['POST',new RegExp(`^/api/cards/${id}/members$`,'i'),async(store,by,[card],request)=>[200,await store.addMember(by,card,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/members/${id}$`,'i'),async(store,by,[card,person])=>[200,await store.removeMember(by,card,person)]],
+ ['POST',new RegExp(`^/api/cards/${id}/labels$`,'i'),async(store,by,[card],request)=>[200,await store.addCardLabel(by,card,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/labels/${id}$`,'i'),async(store,by,[card,label])=>[200,await store.removeCardLabel(by,card,label)]],
+ ['GET',new RegExp(`^/api/cards/${id}/reminders$`,'i'),async(store,by,[card])=>[200,await store.reminders(by,card)]],
+ ['POST',new RegExp(`^/api/boards/${id}/labels$`,'i'),async(store,by,[board],request)=>[201,await store.makeLabel(by,board,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label],request)=>[200,await store.changeLabel(by,label,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label])=>[200,await store.deleteLabel(by,label)]],
+ // A person's own colour-blind mode: theirs alone, so a Viewer sets it too.
+ ['PUT',/^\/api\/me\/settings$/,async(store,by,_,request)=>[200,await store.changeSettings(by,await bodyOf(request))],'personal'],
 ];
 
 /** A board's name as typed: its spaces folded, 1 to 200 characters, or null. @param {unknown} value */
@@ -163,6 +179,8 @@ export function planBoardServer({key,store}) {
  }
 
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
+ /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ const settingsOf=async at=>store.settings?await store.settings({person:at.person,company:at.company}):{colourBlind:false};
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
   if(!at) return missing(response);
@@ -173,7 +191,13 @@ export function planBoardServer({key,store}) {
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(at.company,opened[1]);
-   return board?send(boardPage(at,board)):missing(response);
+   return board?send(boardPage(at,board,null,await settingsOf(at))):missing(response);
+  }
+  // A Plan card's own address (#1372): its board, with the card open on it, for anyone who may see the board.
+  const card=reading&&/^\/c\/([^/]+)$/.exec(path);
+  if(card) {
+   const board=await store.cardBoard?.(at.company,card[1]);
+   return board?send(boardPage(at,board,card[1].toLowerCase(),await settingsOf(at))):missing(response);
   }
   // A new board: made by its name, then opened at its own address. A Viewer makes none.
   if(request.method==='POST'&&path==='/boards') {
@@ -186,10 +210,10 @@ export function planBoardServer({key,store}) {
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
   if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(at.company)));
-  for(const [method,pattern,route] of routes) {
+  for(const [method,pattern,route,personal] of routes) {
    const matched=pattern.exec(path);
    if(!matched||method!==request.method) continue;
-   if(method!=='GET'&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
+   if(method!=='GET'&&!personal&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
     const [status,body]=await route(/** @type {BoardStore} */(store),{person:at.person,company:at.company},matched.slice(1).map(one=>one.toLowerCase()),request);
     return json(response,status,body);

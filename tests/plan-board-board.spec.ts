@@ -31,7 +31,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const text=await answer.text();
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
-type Entry={kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string}};
+type Entry={id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string}};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
 test('through the gate, every write of a board, a list and a Plan card is made and is an activity entry with its author, time and before and after',async({browser})=>{
@@ -213,6 +213,123 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   }
   expect((await activity(page.request,board)).length).toBe(before);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+test('through the gate, a Plan card\'s title, members, labels and dates are set, changed and removed, each an activity entry, and its reminder is recorded for its members (#1372)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const request=page.request;
+ const manager='20000000-0000-0000-0000-000000000002';
+ try {
+  const board=(await call(request,'POST','boards',{name:'Open cards'})).body.id;
+  // A board starts with six unnamed labels, as recorded.
+  let read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.labels.map((label:{name:string,colour:string})=>[label.name,label.colour]))
+   .toEqual([['','green'],['','yellow'],['','orange'],['','red'],['','purple'],['','blue']]);
+  // The people a card's members are picked from: the Company's Members.
+  expect(read.people.map((one:{id:string})=>one.id)).toEqual(expect.arrayContaining([reviewer,manager]));
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body;
+  expect(card).toMatchObject({name:'Brief',start:null,due:null,dueComplete:false,repeat:null,reminder:null,members:[],labels:[]});
+  const since=(await activity(request,board))[0].id;
+  // The title, edited in place.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{name:'  Launch\nbrief '})).body.name).toBe('Launch brief');
+  // Members: added, joined, removed; adding one already on it writes nothing.
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:manager})).body.members).toEqual([manager]);
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:reviewer})).body.members).toEqual([manager,reviewer]);
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:reviewer})).body.members).toEqual([manager,reviewer]);
+  expect((await call(request,'DELETE',`cards/${card.id}/members/${manager}`)).body.members).toEqual([reviewer]);
+  // Labels: one of the board's put on, a new one made with an empty name, one changed, one taken off, one deleted.
+  const green=read.labels[0].id, red=read.labels[3].id;
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:green})).body.labels).toEqual([green]);
+  const made=await call(request,'POST',`boards/${board}/labels`,{name:'',colour:'sky_bold'});
+  expect(made).toMatchObject({status:201,body:{name:'',colour:'sky_bold'}});
+  const sky=made.body.id;
+  expect((await call(request,'PATCH',`labels/${sky}`,{name:'Video',colour:'pink_subtle'})).body).toEqual({id:sky,name:'Video',colour:'pink_subtle'});
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:sky})).body.labels).toEqual([green,sky]);
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:red})).body.labels).toEqual([green,red,sky]);
+  expect((await call(request,'DELETE',`cards/${card.id}/labels/${green}`)).body.labels).toEqual([red,sky]);
+  expect((await call(request,'DELETE',`labels/${red}`)).status).toBe(200);
+  read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.lists[0].cards[0].labels).toEqual([sky]);
+  expect(read.labels).toHaveLength(6);
+  // Dates: a start, a due date and time with a reminder and a weekly repeat, then changed, then taken off.
+  const dates=(over:Record<string,unknown>)=>({dates:{start:null,due:null,repeat:null,reminder:null,...over}});
+  let changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'Africa/Cairo'}))).body;
+  expect(changed).toMatchObject({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,dueComplete:false});
+  // Marked done, a repeating card's dates move on a week, on Cairo's clock.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true})).body;
+  expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',dueComplete:false});
+  changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
+  expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
+  // Not repeating, done stays done.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true})).body.dueComplete).toBe(true);
+  expect((await call(request,'PATCH',`cards/${card.id}`,dates({}))).body).toMatchObject({due:null,reminder:null,dueComplete:false});
+  // Each change, newest first, by the Contributor, with its values before and after.
+  const entries=(await activity(request,board)).filter(entry=>entry.id>since);
+  expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
+   ['card.reminder_changed',{reminder:1440},null],
+   ['card.due_changed',{due:'2027-01-14T08:30:00.000Z'},null],
+   ['card.due_completed',{dueComplete:false},{dueComplete:true}],
+   ['card.reminder_changed',{reminder:60},{reminder:1440}],
+   ['card.repeat_changed',{repeat:'weekly'},null],
+   ['card.start_changed',{start:'2027-01-11T07:00:00.000Z'},null],
+   ['card.repeated',{start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z'},{start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly'}],
+   ['card.reminder_changed',null,{reminder:60}],
+   ['card.repeat_changed',null,{repeat:'weekly'}],
+   ['card.due_changed',null,{due:'2027-01-07T08:30:00.000Z'}],
+   ['card.start_changed',null,{start:'2027-01-04T07:00:00.000Z'}],
+   ['label.deleted',{label:red,name:'',colour:'red'},null],
+   ['card.label_removed',{label:green,name:'',colour:'green'},null],
+   ['card.label_added',null,{label:red,name:'',colour:'red'}],
+   ['card.label_added',null,{label:sky,name:'Video',colour:'pink_subtle'}],
+   ['label.changed',{label:sky,name:'',colour:'sky_bold'},{label:sky,name:'Video',colour:'pink_subtle'}],
+   ['label.created',null,{label:sky,name:'',colour:'sky_bold'}],
+   ['card.label_added',null,{label:green,name:'',colour:'green'}],
+   ['card.member_removed',{person:manager},null],
+   ['card.member_added',null,{person:reviewer}],
+   ['card.member_added',null,{person:manager}],
+   ['card.renamed',{name:'Brief'},{name:'Launch brief'}],
+  ]);
+  for(const entry of entries) expect(entry.person.id).toBe(reviewer);
+  expect(entries.filter(entry=>entry.kind.startsWith('card.')).every(entry=>entry.card===card.id)).toBe(true);
+  // A reminder whose time has come is recorded once for that due date, for the card's members.
+  const soon=new Date(Date.now()+3*60_000).toISOString();
+  await call(request,'POST',`cards/${card.id}/members`,{person:manager});
+  await call(request,'PATCH',`cards/${card.id}`,dates({due:soon,reminder:5}));
+  await expect.poll(async()=>(await call(request,'GET',`cards/${card.id}/reminders`)).body,{timeout:15000})
+   .toEqual([expect.objectContaining({due:soon,reminder:5,people:[reviewer,manager]})]);
+  await page.waitForTimeout(3000);
+  expect((await call(request,'GET',`cards/${card.id}/reminders`)).body).toHaveLength(1);
+  // Refused: a reminder or a repeat without a due date, a start after the due, a repeat without its zone, a colour not
+  // of the thirty, a label of another board, a person not of the Company, two changes at once.
+  const other=(await call(request,'POST','boards',{name:'Other labels'})).body.id;
+  const theirs=(await call(request,'GET',`boards/${other}`)).body.labels[0].id;
+  for(const [method,path,body,reason] of [
+   ['PATCH',`cards/${card.id}`,dates({reminder:5}),'dueMissing'],['PATCH',`cards/${card.id}`,dates({repeat:'daily'}),'dueMissing'],
+   ['PATCH',`cards/${card.id}`,dates({start:'2027-02-02T00:00:00Z',due:'2027-02-01T00:00:00Z'}),'startAfterDue'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',repeat:'daily'}),'zoneInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',reminder:7}),'reminderInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'tomorrow'}),'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,{name:'A',dueComplete:true},'oneChange'],
+   ['POST',`boards/${board}/labels`,{name:'A',colour:'gold'},'colourInvalid'],
+   ['POST',`cards/${card.id}/labels`,{label:theirs},'labelInvalid'],
+   ['POST',`cards/${card.id}/members`,{person:'20000000-0000-0000-0000-00000000dead'},'personInvalid'],
+  ] as const) expect(await call(request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:reason}});
+  // A Viewer changes nothing of a card, and sets their own colour-blind mode.
+  for(const [method,path] of [['POST',`cards/${card.id}/members`],['DELETE',`cards/${card.id}/members/${reviewer}`],['POST',`cards/${card.id}/labels`],
+   ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
+   expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
+  }
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
+  // A card opens at its own address, and none that is not one.
+  expect((await page.request.get(`${addon}/c/${card.id}`)).status()).toBe(200);
+  expect((await page.request.get(`${addon}/c/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);
+ } finally {
+  query(`delete from plan_board.person_settings where person_id='20000000-0000-0000-0000-000000000004'`);
+  await Promise.all([context.close(),viewer.context.close()]);
+ }
 });
 
 // ---------- in the browser ----------
