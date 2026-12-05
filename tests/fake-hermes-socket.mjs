@@ -424,6 +424,8 @@ export function chatSocket(settings,engine) {
    for(const turn of parsed.turns) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({role:turn.role,content:turn.content,id:rowId,row_id:rowId,timestamp:at()}); }
    if(parsed.title) settings.sessionTitles?.set(`${profile}:${stored}`,parsed.title);
    state.made.add(stored);
+   // A test sets foreignAnswerLost to have the next import done but its answer come back without its session.
+   if(settings.foreignAnswerLost) { settings.foreignAnswerLost=false; return ok({}),true; }
    ok({session_id:stored,already_imported:false});
    broadcast('sessions.changed',{reason:'created',session_id:stored});
    return true;

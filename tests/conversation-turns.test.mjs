@@ -431,6 +431,15 @@ test('the same foreign session imported again is the profile\'s first import, sa
  assert.deepEqual(second,{state:'imported',session:first.state==='imported'?first.session:'',again:true});
 });
 
+test('an import whose answer comes back unreadable is unknown, not unreachable, and the same log again is the import it made',async()=>{
+ const id=`c-${randomUUID()}`;
+ fake.settings.foreignAnswerLost=true;
+ assert.deepEqual(await importSession(connection,{source:'claude',data:claudeLog(id)}),{state:'unknown'});
+ const again=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ assert.equal(again.state==='imported'&&again.again,true,'the retry is given the import the lost answer made');
+ assert.deepEqual(leftOnDisk(),[]);
+});
+
 test('a file that is not a session is refused as such, and nothing is left on the Engine\'s disk',async()=>{
  assert.deepEqual(await importSession(connection,{source:'claude',data:new TextEncoder().encode('just some notes\n')}),{state:'notSession'});
  assert.deepEqual(await importSession(connection,{source:'claude',data:codexLog()}),{state:'notSession'},'a Codex log said to be Claude Code\'s');

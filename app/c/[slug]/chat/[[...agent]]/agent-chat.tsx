@@ -99,7 +99,7 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
     {current&&writer&&opening&&<div className="new-hint" role="note"><ShellIcon name="userPlus" className="new-hint__ic"/><p className="new-hint__t">{t('newAgentHint',current.name)}</p>
     <Link className="link-btn new-hint__alt" href={`/c/${slug}/chat?new=ready`}>{t('newAgentReadyMade')}</Link></div>}
     {current&&gallery&&<Suspense fallback={null}><ReadyMade slug={slug} company={company} agent={current.id} companyName={gallery.company} alone={gallery.alone} lead={current.name} roles={gallery.roles}/></Suspense>}
-    {current&&writer&&importable&&!opening&&!gallery&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
+    {current&&writer&&importable&&!opening&&!gallery&&!sending&&<ImportFromApp slug={slug} company={company} agent={{id:current.id,name:current.name}}/>}
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);
     let failure:string|null; let run:string|undefined;

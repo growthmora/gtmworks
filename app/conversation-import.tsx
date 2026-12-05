@@ -10,7 +10,7 @@ import './conversation-import.css';
 
 type Source='claude'|'codex';
 // The refusals the import's route answers with, each a line of the catalogue; anything else is its generic line.
-const said=new Set(['conversationImportNotSession','conversationImportTooLarge','conversationImportTaken','conversationImportOff',
+const said=new Set(['conversationImportNotSession','conversationImportTooLarge','conversationImportTaken','conversationImportElsewhere','conversationImportUnknown','conversationImportOff',
  'conversationImportUnreachable','conversationImportAgentGone','conversationNotAllowed']);
 
 // Continue from another app (#1498, spec #1460 story 86, as Hermes Desktop's "Import sessions"): on an Agent's empty chat,

@@ -5645,42 +5645,44 @@ $_$;
 ALTER FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) OWNER TO postgres;
 
 --
--- Name: import_engine_conversation(uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: import_engine_conversation(uuid, uuid, uuid, uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.import_engine_conversation(c uuid, conversation uuid, agent uuid, session text) RETURNS uuid
+CREATE FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) RETURNS uuid
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $_$
 declare chosen public.hermes_agents; held public.conversations;
 begin
- if not public.conversation_can_write(c) then raise exception 'conversationNotAllowed' using errcode='42501'; end if;
+ if person is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null and m.role<>'viewer') then
+  raise exception 'conversationNotAllowed' using errcode='42501'; end if;
  if conversation is null or session is null or session !~ '^[A-Za-z0-9_.:-]{1,200}$' then raise exception 'conversationFailed' using errcode='22023'; end if;
  if not coalesce((select o.conversation_socket from public.companies o where o.id=c),false) then raise exception 'conversationImportOff' using errcode='55000'; end if;
  select * into chosen from public.hermes_agents where id=agent and company_id=c;
- if not found or not public.agent_visible_to(c,auth.uid(),agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ if not found or not public.agent_visible_to(c,person,agent) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  perform pg_advisory_xact_lock(hashtextextended('conversation_import:'||c::text||':'||session,0));
  select * into held from public.conversations where company_id=c and hermes_session_id=session order by created_at limit 1;
  if found then
-  if held.person_id<>auth.uid() then raise exception 'conversationImportTaken' using errcode='23505'; end if;
+  if held.person_id is distinct from person then raise exception 'conversationImportTaken' using errcode='23505'; end if;
+  if held.agent_id is distinct from agent then raise exception 'conversationImportElsewhere' using errcode='23505'; end if;
   return held.id;
  end if;
  -- A Conversation id already taken, by a row of any session, is not this import's: the lock is the session's, so the id
  -- is settled by the insert itself.
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
-  values(conversation,c,auth.uid(),agent,chosen.name,session,now())
+  values(conversation,c,person,agent,chosen.name,session,now())
   on conflict (id) do nothing;
  if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  return conversation;
 end $_$;
 
-ALTER FUNCTION public.import_engine_conversation(c uuid, conversation uuid, agent uuid, session text) OWNER TO postgres;
+ALTER FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) OWNER TO postgres;
 
 --
--- Name: FUNCTION import_engine_conversation(c uuid, conversation uuid, agent uuid, session text); Type: COMMENT; Schema: public; Owner: postgres
+-- Name: FUNCTION import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text); Type: COMMENT; Schema: public; Owner: postgres
 --
 
-COMMENT ON FUNCTION public.import_engine_conversation(c uuid, conversation uuid, agent uuid, session text) IS 'A session imported from another app, as the person''s own Conversation with the Agent they chose (#1498).';
+COMMENT ON FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) IS 'A session imported from another app, as the person''s own Conversation with the Agent they chose (#1498); the server''s alone.';
 
 --
 -- Name: in_channel(uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19330,11 +19332,11 @@ REVOKE ALL ON FUNCTION public.hold_conversation_session(conversation uuid, perso
 GRANT ALL ON FUNCTION public.hold_conversation_session(conversation uuid, person uuid, held text, session text) TO service_role;
 
 --
--- Name: FUNCTION import_engine_conversation(c uuid, conversation uuid, agent uuid, session text); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.import_engine_conversation(c uuid, conversation uuid, agent uuid, session text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.import_engine_conversation(c uuid, conversation uuid, agent uuid, session text) TO authenticated;
+REVOKE ALL ON FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.import_engine_conversation(c uuid, person uuid, conversation uuid, agent uuid, session text) TO service_role;
 
 --
 -- Name: FUNCTION in_channel(ch uuid); Type: ACL; Schema: public; Owner: postgres
