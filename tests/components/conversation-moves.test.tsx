@@ -90,7 +90,8 @@ test('only messages drawn below the first one the reader had count, never their 
  const seen = new Set([1, 2]);
  expect(newBelow(seen, [m(1, true), m(2)])).toBe(0);
  expect(newBelow(seen, [m(0), m(1, true), m(2), m(3, true), m(4), m(5)])).toBe(2);
- expect(newBelow(seen, [m(9)]), 'none of what they had is drawn').toBe(0);
+ // More than a page landed while the tab was away: the newest page replaces what was drawn, all of it newer.
+ expect(newBelow(seen, [m(7, true), m(8), m(9)]), 'the newest page drawn in place of what they had').toBe(2);
  // The next Run's reply is drawn above the prompts still queued behind it, which they had.
  expect(newBelow(new Set([1, 2, 3]), [m(1, true), m(2), m(4), m(3, true)]), 'a reply drawn above a queued prompt').toBe(1);
  // A live reply they had is drawn again as the stored reply when its Turn ends: the same reply, not a new one.

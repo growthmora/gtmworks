@@ -46,8 +46,8 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
 // new stands where its live reply was, and the next reply counts.
 export function newBelow<Key>(seen:ReadonlySet<Key>,drawn:readonly {key:Key,mine:boolean}[],live?:{key:Key,after?:Key}) {
  const first=drawn.findIndex(each=>seen.has(each.key));
- // Nothing they had is drawn any more (another Conversation's read): nothing is new below it.
- if(first<0) return 0;
+ // Nothing they had is drawn any more: more than a page landed while the tab was away, and the newest page took the
+ // place of what was drawn. All of it is new. (Another Conversation starts a rail of its own: the page is keyed by it.)
  const fresh=drawn.slice(first+1).filter(each=>!each.mine&&!seen.has(each.key)).length;
  return Math.max(0,fresh-(live&&storedIn(drawn,seen,live)?1:0));
 }
