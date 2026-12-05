@@ -261,7 +261,7 @@ const boardFor=async(db,by,id,least)=>{
  return access;
 };
 /**
- * Whether the person may comment on the board's Plan cards (#1376): its Members and Admins, as Trello's default is, until
+ * Whether the person may comment on the board's Plan cards (#1376): its Members and Admins, the spec's default, until
  * the board's setting of who may comment comes with the board settings (#1381) and is read here.
  * @param {Access} access
  */
@@ -1033,7 +1033,8 @@ export function boardStore(url) {
 
   /**
    * A Plan card's history (spec #1365 story 51), for whoever reads its board: its comments, newest first, each with its
-   * author, its mentions and its reactions; and its other activity, newest first, the last 200 entries, which the page
+   * author, its mentions and its reactions; and its other activity on this board (what it did on a board it was moved
+   * from stays that board's, which its reader may not read), newest first, the last 200 entries, which the page
    * interleaves with the comments when Show details is on. Who watches the card is no one's history but their own.
    * @param {Asker} by @param {string} cardId
    */
