@@ -24,6 +24,7 @@ const LazySaveBar=lazy(()=>import('./settings-agent-form').then(module=>({defaul
 const LazyVoice=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoice})));
 const LazyVoiceSpeed=lazy(()=>import('./settings-agent-voice').then(module=>({default:module.AgentVoiceSpeed})));
 const LazyEffort=lazy(()=>import('./settings-agent-effort').then(module=>({default:module.AgentEffort})));
+const LazyArchive=lazy(()=>import('./settings-agent-archive').then(module=>({default:module.AgentArchive})));
 const LazySpeech=lazy(()=>import('./settings-models').then(module=>({default:module.SpeechToText})));
 const LazyDefault=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultModel})));
 const LazyFallback=lazy(()=>import('./settings-models').then(module=>({default:module.FallbackModel})));
@@ -55,6 +56,8 @@ export function AgentVoice(props:{company:string,agent:string,personName:string,
 export function AgentVoiceSpeed(props:{agent:string,speed:number|null,editable:boolean}) { return <Suspense fallback={null}><LazyVoiceSpeed {...props}/></Suspense>; }
 /** @param {{agent:string,effort:string|null,editable:boolean}} props */
 export function AgentEffort(props:{agent:string,effort:string|null,editable:boolean}) { return <Suspense fallback={null}><LazyEffort {...props}/></Suspense>; }
+/** @param {{agent:string,on:boolean,days:number}} props */
+export function AgentArchive(props:{agent:string,on:boolean,days:number}) { return <Suspense fallback={null}><LazyArchive {...props}/></Suspense>; }
 export function SpeechToText(props:ComponentProps<typeof Speech>) { return <Suspense fallback={null}><LazySpeech {...props}/></Suspense>; }
 export function DefaultModel(props:ComponentProps<typeof Default>) { return <Suspense fallback={null}><LazyDefault {...props}/></Suspense>; }
 export function FallbackModel(props:ComponentProps<typeof Fallback>) { return <Suspense fallback={null}><LazyFallback {...props}/></Suspense>; }

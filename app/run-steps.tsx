@@ -6,7 +6,7 @@
 // supplies the words of its own catalogue.
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import type { RunSteps } from '@/lib/conversations';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
@@ -15,20 +15,19 @@ export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
 // call and read their details are named in words, live and once the reply is in, never by their names.
 const bridgeWords:Record<string,string>={tool_search:'stepSearchingTools',tool_describe:'stepReadingTools'};
 export const stepName=(tool:string,c:StepsText)=>bridgeWords[tool]?c(bridgeWords[tool]):tool;
-const justFor=700; const arabicPlural=new Intl.PluralRules('ar');
+const justFor=700;
 
 // `opened`: drawn open, as the live list it takes the place of was (#646); `toggled` hears each press.
 export function StepsList({steps,c,cb,opened=false,toggled}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void}) {
- const {language}=useI18n(); const list=useId();
+ const list=useId();
  const [open,setOpen]=useState(opened); const [openedAt,setOpenedAt]=useState<number|null>(null);
  useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
  const count=steps.list.length;
- // Egyptian Arabic takes the plural for three to ten (أدوات, دقايق, ثواني) and the singular otherwise, as the reference
- // does up to ten; English, from two.
- const plural=(value:number)=>language==='ar'?arabicPlural.select(value)==='few':value!==1;
- const used=c(plural(count)?'stepsUsedMany':'stepsUsedOne',count);
+ // Each count takes its number's form (#1415): Egyptian Arabic's plural for three to ten (أدوات, دقايق, ثواني) and the
+ // singular otherwise, as the reference does up to ten; English's plural from two.
+ const used=c(...counted('stepsUsed',count));
  const minutes=Math.floor((steps.seconds??0)/60); const seconds=(steps.seconds??0)%60;
- const secondsText=c(plural(seconds)?'stepsSecondsMany':'stepsSeconds',seconds); const minutesText=c(plural(minutes)?'stepsMinutesMany':'stepsMinutes',minutes);
+ const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const took=steps.seconds===null?null:!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
  return <div className="steps">
   <button type="button" className="steps__toggle" aria-expanded={open} aria-controls={list} onClick={()=>{ setOpen(!open); setOpenedAt(open?null:Date.now()); toggled?.(!open); }}>

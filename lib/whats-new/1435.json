@@ -1,0 +1,6 @@
+{
+ "issue": 1435,
+ "date": "2026-12-04",
+ "en": { "title": "A file from an earlier run stays on its card", "body": "A file an agent named in an earlier run of a card is now in the card’s files, ready to open, and that run’s words on the Runs tab name it instead of losing it." },
+ "ar": { "title": "الملف اللي من تشغيل قبل كده بيفضل على البطاقة", "body": "الملف اللي الوكيل ذكره في مرة تشغيل قبل كده على البطاقة بقى موجود في ملفات البطاقة وجاهز يتفتح، وكلام المرة دي في تاب مرات التشغيل بيذكر اسمه بدل ما يختفي." }
+}

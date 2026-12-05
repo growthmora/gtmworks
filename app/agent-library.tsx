@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { isThumbnail } from '@/lib/attachments.mjs';
 import { pictureType } from '@/lib/file-preview.mjs';
@@ -221,7 +222,7 @@ export function AgentLibrary({company,slug,agent,name}:{company:string,slug:stri
  // shortcut: the reference's total is the same sum of what each folder holds at its top level, so a nested folder's
  // files are counted once, when that folder is opened, and not in the root.
  const count=inside?(entries??[]).filter(entry=>!entry.isFolder).length:(entries??[]).reduce((total,entry)=>total+(entry.isFolder?entry.files??0:1),0)+generatedRoots.reduce((total,at)=>total+(generatedFiles(at)?.length??0),0);
- const filesWord=(n:number)=>n===1?t('agentLibraryFilesOne'):n===2?t('agentLibraryFilesTwo'):n<=10?t('agentLibraryFilesFew',n):t('agentLibraryFilesMany',n);
+ const filesWord=(n:number)=>t(...counted('agentLibraryFiles',n));
  // A download and a preview name the root only when it is a generated one: the work folder is the Library a reader opens.
  const parts=(entry:LibraryRow)=>({...(root!=='work'?{root}:{}),...(folder?{folder}:{}),name:entry.name});
  const download=(entry:LibraryRow)=>`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams(parts(entry))}`;

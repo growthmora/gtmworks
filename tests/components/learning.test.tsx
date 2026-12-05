@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import type { ComponentProps } from 'react';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { i18n } from '@/lib/i18n.mjs';
+import { i18n, counted } from '@/lib/i18n.mjs';
 import { LearningSection } from '@/app/settings-learning';
 import { AgentLearningMode } from '@/app/settings-learning-client';
 import type { CompanyLearning } from '@/lib/company-learning.mjs';
@@ -78,7 +78,7 @@ test('the Owner applies the Company mode and picks one Agent\'s, each written th
  // The Agents disagree, so the picker starts on the main Agent's, and the section says how many learn another way.
  await expect.element(companyModes(owner).getByRole('radio', { name: /^Asks first/ })).toHaveAttribute('aria-checked', 'true');
  expect(companyModes(owner).getByRole('radio', { name: /^Asks first/ }).element().getAttribute('aria-disabled')).toBeNull();
- expect(document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t('settingsLearnDiffer', '1', '2', 'Asks first'));
+ expect(document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t(...counted('settingsLearnDiffer', 2, '1', '2', 'Asks first')));
  const leadModes = owner.getByRole('radiogroup', { name: 'Lead' });
  expect(leadModes.getByRole('radio', { name: 'Asks first', exact: true }).element().getAttribute('aria-checked')).toBe('true');
  const writerModes = owner.getByRole('radiogroup', { name: 'Writer' });
@@ -91,7 +91,7 @@ test('the Owner applies the Company mode and picks one Agent\'s, each written th
  expect(fetchMock.mock.calls).toHaveLength(0);
  await apply(owner).click();
  const dialog = owner.getByRole('dialog', { name: i18n('en').t('settingsLearnConfirm', 'Learns on its own') });
- await expect.element(dialog.getByText(i18n('en').t('settingsLearnConfirmOver', '1'))).toBeVisible();
+ await expect.element(dialog.getByText(i18n('en').t(...counted('settingsLearnConfirmOver', 1)))).toBeVisible();
  expect([...document.querySelectorAll('dialog .cf-row')].map(row => row.textContent)).toEqual(['Lead']);
  await dialog.getByRole('button', { name: i18n('en').t('settingsApply') }).click();
  await expect.poll(() => fetchMock.mock.calls.length).toBe(1);
@@ -196,7 +196,7 @@ test('a Company mode shows on every Agent row it was written to, and an Agent ch
  // An Agent's own choice then counts as differing, again with no read of the page, and no apply is sent for it.
  await view.getByRole('radiogroup', { name: 'Writer' }).getByRole('radio', { name: 'Asks first', exact: true }).click();
  await expect.poll(() => writerRow.querySelector('.panel-row__d')?.textContent).toBe('Asks first');
- await expect.poll(() => document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t('settingsLearnDiffer', '1', '2', 'Learns on its own'));
+ await expect.poll(() => document.getElementById('ln-co-held')?.textContent).toBe(i18n('en').t(...counted('settingsLearnDiffer', 2, '1', '2', 'Learns on its own')));
  expect(fetchMock.mock.calls).toHaveLength(2);
  expect(refresh).not.toHaveBeenCalled();
 });
@@ -222,4 +222,29 @@ test('a Company with an Agent whose profile cannot be read names it, and that Ag
  await expect.element(view.getByRole('radiogroup', { name: 'Lead' }).getByRole('radio', { name: 'يستأذن الأول' })).toBeVisible();
  expect(view.getByRole('radiogroup', { name: 'Lead' }).getByRole('radio', { name: 'يستأذن الأول' }).element().getAttribute('aria-checked')).toBe('true');
  expect(view.getByRole('radiogroup', { name: 'Writer' }).elements()).toHaveLength(0);
+});
+
+// #1312: in "Asks first" the pinned Engine (v0.23.0, tools/write_approval.py) stages every note or Skill write in the
+// profile's pending folder, and its management listener has no route that lists or approves one. The section never says
+// a suggestion waits on this page: it says the write is held and not saved, and that gtmworks has no place to approve it.
+test('"Asks first" says a new note or Skill is held unsaved, and the page never claims to list or approve it', async () => {
+ for(const language of ['en','ar'] as const) {
+  const t = i18n(language).t;
+  const view = await screen(language);
+  await expect.element(view.getByText(t('settingsLearnSuggestNone'), { exact: true })).toBeVisible();
+  const section = document.getElementById('ln-h-sug')!.closest('section')!;
+  expect(section.textContent).toContain(t('settingsLearnSuggestNone'));
+  // Only the heading's "i" is a control: nothing to approve, refuse or open.
+  expect(section.querySelectorAll('.panel-card button, .panel-card a, li')).toHaveLength(0);
+  const text = document.body.textContent ?? '';
+  expect(text).toContain(t('settingsLearnAskD'));
+  await view.unmount();
+ }
+ const en = i18n('en').t, ar = i18n('ar').t;
+ for(const key of ['settingsLearnAskD','settingsLearnSuggestHint','settingsLearnAskHint','settingsLearnTapHint','settingsLearnSuggestNone'] as const) {
+  expect(en(key), key).not.toMatch(/waits? here|for an OK here|right away[^.]*either way/i);
+  expect(ar(key), key).not.toMatch(/بتستنى هنا|موافقة هنا|في الحالتين/);
+ }
+ expect(en('settingsLearnAskD')).toMatch(/held as a suggestion/);
+ expect(en('settingsLearnSuggestNone')).toMatch(/can’t show or approve/);
 });
