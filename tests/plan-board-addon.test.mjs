@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
-import { openConnection } from '../addons/plan-board/postgres.mjs';
+import { connectionPool, openConnection } from '../addons/plan-board/postgres.mjs';
 import { createServer as listen } from 'node:net';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -235,4 +235,18 @@ test('a database that takes the connection and then says nothing is given up on,
   await assert.rejects(openConnection(`postgres://plan_board:x@127.0.0.1:${port}/postgres`,{signInWithin:300}),/did not sign the Add-on in in time/);
   assert.ok(Date.now()-started<5000);
  } finally { for(const socket of sockets) socket.destroy(); silent.close(); }
+});
+
+test('with the database refusing connections, every request on the pool is answered with the refusal, none left waiting', async () => {
+ const closed=listen();
+ await new Promise(resolve=>closed.listen(0,'127.0.0.1',resolve));
+ const {port}=/** @type {import('node:net').AddressInfo} */(closed.address());
+ await new Promise(resolve=>closed.close(resolve));
+ const pool=connectionPool(`postgres://plan_board:x@127.0.0.1:${port}/postgres`,{size:4});
+ const answers=await Promise.race([
+  Promise.allSettled(Array.from({length:6},()=>pool.query('select 1'))),
+  new Promise(resolve=>setTimeout(()=>resolve('still waiting'),5000)),
+ ]);
+ assert.notEqual(answers,'still waiting');
+ assert.deepEqual(/** @type {PromiseSettledResult<unknown>[]} */(answers).map(answer=>answer.status),Array(6).fill('rejected'));
 });
