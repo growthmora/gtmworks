@@ -2016,7 +2016,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const first=session.messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
      const words=typeof first?.content==='string'?first.content.replace(/\s+/g,' ').trim():'';
      return {id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,preview:words.length>63?`${words.slice(0,63)}...`:words,started_at:started,
-      last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false};
+      last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false,
+      // The pinned release's list rows carry every column of the session (hermes_state_portability.py _compact_session_cols),
+      // its token counts among them (#1495).
+      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
     if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
