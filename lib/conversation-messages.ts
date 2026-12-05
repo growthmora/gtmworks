@@ -8,7 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
-import { pastedContent } from './attachments.mjs';
+import { pastedContent, referencePattern, referenceValue } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -70,9 +70,9 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py). Those lines are taken
 // out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
-const refLine=/^@(file|url):(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
-const socketImage=/^@image:(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
-const unquoted=(value:string)=>/^([`"']).*\1$/.test(value)?value.slice(1,-1):value;
+const refLine=new RegExp(`^@(file|url):${referencePattern}$`);
+const socketImage=new RegExp(`^@image:${referencePattern}$`);
+const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url',value:string,line:string};
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];

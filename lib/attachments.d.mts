@@ -16,5 +16,8 @@ export function turnFileKind(type:string):'image'|'file';
 export function turnFilesProblem(files:{size:number}[],text?:string):'count'|'size'|'request'|null;
 export function attachedLink(value:unknown):string|null;
 export function linkReference(link:string):string;
+export const linkLabel:(link:string)=>string;
+export const referencePattern:string;
+export const referenceValue:(value:string)=>string;
 export function pastedContentName(at:Date,tag:string):string;
 export const pastedContent:RegExp;

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
-import { attachedLink, maxFiles, pastedContent } from '@/lib/attachments.mjs';
+import { attachedLink, linkLabel, maxFiles, pastedContent } from '@/lib/attachments.mjs';
 import { attachmentKind, attachmentPreview, type AttachmentPreview } from '@/lib/attachment-preview.mjs';
 
 // What a message carries in a box whose Turns run on the Engine's socket (#1494; design-reference-conversation:
@@ -96,7 +96,7 @@ export function FileTile({file,open,onOpen,onRemove}:{file:File,open:boolean,onO
 }
 export function LinkTile({link,open,onOpen,onRemove}:{link:string,open:boolean,onOpen:()=>void,onRemove:()=>void}) {
  const {t}=useI18n();
- return <Tile name={link.replace(/^https?:\/\//i,'')} meta={t('attachLinkMeta',hostOf(link))} lead={<span className="att__mark"><ShellIcon name="link"/></span>} reference open={open} onOpen={onOpen} onRemove={onRemove}/>;
+ return <Tile name={linkLabel(link)} meta={t('attachLinkMeta',hostOf(link))} lead={<span className="att__mark"><ShellIcon name="link"/></span>} reference open={open} onOpen={onOpen} onRemove={onRemove}/>;
 }
 
 // The preview, in place over the box: its head (the mark, the name, the line, ×), the preview itself, and its foot with
@@ -148,7 +148,7 @@ export function FilePreview({file,agent,close,remove,putBack}:{file:File,agent:s
 }
 export function LinkPreview({link,agent,close,remove}:{link:string,agent:string,close:()=>void,remove:()=>void}) {
  const {t}=useI18n(); const host=hostOf(link);
- return <Strip name={link.replace(/^https?:\/\//i,'')} meta={t('attachLinkMeta',host)} mark={<ShellIcon name="link"/>} close={close} remove={remove}
+ return <Strip name={linkLabel(link)} meta={t('attachLinkMeta',host)} mark={<ShellIcon name="link"/>} close={close} remove={remove}
   extra={<a className="sbtn" href={link} target="_blank" rel="noopener noreferrer"><ShellIcon name="external"/>{t('attachLinkOpen')}</a>}>
   <div className="apv-link"><code className="code" dir="ltr">{link}</code><p className="apv__l"><ShellIcon name="globe"/><span>{t('attachLinkSafe',host,agent)}</span></p></div>
  </Strip>;

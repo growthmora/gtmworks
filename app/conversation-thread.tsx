@@ -34,7 +34,7 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
-import { pastedContent } from '@/lib/attachments.mjs';
+import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
 import { ReadAloudButton, ReadingTag, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
 import { counted } from '@/lib/i18n.mjs';
 
@@ -216,7 +216,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {!!message.body.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{message.body}</Bubble>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
-    ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{file.name.replace(/^https?:\/\//i,'')}</bdi></span>
+    ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.name)}</bdi></span>
     :<span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{pastedContent.test(file.name)?t('attachPasted'):file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
        itself; it has no name of its own there. */}
@@ -226,7 +226,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
     // in the session's attachments, and is named only, a large paste as "Pasted content".
-    :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{file.link.replace(/^https?:\/\//i,'')}</bdi></a>
+    :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
     :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}

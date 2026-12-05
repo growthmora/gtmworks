@@ -161,6 +161,13 @@ async function attachments() {
  const stored=await storedMessages(made.stored_session_id);
  const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
  answer('10.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ // An image staged for a message that then is not sent (another of its files was refused) is taken back by its path,
+ // so the next turn does not carry it (lib/engine/turns.mjs sendOnce).
+ const staged=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'taken-back.png'});
+ const detached=await socket.must('image.detach',{session_id:live,path:staged.path});
+ const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
+ const back=await lastUser(backMarker);
+ answer('10.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
  await socket.close();
 }
 

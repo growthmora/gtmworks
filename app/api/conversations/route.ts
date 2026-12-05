@@ -20,6 +20,9 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404],'42501':['conversationNotAllowed',403]};
 const refuse=(error:string,status:number)=>reply({error},status);
+// A message sent as JSON: its words (up to the 24,000 characters it always had) and its links, each up to 2,000
+// characters with its quotes and comma (#1494).
+const jsonBodyChars=24000+maxLinks*(2000+400);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
 const permissionChoices:readonly unknown[]=['once','always','deny'] satisfies PermissionChoice[];
@@ -175,7 +178,7 @@ async function respond(request:NextRequest) {
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
    if(chosen.length&&body.intent!==undefined) return refuse('conversationFailed',400);
   } else {
-   const raw=await request.text(); if(raw.length>48000) return refuse('conversationFailed',400);
+   const raw=await request.text(); if(raw.length>jsonBodyChars) return refuse('conversationFailed',400);
    body=JSON.parse(raw);
   }
   if(!isUuid(body.company)) return refuse('conversationFailed',400);
