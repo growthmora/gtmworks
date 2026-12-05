@@ -468,15 +468,20 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
   await until(()=>reading,'the retry to read the session');
   const next=act==='send'?await sendTurn({conversation,text:'REPLY the next one'}):null;
   if(act==='cancel') assert.equal(await stopTurn({conversation,turn:retry}),'stopped');
-  release();
   // The retry's end is read as it comes: the holder keeps the last two Turns' events.
-  let letGo=null;
-  await until(()=>(letGo??=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry)??null),'the retry to be let go');
+  const letGo=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry);
+  assert.equal(letGo?.outcome,'stopped',act);
   if(next) await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===next.turn),'the next message to end');
-  assert.equal(letGo.outcome,'stopped',act);
+  // The held read is answered; a send after it reaches the holder's socket after that answer, so once its Turn has
+  // ended the retry has gone on from the read: it cut and sent, or let go.
+  const answered=fake.settings.chat.historiesAnswered;
+  release();
+  await until(()=>fake.settings.chat.historiesAnswered>answered,'the held read to be answered');
+  const after=await sendTurn({conversation,text:'REPLY after the read'});
+  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===after.turn),'the send after the read to end');
   assert.equal(scheduledRetry(conversation),null);
   assert.deepEqual(rows(session),[`user REPLY the retry of a ${act}`,'assistant(failed_turn) Your request was not processed. Send it again if you still want me to carry it out.',
-   ...(next?['user REPLY the next one','assistant the next one']:[])],act);
+   ...(next?['user REPLY the next one','assistant the next one']:[]),'user REPLY after the read','assistant after the read'],act);
  }
 });
 
@@ -491,6 +496,38 @@ test('a retry whose answer is lost is taken as sent, never sent again, and its T
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
  assert.equal(turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry).outcome,'done');
  assert.deepEqual(rows(session),['user REPLY taken at the reset','assistant taken at the reset']);
+});
+
+test('a retry the socket drops before its cut ends failed by the person\'s row, which is offered again',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY never cut'});
+ await ended(conversation);
+ const first=turnEvents(conversation,0).at(-1);
+ fake.settings.chat.beforeHistory=ws=>{ ws.terminate(); };
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===first.retry.turn),'the retry to end');
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===first.retry.turn);
+ assert.equal(end.outcome,'failed');
+ assert.equal(end.cause,'rateLimit');
+ assert.equal(end.row,first.row);
+ assert.deepEqual(rows(session),['user REPLY never cut','assistant(failed_turn) Your request was not processed. Send it again if you still want me to carry it out.']);
+});
+
+test('a retry a rate limit ends again is not retried once more: the person sends it again, or not',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const text='LIMIT 1\nREPLY limited twice';
+ await sendTurn({conversation,text});
+ await ended(conversation);
+ const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ // The provider's limit holds past the first reset: the fake model refuses the retry too.
+ fake.settings.chat.limits.set(text,Math.ceil(Date.now()/1000)+60);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry);
+ assert.equal(end.outcome,'failed');
+ assert.equal(end.cause,'rateLimit');
+ assert.equal(end.retry,undefined);
+ assert.equal(scheduledRetry(conversation),null);
 });
 
 test('a message sent while a retry waits lets the retry go: the new message is the Conversation\'s next Turn',async()=>{

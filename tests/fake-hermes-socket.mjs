@@ -91,8 +91,11 @@ export function chatSocket(settings,engine) {
   failReplay:0,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
-  // Called, and awaited, before the next session.history is answered: a test holds a read the holder is waiting on.
-  beforeHistory:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
+  // waiting on, or drops the socket under it.
+  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // How many session.history reads were answered: a test knows a held read's answer is on its way.
+  historiesAnswered:0,
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
  };
@@ -368,10 +371,11 @@ export function chatSocket(settings,engine) {
   }
   case 'session.history': {
    const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding) await holding();
+   if(holding) await holding(ws);
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
-   return ok({count:messages.length,messages}),true;
+   ok({count:messages.length,messages}); state.historiesAnswered++;
+   return true;
   }
   case 'commands.catalog': {
    const chat=chatOf(); if(!chat) return true;

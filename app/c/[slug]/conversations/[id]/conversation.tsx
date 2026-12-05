@@ -257,7 +257,11 @@ function useEnginePage(company:string,conversation:string) {
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id.
-    const kept=overlaps?current!.messages.filter(message=>!fresh.has(message.id)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
+    // The fresh page is the session's newest: a person's message drawn after the first one it holds, and missing from it,
+    // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493).
+    const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
+    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&message.author==='person';
+    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
@@ -436,8 +440,10 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
        else if('made' in line) routerRef.current.refresh();
        else {
         readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) seen=true; setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
-        // The retry began: the Turn it retries no longer says it did not finish.
-        if(retryRef.current?.run===line.run) { setRetry(null); setUnfinished(null); }
+        // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
+        // that no retry waits (a send let it go, and its end was not read here).
+        const waited=retryRef.current;
+        if(waited) { setRetry(null); if(waited.run===line.run) setUnfinished(null); }
        }
       }
      }
@@ -456,6 +462,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    }
    if(end==='ended'||end==='gone'||end==='none') {
     setLostRun(null);
+    // No Turn open at all: no retry waits either.
+    if(end==='none') setRetry(null);
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=()=>{
