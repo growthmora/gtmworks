@@ -255,7 +255,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* Copy under the Agent's words (#1477), and "Copy full response" when its Turn wrote them in several parts. The
        latest reply's row stays at full strength. */}
-   {!!message.body.trim()&&<MessageActions text={message.body} parts={message.parts} c={c} say={setSaid} latest={message.id===newest&&!working} open={isOn(index)}
+   {(!!message.body.trim()||(message.parts?.length??0)>1)&&<MessageActions text={message.body} parts={message.parts} c={c} say={setSaid} latest={message.id===newest&&!working} open={isOn(index)}
     label={c('messageActsReply',message.author_name,clock(message.created_at))}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}

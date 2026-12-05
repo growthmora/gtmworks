@@ -1275,12 +1275,15 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .mact.is-fail { padding-inline: 6px 10px; color: var(--gw-danger-text); }
 @media (hover: hover) { .gw .mact:hover:not(.is-done) { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
 @media (prefers-reduced-motion: reduce) { .gw .mact, .gw .msg-acts { transition: none; } .gw .mact.is-done .gw-icon { animation: none; } }
-/* On a phone the row shows under the latest reply and under a message its person tapped, 36px buttons pressed over
-   44px (DESIGN.md's touch target);
-   any other row stays in the page for the keyboard, out of sight until it holds focus. */
+/* On a phone the row shows under the latest reply and under a message its person tapped; any other row stays in the
+   page for the keyboard, out of sight until it holds focus. */
 @media (max-width: 767px) {
-  .gw .msg-acts { opacity: 1; gap: 4px; }
+  .gw .msg-acts { opacity: 1; }
   .gw .msg-acts.is-shut:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Any touch screen, a tablet's too, presses the row's 36px buttons over 44px (DESIGN.md's touch target). */
+@media (max-width: 767px), (pointer: coarse) {
+  .gw .msg-acts { gap: 4px; }
   .gw .mact { min-width: 36px; height: 36px; }
   .gw .mact::before { content: ""; position: absolute; inset: -4px; }
 }

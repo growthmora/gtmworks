@@ -65,6 +65,14 @@ test('"Copy full response" copies every part of the Turn\'s reply in order; Copy
  expect(copied.at(-1)).toBe(markdown);
 });
 
+test('a reply whose last part is a file alone keeps "Copy full response" for the words before it', async () => {
+ const screen = await transcript(talk([asked, { ...reply, body: '', parts: ['First, the numbers.', 'Here is the file.'] }]));
+ const row = screen.getByRole('toolbar', { name: /Mona’s/ });
+ await row.getByRole('button', { name: 'Copy full response' }).click();
+ expect(copied).toEqual(['First, the numbers.\n\nHere is the file.']);
+ expect(row.getByRole('button', { name: /^Copy( the last part)?$/ }).elements()).toEqual([]);
+});
+
 test('a refused clipboard says "Not copied" and never claims success', async () => {
  refuse = true;
  const screen = await transcript(talk([asked, reply]));

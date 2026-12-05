@@ -10,6 +10,7 @@ import { writeClipboard } from '@/app/settings-backup-copy';
 // reply in order, the Steps' labels left out. The button itself says it copied, for two seconds, or "Not copied" when
 // the browser refuses, and never claims success; `say` tells the Conversation's one polite line the same, for a screen
 // reader.
+// A reply whose last part is a file alone has no words to Copy: its row keeps "Copy full response".
 // The row is a toolbar: the arrow keys, Home and End move along it. `c` is the Conversation's own catalogue
 // (useConversationText).
 type Text=(key:string,...values:unknown[])=>string;
@@ -44,9 +45,9 @@ export function MessageActions({text,parts,label,c,say,user=false,latest=false,o
  // page for the keyboard, out of sight until it holds focus (design: .msg-acts.is-shut).
  const shut=!(latest||open);
  return <div className={`msg-acts${user?' msg-acts--user':''}${latest?' is-latest':''}${shut?' is-shut':''}`} role="toolbar" aria-label={label} onKeyDown={move}>
-  <button type="button" className={`mact${one?.ok?' is-done':one?' is-fail':''}`} aria-label={oneSays||name} title={name} data-copy="one" onClick={()=>void copy('one')}>
+  {!!text.trim()&&<button type="button" className={`mact${one?.ok?' is-done':one?' is-fail':''}`} aria-label={oneSays||name} title={name} data-copy="one" onClick={()=>void copy('one')}>
    <ShellIcon name={one?.ok?'check':one?'x':'copy'}/>{oneSays&&<span className="mact__t">{oneSays}</span>}
-  </button>
+  </button>}
   {many&&<button type="button" className={`mact mact--label${all?.ok?' is-done':all?' is-fail':''}`} title={c('messageCopyFullTitle')} data-copy="all" onClick={()=>void copy('all')}>
    {all&&<ShellIcon name={all.ok?'check':'x'}/>}<span className="mact__t">{all?(all.ok?c('messageFullCopied'):c('messageNotCopied')):c('messageCopyFull')}</span>
   </button>}
