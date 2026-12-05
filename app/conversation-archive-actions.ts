@@ -19,8 +19,11 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  if(intent==='stops') {
   const {data,error}=await db.rpc('conversation_archive_stops',{c:company,chats:ids});
   if(error) { logActionFailure('archiveConversations',error); return {state:'refused'}; }
-  return {state:'stops',stops:((data||[]) as {conversation:string,kind:ArchiveStopKind,agent:string|null,agent_id:string|null}[])
-   .map(({conversation,...stop})=>({...stop,about:conversation,title:''}))};
+  const stops=((data||[]) as {conversation:string,kind:ArchiveStopKind,agent:string|null,agent_id:string|null}[])
+   .map(({conversation,...stop})=>({...stop,about:conversation,title:''}));
+  // A Turn on the Engine's socket (#1473) is the work its Agent does now as a Run is, though the row holds none.
+  const {turnsNow}=await import('@/lib/conversation-session-marks');
+  return {state:'stops',stops:[...stops,...(await turnsNow(db,company,ids.filter(id=>!stops.some(stop=>stop.about===id&&stop.kind==='run'))))]};
  }
  const archived=intent!=='restore';
  // Loaded here, not at the top: the chat's client modules import this file, and its Engine code is the server's alone.
