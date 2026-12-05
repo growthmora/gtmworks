@@ -576,6 +576,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   settingAsks:/** @type {(input:string)=>{agent:string,setting:string,value:string}|null} */(()=>null),
   settingActs:/** @type {{id:string,tool:string,session:string,person:string,agent_profile:string,agent_name:string,setting:string,old:string|null,new:string|null,old_chars:number|null,new_chars:number|null,at:number}[]} */([]),
   agentSettingFails:/** @type {string|null} */(null),
+  // #1352: the Routine a Run asks the plugin's routine tool to put on another Agent, chosen from the Run's input as
+  // `agentAsks` is, and called after the make tool in the same turn. As the plugin does (gtmworks-plugin/routines.py), the
+  // job is made on the named Agent's own profile with delivery `local`, never on the calling profile, and the act is
+  // recorded in `settingActs`; a refusal (an unmarked session, the main Agent, an unknown Agent) makes and records nothing.
+  teamRoutineAsks:/** @type {(input:string)=>{agent:string,name:string,prompt:string,schedule:string,timezone?:string}|null} */(()=>null),
   // #1164: a patch a Run's model makes with the Engine's own skill_manage, chosen from the Run's input and the Skills its
   // profile reads (`read(name)`, the text or null): only on a profile whose Runs are offered the skills toolset. As the
   // pinned release does (tools/skill_manager_tool.py _patch_skill, skill_manager_guards.py _locked_guard), the Skill is
@@ -998,6 +1003,36 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
    {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
  };
+ // The plugin's routine tool, called inside a Run's turn (#1352, `teamRoutineAsks`): the job on the named Agent's own
+ // profile, as the Engine's create path for a named profile keeps it, and the act recorded as the route answers it.
+ const addedRoutine=(run,turn)=>{
+  const asked=run.teamRoutine; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
+  push(run.id,{event:'tool.started',tool:'gtmworks_add_routine',tool_call_id:call,preview:`${asked.agent} ${asked.name}`});
+  const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
+  const mark=held&&held.until>Date.now()/1000&&(!Array.isArray(held.tools)||held.tools.includes('make'))?held:null;
+  const wanted=String(asked.agent??'').trim().toLowerCase();
+  // As the plugin's _agreed: one Agent of the team by that name, never the first of several.
+  const named=[...settings.profiles].filter(([profile,one])=>profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
+  const target=named.length===1?named[0]:null;
+  const main=[...settings.profiles].some(([profile,one])=>!profile.startsWith('ag-')&&String(one.display_name??'').trim().toLowerCase()===wanted);
+  let answer;
+  if(!mark) answer={success:false,error:'Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.'};
+  else if(named.length>1) answer={success:false,error:`Several Agents are called ${asked.agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.`};
+  else if(!target) answer={success:false,error:main?'This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that does it: name that Agent, or make one with gtmworks_make_agent first.':`No Agent named ${asked.agent} is on the team.`};
+  else {
+   const [profile,one]=target;
+   const job=cronJob({name:asked.name,prompt:asked.prompt,schedule:asked.schedule,timezone:asked.timezone??null});
+   cronStore(profile).push(job);
+   settings.settingActs.push({seq:settings.settingActs.length+1,id:randomUUID().replaceAll('-',''),tool:'gtmworks_add_routine',session:run.sessionId,
+    person:mark.person,agent_profile:profile,agent_name:one.display_name,setting:asked.name,old:null,new:asked.schedule,old_chars:null,new_chars:null,at});
+   answer={success:true,agent:one.display_name,profile,routine:{id:job.id,name:job.name,schedule:job.schedule_display,timezone:job.timezone??null,next_run_at:job.next_run_at},
+    delivered_to:'local',note:`The result of each run is kept with the task: anyone on the team sees its last result under ${one.display_name} in Settings › Recurring tasks. It reaches no chat by itself, this one included.`};
+  }
+  run.told=[...(run.told??[]),answer];
+  push(run.id,{event:'tool.completed',tool:'gtmworks_add_routine',tool_call_id:call,error:answer.success!==true});
+  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_add_routine',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'gtmworks_add_routine',content:JSON.stringify(answer),timestamp:at});
+ };
  // The Engine's own skill_manage patch, called inside a Run's turn (#1164, `skillAsks`).
  const skillOwner=(profile,name)=>skillFolders(profile).find(owner=>settings.skills.get(owner)?.has(name))??null;
  const patchedSkill=(run,turn)=>{
@@ -1173,6 +1208,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   }
   if(run.card&&!run.stopped) madeCard(run,found);
   if(run.agent&&!run.stopped) madeAgent(run,found);
+  if(run.teamRoutine&&!run.stopped) addedRoutine(run,found);
   if(run.setting&&!run.stopped) changedSetting(run,found);
   if(run.skillEdit&&!run.stopped) patchedSkill(run,found);
   const asked=run.botChat&&!run.stopped?messagedAgent(run,found):null;
@@ -1350,7 +1386,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_remove_agent']}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -1438,6 +1474,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(agent) run.agent=agent;
      const setting=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.settingAsks(inputText(sent.input)):null;
      if(setting&&!agent) run.setting=setting;
+     const teamRoutine=pluginToolOffered(settings,runProfile)&&typeof sent.session_id==='string'?settings.teamRoutineAsks(inputText(sent.input)):null;
+     if(teamRoutine) run.teamRoutine=teamRoutine;
      const skillEdit=enabledToolsets(profileOf(runProfile)?.config).includes('skills')?settings.skillAsks(inputText(sent.input),name=>{ const owner=skillOwner(runProfile,name); return owner?settings.skills.get(owner).get(name):null; }):null;
      if(skillEdit) run.skillEdit=skillEdit;
      const runProvider=sent.provider??profileOf(runProfile)?.provider;

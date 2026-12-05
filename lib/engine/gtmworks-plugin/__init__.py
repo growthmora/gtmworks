@@ -1,6 +1,6 @@
 """gtmworks's plugin of every Engine profile (#884, spec #865; #1056, spec #1054; #1134, #1135, spec #1124): the main
-Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``, ``gtmworks_give_apps`` (#1135) and
-``gtmworks_remove_agent`` (#1136), on the main Agent's profile only, and the
+Agent's team tools, ``gtmworks_make_agent``, ``gtmworks_change_agent_setting``, ``gtmworks_give_apps`` (#1135),
+``gtmworks_add_routine`` (#1352) and ``gtmworks_remove_agent`` (#1136), on the main Agent's profile only, and the
 rules every Agent keeps in its system prompt: publish or spend only when a person asks, do the work in the conversation
 with a Card only when a person asks or a Card needs more Cards (#1128), manage the team for an Administrator, and connect
 an App only for an Administrator, only one already on the Apps screen (#1133).
@@ -15,7 +15,8 @@ folder in the Work sandbox, the line that reads the Company's shared Skills fold
 (#1057). The settings tool writes one Agent's own profile: its model, its Fallback model, its thinking effort, its
 learning mode or its instructions, through the same shape gtmworks's settings screens write, and answers the value before
 and after. The give tool copies an App the main Agent has into another Agent's profile (apps.py), and the make tool gives
-a new Agent every one the same way. None of it is written or checked again by gtmworks. The removal tool deletes another
+a new Agent every one the same way. The routine tool puts a Routine on another Agent's own profile by the Engine's own
+create path, as Settings › Recurring tasks adds one (routines.py). None of it is written or checked again by gtmworks. The removal tool deletes another
 Agent's profile with the Engine's own delete_profile, only in a later turn than the one it was first asked in, which its
 ``pre_llm_call`` hook tells it (removals.py); gtmworks then removes the Agent's own rows.
 
@@ -55,7 +56,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, removals, servers
+from . import acts, apps, connections, marks, removals, routines, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -92,7 +93,11 @@ TEAM_RULE = ("## Managing the team\n"
              "Agent with the gtmworks_make_agent tool, change another Agent's model, Fallback model, thinking effort, "
              "learning mode or instructions with the gtmworks_change_agent_setting tool, and remove another Agent with "
              "the gtmworks_remove_agent tool. Give the Apps you have to another Agent with the gtmworks_give_apps tool; a new "
-             "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. Removing cannot be undone: its first call removes nothing and tells you what "
+             "Agent starts with every App you have. Tell the person which Apps work and which wait for their sign-in. "
+             "Recurring work belongs to the Agent that does it: put its Routine on that Agent with the "
+             "gtmworks_add_routine tool, the Agent you have just made included, and never schedule another Agent's "
+             "work on yourself with your own cron tool. Tell the person where the tool says the result goes. "
+             "Removing cannot be undone: its first call removes nothing and tells you what "
              "goes for good; ask the Administrator, and call it again only after they answer yes in a new message. You "
              "never remove yourself. In any other conversation these tools refuse; tell the person that an Administrator "
              "asks for this in a private conversation with you.")
@@ -114,8 +119,10 @@ INSTRUCTION_FLOOR = 20000
 
 SCHEMA = {
     "name": TOOL,
-    "description": ("Make a new Agent on the Company's team, for recurring or specialist work no Agent does. Only an Administrator "
-                    "of the Company may ask for one; for anyone else the tool refuses and says why."),
+    "description": ("Make a new Agent on the Company's team, for recurring or specialist work no Agent does. It takes no "
+                    "schedule: for recurring work, then put the Routine on the new Agent with gtmworks_add_routine, never "
+                    "on yourself. Only an Administrator of the Company may ask for one; for anyone else the tool refuses "
+                    "and says why."),
     "parameters": {
         "type": "object",
         "properties": {
@@ -784,6 +791,104 @@ def give_apps(args: dict, **kwargs) -> str:
     return _answer(True, given=answered, note=GIVEN_NOTE)
 
 
+# The routine tool (#1352): a Routine put on another Agent of the team, the one the main Agent has just made included, as
+# a cron job of that Agent's own profile (routines.py). Hermes's own cron tool acts on the caller's profile only, so
+# without this the main Agent put the new Agent's recurring work on itself, and the new Agent never ran.
+ROUTINE_TOOL = "gtmworks_add_routine"
+NOT_OWNER_ROUTINE = ("Only an Administrator of this Company can put a recurring task on an Agent. An Administrator asks "
+                     "for this in a private Conversation with the main Agent, or adds it in Settings › Recurring tasks.")
+MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. Recurring work belongs to the Agent that "
+                "does it: name that Agent, or make one with gtmworks_make_agent first.")
+# What the answer tells the main Agent to say about the result (#1352): where it is kept, how it reaches a chat, and that
+# nothing reaches this one.
+DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the team sees its last result under {agent} in "
+                 "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
+                 "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
+                 "person exactly this, and never that the result reaches this chat or any other channel.")
+ROUTINE_SCHEMA = {
+    "name": ROUTINE_TOOL,
+    "description": ("Put a recurring task on another Agent of the Company's team, the one you have just made included: the "
+                    "Agent does the work on its own schedule, in its own runs. Use it for every recurring job that "
+                    "belongs to another Agent, never your own cron tool, which schedules work on you. Only an "
+                    "Administrator of the Company may ask for this in a private Conversation with the main Agent; for "
+                    "anyone else the tool refuses and says why. It answers the task as the Engine keeps it and where its "
+                    "result goes."),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "agent": {"type": "string", "description": "The Agent's name, as people call it."},
+            "name": {"type": "string", "description": "The task's short name, as people will see it in Settings."},
+            "prompt": {"type": "string", "description": "What the Agent does at each run, written for that Agent."},
+            "schedule": {"type": "string",
+                         "description": ("When it runs, as a five-field cron expression of numbers: minute hour "
+                                         "day-of-month month day-of-week, for example 0 9 * * 4 for every Thursday at 9:00.")},
+            "timezone": {"type": "string",
+                         "description": "The IANA time zone the schedule is read in, for example Africa/Cairo: the person's own."},
+        },
+        "required": ["agent", "name", "prompt", "schedule"],
+    },
+}
+
+
+def add_routine(args: dict, **kwargs) -> str:
+    session = str(kwargs.get("session_id") or "")
+    mark = marks.read(session)
+    # The team tools' gate, as the make tool's: a mark for App sign-ins alone (an Administrator's Conversation with
+    # another Agent) lets none.
+    if not marks.allows(mark, "make"):
+        return _refused(NOT_OWNER_ROUTINE)
+    agent = str(args.get("agent") or "").strip()
+    name = " ".join(str(args.get("name") or "").split())
+    prompt = str(args.get("prompt") or "").strip()
+    schedule = " ".join(str(args.get("schedule") or "").split())
+    timezone = str(args.get("timezone") or "").strip() or None
+    if not agent:
+        return _refused("Say which Agent the recurring task is for, by its name.")
+    if not name or len(name) > routines.NAME_LIMIT:
+        return _refused(f"Give the task a short name, of {routines.NAME_LIMIT} characters at most.")
+    # A name the Activity log would refuse, as Settings refuses it before the Engine is asked (check_routine_change):
+    # never a task that runs with no entry naming who asked.
+    if routines.secret_like(name):
+        return _refused("The task's name looks like a password or a key. Give it a plain name, with no secret in it.")
+    if not prompt or len(prompt) > routines.PROMPT_LIMIT:
+        return _refused(f"Say what the Agent does at each run, in {routines.PROMPT_LIMIT} characters at most.")
+    if not routines.SCHEDULE.match(schedule):
+        return _refused("Give the schedule as five numbers or stars: minute hour day-of-month month day-of-week, "
+                        "for example 0 9 * * 4 for every Thursday at 9:00.")
+    if timezone is not None and not routines.ZONE.match(timezone):
+        return _refused("Give the time zone by its IANA name, for example Africa/Cairo, or leave it out.")
+    try:
+        from hermes_cli import profiles
+        # Only this Engine's profiles are listed, and an Engine serves one Company (ADR 0018): an Agent of another Company
+        # is no Agent named here.
+        found = _agreed(profiles, agent)
+        if found == "main":
+            return _refused(MAIN_ROUTINE)
+        if found == "several":
+            return _refused(f"Several Agents are called {agent}. Ask an Administrator to rename one, or tell me which one you mean by what it does.")
+        if not found:
+            return _refused(f"No Agent named {agent} is on the team.")
+        job = routines.create(found.name, name, prompt, schedule, timezone)
+    except routines.Refused as refusal:
+        return _refused(f"The Engine did not make the task: {refusal}.")
+    except Exception as exc:  # noqa: BLE001 - the Agent says what the Engine answered
+        return _refused(f"The Engine could not make the task ({type(exc).__name__}).")
+    # The record gtmworks writes the Activity log from, as a task added in Settings: the task's name and schedule. The
+    # task is made already; a record that could not be kept is said in the answer, so the reply never hides it.
+    unlogged = {}
+    try:
+        acts.add(ROUTINE_TOOL, session, mark["person"], found.name, found.display_name, name, new=schedule)
+    except Exception:  # noqa: BLE001 - said below, never dropped silently
+        unlogged = _unlogged("The task is made", " An Administrator sees the task in Settings › Recurring tasks and can "
+                                                 "remove it there and add it again.")
+    shown = job.get("schedule_display") or (job.get("schedule") or {}).get("display") or schedule
+    return _answer(True, agent=found.display_name, profile=found.name,
+                   routine={"id": job["id"], "name": job.get("name") or name, "schedule": shown,
+                            "timezone": job.get("timezone") or timezone, "next_run_at": job.get("next_run_at")},
+                   delivered_to=job.get("deliver") or routines.DELIVER,
+                   note=DELIVERY_NOTE.format(agent=found.display_name), **unlogged)
+
+
 # The removal tool (#1136, spec #1124): another Agent's profile deleted with the Engine's own delete_profile, the call
 # Settings' removal makes (DELETE /api/profiles/<name>, #1099), after asking once (removals.py). gtmworks then removes the
 # Agent's row and its Conversations when it reads the act (lib/agent-acts.mjs).
@@ -963,6 +1068,8 @@ def register(ctx) -> None:
                           description=SETTING_SCHEMA["description"])
         ctx.register_tool(name=GIVE_TOOL, toolset="gtmworks", schema=GIVE_SCHEMA, handler=give_apps,
                           description=GIVE_SCHEMA["description"])
+        ctx.register_tool(name=ROUTINE_TOOL, toolset="gtmworks", schema=ROUTINE_SCHEMA, handler=add_routine,
+                          description=ROUTINE_SCHEMA["description"])
         ctx.register_tool(name=REMOVE_TOOL, toolset="gtmworks", schema=REMOVE_SCHEMA, handler=remove_agent,
                           description=REMOVE_SCHEMA["description"])
         # Each turn's own id, so a removal is carried out only in a turn after the one it was asked in (#1136).

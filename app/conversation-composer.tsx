@@ -13,6 +13,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
+import { dictating, ReadRepliesLine, ReadRepliesSwitch, stopReading } from './read-aloud';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
@@ -320,7 +321,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caretEnd.current??caret.current); selected.current=caret.current; caret.current=null; caretEnd.current=null; },[text]);
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),onStart:()=>{ setList(null); setPlusOpen(false); }});
+ // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
+ const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); }});
+ // Nor is a new reply read aloud while the microphone records.
+ const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
+ useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.
@@ -336,7 +341,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
- useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
+ // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words,
+ // and so its send key.
+ useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
  // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
  const heldAfter=useRef('');
  async function submit(said=text,carried=files,after='') {
@@ -367,6 +374,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(failure) setError(failure);
  }
  return <div className={`composer${dictation.recording?' is-rec':''}`}>
+  {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
+  <ReadRepliesLine off={()=>field.current?.focus()}/>
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
@@ -462,6 +471,8 @@ function PlusMenu({open,setOpen,agents,commands,attach,pickFile,insert}:{open:bo
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{t('plusAttach')}</span></button>}
    {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
+   {/* Read replies aloud (#1482): the person's own switch, after the product's entries, in their own Conversation only. */}
+   <ReadRepliesSwitch close={()=>close(true)}/>
   </div>}
   <button type="button" ref={button} className="composer__btn" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={()=>open?close(true):setOpen(true)}><ShellIcon name="plus"/></button>
  </>;
