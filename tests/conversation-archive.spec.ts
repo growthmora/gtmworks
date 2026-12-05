@@ -1,11 +1,10 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, type Page, laneRowsAsync } from './fresh-seed';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001';
 
@@ -58,7 +57,7 @@ test('A person archives their Conversation from its head while its Agent replies
   const conversation=page.url().split('/').pop()!;
   // Its first reply is on the Engine's session; the next message's Run is held working.
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${title}`})).toBeVisible();
-  const session=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+  const session=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
   fake.settings.liveHold=true;
   await page.getByLabel('Message',{exact:true}).fill('And the budget');
   await page.getByRole('button',{name:'Send',exact:true}).click();
@@ -90,7 +89,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(recent).toHaveCount(1);
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
-  expect(rows(`select archived_at from public.conversations where id='${conversation}'`)[0].archived_at,'gtmworks keeps no mark to carry once it answers').toBeNull();
+  expect((await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`))[0].archived_at,'gtmworks keeps no mark to carry once it answers').toBeNull();
   // The Run its confirmation named goes on: archiving that did not happen stops nothing.
   expect(fake.settings.runs[1].stopped).toBeFalsy();
 
@@ -103,7 +102,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.arc-line')).toHaveText('This conversation is archived. Writing in it brings it back to your recent chats.');
   await expect(recent).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(true);
-  expect(rows(`select archived_at from public.conversations where id='${conversation}'`)[0].archived_at).toBeNull();
+  expect((await laneRowsAsync(`select archived_at from public.conversations where id='${conversation}'`))[0].archived_at).toBeNull();
 
   // Undo brings it back to the recent chats. It lasts as long as its toast (app/toast.tsx), so it is pressed before the
   // Engine is asked whether the Run stopped, which the Engine keeps once told (#746).
@@ -114,7 +113,7 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.arc-line')).toHaveCount(0);
   expect(fake.settings.archivedSessions.has(`${nour.profile}:${session}`)).toBe(false);
   // Archived again once its stopped Run has closed, so nothing is left to stop: no confirmation.
-  await expect.poll(()=>rows(`select open_runs from public.conversations where id='${conversation}'`)[0].open_runs,{timeout:30000}).toEqual([]);
+  await expect.poll(async()=>(await laneRowsAsync(`select open_runs from public.conversations where id='${conversation}'`))[0].open_runs,{timeout:30000}).toEqual([]);
   await archiveFromHead();
   await expect(page.locator('.toast').filter({hasText:'Archived'})).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -192,10 +191,10 @@ test('A person archives several Conversations from All conversations and one fro
  await expect(page.locator('.toast').filter({hasText:'2 restored'})).toBeVisible();
  await expect(titled(mark)).toHaveCount(3);
  expect(archived(first,second,third)).toBe(0);
- expect(rows(`select count(*)::int as kept from public.conversations where id in ('${first.id}','${second.id}','${third.id}') and archived_at is not null`)[0].kept,'gtmworks keeps no mark of its own').toBe(0);
- expect(rows(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}','${third.id}') and action='archived' and actor_id='${owner}'`)[0].logged,
+ expect((await laneRowsAsync(`select count(*)::int as kept from public.conversations where id in ('${first.id}','${second.id}','${third.id}') and archived_at is not null`))[0].kept,'gtmworks keeps no mark of its own').toBe(0);
+ expect((await laneRowsAsync(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}','${third.id}') and action='archived' and actor_id='${owner}'`))[0].logged,
   'the Activity log names who archived the two the Engine took, and not the third').toBe(4);
- expect(rows(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}') and action='restored' and actor_id='${owner}'`)[0].logged,
+ expect((await laneRowsAsync(`select count(*)::int as logged from public.conversation_archives where conversation_id in ('${first.id}','${second.id}') and action='restored' and actor_id='${owner}'`))[0].logged,
   'and who restored them').toBe(4);
 
  // One from its row, and one from the sidebar's menu.

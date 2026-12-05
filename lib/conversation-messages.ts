@@ -118,9 +118,14 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
  const lastText=new Map<number,number>();
  // The row that closed a stopped turn, unless the turn replied after it.
  const stopRow=new Map<number,number>();
+ // The last message of each turn after its person's, where a turn cut off before it replied is drawn (#1408). A turn
+ // that reaches past the page and its suffix is drawn on the newer page that holds its end.
+ const lastOf=new Map<number,number>();
  let turn=0;
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
+  // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
+  else if(all[index]?.role!=='user') lastOf.set(turn,index);
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index])) lastText.set(turn,index);
  }
@@ -145,14 +150,30 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    shown.push({id,author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),kind:'asked',
     cards:[{kind:'reply',card:{id,kind:'question',title:question,question,choices,multiple,...state}}]});
   }
-  if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)) {
+  // A turn cut off before it replied (#1408): it ended with neither a reply nor a stop row, as one an Engine restart cut
+  // leaves it, and it made steps. It is drawn at its last message as a stopped turn is, with its steps and the lines for
+  // what they made, and the Conversation says the Agent was cut off. The newest one may still be the Run working now,
+  // which the page does not draw as cut while it follows it (app/c/[slug]/conversations/[id]/conversation.tsx).
+  // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
+  // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
+  // not known as a person's, and is not drawn as cut.
+  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn]));
+  // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
+  // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
+  const ended=newest||all.slice(index+1).some(startsTurn);
+  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
+  if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),stopped:true,
-    steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(cards.length?{cards}:{})});
+   const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
+   // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
+   // are drawn where they were asked, as any turn's are.
+   if(cut&&!list.length) continue;
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words):'',created_at:atOf(message),turn:turnKey(turn),...(cut?{cut:true as const}:{stopped:true as const}),
+    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!cut&&cards.length?{cards}:{})});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message)&&!stoppedLater) {
