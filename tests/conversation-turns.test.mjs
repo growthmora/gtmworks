@@ -433,6 +433,45 @@ test('a Turn the Engine moved to the Fallback model settles naming the provider 
  assert.deepEqual(read(conversation).filter(line=>line.startsWith('end')),['end done','end stopped']);
 });
 
+test('a Turn whose socket dropped after its end, before the Engine said what served it, names that model once the session is resumed',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  fake.settings.chat.dropSettled=true;
+  const sent=await sendTurn({conversation,text:'REPLY dropped after'});
+  assert.deepEqual(await turnSettled(conversation,sent.turn),{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+  assert.deepEqual(read(conversation),['turn','dropped ','after','end done'],'the Turn ends once');
+  assert.equal(liveOf(session).running,false);
+ } finally { fake.settings.chat.fallbackFor=null; fake.settings.chat.dropSettled=false; }
+});
+
+test('an approval the Engine asked while the socket was away waits on its person once the socket is back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null,of:{company:randomUUID(),agent:randomUUID()}});
+ fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
+ try {
+  const sent=await sendTurn({conversation,text:'DELAY 1\nCALL web_search {"query":"courses"}\nREPLY found'});
+  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+  fake.settings.chat.release(liveOf(session).live);
+  const live=await until(()=>liveOf(session).pending.size&&liveOf(session),'the approval, asked with no socket');
+  await until(()=>turnWaits(conversation),'the Turn to wait on its person');
+  for(const pending of [...live.pending.values()]) pending.settle({choice:'once'},'resolved');
+  await ended(conversation);
+  assert.equal(turnWaits(conversation),false);
+ } finally { fake.settings.chat.tools.delete('web_search'); }
+});
+
+test('a turnSettled whose signal has already aborted answers at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'REPLY quick'});
+ assert.equal(await turnSettled(conversation,sent.turn,{signal:AbortSignal.abort()}),null);
+ await ended(conversation);
+});
+
 test('a Turn that ended while the socket was away, past what the Engine plays back, names the model that served it from the resumed session',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
