@@ -3,10 +3,10 @@
  "date": "2026-12-05",
  "en": {
   "title": "The Plan board's menu: settings, activity and archived items",
-  "body": "Open a board's Menu to read its activity, restore or delete archived cards and lists, star, watch, copy or close the board, and set who may comment, who may add members and what cards show."
+  "body": "Open a board's Menu to read its activity, restore archived cards and lists or delete archived cards, star, watch, copy or close the board, and set who may comment, who may add members and what cards show."
  },
  "ar": {
   "title": "قايمة بورد الخطة: الإعدادات والنشاط والمؤرشف",
-  "body": "افتح القايمة بتاعة البورد عشان تشوف النشاط، ترجّع أو تمسح الكروت والقوايم المؤرشفة، تحط نجمة أو تتابع أو تنسخ أو تقفل البورد، وتحدد مين يعلّق ومين يضيف أعضاء والكروت تبيّن إيه."
+  "body": "افتح القايمة بتاعة البورد عشان تشوف النشاط، ترجّع الكروت والقوايم المؤرشفة أو تمسح الكروت المؤرشفة، تحط نجمة أو تتابع أو تنسخ أو تقفل البورد، وتحدد مين يعلّق ومين يضيف أعضاء والكروت تبيّن إيه."
  }
 }
