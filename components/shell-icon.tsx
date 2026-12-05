@@ -82,6 +82,9 @@ const paths = {
  sendBackLtr: <><path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-2"/></>,
  open: <><path d="M14 4h6v6"/><path d="M20 4l-8.5 8.5"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></>,
  // The Conversations list's pin and unread marks (#1479; design-reference-conversation/7-conversations-list.html).
+ // design-reference-conversation/7-conversations-list.html: the Conversations list's Filter and its order (#1495).
+ filter: <path d="M4 5.5h16l-6.5 7.5v5.5l-3 1.5v-7z"/>,
+ sort: <><path d="M7.5 4.5v15"/><path d="M4.5 16.5l3 3 3-3"/><path d="M13.5 6.5h6.5M13.5 11.5h4.5M13.5 16.5h2.5"/></>,
  pin: <><path d="M9 4h6l-1 5.5 3 2.5v1.5H7V12l3-2.5z"/><path d="M12 13.5V20"/></>,
  unpin: <><path d="M9 4h6l-1 5.5 3 2.5v1.5H7V12l3-2.5z"/><path d="M12 13.5V20"/><path d="M4.5 4.5l15 15"/></>,
  unread: <><path d="M13.5 5.5H4v14.5l5-4h11v-5"/><circle cx="18.5" cy="6" r="2.5"/></>,

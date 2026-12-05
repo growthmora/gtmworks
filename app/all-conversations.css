@@ -57,3 +57,78 @@
   /* 44px touch targets on a phone. */
   .gw .all-convos .cv-more { height: 44px; }
 }
+/* Filter and the order (#1495; design-reference-conversation/7-conversations-list.html: .ltool, .ltool__n, .lpop--filter,
+   .fsec, .fopt, .lpop__foot, .lpop--sort, .lchips, .lchip, .lempty, and the row's status words in .thread-item__end):
+   a 28px pill per tool beside the search, its panel or menu under it, the chips under the toolbar, and the empty result
+   as a card. "Waiting on you" is in --gw-wait-text, Running in --gw-text-2: the words carry the state, never colour alone. */
+.gw .all-convos .lpick { position: relative; display: inline-flex; flex: none; }
+.gw .all-convos .ltool {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding-inline: 8px 10px; border: 0; border-radius: var(--gw-r-full); background: transparent;
+  box-shadow: var(--gw-border-2) 0 0 0 1px inset; font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; cursor: pointer;
+}
+.gw .all-convos .ltool .gw-icon { width: 14px; height: 14px; }
+.gw .all-convos .ltool[aria-expanded="true"], .gw .all-convos .ltool.is-on { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .all-convos .ltool:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .all-convos .ltool__n {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--gw-r-full);
+  background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1;
+}
+.gw .all-convos .lpop { position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline-start: 0; bottom: auto; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
+.gw .all-convos .lpop--sort { width: 256px; }
+.gw .all-convos .lpop--sort .lpop__t { margin: 0; padding: 6px 10px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .all-convos .lpop--sort .menu__item[aria-checked="true"] .menu__t > span:first-child { font-weight: var(--gw-fw-semibold); }
+.gw .all-convos .lpop--filter {
+  display: grid; width: 296px; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2);
+  box-shadow: var(--gw-shadow-popover); animation: gw-rise 120ms var(--gw-ease-out);
+}
+.gw .all-convos .fsec { display: grid; padding: 4px 0; }
+.gw .all-convos .fsec + .fsec { border-top: 0.5px solid var(--gw-border-3); }
+.gw .all-convos .fsec__t { margin: 0; padding: 6px 10px 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .all-convos .fopt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border: 0; border-radius: var(--gw-r-xs); background: none;
+  font: inherit; font-size: var(--gw-fs-sm); line-height: 1.4; text-align: start; color: var(--gw-text-1); cursor: pointer;
+}
+.gw .all-convos .fopt:focus-visible { background: var(--gw-bg-hover); outline: none; }
+.gw .all-convos .fopt .sel-box { width: 20px; height: 20px; }
+.gw .all-convos .fopt .sel-box > span { width: 18px; height: 18px; }
+.gw .all-convos .fopt[aria-checked="true"] .sel-box > span { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+.gw .all-convos .fopt__t { flex: 1 1 0; min-width: 0; }
+.gw .all-convos .fopt__n { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .all-convos .fopt__face { display: inline-flex; flex: none; margin-inline: -2px; }
+.gw .all-convos .lpop__foot { display: flex; align-items: center; gap: 8px; min-height: 40px; padding-block: 6px 2px; padding-inline: 10px 4px; border-top: 0.5px solid var(--gw-border-3); }
+.gw .all-convos .lpop__n { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
+.gw .all-convos .lchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 880px; margin: 0 var(--s8) var(--s4); }
+.gw .all-convos .lchip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding-inline: 8px 6px; border: 0; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset; font: inherit; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: pointer;
+}
+.gw .all-convos .lchip .gw-icon { width: 12px; height: 12px; color: var(--gw-text-2); }
+.gw .all-convos .lchips__n { margin-inline-start: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
+.gw .all-convos .lempty {
+  display: grid; justify-items: start; gap: 8px; align-self: stretch; max-width: 880px; padding: 16px 12px; border-radius: var(--gw-r-md);
+  background: var(--gw-bg-subtle); box-shadow: var(--gw-border-3) 0 0 0 0.5px inset;
+}
+.gw .all-convos .lempty__ic { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .all-convos .lempty__ic .gw-icon { width: 18px; height: 18px; }
+.gw .all-convos .lempty__t { margin: 0; font-size: var(--gw-fs-base); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); text-wrap: pretty; }
+.gw .all-convos .lempty__acts { display: grid; justify-items: start; gap: 8px; margin-top: 4px; }
+.gw .all-convos .cv-time .gw-icon { width: 12px; height: 12px; }
+.gw .all-convos .cv-status--running { color: var(--gw-text-2); }
+.gw .all-convos .cv-status--waiting { color: var(--gw-wait-text); }
+.gw .all-convos .cv-row.is-archived .cv-t { color: var(--gw-text-2); }
+@media (hover: hover) {
+  .gw .all-convos .ltool:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .all-convos .lchip:hover { background: var(--gw-bg-active); }
+  .gw .all-convos .fopt:hover { background: var(--gw-bg-hover); }
+}
+@media (max-width: 1023px) { .gw .all-convos .lchips { margin-inline: var(--s5); } }
+@media (max-width: 767px) {
+  .gw .all-convos .lchips { margin-inline: var(--s4); }
+  /* 44px touch targets on a phone, and a panel no wider than the screen. */
+  .gw .all-convos .ltool { height: 36px; }
+  .gw .all-convos .ltool { position: relative; }
+  .gw .all-convos .ltool::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .all-convos .fopt, .gw .all-convos .lpop--sort .menu__item { min-height: 44px; }
+  .gw .all-convos .lpop--filter, .gw .all-convos .lpop--sort { position: fixed; top: auto; bottom: 8px; inset-inline: 8px; width: auto; max-height: 70vh; }
+}
+@media (prefers-reduced-motion: reduce) { .gw .all-convos .lpop--filter { animation: none; } }
