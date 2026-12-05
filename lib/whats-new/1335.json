@@ -1,0 +1,6 @@
+{
+ "issue": 1335,
+ "date": "2026-12-04",
+ "en": { "title": "Old addresses lead to the right page", "body": "An old link to the activity log, connections or routines now opens the Activity log, Settings › Apps or Settings › Recurring tasks, and the old empty pages that said search, connections or the log had nothing are gone." },
+ "ar": { "title": "العناوين القديمة بتوديك للصفحة الصح", "body": "اللينك القديم لسجل النشاط أو الربط أو المهام المتكررة بقى بيفتح سجل النشاط أو الإعدادات › التطبيقات أو الإعدادات › المهام المتكررة، والصفحات الفاضية القديمة اللي كانت بتقول إن البحث أو الربط أو السجل مافيهمش حاجة اتشالت." }
+}
