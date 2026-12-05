@@ -126,12 +126,15 @@ test('a list extended with Show more keeps its rows when its Runs are read again
  const firstTwo = (): ConversationPage => { const whole = pageOf({}); return { ...whole, items: whole.items.slice(0, 2), next: { id: 'cv-stock', at: list[1].at, created: list[1].created, tokens: list[1].tokens, archived: false }, settling: true }; };
  // Read again, the emails Conversation's Run is found waiting on Nour.
  const readAgain = (): ConversationPage => { const page = firstTwo(); return { ...page, items: page.items.map(item => item.id === 'cv-emails' ? { ...item, status: 'waiting' as const } : item) }; };
- listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? { ...pageOf({}), items: pageOf({}).items.slice(2), next: null, settling: true } : readAgain());
+ // The second page, read again, finds the brewing reel's Run waiting too.
+ let laterReads = 0;
+ const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
+ listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
  const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
  await screen.getByRole('button', { name: 'Show more' }).click();
  await vi.waitFor(() => expect(titles()).toHaveLength(4));
- // The read of the first page again, a moment later, gives each row its status and leaves the rows Show more brought.
- await vi.waitFor(() => expect(screen.getByText('Waiting on you', { exact: true }).all()).toHaveLength(2), { timeout: 5000 });
+ // The list is read again a moment later as far as it reached: every row, the ones Show more brought too, takes its status.
+ await vi.waitFor(() => expect(screen.getByText('Waiting on you', { exact: true }).all()).toHaveLength(3), { timeout: 5000 });
  expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
 });
 
