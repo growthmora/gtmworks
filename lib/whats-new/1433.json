@@ -1,0 +1,6 @@
+{
+ "issue": 1433,
+ "date": "2026-12-04",
+ "en": { "title": "A member’s sidebar follows the agents you show them", "body": "When you hide an agent from a member, or show them one, in Settings › Members, their open sidebar drops or adds its tile within a few seconds, with no reload." },
+ "ar": { "title": "الشريط الجانبي للعضو بيتغيّر مع الوكلاء اللي بتظهرهم له", "body": "لما تخفي وكيل عن عضو أو تظهره له من الإعدادات › الأعضاء، الشريط الجانبي المفتوح عنده بيشيل الوكيل أو يضيفه في ثواني، من غير ما يعمل ريلود." }
+}
