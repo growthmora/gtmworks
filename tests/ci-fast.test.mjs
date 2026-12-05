@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { choose, outputLine, run, steps } from '../scripts/ci-fast.mjs';
+import { choose, outputLine, run, stepLimit, steps } from '../scripts/ci-fast.mjs';
 
 // The fast job (#258, spec #255 D1): static, unit and component tests run as parallel steps of one command, and each
 // step reports its own result, so a red lint leaves the rest green and readable.
@@ -179,13 +179,15 @@ test('a chosen step keeps the discovery gate before it', () => {
 // #1635: on 2026-12-05 the node step of a push to main hung for six hours, and its log named no test file, since a step's
 // output is printed when it ends. A step that outlives its limit is stopped and red, and its log shows what still ran.
 test('a step past its limit is stopped and red, naming the processes still running under it, and the others finish', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { execFileSync } = await import('node:child_process');
+  // A child in a session of its own that ignores SIGTERM and keeps the step's output open, as a stray test process can;
+  // it is left to the runner's own cleanup, not waited for, and removed here.
+  const stray = `ci-fast-stray-${process.pid}`;
+  t.after(() => { try { execFileSync('pkill', ['-KILL', '-f', stray]); } catch {} });
   const { written, write } = quiet();
   const started = Date.now();
   const results = await run([
-    // A child in a session of its own that ignores SIGTERM and keeps the step's output open, as a stray test process can.
-    { name: 'node', command: `echo "tests/stuck.test.mjs started"; setsid bash -c 'trap "" TERM; while :; do sleep 0.2; done; # stuck-child' & exec bash -c 'trap "" TERM; while :; do sleep 0.2; done; # stuck-step'` },
+    { name: 'node', command: `echo "tests/stuck.test.mjs started"; setsid bash -c 'trap "" TERM; while :; do sleep 0.2; done; # ${stray}' & exec bash -c 'trap "" TERM; while :; do sleep 0.2; done; # stuck-step'` },
     { name: 'lint', command: 'echo linted' },
   ], { write, env: {}, limit: 1000 });
   assert.ok(Date.now() - started < 15000, 'the run returns soon after the limit');
@@ -194,7 +196,11 @@ test('a step past its limit is stopped and red, naming the processes still runni
   assert.match(text, /^fast node: still running after 1 s, its limit: stopped\. What ran under it:$/m);
   assert.match(text, /# stuck-step/);
   assert.match(text, /tests\/stuck\.test\.mjs started/);
-  // The stray child kept the step's output open; it is left to the runner's own cleanup, not waited for.
-  const { execFileSync } = await import('node:child_process');
-  try { execFileSync('pkill', ['-KILL', '-f', '# stuck-child']); } catch {}
+});
+
+test('a step\'s limit ends before the fast job\'s, with room for the job\'s setup, so its listing reaches the log', async () => {
+  const { load } = await import('js-yaml');
+  const { jobs } = load(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  // The setup before the steps (checkout, dependencies and the browser on a cache miss) took up to 4 minutes.
+  assert.ok(stepLimit / 60000 + 5 <= jobs.fast['timeout-minutes'], `${stepLimit / 60000} min of a step and its setup fit in the job's limit`);
 });

@@ -33,7 +33,7 @@ test('every job has a time limit, so a hung job fails in minutes, not after GitH
   }
 });
 
-test('a job of the full check has a ceiling for a hang, never a limit near its own time, and no step has a limit', () => {
+test('a job of the full check has a ceiling for a hang, never a limit near its own time, and no workflow step has one', () => {
   for (const name of fullCheck) {
     assert.ok(jobs[name]['timeout-minutes'] >= hangCeiling, `${name}'s limit is at least ${hangCeiling} minutes, so a slow run is not cancelled`);
     for (const [index, step] of (jobs[name].steps ?? []).entries()) assert.equal(step['timeout-minutes'], undefined, `${name}: step ${index + 1} carries no time limit`);
