@@ -15,6 +15,7 @@ import { boxEntries, findInBox, keepRecent, matchSpan, recentEntries, type BoxEn
 // and handed in, so this client module imports no server code.
 type BoxConversation={id:string,title:string,agent:string,agentName:string,at:string};
 import { rememberOpener } from './settings-opener';
+import { holdLeave } from './settings-draft';
 
 // The one search box (#1476, A148; design-reference-conversation/2-commands-skills-search.html, .pal): Ctrl K (⌘ K on a
 // Mac), or the sidebar's search button, opens it over any page of the Company. It finds by name the person's own
@@ -95,7 +96,13 @@ export function CommandSearch(who:Who) {
  const current=Math.min(selected,Math.max(0,items.length-1));
  useEffect(()=>{ list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest'}); },[current,items]);
 
+ // Settings open over the page (the workspace inert): every way out asks the Agent's draft first, which keeps the page
+ // and puts the focus on Save while a change is unsaved (app/settings-draft.ts).
+ const overSettings=()=>!!document.querySelector('[data-workspace][inert]');
+ // The box closes first: Save, outside it, could not take the focus while it is open.
+ const held=()=>{ if(!overSettings()) return false; returnTo.current=null; hide(); return holdLeave(t('settingsSaveFirst')); };
  const go=(entry:BoxEntry)=>{
+  if(held()) return;
   const next=keepRecent(recent,entry);
   try { localStorage.setItem(recentKey,JSON.stringify(next)); } catch { /* storage off: Recent stays as it was */ }
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
@@ -110,10 +117,11 @@ export function CommandSearch(who:Who) {
  const here=place.chat&&place.agent?agents.find(agent=>agent.id===place.agent):undefined;
  const asked=here??lead;
  const ask=()=>{
+  if(held()) return;
   returnTo.current=null; hide();
   // Settings opened over the page keep its marks while the page is out of reach (inert, and its Message box takes no
   // focus): Ask leaves Settings for that Conversation, or that Agent's chat, whose box then takes the words.
-  const covered=!!document.querySelector('[data-workspace][inert]');
+  const covered=overSettings();
   if(here&&!covered) { askComposerFocus(location.pathname+location.search,wanted); return; }
   const href=here?(place.conversation?`/c/${slug}/conversations/${place.conversation}`:`/c/${slug}/chat/${here.id}`):`/c/${slug}/chat`;
   askComposerFocus(href,wanted); router.push(href);

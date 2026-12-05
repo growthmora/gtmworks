@@ -13,8 +13,10 @@ export const startsNewChat=(event:KeyboardEvent)=>event.code==='KeyN'&&!event.ct
 let pendingComposerFocus:string|null=null; let pendingWords='';
 const listeners=new Set<()=>void>();
 export const askComposerFocus=(path:string,words='')=>{ pendingComposerFocus=path; pendingWords=words; listeners.forEach(listener=>listener()); };
+// Offers a waiting request again: a composer that was out of reach when it came (behind the phone drawer) takes it now.
+export const offerComposerFocusAgain=()=>{ if(pendingComposerFocus!==null) listeners.forEach(listener=>listener()); };
 export const onComposerFocus=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 // The words asked for (an empty string when none), or null when the focus was not asked for this address.
 export const takeComposerFocus=(path:string):string|null=>{ if(pendingComposerFocus!==path) return null; pendingComposerFocus=null; const words=pendingWords; pendingWords=''; return words; };
-// Whether words wait for a composer: the frame then leaves the focus to the composer, which takes the words with it.
+// Whether words wait for a composer: the frame then offers them again to the composer, which takes the focus with them.
 export const composerWordsWaiting=()=>!!pendingWords;

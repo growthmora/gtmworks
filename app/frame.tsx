@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { usePathname } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { composerWordsWaiting, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
+import { composerWordsWaiting, offerComposerFocusAgain, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { opensPage, pageShown } from '@/lib/page-fade';
 import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
@@ -48,7 +48,7 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
   if(!open) {
    if(wasOpen.current) { const composer=shell.current?.querySelector<HTMLTextAreaElement>('.app-content .composer__input');
     // Words asked for the composer (the search box's "Ask …") are its to take, with the focus.
-    if(composer&&composerWordsWaiting()) { /* the composer takes them */ }
+    if(composer&&composerWordsWaiting()) offerComposerFocusAgain();
     else if(composer&&takeComposerFocus(location.pathname+location.search)!==null) composer.focus();
     else if(!document.activeElement||document.activeElement===document.body||drawer.current?.contains(document.activeElement)) menu.current?.focus(); }
    wasOpen.current=false; return;

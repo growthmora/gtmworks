@@ -6,6 +6,7 @@ import { Frame, PageFrame } from '@/app/frame';
 import NewChatKey from '@/app/new-chat-key';
 import { MessageBox } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { askComposerFocus } from '@/lib/composer-focus';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
@@ -63,6 +64,24 @@ test('on a phone, "N" pressed in the open drawer on the new chat closes the draw
  await expect.element(menu).toHaveAttribute('aria-expanded', 'false');
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
  expect(push).not.toHaveBeenCalled();
+ await page.viewport(1440, 900);
+});
+
+// The search box's "Ask …" (#1476) opened from the drawer over the same page: the drawer closes, and its composer, out of
+// reach until then, takes the words and the focus.
+test('on a phone, words asked for the page under the open drawer land in its composer once the drawer closes', async () => {
+ history.replaceState(history.state, '', chat);
+ address.pathname = chat;
+ await page.viewport(390, 900);
+ const screen = await render(<LanguageProvider language="en"><Frame sidebar={<nav aria-label="Navigation"><a href="#board">Marketing board</a></nav>}><PageFrame title="Chats">{composer()}</PageFrame></Frame></LanguageProvider>);
+ const menu = screen.getByRole('button', { name: 'Open menu' });
+ await menu.click();
+ await expect.element(screen.getByRole('link', { name: 'Marketing board' })).toHaveFocus();
+ askComposerFocus(chat, 'brunch menu');
+ await expect.element(menu).toHaveAttribute('aria-expanded', 'false');
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(message).toHaveValue('brunch menu');
+ await expect.element(message).toHaveFocus();
  await page.viewport(1440, 900);
 });
 

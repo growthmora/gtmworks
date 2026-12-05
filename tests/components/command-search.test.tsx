@@ -1,10 +1,11 @@
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
+import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
 import '@/app/globals.css';
 
 const push = vi.fn();
@@ -117,4 +118,23 @@ test('over Settings opened on a Conversation, Ask goes back to that Conversation
  await screen.getByRole('button', { name: 'Ask Mira about “brunch menu”' }).click();
  expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
  expect(takeComposerFocus('/c/rs/conversations/cv-1')).toBe('brunch menu');
+});
+
+// Every way out of Settings asks the draft first (app/settings-draft.ts): an Agent's unsaved change keeps the page, and
+// Save takes the focus, whatever was chosen in the box.
+test('over Settings with an Agent\'s unsaved change, choosing a place keeps the page and puts the focus on Save', async () => {
+ const screen = await render(<LanguageProvider language="en">
+  <div data-workspace="" inert><p>Home</p></div>
+  <button type="button" ref={registerSave}>Save</button>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </LanguageProvider>);
+ seedDraft('mira', { name: 'Mira' }); setDraftValue('name', 'Mira two');
+ onTestFinished(() => { restoreDraft(); registerSave(null); });
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'week');
+ await expect.poll(() => names(screen).length).toBeGreaterThan(0);
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
+ await expect.element(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
 });
