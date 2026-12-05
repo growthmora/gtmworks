@@ -392,3 +392,28 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
+
+// #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
+// app's call is its label, a built-in tool called directly has none and keeps its name, and the bridge's tool_call is one
+// Step for each call it carries, each with its own label and its own raw preview, as the session's read draws them.
+test('a Step reads Hermes\'s label from the socket, a call with none keeps its name, and a bridge call is each call it carries',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:()=>({id:'m-1'})});
+ const calls=[
+  'CALL connectors__gmail__send_email {"context":"to mona@example.com","preview":"Hello Mona"}',
+  'CALL skills_list {}',
+  'CALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"preview":"Hello Karim"}},{"name":"web_search","arguments":{"preview":"Excel courses"}}]}'];
+ await sendTurn({conversation,text:`${calls.join('\n')}\nREPLY Sent.`});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state==='started').map(step=>[step.tool,step.label??null,step.preview]),[
+  ['connectors__gmail__send_email','Gmail · send email','to mona@example.com'],
+  ['skills_list',null,null],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Karim'],
+  ['web_search','Web Search','Excel courses']]);
+ // Each call the bridge carried ends with it, by its own name.
+ const bridged=steps.filter(step=>step.state==='started').slice(2).map(step=>step.call);
+ assert.deepEqual(steps.filter(step=>step.state==='done'&&bridged.includes(step.call)).map(step=>step.call),bridged);
+ assert.equal(new Set(steps.map(step=>step.call)).size,4);
+});
