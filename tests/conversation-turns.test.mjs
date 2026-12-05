@@ -134,6 +134,38 @@ test('two tabs opening one Conversation at once share its one session and one re
  assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
 });
 
+test('a reader away while the Turn ends reads its end at once, with no new event to wake it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY late'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ const stop=new AbortController(); const reader=followTurns(conversation,0,stop.signal);
+ assert.equal((await reader.next()).value.kind,'turn');
+ // The rest of the Turn comes while the reader is away, at its yield.
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ const kinds=[];
+ for(;;) {
+  const next=await Promise.race([reader.next(),new Promise(resolve=>setTimeout(()=>resolve({late:true}),2000))]);
+  assert.ok(!next.late,'the events were waiting and were not read');
+  kinds.push(next.value.kind); if(next.value.kind==='end') break;
+ }
+ stop.abort();
+ assert.deepEqual(kinds,['delta','end']);
+});
+
+test('a message whose answer is lost is taken as started, never sent again, and its Turn keeps its name',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.dropOnSubmit=true;
+ const sent=await sendTurn({conversation,text:'REPLY taken once'});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','taken ','once','end done']);
+ assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content),['REPLY taken once']);
+});
+
 test('an Engine that cannot be reached is answered unreachable, and nothing is sent',async()=>{
  const conversation=randomUUID();
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};

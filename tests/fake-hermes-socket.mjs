@@ -74,6 +74,8 @@ export function chatSocket(settings,engine) {
   commands:[...knownCommands],
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
+  // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
+  dropOnSubmit:false,
   epoch:hex(12),rows:0,
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
  };
@@ -245,6 +247,7 @@ export function chatSocket(settings,engine) {
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
    const userRowId=push(chat,{role:'user',content:text});
+   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
    ok({status:'streaming',user_row_id:userRowId});
    void play(chat,text);
    return true;
