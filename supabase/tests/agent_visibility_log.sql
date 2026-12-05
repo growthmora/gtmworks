@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(14);
+select plan(15);
 -- #1354: showing an Agent to a Member, or hiding it, writes one line in the Members change log (member_audit) and one in
 -- the Activity log (company_log): who changed it, for whom, which Agent, when. RS Learning has Lead (main), Ads and SEO;
 -- the Manager (…02) sees Ads only, the Contributor (…03) is the one changed.
@@ -56,6 +56,15 @@ select throws_ok($$select public.set_agent_visible('10000000-0000-0000-0000-0000
 reset role;
 select is((select count(*)::int from public.member_audit where action like '%_AGENT'),4,'a refused switch writes no line');
 select is((select count(*)::int from public.company_log where action in ('agent_shown','agent_hidden')),4,'nor in the Activity log');
+
+-- A switch's line keeps the Member's Role then: a Member made Administrator later is not an Administrator for what came
+-- before (was_company_owner_at reads the latest line before an act, Codex review of #1434).
+reset role;
+select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
+update public.members set role='owner' where company_id='10000000-0000-0000-0000-000000000001' and person_id='20000000-0000-0000-0000-000000000003';
+update public.member_audit set created_at=now()+interval '1 hour' where person_id='20000000-0000-0000-0000-000000000003' and action='UPDATE' and after_data->>'role'='owner';
+select is(public.was_company_owner_at('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003',extract(epoch from now())),false,
+ 'a Contributor shown an Agent and made Administrator later was no Administrator before');
 
 -- A line written before this change, with no Agent on it, still reads for every Member.
 insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,action)

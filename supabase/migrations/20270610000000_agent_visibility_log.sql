@@ -56,7 +56,10 @@ begin
  end if;
  get diagnostics changed = row_count;
  if changed>0 then
-  named:=jsonb_build_object('agent_id',agent,'agent_name',chosen.name);
+  -- The line keeps the Member's Role then: what a Member was at a time is read from their latest line before it
+  -- (was_company_owner_at, record_main_agent_setting, record_main_agent_app), and a line with no Role would read as
+  -- the Role they hold now.
+  named:=jsonb_build_object('agent_id',agent,'agent_name',chosen.name,'role',target.role);
   insert into public.member_audit(company_id,actor_id,actor_name,person_id,person_name,agent_id,action,before_data,after_data)
    values(c,auth.uid(),(select name from public.people where id=auth.uid()),person,(select name from public.people where id=person),agent,
     case when visible then 'SHOW_AGENT' else 'HIDE_AGENT' end,
