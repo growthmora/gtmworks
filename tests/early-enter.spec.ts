@@ -44,9 +44,10 @@ async function heldBack(page:Page,path:string) {
 }
 const runsOf=(input:string)=>fake.settings.runs.filter(run=>run.input===input).length;
 // Nothing was sent as the code took the box: an Enter now sends what the box holds, and that is the one new Run.
+// The reply is read as drawn: a line end in it is a line break (#1474), not a character of its text.
 const onlySend=async(page:Page,before:number,text:string)=>{
  await page.getByLabel('Message',{exact:true}).press('Enter');
- await expect(page.locator('.msg[data-author=agent]').last()).toContainText(`Reply to: ${text}`,{timeout:30000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText(`Reply to: ${text}`,{timeout:30000,useInnerText:true});
  expect(fake.settings.runs.slice(before).map(run=>run.input),'the one send is the code\'s').toEqual([text]);
 };
 

@@ -686,12 +686,25 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // drew: Try again sends that message.
  const answeredRead=engine.page?.messages.filter(message=>!isAsked(message));
  const askedUnread=unanswered(answeredRead?.at(-1))&&answeredRead?.at(-2)?.author!=='person';
+ const fill=useRef(()=>{});
  useLayoutEffect(()=>{
-  const view=box.current;
-  // A failed older read is not retried by this effect: the person can scroll again, and a good refresh clears it.
-  if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
-  if(!engine.page.messages.length||askedUnread||view.scrollHeight<=view.clientHeight+80) void engine.more();
- },[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]); // eslint-disable-line react-hooks/exhaustive-deps
+  fill.current=()=>{
+   const view=box.current;
+   // A failed older read is not retried here: the person can scroll again, and a good refresh clears it.
+   if(!view||!engine.page||engine.older||engine.moreFailed||!engine.hasMore) return;
+   if(!engine.page.messages.length||askedUnread||view.scrollHeight<=view.clientHeight+80) void engine.more();
+  };
+ });
+ useLayoutEffect(()=>fill.current(),[engine.page?.nextOffset,engine.hasMore,engine.older,engine.moreFailed]);
+ // The transcript can stop scrolling after a page is drawn: a long message folds as it is measured (#1474), or the window
+ // grows. It is looked at again whenever its height or the view's changes.
+ const placeholder=!engine.page&&engine.mode==='reading';
+ useEffect(()=>{
+  const view=box.current; if(!view) return;
+  const watch=new ResizeObserver(()=>fill.current());
+  watch.observe(view); if(view.firstElementChild) watch.observe(view.firstElementChild);
+  return ()=>watch.disconnect();
+ },[placeholder]);
  const welcome=!shown.messages.length&&agent?.main;
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
  const last=shown.messages.findLast(message=>!isAsked(message));
@@ -748,7 +761,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   }
  };
  // Until the first read lands the placeholder is the transcript, as the frame's own loading state draws it (#172).
- if(!engine.page&&engine.mode==='reading') return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
+ if(placeholder) return <ChatPlaceholder ask={heldAsk(engineKey(company,conversation.id))}/>;
  return <div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
   if(view.scrollTop<80&&view.scrollHeight>view.clientHeight+80&&engine.hasMore&&!engine.older) {

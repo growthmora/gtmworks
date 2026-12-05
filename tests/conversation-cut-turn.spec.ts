@@ -133,14 +133,18 @@ test('a turn whose end is on a newer page that could not be read is not drawn as
  test.setTimeout(120000);
  const call=(n:number)=>[{role:'assistant',content:'',tool_calls:[{id:`call_${n}`,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:`q${n}`})}}],finish_reason:'tool_calls',timestamp:sentAt+n*2},
   {role:'tool',tool_call_id:`call_${n}`,tool_name:'web_search',content:'{"results":[]}',timestamp:sentAt+n*2+1}];
- // 22 older messages (the person's, ten steps, a hidden row), then a page of 50 (24 steps, a hidden row, the reply).
+ // 22 older messages (the person's, ten steps, a hidden row), then a page of 50 (20 steps, a hidden row, the reply, and
+ // four turns after it whose long replies keep the page scrolling once they fold, #1474).
  const older=[{role:'user',content:'Plan the long quarter',timestamp:sentAt,display_kind:'internal_notification'},...Array.from({length:10},(_,n)=>call(n+1)).flat(),{role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+30}];
- const newer=[...Array.from({length:24},(_,n)=>call(n+20)).flat(),{role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+100},{role:'assistant',content:['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n'),finish_reason:'stop',timestamp:sentAt+101}];
+ const long=(first:string)=>[first,...Array.from({length:20},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n');
+ const after=Array.from({length:4},(_,n)=>[{role:'user',content:`And month ${n+1}?`,timestamp:sentAt+102+n*2},{role:'assistant',content:long(`Month ${n+1}.`),finish_reason:'stop',timestamp:sentAt+103+n*2}]).flat();
+ const newer=[...Array.from({length:20},(_,n)=>call(n+20)).flat(),{role:'user',content:'[System note]',display_kind:'hidden',timestamp:sentAt+100},{role:'assistant',content:long('Here is the quarter.'),finish_reason:'stop',timestamp:sentAt+101},...after];
  await opened(page,[...older,...newer]);
- await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Here is the quarter.',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Month 4.',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Here is the quarter.'})).toHaveCount(1);
  // The newest page scrolls, so the older one is read only when the reader scrolls up: by then the newest page cannot be
  // read again as its context.
- await expect(page.locator('.msg[data-author=person]'),'the older page is not read yet').toHaveCount(0);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'}),'the older page is not read yet').toHaveCount(0);
  fake.settings.messagesFail=offset=>offset===0;
  await page.locator('.transcript').evaluate(view=>{ view.scrollTop=0; view.dispatchEvent(new Event('scroll')); });
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Plan the long quarter'})).toHaveCount(1,{timeout:20000});
