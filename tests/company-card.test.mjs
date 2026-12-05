@@ -205,7 +205,8 @@ test('a Card lists a person\'s files and the files its Agent named, and says whe
   // The Agent's text is read without its tags; a person's comment as they wrote it.
   assert.equal(read.card.summary,'The reel is cut.');
   assert.deepEqual(read.card.comments.map(comment=>comment.body),['A still from it:','Looks good. MEDIA:/work/x.png stays as I wrote it.']);
-  assert.equal(read.card.runs.at(-1).summary,'The reel is cut.');
+  // On the Runs tab a Run's words name its files where their lines were, never by path (#1435).
+  assert.equal(read.card.runs.at(-1).summary,'The reel is cut.\nfinal.mp4\nauth.json');
   const sent=JSON.stringify(read);
   for(const secret of ['reel/','/opt/data','stored_path',profileOf(ads),fake.settings.key]) assert.ok(!sent.includes(secret),secret);
   // With the work sandbox stopped, the Agent's files are listed and cannot be read now; the person's still can.
@@ -269,7 +270,7 @@ test('a finished Card archived and restored twice keeps its one Run, and its Act
   const id=kanban.task({title:'Weekly report',status:'ready',assignee:profileOf(ads)}).id;
   const run=kanban.run(id,{profile:profileOf(ads)});
   kanban.event(id,'claimed',{lock:'host:1',run_id:run.id},run.id);
-  Object.assign(run,{status:'done',outcome:'completed',summary:'Sent the weekly report.',ended_at:2});
+  Object.assign(run,{status:'done',outcome:'completed',summary:`Sent the weekly report.\nMEDIA:/work/${profileOf(ads)}/report.pdf`,ended_at:2});
   Object.assign(kanban.tasks.find(task=>task.id===id),{status:'done'});
   kanban.event(id,'completed',{summary:'Sent'},run.id);
   const before=(await readCompanyCard(reader(),{company,me:omar,card:id})).card;
@@ -283,6 +284,10 @@ test('a finished Card archived and restored twice keeps its one Run, and its Act
   assert.equal(card.column,'done');
   assert.equal(card.summary,'Sent the weekly report.');
   assert.deepEqual(card.runs,before.runs,'its one real Run, as before');
+  // A restore completes the Card again with its summary; the file that summary names is listed once, as before (#1435).
+  const fileOf=file=>({...file,at:null});
+  assert.deepEqual(card.files.map(fileOf),before.files.map(fileOf));
+  assert.deepEqual(card.files.map(file=>file.name),['report.pdf']);
   assert.deepEqual(card.activity.map(event=>event.kind),[...before.activity.map(event=>event.kind),'archived','restored','archived','restored']);
   assert.deepEqual(card.activity.slice(-4).map(event=>[event.agent,event.to??null,event.by??null]),Array(4).fill([null,null,null]));
  } finally { await fake.close(); }

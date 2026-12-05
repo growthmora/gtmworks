@@ -189,7 +189,7 @@ esac
  const at=(lines,pattern)=>lines.findIndex(line=>pattern.test(line));
  const check=/ run --rm --no-deps gateway nginx -t$/, migrate=/exec -T db psql .*--single-transaction$/;
  const companies=/count\(\*\) from public\.companies/;
- const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker$/;
+ const app=/ up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board$/;
  const gateway=/ up -d --no-deps --force-recreate --wait --wait-timeout 300 gateway$/;
 
  const updated=run(['update','main']);
@@ -429,11 +429,11 @@ test('the install job refuses to update a real previous-release install, with on
  // The path that refusal names is proved from published v0.3.0 in the release-update area, whatever the latest is.
  assert.match(run,/^releases=\(v0\.3\.0\)$/m,'the release-update area updates from v0.3.0');
  // The update proofs the update area held before its update was refused (#1349): #1030 and #872 are the update from
- // v0.3.0's in release-update, #1096 has an update from v0.3.0 of its own (main-mark-update: the Good morning switch reads
- // the main Agent before that update's cutover puts the mark back), each with the promise it made there, and the update
- // area holds none of them.
+ // v0.3.0's in release-update, #1096 a second update from v0.3.0 that release-update runs after it (the Good morning
+ // switch reads the main Agent before that update's cutover puts the mark back), each with the promise it made there, and
+ // the update area holds none of them.
  const fnOf=name=>run.slice(run.indexOf(`\n${name}() {`),run.indexOf('\n}\n',run.indexOf(`\n${name}() {`)));
- const updateArea=fnOf('update'),stable=fnOf('stable_release_update'),mainMark=fnOf('main_mark_update');
+ const updateArea=fnOf('update'),stable=fnOf('stable_release_update'),mainMark=fnOf('main_mark_put_back'),releaseArea=fnOf('release_update');
  for(const text of ['moved-main','Good morning','dashboard_theme']) assert.ok(!updateArea.includes(text),`the update area no longer holds ${text}`);
  assert.ok(!stable.includes('moved_agent'),'release-update stages no moved main mark');
  const staged=stable.indexOf("fail \"stage the Good morning job of $stable\""),updated=stable.indexOf('sh install.sh update > stable-update.log');
@@ -445,12 +445,13 @@ test('the install job refuses to update a real previous-release install, with on
  ]) assert.ok(stable.indexOf(text)>updated,text);
  assert.match(stable,/if ! grep -Fxq 20270509000000_good_morning_routine\.sql <<< "\$applied"; then\n  morning_job=yes/);
  assert.match(stable,/\[\[ \$stable != v0\.3\.0 \|\| \$morning_job == yes \]\]/);
+ assert.match(releaseArea,/\n  stable_release_update "\$wanted"\ndone\ncd "\$root"\nreset_install [^\n]*\nmain_mark_put_back\n/,'release-update runs #1096 after its updates');
  // #1096 from v0.3.0, which has not applied the cutover that puts the mark back: refused while no Agent is on the Company's
  // own profile, then put back and logged once.
  assert.match(mainMark,/stable_release_install v0\.3\.0\n/);
  assert.match(mainMark,/if grep -Fxq 20270513000003_main_agent_companys_own_cutover\.sql <<< "\$applied"; then fail/);
  const refused=mainMark.indexOf("fail 'the moved-main refusal names the Company'"),changed=mainMark.indexOf("fail 'the moved-main refusal applied no migration'");
- const putBack=mainMark.indexOf("sh install.sh update > main-mark-update.log");
+ const putBack=mainMark.indexOf("sh install.sh update > main-mark.log");
  assert.ok(refused>0&&changed>refused&&putBack>changed,'refused, changing nothing, before the update that puts it back');
  for(const text of [
   "fail \"the update put the main mark back on the Company's own Agent\"",

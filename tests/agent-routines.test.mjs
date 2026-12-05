@@ -47,6 +47,50 @@ test('each Agent\'s Routines are made and listed in its own profile, every reque
  } finally { await fake.close(); }
 });
 
+// Run now on a run longer than any request (#1356): the pinned Engine answers the trigger only when the run has ended, so
+// the run is answered as started once the Engine lists it, and the run goes on; an answer lost after the run started is
+// that run's too, and a second press while it runs is busy.
+test('run now answers as soon as the Engine lists the new run, while the run goes on to its end', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Report',schedule:'0 9 * * 4'});
+  // A run of 60 seconds, ended by the test.
+  fake.settings.cronRunTakes=60000;
+  const pressed=Date.now();
+  const ran=await triggerRoutine(at(fake,adsProfile),{id:routine.id},{every:50});
+  assert.equal(ran.state,'done');
+  assert.ok(Date.now()-pressed<1000,'answered once the run started, long before it ends');
+  assert.equal(ran.routine.id,routine.id);
+  assert.equal((await readLastResult(at(fake,adsProfile),{id:routine.id})).result.outcome,'running');
+  assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{every:50})).state,'busy','a second press while it runs');
+  assert.equal(fake.settings.cronRunsUsed.length,1,'the second press started no second run');
+  fake.settings.finishCronRuns();
+  const ended=(await readRoutines(at(fake,adsProfile))).routines[0];
+  assert.equal(ended.lastStatus,'ok','the run went on to its end');
+  assert.equal((await readLastResult(at(fake,adsProfile),{id:routine.id})).result.outcome,'text');
+  // Its answer lost once the run started: the run the Engine lists is this press's.
+  fake.settings.cronRunTakes=0; fake.settings.loseCronTriggers=1;
+  assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{every:50})).state,'done');
+  assert.equal(fake.settings.cronRunsUsed.length,2,'two presses, two runs');
+ } finally { fake.settings.finishCronRuns(); await fake.close(); }
+});
+
+test('run now on an Engine that neither answers nor lists a new run is answered unreachable, and nothing ran', async () => {
+ const fake=await twoAgents();
+ try {
+  const {routine}=await createRoutine(at(fake,adsProfile),{name:'Weekly report',prompt:'Report',schedule:'0 9 * * 4'});
+  fake.settings.silentCronTriggers=1;
+  assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:400,every:50})).state,'unreachable');
+  assert.equal(fake.settings.cronRunsUsed.length,0);
+  // A run history that cannot be read is no baseline: the press is not sent.
+  fake.settings.cronRunsMalformed=true;
+  assert.equal((await triggerRoutine(at(fake,adsProfile),{id:routine.id},{watch:400,every:50})).state,'unreachable');
+  fake.settings.cronRunsMalformed=false;
+  assert.equal(fake.settings.cronRunsUsed.length,0);
+  assert.equal((await readRoutines(at(fake,adsProfile))).routines[0].lastRunAt,null,'the Routine is as it was');
+ } finally { await fake.close(); }
+});
+
 test('pause, resume, change, run now and delete act on the Agent\'s own Routine only, each with its profile', async () => {
  const fake=await twoAgents();
  try {

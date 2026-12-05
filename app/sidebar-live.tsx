@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -10,6 +11,8 @@ import { useShellPlace } from '@/app/shell-place';
 import type { SidebarChat } from '@/lib/sidebar-chats';
 
 const pollEvery=5000;
+// How many answers of the same Agents pass before a draw that did not show them is asked for again: about a minute.
+const redrawEvery=12;
 // What the sidebar shows that changes while a page stays open: the state of each Agent the reader sees (#699), by Agent id;
 // and, since the Shell is drawn once by the Company's layout and a page move no longer draws it again (#789), their recent
 // chats (null when that read failed: the list shown stays) and how many things wait on them. The page's own draw leaves
@@ -40,20 +43,41 @@ function useLive<T>(pick:(live:Live)=>T,outside:T):T {
 // asks /api/sidebar for the Agents' states, the recent chats and the count of what waits, so the faces follow within 5
 // seconds with no page move. A newer page brings its own `states`; an answer asked for since then is kept only while it
 // answers that page's. `refresh` asks at once, after the reader opened something that changes a face (OpenedHere).
-export function SidebarLive({company,person,states,children}:{company:string,person:string,states:Record<string,AgentFaceState>,children:ReactNode}) {
+// `agents` are the Agents the page was drawn with. The poll answers a state for each Agent the reader sees now (#1433): when
+// an Administrator hid one from them or showed them one meanwhile, the Agents differ, and the page is drawn again once,
+// so the sidebar, the team chats, the composer's Agents and the page itself list the Agents the reader sees, with no
+// reload. A draw that still lists the old Agents (its own read failed) is asked for again for the same answer only
+// once every `redrawEvery` answers: the page mends itself once the read does, and a read that keeps failing is not asked
+// for every 5 seconds.
+export function SidebarLive({company,person,agents,states,children}:{company:string,person:string,agents:string[],states:Record<string,AgentFaceState>,children:ReactNode}) {
  const [polled,setPolled]=useState<{basis:SidebarNow,now:SidebarNow}|null>(null);
  const basis=useMemo(()=>({agents:states}),[states]);
  const now=polled?.basis===basis?polled.now:basis;
  const ask=useRef<()=>void>(()=>{});
+ const router=useRouter(); const routed=useRef(router);
+ useLayoutEffect(()=>{ routed.current=router; },[router]);
+ const drawn=agentsKey(agents);
+ const redrawn=useRef<{listed:string,answers:number}|null>(null);
+ // A page drawn with other Agents asks again, even for the ones asked for before: that draw may not show them. Only a
+ // draw that lists the same Agents again keeps the guard, so a read that keeps failing is not asked for every 5 seconds.
+ useEffect(()=>{ redrawn.current=null; },[drawn]);
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const redraw=(answer:SidebarNow)=>{
+   if(!answer.agents||typeof answer.agents!=='object') return;
+   const listed=agentsKey(Object.keys(answer.agents));
+   // The Agents drawn again: a later change asks again, even for Agents a failed draw was asked for before.
+   if(listed===drawn) { redrawn.current=null; return; }
+   if(listed===redrawn.current?.listed&&++redrawn.current.answers<redrawEvery) return;
+   redrawn.current={listed,answers:0}; routed.current.refresh();
+  };
   const poll=async()=>{
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) setPolled(was=>kept(was,basis,answer)); }
+     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) { setPolled(was=>kept(was,basis,answer)); redraw(answer); } }
     } catch {}
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }
@@ -64,13 +88,16 @@ export function SidebarLive({company,person,states,children}:{company:string,per
   // question shows its own state without waiting for the next poll.
   const ended=onWatchedRunEnded(()=>ask.current());
   return ()=>{stopped=true;clearTimeout(timer);ask.current=()=>{};ended();};
- },[company,person,basis]);
+ },[company,person,basis,drawn]);
  const refresh=useCallback(()=>ask.current(),[]);
  const [store]=useState(()=>liveStore(now));
  useLayoutEffect(()=>{ store.set(now); },[store,now]);
  const value=useMemo(()=>({store,refresh}),[store,refresh]);
  return <Now value={value}>{children}</Now>;
 }
+
+// The Agents a list names, in one order, to compare one list with another.
+const agentsKey=(agents:string[])=>[...agents].sort().join(' ');
 
 // An answer of the poll keeps what did not change as it was, so a poll that changes nothing draws nothing again, and
 // one Agent's new state leaves the chats as they were: sixteen faces drawn again every 5 seconds made a long task

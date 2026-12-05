@@ -27,6 +27,8 @@ export const appOrigin = originOf();
 export const hermesHostOf = (n = lane) => `127.0.0.${110 + n}`;
 /** Where a lane's app reads the newest gtmworks (scripts/web.sh, #442): a spec starts its fake release source there. */
 export const updateHostOf = (n = lane) => `127.0.0.${120 + n}`;
+/** Where a lane's Plan board Add-on runs (scripts/web.sh, #1366): only the lane's app calls it, through its gate. */
+export const planBoardHostOf = (n = lane) => `127.0.0.${130 + n}`;
 
 // Lane 0's ports by role, as supabase/config.toml sets them. The path is from the repository root: Playwright compiles
 // this file to CommonJS, where import.meta does not exist.

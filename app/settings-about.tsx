@@ -2,6 +2,7 @@ import type { I18n, Language } from '@/lib/i18n.mjs';
 import { installedVersion, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { Head, Label } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
+import { counted } from '@/lib/i18n.mjs';
 
 type Entry=WhatsNewEntry;
 // The newest changes are shown; the earlier ones open from one row below them.
@@ -30,7 +31,7 @@ export function AboutSection({t,language,locale,version,entries}:{t:I18n['t'],la
     <span className="panel-row__meta ab-version">{installed.kind==='source'?t('aboutVersionSource'):<bdi dir="ltr">{installed.name}</bdi>}</span></div></div></section>
   <section className="dp-sec" aria-labelledby="ab-h-new"><Label id="ab-h-new">{t('whatsNew')}</Label>
    <div className="panel-card"><ul className="ab-notes">{entries.slice(0,shownNotes).map(note)}</ul>
-    {older.length>0&&<details className="ab-older"><summary className="panel-row"><span className="panel-row__t od-fill">{t('aboutWhatsNewOlder',older.length)}</span><SettingsIcon name="forward" rtl={language==='ar'} className="ab-older__chev"/></summary>
+    {older.length>0&&<details className="ab-older"><summary className="panel-row"><span className="panel-row__t od-fill">{t(...counted('aboutWhatsNewOlder',older.length))}</span><SettingsIcon name="forward" rtl={language==='ar'} className="ab-older__chev"/></summary>
      <ul className="ab-notes">{older.map(note)}</ul></details>}</div></section>
   <section className="dp-sec" aria-labelledby="ab-h-lic"><Label id="ab-h-lic">{t('aboutLicenses')}</Label>
    <div className="panel-card">{license('/licenses/gtmworks',t('aboutProduct'),t('aboutLicenseMit'))}{license('/licenses/third-party',t('aboutThirdParty'),t('aboutThirdPartyD'))}</div></section>

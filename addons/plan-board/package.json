@@ -1,0 +1,11 @@
+{
+  "name": "gtmworks-plan-board",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The Plan board Add-on: the people's board, served behind gtmworks's gate (ADR 0045).",
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

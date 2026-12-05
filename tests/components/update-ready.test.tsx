@@ -40,7 +40,7 @@ test('an Owner on an older version sees Update ready, with its version, the line
  await expect.element(dialog).toMatchTextContent(/Title 1 Sentence 1\./);
  await expect.element(dialog).toMatchTextContent(/Title 5 Sentence 5\./);
  await expect.element(dialog).not.toMatchTextContent(/Title 6/);
- await expect.element(dialog).toMatchTextContent(/And 2 more improvements and fixes\./);
+ await expect.element(dialog).toMatchTextContent(/And two more improvements and fixes\./);
  await expect.element(screen.getByText('gtmworks update', { exact: true })).toBeVisible();
  await expect.element(screen.getByRole('button', { name: 'Copy the command gtmworks update' })).toBeVisible();
  await expect.element(dialog).toMatchTextContent(/If you didn’t install gtmworks, send this command to whoever did\./);

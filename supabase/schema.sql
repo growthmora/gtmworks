@@ -3074,7 +3074,8 @@ begin
  update public.company_links set used_at=now(),used_by=person where id=link.id;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(link.company_id,person,'person',(select name from public.people where id=person),'member',person,'invite_link_used',
-   jsonb_build_object('label',link.label,'role',link.role,'person_name',(select name from public.people where id=person)),'company_links',nextval('public.company_link_log_seq'),now());
+   jsonb_build_object('label',link.label,'role',link.role,'person_name',(select name from public.people where id=person),'agents',public.invite_link_agents(link.id)),
+   'company_links',nextval('public.company_link_log_seq'),now());
  select c.slug into slug from public.companies c where c.id=link.company_id;
  return slug;
 end $_$;
@@ -5597,6 +5598,20 @@ $$;
 ALTER FUNCTION public.install_update() OWNER TO postgres;
 
 --
+-- Name: invite_link_agents(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.invite_link_agents(link uuid) RETURNS jsonb
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(jsonb_agg(a.id order by a.name,a.id),'[]'::jsonb)
+  from public.company_link_agents l join public.hermes_agents a on a.id=l.agent_id where l.link_id=link;
+$$;
+
+ALTER FUNCTION public.invite_link_agents(link uuid) OWNER TO postgres;
+
+--
 -- Name: invite_link_member(text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6303,20 +6318,23 @@ ALTER FUNCTION public.log_agent_morning(c uuid, agent uuid, old_value text, new_
 CREATE FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $$
+    AS $_$
 begin
  perform public.check_agent_setting(c,agent);
- -- A field this version has no words for is never written, and a row this page writes keeps no text: the field alone.
- if field is null or field not in ('about','voice') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
- if old_value is not null or new_value is not null then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ -- A field this version has no words for is never written, and a row this page writes keeps no text: the field alone,
+ -- except the archive setting, whose two values are off or its days.
+ if field is null or field not in ('about','voice','archive') then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ if field<>'archive' and (old_value is not null or new_value is not null) then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
+ if field='archive' and (old_value is null or new_value is null or old_value !~ '^(off|[0-9]{1,12}(\.[0-9]{1,6})?)$' or new_value !~ '^(off|[1-9][0-9]{0,5})$')
+  then raise exception 'agentSettingInvalid' using errcode='22023'; end if;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),
    'agent',agent,'agent_setting_changed',
    jsonb_strip_nulls(jsonb_build_object(
     'agent_name',(select name from public.hermes_agents where id=agent),
-    'field',field)),
+    'field',field,'old',old_value,'new',new_value)),
    'hermes_agent_audit',nextval('public.agent_log_ids'),now());
-end $$;
+end $_$;
 
 ALTER FUNCTION public.log_agent_setting(c uuid, agent uuid, field text, old_value text, new_value text) OWNER TO postgres;
 
@@ -6930,7 +6948,8 @@ begin
  insert into public.company_link_agents(company_id,link_id,agent_id) select c,made,x from unnest(coalesce(agents,'{}'::uuid[])) x on conflict do nothing;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
   values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select name from public.people where id=auth.uid()),'member','invite_link_made',
-   jsonb_build_object('label',named,'role',link_role,'private','managers'),'company_links',nextval('public.company_link_log_seq'),now());
+   jsonb_build_object('label',named,'role',link_role,'private','managers','agents',public.invite_link_agents(made)),
+   'company_links',nextval('public.company_link_log_seq'),now());
  return made;
 end $_$;
 
@@ -18789,6 +18808,12 @@ GRANT ALL ON FUNCTION public.in_channel(ch uuid) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.install_update() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.install_update() TO authenticated;
+
+--
+-- Name: FUNCTION invite_link_agents(link uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.invite_link_agents(link uuid) FROM PUBLIC;
 
 --
 -- Name: FUNCTION invite_link_member(link_hash text, person uuid); Type: ACL; Schema: public; Owner: postgres
