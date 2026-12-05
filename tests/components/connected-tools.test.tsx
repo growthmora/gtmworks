@@ -118,6 +118,26 @@ test('a read of the tools that fails, with no good read before it, shows the app
 
 // #458: an app that needs a token or a declared field is typed in the apps sheet, not connected from this row; the row
 // stays Connect and no toast says it connected.
+// #1362: the sheet reads its apps as it opens, before the sign-in there ends; the row is read and tested again once it does.
+test('after the Owner signs in on the sheet from a waiting row, the row reads Connected', async () => {
+ let signedIn = false;
+ const reader = { company: 'co-waiting', person: '', language: 'en' };
+ vi.stubGlobal('fetch', (url: string) => Promise.resolve(Response.json(url.includes('&test=') ? { state: signedIn ? 'connected' : 'waiting' }
+  : url.includes('agent=') ? { tools: [{ key: 'meta-ads', name: 'Meta Ads', mark: 'M', state: 'checking', use: 'x' }] } : { apps: [] })));
+ const open = vi.fn(() => { void appsChanged(reader); });
+ try {
+  const screen = await render(<AppsContext.Provider value={{ company: 'co-waiting', person: '', open }}><LanguageProvider language="en">
+   <div className="gw"><div className="details is-open"><ConnectedTools company="co-waiting" agent="ag-1" name="Mona" owner/></div></div>
+  </LanguageProvider></AppsContext.Provider>);
+  await screen.getByRole('button', { name: 'Sign in to Meta Ads' }).click();
+  await expect.poll(() => open.mock.calls.length).toBe(1);
+  await expect.element(screen.getByText('Waits for a sign-in')).toBeVisible();
+  signedIn = true;
+  await appsChanged(reader);
+  await expect.element(screen.getByText('Connected')).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Sign in to Meta Ads' })).not.toBeInTheDocument();
+ } finally { vi.unstubAllGlobals(); }
+});
 test('Connect on a row opens the app\'s page in the sheet when it needs a value typed there', async () => {
  signInToApp.mockReset(); signInToApp.mockResolvedValue({ state: 'manual' }); toast.mockReset();
  const screen = await drawn({ owner: true });

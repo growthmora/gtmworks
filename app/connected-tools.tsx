@@ -33,6 +33,8 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
  // last minute (#770); a failed read keeps that list and is tried again, more slowly each time, and with none to keep it
  // is the apps' "can't be read" line, still tried again.
  const [read,setRead]=useState<AgentToolItem[]|null|undefined>(()=>keptOf(`${company}:${agent}`)); const [reads,setReads]=useState(0);
+ // Each connected app's own test (#770), and a count that asks for them again after a handoff's read (#1362).
+ const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({}); const [retest,setRetest]=useState(0);
  // The apps sheet's store changes after a connect there (#458: a tool that needs a token is connected on its page), so
  // the Agent's tools are read again, and a row left Not connected by that handoff shows what the read says.
  const held=useHeldApps(reader);
@@ -43,7 +45,8 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
    .then(response=>response.ok?response.json():null).then(body=>Array.isArray(body?.tools)?body.tools as AgentToolItem[]:null).catch(()=>null)
    .then(tools=>{
     if(!live) return;
-    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); return; }
+    // A read after a handoff tests its connected apps again: a sign-in on the sheet changes their answer, not their keys.
+    if(tools) { keptTools.set(`${company}:${agent}`,{tools,at:Date.now()}); setRead(tools); if(reads) { setTested({}); setRetest(reads); } return; }
     setRead(now=>now??null);
     failures++; timer=setTimeout(ask,Math.min(2000*2**(failures-1),30000));
    }); };
@@ -51,7 +54,6 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
   return ()=>{ live=false; clearTimeout(timer); };
  },[given,company,agent,reads]);
  // Each connected app's own test (#770): its row reads "Checking…" until its answer, which no other row waits for.
- const [tested,setTested]=useState<Record<string,AgentToolItem['state']>>({});
  const checking=(read??[]).filter(tool=>tool.state==='checking').map(tool=>tool.key).join(',');
  useEffect(()=>{
   if(!checking) return;
@@ -60,10 +62,12 @@ export function ConnectedTools({company,agent,name,owner,tools:given}:{company:s
    .then(response=>response.ok?response.json():null).catch(()=>null)
    .then(body=>{ if(live&&(body?.state==='connected'||body?.state==='waiting'||body?.state==='attention'||body?.state==='unchecked')) setTested(now=>({...now,[key]:body.state})); });
   return ()=>{ live=false; };
- },[checking,company,agent]);
- // Read again only after a handoff to the sheet, once the sheet's store changes; a change made here keeps its own row.
+ },[checking,company,agent,retest]);
+ // Read again only after a handoff to the sheet, on each change of the sheet's store from then on: the sheet reads its
+ // apps as it opens, before the sign-in there ends (#1362), so the first change is not the last. A change made here
+ // keeps its own row.
  const handedOff=useRef(false);
- useEffect(()=>{ if(handedOff.current&&held!==undefined) { handedOff.current=false; setReads(count=>count+1); } },[held]);
+ useEffect(()=>{ if(handedOff.current&&held!==undefined) setReads(count=>count+1); },[held]);
  const tools=given!==undefined?given:read;
  const stateOf=(tool:AgentToolItem):State=>states[tool.key]??(tool.state==='checking'?tested[tool.key]??'checking':tool.state);
  const set=(key:string,state:State)=>setStates(now=>({...now,[key]:state}));
