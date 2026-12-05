@@ -1,6 +1,5 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
-import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -26,16 +25,24 @@ test.beforeAll(async({},testInfo)=>{
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','session-${conversation}')`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-// Ctrl K is heard once the Shell is hydrated: a press before that is lost (#1617).
 async function asPerson(page:Page,email:string,id:string) {
  query(`update public.people set language='en' where id='${id}'`);
  await signIn(page,email,'/c/rs-learning/home');
- await hydrated(page.locator('#btn-search'));
+}
+// The box hears Ctrl K only once its effect has put its listener on the page, and a press before that is lost (#1617).
+// The key opens the box at once, in the listener itself, so the key is pressed again only while the box is still shut:
+// a press that was heard is never undone by a second one.
+async function pressSearchKey(page:Page) {
+ const box=page.getByRole('dialog',{name:'Search'});
+ await expect(async()=>{
+  if(!await box.isVisible()) await page.keyboard.press('Control+k');
+  await expect(box).toBeVisible({timeout:500});
+ }).toPass();
 }
 
 test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and offers them no Administrator setting',async({page})=>{
  await asPerson(page,'reviewer@example.com',contributor);
- await page.keyboard.press('Control+k');
+ await pressSearchKey(page);
  const field=page.getByRole('combobox',{name:'Search'});
  await expect(field).toBeFocused();
  await field.fill('launch week');
@@ -45,7 +52,7 @@ test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and 
  await expect(page).toHaveURL(new RegExp(`/c/rs-learning/conversations/${conversation}$`));
  await expect(page.getByRole('dialog',{name:'Search'})).toBeHidden();
  // The Administrator's settings are not offered to a Contributor, by any word of their names.
- await page.keyboard.press('Control+k');
+ await pressSearchKey(page);
  for(const words of ['backup','tool keys']) {
   await field.fill(words);
   await expect(page.getByRole('status').filter({hasText:`Nothing matches “${words}”`})).toBeAttached();
