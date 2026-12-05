@@ -1170,7 +1170,7 @@ test('the Plan board job builds addons/plan-board for both platforms as ghcr.io/
 });
 
 // Runs the image job's Add-on check with docker and gh replaced: the registry's tag and index, and main's compare.
-function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missing=false}={}) {
+function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missing=false,private:hidden=false}={}) {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-addon-pin-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const output=join(directory,'output');
@@ -1182,15 +1182,19 @@ function addonPin(t,{digest='sha256:'+'c'.repeat(64),index,compare='ahead',missi
  const script=`set -e
 docker() {
  printf '%s\\n' "$*" >> "$STUB/calls"
+ if [[ "$1 $2" == "manifest inspect" ]]; then [[ $3 == *@$DIGEST ]] && docker_manifest; return; fi
  [[ "$1 $2 $3" == "buildx imagetools inspect" ]] || return 1
  if [[ $4 == --raw ]]; then [[ $5 == *@$DIGEST ]] || return 1; cat "$STUB/index"; return; fi
  [[ -z $MISSING ]] || { echo "ERROR: $4: not found" >&2; return 1; }
  printf '{"digest":"%s"}\\n' "$DIGEST"
 }
 gh() { printf '%s\\n' "$*" >> "$STUB/calls"; [[ $2 == */compare/$REVISION...main ]] || return 1; echo "$COMPARE"; }
+# The anonymous read: no credentials of the job's login, and a private package refuses it.
+docker_manifest() { [[ $DOCKER_CONFIG == "$RUNNER_TEMP/no-account" && -z $PRIVATE ]]; }
 ${step.run}`;
  const result=spawnSync('bash',['-c',script],{encoding:'utf8',env:{...process.env,STUB:directory,GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,
-  IMAGE:`ghcr.io/${repository}`,GH_TOKEN:'',DIGEST:digest,REVISION:sha,COMPARE:compare,MISSING:missing?'1':''}});
+  IMAGE:`ghcr.io/${repository}`,GH_TOKEN:'',DIGEST:digest,REVISION:sha,COMPARE:compare,MISSING:missing?'1':'',PRIVATE:hidden?'1':'',
+  RUNNER_TEMP:directory,GITHUB_REPOSITORY_OWNER:repo.split('/')[0],DOCKER_CONFIG:''}});
  const outputs=Object.fromEntries(readFileSync(output,'utf8').split('\n').filter(Boolean).map(line=>line.split(/=(.*)/s).slice(0,2)));
  return {result,outputs,calls:existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):''};
 }
@@ -1215,6 +1219,8 @@ test('a gtmworks release pins the catalogue\'s Plan board Add-on version by dige
  refused('one platform',{index:{manifests:[{platform:{os:'linux',architecture:'amd64'}}],annotations:{'org.opencontainers.image.revision':sha}}},/no single linux\/arm64/);
  refused('no commit',{index:{manifests:['amd64','arm64'].map(architecture=>({platform:{os:'linux',architecture}}))}},/records no commit SHA/);
  refused('not on main',{compare:'diverged'},/not on main \(compare: diverged\)/);
+ // Main's image pins it too, and no install has an account: a package still private stops main as it stops a tag.
+ refused('private',{private:true},/::error::ghcr\.io\/[\w./-]+-plan-board cannot be read without an account\..*packages\/container\/[\w-]+-plan-board\/settings, Change visibility/);
  // Before anything of the release is built or pushed, and handed to the image and the release files.
  const at=id=>image.steps.findIndex(step=>step.id===id);
  assert.ok(at('plan-board')>=0&&at('plan-board')<at('sandbox')&&at('plan-board')<at('build'));

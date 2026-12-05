@@ -2827,7 +2827,7 @@ grep -F "gtmworks already runs from $dir on this machine" "$RUNNER_TEMP/second-d
 [[ ! -e $fresh ]] || fail 'the refused second folder was not created'
 (cd "$dir" && [[ $(cat .install-release) == "$first" ]] && compose ps --status running -q web | grep -q .) || fail 'the first install still runs after the refusal'
 # --version installs that release and not the latest: v0.0.0 into a fresh folder while v0.0.1 is the latest.
-(cd "$dir" && compose down -v) || fail 'remove the one-line install'
+(cd "$dir" && compose --profile addons down -v) || fail 'remove the one-line install'
 remove_engine
 echo '[{"tag_name":"v0.0.0"},{"tag_name":"v0.0.1"}]' > "$releases/releases.json"
 { line --version v0.0.0 --dir "$fresh" || fail 'the one line with --version'; } 2>&1 | tee "$RUNNER_TEMP/one-line-version.log"

@@ -160,7 +160,8 @@ remove_work_disks() {
   done
   rmdir .work-disks 2> /dev/null || true
 }
-remove_install() { compose down -v && remove_engine; }
+# With the addons profile, so an Add-on an install started by name goes with it, whatever Compose's version (#1546).
+remove_install() { compose --profile addons down -v && remove_engine; }
 # Whether a removed install left no Engine behind (#850): no container of an Engine, its sandbox, exit or Screen driver,
 # and no Engine's data volume, so the next install starts on an empty one.
 removed_install_left_nothing() {

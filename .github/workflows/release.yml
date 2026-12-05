@@ -262,6 +262,11 @@ jobs:
           [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "$ref records no commit SHA: $revision"
           status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$revision...main" --jq .status) || fail "cannot compare $revision with main"
           [[ "$status" == ahead || "$status" == identical ]] || fail "$ref was built from $revision, which is not on main (compare: $status)"
+          # Installs pull it with no account, main's as much as a tagged release's: a private package stops here.
+          if ! DOCKER_CONFIG="$RUNNER_TEMP/no-account" docker manifest inspect "$IMAGE-plan-board@$digest" > /dev/null; then
+            settings="https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}-plan-board/settings"
+            fail "$IMAGE-plan-board cannot be read without an account. Its owner sets it to Public once ($settings, Change visibility), then re-runs this workflow's failed jobs."
+          fi
           echo "Plan board Add-on: $ref@$digest, built from $revision"
           echo "image=$ref@$digest" >> "$GITHUB_OUTPUT"
       # The work sandbox image every Company's sandbox runs (#392, ADR 0020), built from its one build file and pushed
