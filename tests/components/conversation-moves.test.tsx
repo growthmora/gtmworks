@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import { createRef, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import { cdp, page, userEvent } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { newBelow, placeOf, keyOf } from '@/lib/conversation-moves';
+import { newBelow, placeOf } from '@/lib/conversation-moves';
+import { TranscriptMoves } from '@/app/conversation-moves';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -81,13 +82,12 @@ test('the prompt in view is the last one past a third of the way down; it is kep
  expect(placeOf([], view(0))).toEqual({ current: null, kept: null, away: true });
 });
 
-test('only messages that landed after the last one the reader had count, never their own and never older pages', () => {
- const m = (id: number, author: 'person' | 'agent') => ({ id, author, body: '', created_at: at(1) });
- const had = [m(1, 'person'), m(2, 'agent')];
- const seen = new Set(had.map(keyOf));
- expect(newBelow(seen, had)).toBe(0);
- expect(newBelow(seen, [m(0, 'agent'), ...had, m(3, 'person'), m(4, 'agent'), m(5, 'agent')])).toBe(2);
- expect(newBelow(seen, [m(9, 'agent')]), 'none of what they had is drawn').toBe(0);
+test('only messages drawn after the last one the reader had count, never their own and never older pages', () => {
+ const m = (key: number, mine = false) => ({ key, mine });
+ const seen = new Set([1, 2]);
+ expect(newBelow(seen, [m(1, true), m(2)])).toBe(0);
+ expect(newBelow(seen, [m(0), m(1, true), m(2), m(3, true), m(4), m(5)])).toBe(2);
+ expect(newBelow(seen, [m(9)]), 'none of what they had is drawn').toBe(0);
 });
 
 for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
@@ -188,7 +188,7 @@ for (const [language, bottom, two, named] of [['en', 'Scroll to bottom', '2 new 
  await expect.element(counted).toHaveTextContent(two);
  expect(view.scrollTop, 'the thread never jumps while it is read').toBe(1000);
  await counted.click();
- await expect.poll(() => view.scrollHeight - view.scrollTop - view.clientHeight).toBeLessThan(2);
+ await expect.poll(() => view.scrollHeight - view.scrollTop - view.clientHeight, { timeout: landing }).toBeLessThan(2);
  await expect.element(counted).not.toBeInTheDocument();
  await expect.element(plain).not.toBeInTheDocument();
 });
@@ -233,4 +233,41 @@ test('under reduced motion a jump lands at once and nothing rings', async () => 
  await screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button').nth(1).click();
  expect(Math.abs(below(view, 20) - pad)).toBeLessThan(1);
  expect(view.querySelector('[data-flash]')).toBeNull();
+});
+
+// During a live Turn the Agent's reply is drawn as its own turn before the Engine stores it: it counts as it starts.
+test('scrolled up during a live Turn, the reply being written counts as a new message, and the count is spoken', async () => {
+ await page.viewport(1440, 800);
+ const box = createRef<HTMLDivElement>();
+ const turn = (key: string, author: 'person' | 'agent') => <li key={key} className="turn" data-author={author} style={{ height: '900px' }}>{key}</li>;
+ const drawn = (live: boolean) => <LanguageProvider language="en"><div className="gw" style={{ height: '800px', display: 'grid' }}>
+  <TranscriptMoves box={box} messages={[]} hasOlder={false} older={async () => false}><div className="transcript" ref={box} style={{ overflowY: 'auto' }}><div className="transcript__col"><ol className="turns">
+   {turn('p1', 'person')}{turn('a1', 'agent')}{turn('p2', 'person')}{live && turn('live', 'agent')}
+  </ol></div></div></TranscriptMoves></div></LanguageProvider>;
+ const screen = await render(drawn(false));
+ const view = box.current!;
+ scrollTo(view, 0);
+ await expect.element(screen.getByRole('button', { name: 'Scroll to bottom', exact: true })).toBeVisible();
+ await screen.rerender(drawn(true));
+ await expect.element(screen.getByRole('button', { name: 'Scroll to bottom, 1 new message' })).toBeVisible();
+ await expect.poll(() => [...screen.container.querySelectorAll('[aria-live]')].map(region => region.textContent)).toContain('1 new message');
+});
+
+test('a rail of forty prompts stays inside the pane, keeps the prompt in view in sight, and its card shows beside the mark under the pointer', async () => {
+ const { screen } = await open(talk(40));
+ const pane = screen.container.querySelector('.transcript-pane')!.getBoundingClientRect();
+ const nav = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' });
+ const rail = nav.element().getBoundingClientRect();
+ expect(rail.top).toBeGreaterThanOrEqual(pane.top);
+ expect(rail.bottom).toBeLessThanOrEqual(pane.bottom);
+ const current = nav.getByRole('button').nth(39);
+ await expect.element(current).toHaveAttribute('aria-current', 'true');
+ const mark = current.element().getBoundingClientRect();
+ expect(mark.top).toBeGreaterThanOrEqual(rail.top);
+ expect(mark.bottom).toBeLessThanOrEqual(rail.bottom + 1);
+ await current.hover();
+ await expect.poll(() => screen.container.querySelector('.rail__card')?.textContent).toMatch(/^\d\d:\d\d.* · 40 of 40Prompt 40: draft part 40 of the plan$/);
+ const at = screen.container.querySelector('.rail__card')!.getBoundingClientRect();
+ expect(Math.abs((at.top + at.bottom) / 2 - (mark.top + mark.bottom) / 2), 'beside its mark').toBeLessThan(2);
+ expect(at.right, 'beside the rail, not over it').toBeLessThanOrEqual(rail.left);
 });

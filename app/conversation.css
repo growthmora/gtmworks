@@ -18,22 +18,22 @@
 .gw .plist__b:active { transform: scale(0.985); }
 
 /* the rail: one mark per prompt; the prompt in view longer, thicker and solid, so it never rests on colour alone */
-.gw .rail { position: absolute; z-index: 4; top: 50%; inset-inline-end: 12px; transform: translateY(-50%); }
-.gw .rail__list { display: flex; flex-direction: column; align-items: flex-end; margin: 0; padding: 6px 0; list-style: none; }
-.gw .rail__i { position: relative; display: flex; }
+.gw .rail { position: absolute; z-index: 4; top: 50%; inset-inline-end: 12px; transform: translateY(-50%); display: flex; flex-direction: column; max-height: calc(100% - 2 * var(--gw-head-h)); }
+/* a Conversation of many prompts scrolls its marks in their own column, which never runs past the pane */
+.gw .rail__list { position: relative; display: flex; flex-direction: column; align-items: flex-end; min-height: 0; margin: 0; padding: 6px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; list-style: none; }
+.gw .rail__list::-webkit-scrollbar { display: none; }
+.gw .rail__i { display: flex; flex: none; }
 .gw .rail__m { display: flex; align-items: center; justify-content: flex-end; width: 36px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--gw-r-xs); background: none; }
 .gw .rail__tick { display: block; width: 10px; height: 2px; border-radius: var(--gw-r-full); background: var(--gw-text-4); transition: width var(--gw-dur-fast) var(--gw-ease-out), background-color var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .rail__m.is-cur .rail__tick { width: 22px; height: 3px; background: var(--gw-text-1); }
 @media (hover: hover) { .gw .rail__m:hover:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); } }
 .gw .rail__m:focus-visible:not(.is-cur) .rail__tick { width: 16px; background: var(--gw-text-2); }
-/* its card opens into the free space beside the rail, never over the column */
+/* its card opens beside the mark under the pointer or the keyboard, into the free space beside the rail, never over the column */
 .gw .rail__card {
-  display: none; position: absolute; top: 50%; inset-inline-end: calc(100% + 6px); transform: translateY(-50%); width: 248px; gap: 2px; padding: 8px 12px;
+  display: grid; position: absolute; inset-inline-end: calc(100% + 6px); transform: translateY(-50%); width: 248px; gap: 2px; padding: 8px 12px;
   border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover);
   text-align: start; pointer-events: none; animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .rail__m:focus-visible + .rail__card { display: grid; }
-@media (hover: hover) { .gw .rail__i:hover > .rail__card { display: grid; } }
 .gw .rail__when { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
 .gw .rail__txt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); }
 /* where a jump lands: the prompt's bubble rings briefly */
@@ -99,6 +99,8 @@
   .gw .moves-prompts::before { content: ""; position: absolute; inset: -4px; }
   .gw .moves-prompts .gw-icon { width: 18px; height: 18px; }
   .gw .kept-wrap { inset-inline: 12px; }
+  .gw .kept { position: relative; }
+  .gw .kept::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .tobot::before { content: ""; position: absolute; inset: -4px; }
   .gw .tobot--n { height: 40px; }
   .gw .tobot--n::before { inset: -2px 0; }

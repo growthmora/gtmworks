@@ -4,12 +4,14 @@
 
 // A prompt is a message the person sent, by the id it is drawn with (`data-prompt` on its turn).
 export type Prompt={id:number,body:string,file?:string,at:string};
-type Drawn={id:number,author:string,body:string,created_at:string,kind?:string,files?:{name?:string}[]};
+export type Drawn={id:number,author:string,body:string,created_at:string,kind?:string,files?:{name?:string}[]};
 
 // The rail shows once the Conversation holds four prompts or more; a shorter one has none.
 export const railFrom=4;
 // "Scroll to bottom" shows once the reader is more than this far from the end.
 const awayFrom=240;
+// Within this of the end the reader is at the end: nothing is left under the kept prompt to read.
+const atEnd=24;
 
 export function promptsOf(messages:readonly Drawn[]):Prompt[] {
  return messages.filter(message=>message.author==='person').map(message=>({id:message.id,body:message.body,file:message.files?.[0]?.name,at:message.created_at}));
@@ -32,18 +34,16 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
  const line=view.scrollTop+view.clientHeight/3;
  const at=prompts.findLast(prompt=>prompt.top<=line)??prompts[0];
  const current=at?.id??null;
- const kept=at&&at.bottom<view.scrollTop+view.head&&fromEnd>24?at.id:null;
+ const kept=at&&at.bottom<view.scrollTop+view.head&&fromEnd>atEnd?at.id:null;
  return {current,kept,away:fromEnd>awayFrom};
 }
 
-// A drawn message's key, the same across reads of one session.
-export const keyOf=(message:Drawn)=>`${message.author}:${message.kind??''}:${message.id}`;
-
-// The messages that landed below since the reader went away from the end (`seen`: the keys drawn then): those after the
-// last one they had, so older pages read above never count, and none of the person's own.
-export function newBelow(seen:ReadonlySet<string>,messages:readonly Drawn[]) {
- const last=messages.findLastIndex(message=>seen.has(keyOf(message)));
+// The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a
+// running Turn included: those after the last one they had, so older pages read above never count, and none of the
+// person's own (`mine`).
+export function newBelow<Key>(seen:ReadonlySet<Key>,drawn:readonly {key:Key,mine:boolean}[]) {
+ const last=drawn.findLastIndex(each=>seen.has(each.key));
  // Nothing they had is drawn any more (another Conversation's read): nothing is new below it.
  if(last<0) return 0;
- return messages.slice(last+1).filter(message=>message.author!=='person'&&!seen.has(keyOf(message))).length;
+ return drawn.slice(last+1).filter(each=>!each.mine&&!seen.has(each.key)).length;
 }

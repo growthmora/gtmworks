@@ -5,7 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { clockOf, useZone } from '@/app/agent-made';
 import { useConversationText } from '@/app/conversation-thread';
 import { prefersReducedMotion } from '@/lib/motion';
-import { firstLine, keyOf, newBelow, placeOf, promptsOf, railFrom, type Place, type Prompt } from '@/lib/conversation-moves';
+import { firstLine, newBelow, placeOf, promptsOf, railFrom, type Drawn, type Place, type Prompt } from '@/lib/conversation-moves';
 
 // Moving inside a long Conversation (#1480; design-reference-conversation/7-conversations-list.html, "The long
 // Conversation"), around the transcript it is given:
@@ -17,17 +17,24 @@ import { firstLine, keyOf, newBelow, placeOf, promptsOf, railFrom, type Place, t
 //   since they went. The transcript itself never moves them while they read (conversation.tsx keeps them where they are).
 // Pressing the oldest prompt read so far, or the up arrow on its mark, reads the messages before it (`older`), so the
 // prompts before it join the rail; the prompt pressed stays where it landed.
-type Drawn=Parameters<typeof promptsOf>[0][number];
+// What scrolls, and where it lands: under reduced motion it is there at once.
+const glide=():ScrollBehavior=>prefersReducedMotion()?'auto':'smooth';
 export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefObject<HTMLDivElement|null>,messages:readonly Drawn[],hasOlder:boolean,older:()=>Promise<boolean>,children:ReactNode}) {
  const {c}=useConversationText(); const {language}=useI18n(); const zone=useZone();
  const prompts=useMemo(()=>promptsOf(messages),[messages]);
  const [place,setPlace]=useState<Place>({current:null,kept:null,away:false});
- // The messages drawn when the reader went away from the end: what came after them is new.
- const [seen,setSeen]=useState<ReadonlySet<string>|null>(null);
+ // What the transcript drew when the reader went away from the end, and how many messages it drew below since: its own
+ // turns, so a running Turn's live reply counts as it starts.
+ const seen=useRef<ReadonlySet<Element>|null>(null);
+ const [fresh,setFresh]=useState(0);
  const [said,setSaid]=useState('');
  const [sheet,setSheet]=useState(false);
+ // The mark whose card shows: under the pointer, or reached with the keyboard.
+ const [hint,setHint]=useState<{id:number,at:number}|null>(null);
+ const list=useRef<HTMLOListElement>(null); const sighted=useRef<number|null>(null);
  const rail=prompts.length>=railFrom;
  const time=(prompt:Prompt)=>clockOf(prompt.at,language,zone,'2-digit');
+ const promptAt=(id:number)=>box.current?.querySelector<HTMLElement>(`[data-prompt="${id}"]`)??null;
 
  // Where the reader is, measured once a frame at most, on a scroll and whenever the transcript's content changes size.
  const measure=()=>{
@@ -40,7 +47,17 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   const head=parseFloat(getComputedStyle(view).getPropertyValue('--gw-head-h'))||0;
   const now=placeOf(boxes,{scrollTop:view.scrollTop,clientHeight:view.clientHeight,scrollHeight:view.scrollHeight,head});
   setPlace(was=>was.current===now.current&&was.kept===now.kept&&was.away===now.away?was:now);
-  setSeen(was=>now.away?was??new Set(messages.map(keyOf)):null);
+  // The rail of a long Conversation scrolls in its own column: a new prompt in view brings its mark into sight.
+  const column=list.current, mark=column?.querySelector<HTMLElement>(`[data-to="${now.current}"]`);
+  if(column&&mark&&sighted.current!==now.current) {
+   sighted.current=now.current;
+   if(mark.offsetTop<column.scrollTop) column.scrollTop=mark.offsetTop;
+   else if(mark.offsetTop+mark.offsetHeight>column.scrollTop+column.clientHeight) column.scrollTop=mark.offsetTop+mark.offsetHeight-column.clientHeight;
+  }
+  const turns=[...view.querySelectorAll<HTMLElement>('.turns > li')];
+  if(!now.away) seen.current=null;
+  else seen.current??=new Set(turns);
+  setFresh(seen.current?newBelow(seen.current,turns.map(turn=>({key:turn,mine:turn.dataset.author==='person'}))):0);
  };
  // The page's newest measure and landing, for the listeners and frames that outlive a render.
  const latest=useRef<{measure:()=>void,land:(id:number)=>void}>({measure,land:()=>{}});
@@ -54,18 +71,17 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   soon();
   return ()=>{ view.removeEventListener('scroll',soon); sized.disconnect(); cancelAnimationFrame(asked); };
  },[box]);
-
  // A jump that waits for the messages before the oldest prompt: it lands once they are drawn and the transcript has kept
  // the reader's place (conversation.tsx's own layout effect, which runs after this one).
  const waiting=useRef<{id:number,drawn:number}|null>(null);
  const land=(id:number)=>{
-  const view=box.current; const element=view?.querySelector<HTMLElement>(`[data-prompt="${id}"]`);
+  const view=box.current; const element=promptAt(id);
   if(!view||!element) return;
   const top=view.scrollTop+element.getBoundingClientRect().top-view.getBoundingClientRect().top-parseFloat(getComputedStyle(view).paddingTop);
-  const still=prefersReducedMotion();
-  view.scrollTo({top:Math.max(0,top),behavior:still?'auto':'smooth'});
+  const behavior=glide();
+  view.scrollTo({top:Math.max(0,top),behavior});
   // Its bubble rings where it lands, once (the animation's own end takes the mark away).
-  if(!still) {
+  if(behavior==='smooth') {
    delete element.dataset.flash; void element.offsetWidth; element.dataset.flash='';
    element.addEventListener('animationend',()=>{ delete element.dataset.flash; },{once:true});
   }
@@ -87,10 +103,9 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
 
  const toBottom=()=>{
   const view=box.current; if(!view) return;
-  view.scrollTo({top:view.scrollHeight,behavior:prefersReducedMotion()?'auto':'smooth'});
-  setSeen(null);
+  view.scrollTo({top:view.scrollHeight,behavior:glide()});
+  seen.current=null; setFresh(0);
  };
- const fresh=place.away&&seen?newBelow(seen,messages):0;
 
  // The arrow keys, Home and End move between the marks of the rail or the rows of the sheet; up from the oldest reads the
  // messages before it.
@@ -103,36 +118,49 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   const next=event.key==='Home'?0:event.key==='End'?items.length-1:Math.min(items.length-1,Math.max(0,at+(event.key==='ArrowDown'?1:-1)));
   items[next].focus();
  };
+ // A mark's card sits beside it, outside the rail's own scrolling column, so it is never cut off.
+ const show=(id:number,mark:HTMLElement)=>{
+  const nav=mark.closest('.rail'); if(!nav) return;
+  const box=mark.getBoundingClientRect();
+  setHint({id,at:box.top+box.height/2-nav.getBoundingClientRect().top});
+ };
 
  // Pressing the kept line goes back up to its prompt; the keyboard goes to that prompt's mark, or to the prompt itself
- // where no rail is drawn (a phone, a short Conversation).
- const markOf=(id:number)=>box.current?.parentElement?.querySelector<HTMLElement>(`.rail__m[data-to="${id}"]`);
+ // where no rail is drawn (a phone, a short Conversation), until it leaves it.
  const back=(id:number)=>{
   jump(id);
-  const mark=markOf(id);
+  const mark=list.current?.querySelector<HTMLElement>(`.rail__m[data-to="${id}"]`);
   if(mark?.offsetParent) { mark.focus(); return; }
-  const prompt=box.current?.querySelector<HTMLElement>(`[data-prompt="${id}"]`);
-  if(prompt) { prompt.tabIndex=-1; prompt.focus({preventScroll:true}); }
+  const prompt=promptAt(id);
+  if(!prompt) return;
+  prompt.tabIndex=-1; prompt.focus({preventScroll:true});
+  prompt.addEventListener('blur',()=>prompt.removeAttribute('tabindex'),{once:true});
  };
 
  const kept=place.kept!==null?prompts.find(prompt=>prompt.id===place.kept):undefined;
  const total=prompts.length;
- const label=(prompt:Prompt,index:number)=>c('movesMark',index+1,total,time(prompt),firstLine(prompt));
+ const hinted=hint&&prompts.findIndex(prompt=>prompt.id===hint.id);
+ const below=fresh?c(fresh===1?'movesNewOne':'movesNewMany',fresh):'';
  return <div className={`transcript-pane${rail?' has-rail':''}`}>
   {children}
   {rail&&<button type="button" className="circle-btn moves-prompts" aria-label={c('movesPrompts')} aria-haspopup="dialog" aria-expanded={sheet} onClick={()=>setSheet(true)}><ShellIcon name="prompts"/></button>}
-  {rail&&<nav className="rail" aria-label={c('movesRail')}><ol className="rail__list" onKeyDown={event=>moveIn(event,'.rail__m')}>{prompts.map((prompt,index)=>{
+  {rail&&<nav className="rail" aria-label={c('movesRail')}><ol ref={list} className="rail__list" onKeyDown={event=>moveIn(event,'.rail__m')} onScroll={()=>setHint(null)}>{prompts.map((prompt,index)=>{
    const current=prompt.id===place.current;
-   return <li key={prompt.id} className="rail__i"><button type="button" className={`rail__m${current?' is-cur':''}`} data-to={prompt.id} aria-current={current?'true':undefined} aria-label={label(prompt,index)} onClick={()=>jump(prompt.id)}><span className="rail__tick"/></button>
-    <span className="rail__card" aria-hidden="true"><span className="rail__when">{c('movesCardWhen',time(prompt),index+1,total)}</span><bdi className="rail__txt" dir="auto">{firstLine(prompt)}</bdi></span></li>;
-  })}</ol></nav>}
+   return <li key={prompt.id} className="rail__i"><button type="button" className={`rail__m${current?' is-cur':''}`} data-to={prompt.id} aria-current={current?'true':undefined}
+    aria-label={c('movesMark',index+1,total,time(prompt),firstLine(prompt))} onClick={()=>jump(prompt.id)}
+    onPointerEnter={event=>{ if(event.pointerType==='mouse') show(prompt.id,event.currentTarget); }} onPointerLeave={()=>setHint(null)}
+    onFocus={event=>{ if(event.currentTarget.matches(':focus-visible')) show(prompt.id,event.currentTarget); }} onBlur={()=>setHint(null)}><span className="rail__tick"/></button></li>;
+  })}</ol>
+   {hint&&hinted!==null&&hinted>=0&&<span className="rail__card" style={{top:hint.at}} aria-hidden="true"><span className="rail__when">{c('movesCardWhen',time(prompts[hinted]),hinted+1,total)}</span><bdi className="rail__txt" dir="auto">{firstLine(prompts[hinted])}</bdi></span>}</nav>}
   {kept&&<div className="kept-wrap"><button type="button" className="kept" aria-label={c('movesKeptLabel',time(kept),firstLine(kept))} onClick={()=>back(kept.id)}>
    <ShellIcon name="up"/><span className="kept__who">{c('movesKept',time(kept))}</span><bdi className="kept__t" dir="auto">{firstLine(kept)}</bdi></button></div>}
   {place.away&&(fresh
-   ?<button type="button" className="tobot tobot--n" aria-label={c('movesBottomNew',c(fresh===1?'movesNewOne':'movesNewMany',fresh))} onClick={toBottom}><ShellIcon name="arrowDown"/><span>{c(fresh===1?'movesNewOne':'movesNewMany',fresh)}</span></button>
+   ?<button type="button" className="tobot tobot--n" aria-label={c('movesBottomNew',below)} onClick={toBottom}><ShellIcon name="arrowDown"/><span>{below}</span></button>
    :<button type="button" className="tobot" aria-label={c('movesBottom')} title={c('movesBottom')} onClick={toBottom}><ShellIcon name="arrowDown"/></button>)}
   {sheet&&<PromptSheet prompts={prompts} current={place.current} time={time} close={()=>setSheet(false)} go={jump} keys={event=>moveIn(event,'.plist__b')}/>}
+  {/* What a jump reached, and the count of messages that landed below, spoken. */}
   <p className="sr-only" aria-live="polite">{said}</p>
+  <p className="sr-only" aria-live="polite">{place.away?below:''}</p>
  </div>;
 }
 
