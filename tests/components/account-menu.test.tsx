@@ -247,3 +247,21 @@ test('a menu drawn again for the page it was kept open for does not rise a secon
  await userEvent.keyboard('{Escape}');
  await expect.element(again.getByRole('menu')).not.toBeInTheDocument();
 });
+
+// #1481: Your voice sits under Settings for everyone with a box, in English and Arabic; with no address (a Viewer) it is
+// not drawn.
+for (const [language, button, name, description, settings] of [['en', 'Account menu', 'Your voice', 'Dictation and live voice', 'Settings'], ['ar', 'قائمة الحساب', 'صوتك', 'الإملاء والكلام المباشر', 'الإعدادات']] as const) test(`in ${language} the menu opens Your voice right under Settings`, async () => {
+ const screen = await menu(language, { voiceHref: '/c/rs-learning/settings?section=your-voice' });
+ await screen.getByRole('button', { name: button }).click();
+ const links = () => [...screen.container.ownerDocument.querySelectorAll<HTMLAnchorElement>('a.menu__item')];
+ await expect.poll(() => links().length).toBeGreaterThan(1);
+ const voice = links().find(link => link.getAttribute('href') === '/c/rs-learning/settings?section=your-voice')!;
+ expect(voice.textContent).toBe(`${name}${description}`);
+ expect(links()[links().indexOf(voice) - 1].textContent).toContain(settings);
+});
+test('without its address the menu draws no Your voice', async () => {
+ const viewer = await menu('en');
+ await viewer.getByRole('button', { name: 'Account menu' }).click();
+ await expect.element(viewer.getByRole('menuitem', { name: /^Settings/ })).toBeVisible();
+ expect(viewer.getByRole('menuitem', { name: /^Your voice/ }).elements()).toHaveLength(0);
+});

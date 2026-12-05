@@ -120,3 +120,75 @@ test('a page drawn before a Run was read is read again with the same choices, an
  await expect.element(screen.getByText('Waiting on you', { exact: true }), { timeout: 5000 }).toBeVisible();
  expect(listPage).toHaveBeenCalledWith(company, 'current', expect.objectContaining({ sort: 'updated' }), null);
 });
+
+test('a list extended with Show more keeps its rows when its Runs are read again (#1601)', async () => {
+ // The server's first page holds two rows and its Runs are not read yet; every read of the first page holds two rows too.
+ const firstTwo = (): ConversationPage => { const whole = pageOf({}); return { ...whole, items: whole.items.slice(0, 2), next: { id: 'cv-stock', at: list[1].at, created: list[1].created, tokens: list[1].tokens, archived: false }, settling: true }; };
+ // Read again, the emails Conversation's Run is found waiting on Nour.
+ const readAgain = (): ConversationPage => { const page = firstTwo(); return { ...page, items: page.items.map(item => item.id === 'cv-emails' ? { ...item, status: 'waiting' as const } : item) }; };
+ // The second page, read again, finds the brewing reel's Run waiting too.
+ let laterReads = 0;
+ const later = (): ConversationPage => { const rest = pageOf({}).items.slice(2); return { ...pageOf({}), next: null, settling: true, items: laterReads++ ? rest.map(item => item.id === 'cv-reel' ? { ...item, status: 'waiting' as const } : item) : rest }; };
+ listPage.mockImplementation(async (_company, _tab, _asked, after) => after ? later() : readAgain());
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations slug="saltmarsh" company={company} person="p-nour" tab="current" counts={{ current: 4, archived: 0 }} first={firstTwo()} conversationListPage={listPage}/></main></div></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Show more' }).click();
+ await vi.waitFor(() => expect(titles()).toHaveLength(4));
+ // The list is read again a moment later as far as it reached: every row, the ones Show more brought too, takes its status.
+ await vi.waitFor(() => expect(screen.getByText('Waiting on you', { exact: true }).all()).toHaveLength(3), { timeout: 5000 });
+ expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
+});
+
+test('each server page taken in while filters are on asks again, so the newest read lands (#1601)', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('dialog', { name: 'Filter conversations' }).getByRole('checkbox', { name: /Juno/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ // Two archives elsewhere refresh the server's page twice while the first read of it is still out.
+ let answer: (page: ConversationPage) => void = () => {};
+ const answers: ((page: ConversationPage) => void)[] = [];
+ listPage.mockImplementation(() => new Promise<ConversationPage>(done => { answers.push(done); answer = done; }));
+ await screen.rerender(tree('p-nour', 'first'));
+ await vi.waitFor(() => expect(answers).toHaveLength(1));
+ await screen.rerender(tree('p-nour', 'first'));
+ await vi.waitFor(() => expect(answers).toHaveLength(2));
+ const { items, ...view } = pageOf({ agents: ['a-juno'] });
+ answer({ ...view, items: items.filter(item => item.id === 'cv-shelf') });
+ await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
+});
+
+// A server two rows to a page over `rows`, its Runs still being read; `rows` can change between reads.
+const twoAPage = (rows: typeof list): ListPageReader => async (_company, tab, asked, after) => {
+ const { items, ...view } = conversationViewPage(rows, { ...asked, show: tab }, after, 2);
+ return { ...view, settling: true, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+};
+const extendedUnder = async (rows: typeof list) => {
+ listPage.mockImplementation(twoAPage(rows));
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ await panel.getByRole('checkbox', { name: /Running/ }).click();
+ await panel.getByRole('checkbox', { name: /Idle/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('button', { name: 'Show more' }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Shelf photos', 'The brewing reel']));
+ return screen;
+};
+
+test('a list extended with Show more, read again, drops a row that left its status filter (#1612)', async () => {
+ const rows = list.map(row => ({ ...row }));
+ await extendedUnder(rows);
+ // Meanwhile the emails Run stops for Nour: it no longer matches Running or Idle.
+ rows[0].status = 'waiting';
+ await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos', 'The brewing reel']), { timeout: 5000 });
+});
+
+test('a list extended with Show more, read again after a Conversation sorts ahead, keeps the row it moved down (#1612)', async () => {
+ const rows = list.map(row => ({ ...row }));
+ const screen = await extendedUnder(rows);
+ rows.unshift(chat('cv-new', 'Ramadan teaser', mira, 1, 1, 300, 'running'));
+ // Read again page by page as far as the list reached, whole pages: the row moved to fourth is still shown, once.
+ await vi.waitFor(() => expect(titles()).toEqual(['Ramadan teaser', 'Launch-week emails', 'Shelf photos', 'The brewing reel']), { timeout: 5000 });
+ await expect.element(screen.getByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+});

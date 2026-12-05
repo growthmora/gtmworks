@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 // #160: voice dictation. The browser records with the microphone, the route sends that one recording to the Engine for
 // the Agent's own profile, and the words land in the composer. A Contributor may dictate only for an Agent they see in
 // their own Company: a hidden Agent and another Company are not found. The component tests cover hold, click, Escape,
-// the cross, 60 seconds, send and reduced motion; this drives the real browser microphone (a fake device) once.
+// the cross, the longest recording, send and reduced motion; this drives the real browser microphone (a fake device)
+// by a hold and by the shortcut (#1481).
 test.use({ permissions: ['microphone'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
 const query = (sql: string) => execFileSync('npx', ['--no-install', 'supabase', 'db', 'query', sql, '-o', 'json', '--agent', 'no'], { encoding: 'utf8' });
@@ -46,6 +47,76 @@ test('a Member holds the microphone and the Engine\'s words land in the composer
  await expect(box).toHaveValue('Plan: Draft the launch note');
  await expect(box).toBeFocused();
  expect(fake.settings.transcriptions.length).toBeGreaterThan(0);
+});
+
+// #1481: Ctrl+Shift+Space starts dictation in the box that holds the focus and stops it, and the longest recording is the
+// Agent profile's own `voice.max_recording_seconds`, which the route answers with the listening language.
+test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route answers the profile\'s longest recording', async ({ page }) => {
+ const profile = `co-${company.replaceAll('-', '')}`;
+ if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
+ fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
+ const box = page.getByRole('textbox', { name: 'Message' });
+ await box.fill('Plan:');
+ await box.focus();
+ const heard = fake.settings.transcriptions.length;
+ // The box reads the Agent's listening language and longest recording as the recording starts.
+ const read = page.waitForResponse(response => response.url().includes('/api/dictation?') && response.request().method() === 'GET');
+ await page.keyboard.press('Control+Shift+Space');
+ const answer = await read;
+ expect(answer.status()).toBe(200);
+ expect((await answer.json()).limit).toBe(45);
+ await expect(page.locator('.composer.is-rec')).toBeVisible();
+ await expect(page.locator('.wave__hint')).toContainText('Ctrl+Shift+Space to finish');
+ // A second of sound, so the recorder has something to hand over.
+ await expect(page.locator('.composer__rec')).toContainText('0:01');
+ await page.keyboard.press('Control+Shift+Space');
+ await expect(box).toHaveValue('Plan: Draft the launch note');
+ await expect(box).toBeFocused();
+ expect(fake.settings.transcriptions.length).toBeGreaterThan(heard);
+});
+
+// #1481: a Member's own longest recording, chosen on Your voice, is their override on their own row (Omar, 2026-12-05):
+// their dictation stops at it, a Contributor's still at the Agent profile's, and the shared profile keeps its own value.
+test('a Member\'s own longest recording governs their dictation alone, and never reaches the Agent\'s profile', async ({ page, browser }) => {
+ const profile = `co-${company.replaceAll('-', '')}`;
+ if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
+ fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
+ await signIn(page, 'omar@example.com', '/c/rs-learning/settings?section=your-voice');
+ await page.getByRole('combobox', { name: 'Longest recording' }).selectOption('30');
+ await expect(page.getByText('Saved: recordings stop at 30 seconds')).toBeVisible();
+ await page.getByRole('radio', { name: '1.5s' }).click();
+ await expect(page.getByText('Saved: your turn ends after a 1.5s pause')).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('combobox', { name: 'Longest recording' })).toHaveValue('30');
+ await expect(page.getByRole('radio', { name: '1.5s' })).toHaveAttribute('aria-checked', 'true');
+ const limitOf = async (on: typeof page) => {
+  await on.goto('/c/rs-learning/chat');
+  const box = on.getByRole('textbox', { name: 'Message' });
+  await box.focus();
+  const read = on.waitForResponse(response => response.url().includes('/api/dictation?') && response.request().method() === 'GET');
+  await on.keyboard.press('Control+Shift+Space');
+  const limit = (await (await read).json()).limit;
+  await on.keyboard.press('Escape');
+  await expect(on.locator('.composer.is-rec')).toHaveCount(0);
+  return limit;
+ };
+ expect(await limitOf(page)).toBe(30);
+ // The Company's one Agent is hidden; the Contributor is let see it for this test, then not, as the next test needs.
+ const reviewerId = '20000000-0000-0000-0000-000000000003';
+ const grant = `select company_id, '${reviewerId}'::uuid, id from public.hermes_agents where company_id='${company}' and name='Hidden writer'`;
+ query(`insert into public.member_agent_access(company_id,person_id,agent_id) ${grant}`);
+ try {
+  const other = await browser.newContext({ permissions: ['microphone'] });
+  const reviewer = await other.newPage();
+  await signIn(reviewer, 'reviewer@example.com', '/c/rs-learning/chat');
+  expect(await limitOf(reviewer)).toBe(45);
+  await other.close();
+ } finally {
+  query(`delete from public.member_agent_access where company_id='${company}' and person_id='${reviewerId}'`);
+ }
+ expect(fake.settings.profiles.get(profile)!.config.voice).toEqual({ max_recording_seconds: 45 });
+ expect(JSON.parse(query(`select voice_longest_recording, voice_turn_end::text from public.people where id=(select id from auth.users where email='omar@example.com')`))).toEqual([{ voice_longest_recording: 30, voice_turn_end: '1.5' }]);
 });
 
 test('a Contributor cannot transcribe for a hidden Agent or in another Company', async ({ page }) => {

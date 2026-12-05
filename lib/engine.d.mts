@@ -65,8 +65,9 @@ export type ProfileApps={state:'found',apps:{key:string,state:import('./app-cata
 // One recording as text (#160): the transcript, or why there is none. `unavailable` is the engine saying it has no
 // speech-to-text provider to use; an empty transcript is silence, not an error.
 export type Transcription={state:'transcribed',text:string}|{state:'unavailable'|'refused'|'unreachable'|'failed'};
-// The language an Agent's profile listens in (`stt.language`); null when the profile detects it itself.
-export type DictationSettings={state:'found',language:string|null}|{state:'refused'|'unreachable'|'failed',language:null};
+// The language an Agent's profile listens in (`stt.language`; null when the profile detects it itself), and the longest recording
+// it takes in seconds (`voice.max_recording_seconds`, the Engine's 120 when unset or unread; #1481).
+export type DictationSettings={state:'found',language:string|null,limit:number}|{state:'refused'|'unreachable'|'failed',language:null,limit:number};
 export type ProviderKeys={state:'found',keys:import('./engine/providers.mjs').ProviderKey[]}|{state:'refused'|'unreachable'|'failed',keys:null};
 // An Agent's memory (#350), read from its own profile: its notes, each with the Engine's id and its text, never a skill.
 export type MemoryNote={id:string,text:string};

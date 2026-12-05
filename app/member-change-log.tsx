@@ -7,7 +7,7 @@ export type MemberAudit={id:number,action:string,created_at:string,actor_id:stri
 type T=Awaited<ReturnType<typeof getI18n>>['t'];
 
 const roles=new Set<string>(roleOrder);
-const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess'};
+const actions:Record<string,string>={INSERT:'addedAMember',DELETE:'removedAMember',GRANT_AGENT:'grantedAgentAccess',REVOKE_AGENT:'revokedAgentAccess',SHOW_AGENT:'showedAnAgent',HIDE_AGENT:'hidAnAgent'};
 // A Member's Role in its own words; the legacy agent_role key (spec #695) is shown as it was stored.
 function value(key:'role'|'agent_role',field:unknown,t:T) {
  if(key==='role') return roles.has(String(field))?t(String(field)):'—';
@@ -15,6 +15,8 @@ function value(key:'role'|'agent_role',field:unknown,t:T) {
 }
 // What one change of a Member's row changed: their Role, or an old Agent role (spec #695).
 function changed(entry:MemberAudit,t:T) {
+ // Which Agent a Member was shown or had hidden (#1354); the line reads only where that Agent is shown to the reader.
+ if(entry.action==='SHOW_AGENT'||entry.action==='HIDE_AGENT') return String((entry.after_data??entry.before_data)?.agent_name??'');
  if(entry.action!=='UPDATE') return '';
  return (Object.entries({role:t('role'),agent_role:t('agentRole')}) as ['role'|'agent_role',string][])
   .filter(([key])=>entry.before_data?.[key]!==entry.after_data?.[key])

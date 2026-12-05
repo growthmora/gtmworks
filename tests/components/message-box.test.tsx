@@ -540,12 +540,12 @@ const mic = (deny = false) => {
  vi.stubGlobal('MediaRecorder', FakeRecorder);
  return { getUserMedia, track };
 };
-type DictationReply = { text?: string, state?: string, language?: string | null, deferred?: boolean, owner?: boolean, slug?: string };
+type DictationReply = { text?: string, state?: string, language?: string | null, limit?: number, deferred?: boolean, owner?: boolean, slug?: string };
 const dictate = (reply: DictationReply = {}) => {
  const calls: { url: string, body: Record<string, unknown> }[] = [];
  let finish: (value: Response) => void = () => {};
  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-  if (init?.method !== 'POST') return Response.json(reply.language === null ? {} : { language: reply.language ?? 'en' });
+  if (init?.method !== 'POST') return Response.json({ ...(reply.language === null ? {} : { language: reply.language ?? 'en' }), ...(reply.limit === undefined ? {} : { limit: reply.limit }) });
   calls.push({ url, body: JSON.parse(String(init.body)) });
   if (reply.deferred) return new Promise<Response>(resolve => { finish = resolve; });
   return Response.json(reply.state ? { state: reply.state, ...(reply.owner === undefined ? {} : { owner: reply.owner, slug: reply.slug }) } : { text: reply.text ?? '' });
@@ -591,7 +591,7 @@ test('holding the microphone longer than 400 ms records until release and keeps 
  await act(async () => { await vi.advanceTimersByTimeAsync(140); });
  expect(bars()).not.toEqual(moving);
  await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('aria-pressed', 'true');
- await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('title', 'Finish recording');
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('title', 'Finish recording · Ctrl+Shift+Space');
  await expect.element(screen.getByRole('button', { name: 'Cancel recording' })).toBeVisible();
  expect(screen.container.querySelector('.rec-dot')).not.toBeNull();
  expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:00');
@@ -783,15 +783,165 @@ test('with no listening language read the dictation hint leaves it and its separ
  expect(screen.container.querySelector('.wave__hint')?.textContent).not.toContain('· ·');
 });
 
-test('recording stops by itself at 60 seconds and keeps the words', async () => {
+test('recording stops by itself at the Engine\'s 120 seconds when the profile names no limit, and keeps the words', async () => {
  vi.useFakeTimers(); mic(); const engine = dictate({ text: 'the long thought' });
  const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
  await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
- await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+ await act(async () => { await vi.advanceTimersByTimeAsync(119_000); });
+ expect(engine.calls).toHaveLength(0);
+ await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
  await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
  await expect.poll(() => engine.calls.length).toBe(1);
  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('the long thought');
  await expect.element(screen.getByRole('button', { name: 'Voice dictation: hold and talk, or click once to start' })).toBeVisible();
+});
+
+// #1481: the longest recording is the Agent profile's own `voice.max_recording_seconds`, read with the language.
+test('recording stops by itself at the profile\'s own longest recording (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'a short thought', limit: 30 });
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(29_000); });
+ expect(engine.calls).toHaveLength(0);
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:29');
+ await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+ await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('a short thought');
+});
+
+// #1481: Ctrl+Shift+Space starts dictation in the box that holds the focus and stops it, keeping the words.
+const shortcut = (target: EventTarget = document.activeElement ?? document.body, init: KeyboardEventInit = {}) => act(async () => {
+ target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true, ...init }));
+});
+test('the shortcut starts dictation in the focused box and stops it; the words land at the caret as with the mic (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'said by the shortcut' });
+ const send = vi.fn<Send>(async () => null); const screen = await voiced({ send });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'Plan the launch'); field(screen).setSelectionRange(4, 4);
+ await shortcut(field(screen)); await flush();
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ await expect.element(screen.getByText('Listening · English · Ctrl+Shift+Space to finish')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('aria-pressed', 'true');
+ // A key held down repeats: the repeats neither stop nor start anything.
+ await shortcut(document.body, { repeat: true }); await flush();
+ expect(FakeRecorder.made[0].state).toBe('recording');
+ // The field is hidden while it records, so the second press comes from wherever the focus is now.
+ await shortcut(document.body); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ expect(engine.calls[0].body).toMatchObject({ company: 'co-1', agent: 'ag-1' });
+ await expect.element(message).toHaveValue('Plan said by the shortcut the launch');
+ await expect.element(message).toHaveFocus();
+ expect(send).not.toHaveBeenCalled();
+});
+
+test('the shortcut leaves a box without the focus alone, and Escape cancels what it started (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'never used' });
+ const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /><input aria-label="Elsewhere" /></LanguageProvider>);
+ const [first, second] = Array.from(screen.container.querySelectorAll('textarea'));
+ // Focus on something that is no box: two boxes are on the page, so neither is picked.
+ screen.container.querySelector<HTMLInputElement>('input[aria-label="Elsewhere"]')!.focus();
+ await shortcut(); await flush();
+ expect(FakeRecorder.made).toHaveLength(0);
+ second.focus(); await shortcut(second); await flush();
+ expect(FakeRecorder.made).toHaveLength(1);
+ expect(screen.container.querySelectorAll('.composer.is-rec')).toHaveLength(1);
+ expect(screen.container.querySelectorAll('.composer')[1].classList.contains('is-rec')).toBe(true);
+ await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await flush();
+ expect(screen.container.querySelectorAll('.composer.is-rec')).toHaveLength(0);
+ expect(engine.calls).toHaveLength(0);
+ expect(first.value).toBe('');
+});
+
+test('the last ten seconds count down in amber and are spoken once (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ text: 'nearly done', limit: 30 });
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
+ expect(screen.container.querySelector('.composer__rec')?.classList.contains('is-near')).toBe(false);
+ expect(screen.container.querySelector('[role="status"]')).toBeNull();
+ await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+ expect(screen.container.querySelector('.composer__rec')?.classList.contains('is-near')).toBe(true);
+ expect(screen.container.querySelector('.wave__hint')?.textContent).toBe('Listening · English · 9s left · stops at 0:30');
+ expect(screen.container.querySelector('[role="status"]')?.textContent).toBe('10 seconds left');
+});
+
+test('the shortcut pressed outside the one box starts it, and pressed in another box while one records only finishes that one (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'from the thread' });
+ const alone = await render(<LanguageProvider language="en"><button type="button">In the thread</button><MessageBox placeholder="Write" voice={voice} send={async () => null} /></LanguageProvider>);
+ alone.container.querySelector<HTMLButtonElement>('button')!.focus();
+ await shortcut(); await flush();
+ expect(alone.container.querySelector('.composer.is-rec')).not.toBeNull();
+ const title = alone.container.querySelector('.composer__mic')!.getAttribute('title');
+ expect(title).toBe('Finish recording · Ctrl+Shift+Space');
+ await shortcut(); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await alone.unmount();
+ const two = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /></LanguageProvider>);
+ const [first, second] = Array.from(two.container.querySelectorAll('textarea'));
+ second.focus(); await shortcut(second); await flush();
+ expect(two.container.querySelectorAll('.composer')[1].classList.contains('is-rec')).toBe(true);
+ first.focus(); await shortcut(first); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ expect(two.container.querySelectorAll('.composer.is-rec')).toHaveLength(0);
+ await expect.poll(() => engine.calls.length).toBe(2);
+ expect(FakeRecorder.made).toHaveLength(2);
+});
+
+// #1481 (review): Settings drawn over the Conversation marks it inert; its box is then no box the shortcut starts from outside.
+test('the shortcut pressed in a dialog never starts the box the dialog covers (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ text: 'never inserted' });
+ const screen = await render(<LanguageProvider language="en"><div data-workspace="" inert><MessageBox placeholder="Write" voice={voice} send={async () => null} /></div><div role="dialog"><button type="button">In Settings</button></div></LanguageProvider>);
+ screen.container.querySelector<HTMLButtonElement>('[role="dialog"] button')!.focus();
+ await shortcut(); await flush();
+ expect(FakeRecorder.made, 'the box behind the dialog does not record').toHaveLength(0);
+ expect(screen.container.querySelector('.composer.is-rec')).toBeNull();
+ // The dialog closed: the Conversation is no longer inert, and the one box starts again.
+ screen.container.querySelector('[data-workspace]')!.removeAttribute('inert');
+ await shortcut(); await flush();
+ expect(FakeRecorder.made).toHaveLength(1);
+});
+
+// #1481 (review): each recording keeps the longest its own read answered; an older read that answers late changes nothing.
+test('an older read that answers late never shortens a newer recording (#1481)', async () => {
+ vi.useFakeTimers(); mic();
+ const reads: ((answer: Response) => void)[] = [];
+ vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => init?.method === 'POST' ? Promise.resolve(Response.json({ text: '' })) : new Promise<Response>(resolve => { reads.push(resolve); })));
+ const screen = await voiced({ send: async () => null });
+ await shortcut(field(screen)); await flush();
+ await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await flush();
+ await shortcut(document.body); await flush();
+ expect(reads).toHaveLength(2);
+ await act(async () => { reads[1](Response.json({ language: 'en', limit: 600 })); }); await flush();
+ await act(async () => { reads[0](Response.json({ language: 'en', limit: 15 })); }); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+ expect(FakeRecorder.made[1].state).toBe('recording');
+ expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:20');
+});
+
+test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ state: 'unavailable' });
+ const screen = await voiced({ send: async () => null });
+ expect(screen.container.querySelector('.mtip')).not.toBeNull();
+ await hold(boxOf(screen));
+ await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => boxOf(screen).getAttribute('aria-disabled')).toBe('true');
+ expect(screen.container.querySelector('.mtip')).toBeNull();
+ expect(boxOf(screen).hasAttribute('aria-describedby')).toBe(false);
+});
+
+test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {
+ for (const [language, words, keys] of [['en', 'Hold and talk, or click once to start', 'starts and stops it · Esc cancels'], ['ar', 'اضغط واتكلم، أو دوس مرة تبدأ', 'يبدأه ويوقفه · Esc يلغي']] as const) {
+  mic(); dictate();
+  const screen = await voiced({ send: async () => null }, language);
+  const button = boxOf(screen);
+  const tip = screen.container.querySelector<HTMLElement>(`#${CSS.escape(button.getAttribute('aria-describedby')!)}`)!;
+  expect(tip.getAttribute('role')).toBe('tooltip');
+  expect(tip.querySelector('.mtip__d')?.textContent).toBe(words);
+  expect(Array.from(tip.querySelectorAll('kbd')).map(key => key.textContent)).toEqual(['Ctrl', 'Shift', 'Space']);
+  expect(tip.querySelector('.mtip__k > span:last-child')?.textContent).toBe(keys);
+  expect(button.getAttribute('title')).toContain('Ctrl+Shift+Space');
+  await screen.unmount();
+ }
 });
 
 test('the waveform stands still with reduced motion', async () => {
