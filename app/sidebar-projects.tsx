@@ -11,9 +11,9 @@ import { toast } from './toast';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
 import { ProjectMark, markStyle, useProjects, type Placed } from './projects';
+import { useChatRows, type Chat } from './recent-chats';
 import './archive-confirm.css';
 
-type Chat={id:string,title:string,at:string};
 const colourWord=(colour:string)=>`lookColour${colour[0].toUpperCase()}${colour.slice(1)}`;
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,ArrowRight:(i,n)=>(i+1)%n,ArrowLeft:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
@@ -23,11 +23,14 @@ const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=
 // hidden one is under "Hidden · N". Its ⋯ starts a new Conversation in it, renames it in place, gives it one of the
 // faces' eight colours, opens its idea, hides or shows it, and deletes it, which leaves the folder's files where they
 // are and offers Undo. The + opens a folder of an Agent's work folder as a project. Every act is the Engine's own,
-// through app/api/projects; the list is read back from the Engine after each.
+// through app/api/projects; the list is read back from the Engine after each. A project's Conversations are drawn as the
+// flat list draws them (useChatRows), unread dot and menu included; a folded project with an unread one shows the dot.
+// The sidebar's list holds the newest Conversations, so older ones in a project are in All conversations, as it says.
 export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Chat[]|null}) {
  const {t}=useI18n(); const projects=useProjects(); const router=useRouter();
  const {conversation:current}=useShellPlace();
- const polled=useSidebarChats(); const chats=(polled!==undefined?polled:drawn)??[];
+ const polled=useSidebarChats(); const listed=polled!==undefined?polled:drawn;
+ const {chats,row:chatRow,dialogs}=useChatRows({slug,company:projects?.company??'',listed,read:listed,current});
  const [folded,setFolded]=useState<Record<string,boolean>>({});
  const [showHidden,setShowHidden]=useState(false);
  const [renaming,setRenaming]=useState<string|null>(null);
@@ -53,18 +56,25 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
   setDeleting(null);
   if(!await change(project,{act:'delete'})) return;
   toast(t('projectDeleted',project.name),{icon:'trash',action:{label:t('boardUndo'),run:()=>{
-   void act({agent:project.agent,act:'make',folder:project.folder,name:project.name,...(project.color?{color:project.color}:{})}).then(answer=>{ if(!answer.ok) failed(answer.error); return refresh(); });
+   // Made again with its name and colour, and hidden again if it was: the Engine gives it a new id.
+   void act({agent:project.agent,act:'make',folder:project.folder,name:project.name,...(project.color?{color:project.color}:{})}).then(async answer=>{
+    if(!answer.ok) failed(answer.error);
+    else if(project.hidden) { const hid=await act({agent:project.agent,act:'hidden',id:String(answer.data.project),on:true}); if(!hid.ok) failed(hid.error); }
+    return refresh();
+   });
   }}});
  };
  const row=(project:Placed)=>{
   const n=project.conversations.length; const open=!project.hidden&&(folded[key(project)]??project.conversations.includes(current??''));
   const here=project.conversations.includes(current??'');
+  const inside=project.conversations.flatMap(id=>chats?.find(chat=>chat.id===id)??[]);
+  const unread=!open&&inside.some(chat=>chat.unread);
   const head=renaming===key(project)?<Rename project={project} done={async name=>{ setRenaming(null); if(name&&name!==project.name) await change(project,{act:'rename',name}); }}/>
    :<div className="thread-row prj-row">
     <button type="button" className={`sb-item prj-item${here?' is-active':''}${project.hidden?' is-hidden':''}`} aria-expanded={project.hidden?undefined:open}
-     aria-label={[project.name,t(...counted('projectConversations',n)),here?t('projectOpenHere'):'',project.hidden?t('projectHiddenMark'):''].filter(Boolean).join(', ')}
+     aria-label={[project.name,t(...counted('projectConversations',n)),here?t('projectOpenHere'):'',unread?t('teamChatNew'):'',project.hidden?t('projectHiddenMark'):''].filter(Boolean).join(', ')}
      onClick={()=>{ if(!project.hidden) setFolded(was=>({...was,[key(project)]:!open})); }}>
-     <ProjectMark color={project.color}/><span className="prj-item__n"><bdi>{project.name}</bdi></span><span className="prj-n num" aria-hidden="true">{n}</span>
+     <ProjectMark color={project.color}/><span className="prj-item__n"><bdi>{project.name}</bdi></span>{unread&&<span className="sb-unread sb-unread--dot" aria-hidden="true"/>}<span className="prj-n num" aria-hidden="true">{n}</span>
      {!project.hidden&&<ShellIcon name="chevronDown" className="prj-chev"/>}</button>
     <ProjectMenu project={project} items={[
      ...(project.hidden?[]:[{key:'new',icon:'compose' as const,label:t('projectNewConversation'),note:t('projectNewConversationNote',project.agentName),run:()=>startIn(project)}]),
@@ -75,11 +85,10 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
        :{key:'hide',icon:'eyeOff',label:t('projectHide'),note:t('projectHideNote'),run:()=>void change(project,{act:'hidden',on:true}).then(done=>{ if(done) toast(t('projectHiddenToast',project.name),{icon:'eyeOff'}); })},
       {key:'delete',icon:'trash',label:t('projectDelete'),danger:true,apart:true,run:()=>setDeleting(project)}]}/>
    </div>;
-  const inside=project.conversations.map(id=>chats.find(chat=>chat.id===id)).filter((chat):chat is Chat=>!!chat);
   return <li key={key(project)} className={`prj${here?' is-active':''}`}>{head}
-   {open&&<div role="list" className="prj-convs" aria-label={t('projectConversationsIn',project.name)}>{inside.length?inside.map(chat=><div role="listitem" key={chat.id} className="thread-row prj-conv">
-    <Link className="sb-item thread-item" href={`/c/${slug}/conversations/${chat.id}`} aria-current={chat.id===current?'true':undefined} title={chat.title}><span className="od-truncate" dir="auto">{chat.title}</span></Link></div>)
-    :<p className="prj-none">{t('projectNoConversations')}</p>}</div>}
+   {open&&<div role="list" className="prj-convs" aria-label={t('projectConversationsIn',project.name)}>{inside.length?inside.map(chat=><div role="listitem" key={chat.id} className="thread-row prj-conv">{chatRow(chat)}</div>)
+    :n?null:<p className="prj-none">{t('projectNoConversations')}</p>}
+    {inside.length<n&&<p className="prj-none"><Link className="link-btn" href={`/c/${slug}/conversations`}>{t('projectOlderConversations')}</Link></p>}</div>}
   </li>;
  };
  return <section className="sb-sec prj-sec" aria-labelledby="lbl-projects">
@@ -90,6 +99,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
     <span className="od-fill">{t('projectsHidden',hidden.length)}</span><span className="prj-hidbtn__a">{t(showHidden?'projectsFold':'projectsShow')}</span></button></li>}
    {showHidden&&hidden.map(row)}
    {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}</ul>
+  {dialogs}
   {deleting&&<DeleteProject project={deleting} cancel={()=>setDeleting(null)} confirm={()=>void remove(deleting)}/>}
   {picking&&<FolderPicker close={()=>setPicking(false)} opened={(folder,made)=>{ setPicking(false); toast(t('projectMade',folder),{icon:'folder'}); startIn(made); }}/>}
  </section>;
@@ -182,6 +192,9 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
  const [made,setMade]=useState<string|null>(null);
  const [chosen,setChosen]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
+ // Closed while the project was being made: it is made and listed, but the page stays where the person went since.
+ const live=useRef(true);
+ useEffect(()=>()=>{ live.current=false; },[]);
  const name=agents.find(one=>one.agent===agent)?.name??'';
  const company=projects?.company;
  const place=`${agent} ${at}`;
@@ -204,10 +217,11 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
   if(!chosen||!projects) return;
   setBusy(true);
   const answer=await projects.act({agent,act:'make',folder:path(chosen)});
+  if(!live.current) { if(answer.ok) void projects.refresh(); return; }
   setBusy(false);
   if(!answer.ok) { setMade(answer.error); return; }
   await projects.refresh();
-  opened(chosen,{agent,id:String(answer.data.project)});
+  if(live.current) opened(chosen,{agent,id:String(answer.data.project)});
  };
  const segments=at?at.split('/'):[];
  let list:ReactNode;

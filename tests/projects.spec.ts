@@ -76,7 +76,8 @@ test('a folder of the Agent\'s work folder becomes a project, and a Conversation
  await expect(picker.getByRole('radio',{name:/launch/})).toHaveAttribute('aria-disabled','true');
  await picker.getByRole('button',{name:'Cancel'}).click();
  const box=page.getByLabel('Message',{exact:true});
- await box.fill('REPLY In the folder.'); await box.press('Enter');
+ // Naming another Agent keeps the message with the project's own Agent, in its folder.
+ await box.fill('Ask @Lead too.\nREPLY In the folder.'); await box.press('Enter');
  await expect(page).toHaveURL(/\/conversations\//,{timeout:20000});
  const conversation=page.url().split('/conversations/')[1];
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/In the folder\./,{timeout:20000});

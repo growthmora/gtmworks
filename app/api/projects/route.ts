@@ -4,6 +4,7 @@ import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { actOnProject, generateIdea, projectFolders, readIdea, sidebarProjects, writeIdea } from '@/lib/conversation-projects.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { crossSiteWrite } from '@/lib/app-origin.mjs';
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const answer=(done:object)=>'error' in done?reply({error:(done as {error:string}).error},Number((done as {status?:unknown}).status)||500):reply(done);
@@ -32,12 +33,15 @@ export async function GET(request:NextRequest) {
 }
 
 // POST {company, agent, act, …}: make (folder), rename (id, name), colour (id, color), active and hidden (id, on), delete
-// (id), idea (id, text) and generate (id).
+// (id), idea (id, text) and generate (id). Each comes from this site only (crossSiteWrite), with a body type a form cannot
+// send, as the Library's writes do (app/api/agent-files). The body may be up to six times the idea's own limit, the most
+// JSON's escaping can add (\u0000 for one byte); writeIdea keeps the idea itself to its limit.
 export async function POST(request:NextRequest) {
  try {
+  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'projectNotAllowed'},403);
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'projectNotAllowed'},401);
-  const raw=await request.text(); if(raw.length>80000) return reply({error:'projectIdeaTooLong'},413);
+  const raw=await request.text(); if(raw.length>6*64*1024+4096) return reply({error:'projectIdeaTooLong'},413);
   let body:Record<string,unknown>; try { body=JSON.parse(raw); } catch { return reply({error:'projectInvalid'},400); }
   if(!body||typeof body!=='object'||!isUuid(body.company)) return reply({error:'projectInvalid'},400);
   const company=body.company as string;

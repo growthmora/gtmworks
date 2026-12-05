@@ -183,8 +183,8 @@ dialog.gw.idea::backdrop { background: var(--gw-bg-scrim); }
   .gw .swatch::before { content: ""; position: absolute; inset: -4px; }
   .gw .ibtn { width: 44px; height: 44px; }
   .gw .pk-agents { width: 100%; }
-  .gw .pk-agent { flex: 1 1 0; height: 40px; }
-  .gw .pk-crumb { min-height: 40px; }
+  .gw .pk-agent { flex: 1 1 0; height: 44px; }
+  .gw .pk-crumb { min-height: 44px; }
   .gw .pk-list { max-height: 232px; }
   .gw .pk-row { min-height: 52px; }
   .gw.idea { top: 0; bottom: 0; inset-inline-end: 0; width: 100%; border: 0; border-radius: 0; }

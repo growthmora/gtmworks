@@ -2157,6 +2157,7 @@
   "projectHiddenMark": "مخفي",
   "projectConversationsIn": "المحادثات في {0}",
   "projectNoConversations": "لسه مفيش محادثات",
+  "projectOlderConversations": "الأقدم موجودة في كل المحادثات",
   "projectOpenFolder": "افتح فولدر كبروجكت",
   "projectMoreOf": "أكتر: {0}",
   "projectNewConversation": "محادثة جديدة في البروجكت ده",
@@ -2228,6 +2229,7 @@
   "projectIdeaUnreadable": "IDEA.md ماتقراش.",
   "projectIdeaRefused": "IDEA.md ماتكتبش.",
   "projectIdeaEmpty": "الموديل ماكتبش حاجة. جرّب تاني.",
+  "projectIdeaChanged": "الفكرة اتغيّرت وهي بتتكتب، فماتغيّرش حاجة. اقفلها وافتحها تاني عشان تشوفها.",
   "conversationProjectMissing": "البروجكت ده مابقاش موجود. ابدأ المحادثة برّه.",
   "projectIdeaFile": "IDEA.md"
 }

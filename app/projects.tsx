@@ -151,7 +151,7 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
  // A key still waiting when the panel goes is saved then.
  useEffect(()=>()=>{ void flush(); },[]); // eslint-disable-line react-hooks/exhaustive-deps -- on unmount only, with what is still waiting
  const typed=(value:string)=>{
-  setText(value); setSaved('saving');
+  setText(value); setSaved('saving'); newest.current++;
   if(waiting.current) clearTimeout(waiting.current.timer);
   waiting.current={text:value,timer:setTimeout(()=>{ waiting.current=null; void save(value); },500)};
  };
@@ -160,8 +160,10 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
   setState({phase:'writing'}); await flush(); newest.current++;
   const answer=await projects?.act({...at,act:'generate'});
   if(answer?.ok&&typeof answer.data.text==='string') { setText(answer.data.text); setSaved('saved'); setState({phase:'editing'}); return; }
-  setState(text.trim()?{phase:'editing'}:{phase:'failed',error:answer&&!answer.ok?answer.error:'projectIdeaRefused'});
-  if(text.trim()) setSaved('failed');
+  const error=answer&&!answer.ok?answer.error:'projectIdeaRefused';
+  // An idea saved elsewhere while the model wrote is newer than this panel's text: it says so rather than draw the old one.
+  if(error==='projectIdeaChanged'||!text.trim()) { setState({phase:'failed',error}); return; }
+  setState({phase:'editing'}); setSaved('failed');
  };
  useEffect(()=>{ if(state.phase==='editing'&&!state.ask) area.current?.focus(); },[state]);
  const shut=()=>{ void flush(); box.current?.close(); };

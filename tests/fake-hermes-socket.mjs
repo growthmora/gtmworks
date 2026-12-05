@@ -89,6 +89,8 @@ export function chatSocket(settings,engine) {
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
+  // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
+  beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
  };
@@ -423,6 +425,7 @@ export function chatSocket(settings,engine) {
   case 'llm.oneshot': {
    if(!String(params.instructions??'').trim()&&!String(params.input??'').trim()&&!params.template) return fail(4030,'llm.oneshot requires a template or instructions/input'),true;
    state.oneshotAsked=params;
+   if(state.beforeOneshot) { const held=state.beforeOneshot; state.beforeOneshot=null; void held().then(()=>ok({text:state.oneshot})); return true; }
    return ok({text:state.oneshot}),true;
   }
   // The pinned Engine lacks these (line 9.1).

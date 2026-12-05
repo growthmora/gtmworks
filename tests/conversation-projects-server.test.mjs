@@ -100,7 +100,7 @@ test('rename, colour, active, hide and delete act on the Engine\'s own project; 
  assert.deepEqual(await actOnProject(db,{company,agent,act:'delete',id}),{error:'projectNotFound',status:404});
 });
 
-test('IDEA.md is written and read back, and "Generate idea" fills it',async()=>{
+test('IDEA.md is written and read back, and "Generate idea" fills it, never over an idea saved meanwhile',async()=>{
  const db=database();
  const {project:id}=/** @type {any} */(await actOnProject(db,{company,agent,act:'make',folder:'tidewater/launch'}));
  assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'',exists:false});
@@ -114,6 +114,10 @@ test('IDEA.md is written and read back, and "Generate idea" fills it',async()=>{
  assert.match(fake.settings.chat.oneshotAsked.input,/reels\.md/,'told what the folder holds');
  assert.doesNotMatch(fake.settings.chat.oneshotAsked.input,/IDEA\.md/);
  assert.deepEqual(await readIdea(db,{company,agent,id}),{text:generated.text,exists:true});
+ // An idea saved while the model writes (another panel, the Agent) is never replaced by the late answer.
+ fake.settings.chat.beforeOneshot=async()=>{ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Saved meanwhile.\n'}),{saved:true}); };
+ assert.deepEqual(await generateIdea(db,{company,agent,id}),{error:'projectIdeaChanged',status:409});
+ assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'Saved meanwhile.\n',exists:true});
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'x'.repeat(70000)}),{error:'projectIdeaTooLong',status:413});
  fake.settings.sandboxDown=true;
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'later'}),{error:'projectSandboxStopped',status:503});

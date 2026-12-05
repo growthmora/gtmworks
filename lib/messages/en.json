@@ -2157,6 +2157,7 @@
   "projectHiddenMark": "hidden",
   "projectConversationsIn": "Conversations in {0}",
   "projectNoConversations": "No Conversations yet",
+  "projectOlderConversations": "Older ones are in All conversations",
   "projectOpenFolder": "Open a folder as a project",
   "projectMoreOf": "More: {0}",
   "projectNewConversation": "New Conversation in this project",
@@ -2228,6 +2229,7 @@
   "projectIdeaUnreadable": "IDEA.md couldn’t be read.",
   "projectIdeaRefused": "IDEA.md couldn’t be written.",
   "projectIdeaEmpty": "The model wrote nothing. Try again.",
+  "projectIdeaChanged": "The idea changed while it was being written, so nothing was replaced. Close it and open it again to see it.",
   "conversationProjectMissing": "That project isn’t there any more. Start the Conversation outside it.",
   "projectIdeaFile": "IDEA.md"
 }
