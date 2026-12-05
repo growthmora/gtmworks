@@ -24,8 +24,9 @@
   --gw-shadow-composer: #0000000D 0 2px 8px -1px, #00000008 0 1px 2px;
   --gw-shadow-popover: #1C1C1C1A 0 10px 20px -3px, #1C1C1C14 0 4px 6px -4px;
   --gw-shadow-modal: #1C1C1C1A 0 20px 32px -5px, #1C1C1C1A 0 8px 12px -6px;
-  --gw-bubble-ring: #1C1C1C0F 0 0 0 0.5px inset; --gw-shadow-card: #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px;
+  --gw-bubble-ring: #1C1C1C0F 0 0 0 0.5px inset; --gw-block-ring: #1C1C1C1F 0 0 0 0.5px inset; --gw-shadow-card: #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px;
   --gw-font: var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif;
+  --gw-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --gw-dur-fast: 150ms; --gw-dur: 200ms; --gw-dur-slow: 280ms;
   --gw-ease-out: cubic-bezier(0.2, 0, 0, 1); --gw-ease-in: cubic-bezier(0.4, 0, 1, 1); --gw-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
   --gw-sidebar-w: 300px; --gw-details-w: 320px; --gw-chat-col: 620px; --gw-head-h: 64px; --gw-idle-dot: #B5B5B5; --gw-wait: #DA830E;
@@ -44,7 +45,7 @@
   --gw-accent: #2CC3AE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463; --gw-wait: #E8962A; --gw-idle-dot: #5C5C5C;
   --gw-shadow-pill: #F5F5F51A 0 0 0 0.5px; --gw-shadow-composer: #F5F5F51A 0 0 0 0.5px;
   --gw-shadow-popover: #000000 0 10px 20px -3px, #F5F5F51A 0 0 0 0.5px; --gw-shadow-modal: #000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px;
-  --gw-bubble-ring: #F5F5F50F 0 0 0 0.5px inset; --gw-shadow-card: #F5F5F51A 0 0 0 0.5px;
+  --gw-bubble-ring: #F5F5F50F 0 0 0 0.5px inset; --gw-block-ring: #F5F5F51A 0 0 0 0.5px inset; --gw-shadow-card: #F5F5F51A 0 0 0 0.5px;
   /* On a dark canvas the glow carries the light, the rim is a bright hairline, the floor a coloured pool. */
   --gw-glow-k: .5; --gw-rim-k: 1; --gw-sh-l: .7; --gw-sh-d: .34;
 }
@@ -61,7 +62,7 @@
     --gw-accent: #2CC3AE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463; --gw-wait: #E8962A; --gw-idle-dot: #5C5C5C;
     --gw-shadow-pill: #F5F5F51A 0 0 0 0.5px; --gw-shadow-composer: #F5F5F51A 0 0 0 0.5px;
     --gw-shadow-popover: #000000 0 10px 20px -3px, #F5F5F51A 0 0 0 0.5px; --gw-shadow-modal: #000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px;
-    --gw-bubble-ring: #F5F5F50F 0 0 0 0.5px inset; --gw-shadow-card: #F5F5F51A 0 0 0 0.5px;
+    --gw-bubble-ring: #F5F5F50F 0 0 0 0.5px inset; --gw-block-ring: #F5F5F51A 0 0 0 0.5px inset; --gw-shadow-card: #F5F5F51A 0 0 0 0.5px;
     --gw-glow-k: .5; --gw-rim-k: 1; --gw-sh-l: .7; --gw-sh-d: .34;
   }
 }

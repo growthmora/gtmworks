@@ -220,6 +220,8 @@ typography:
     fontWeight: 400
   gw-font:
     fontFamily: 'var(--font-plex-arabic), "IBM Plex Sans Arabic", "Noto Sans Arabic", Tahoma, system-ui, sans-serif'
+  gw-font-mono:
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
   gw-fs-xs:
     fontSize: 12px
   gw-fs-sm:
@@ -289,6 +291,8 @@ shadows:
   gw-shadow-modal-dark: '#000000 0 20px 32px -5px, #F5F5F51A 0 0 0 0.5px'
   gw-bubble-ring: '#1C1C1C0F 0 0 0 0.5px inset'
   gw-bubble-ring-dark: '#F5F5F50F 0 0 0 0.5px inset'
+  gw-block-ring: '#1C1C1C1F 0 0 0 0.5px inset'
+  gw-block-ring-dark: '#F5F5F51A 0 0 0 0.5px inset'
   gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
   gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
 motion:
@@ -389,7 +393,7 @@ Only existing screens are ported: sign-in, company shell, Home, Work board/list/
 
 A neutral palette with no brand accent. The shell (the signed-in app layout) runs in Paperclip's Coordinator workspace scope; dialogs, drawers, menus and the standalone panels render in portals and keep the root scope. Token values are in the frontmatter above and are normative; this section says where each is used.
 
-**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to the front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does.
+**Where the values live (#808).** The front matter is the one source of the design system's values. A name that starts with `gw-` is the custom property of the same name in `app/tokens.css`, its dark value the same name with `-dark`: colours and shadows as values, `rounded` and `spacing` steps as lengths, and `typography` entries `gw-font`, `gw-font-mono` (code, paths and terminal output in a reply, #1474, PROPOSALS 19 of `design-reference-conversation/`), `gw-fs-*` and `gw-fw-*` each naming one property; `motion` entries are the durations and curves as values. The sizes, weights and radii sit on `:root`, the rest on `.gw`. An Agent face's four light factors are named under the Device-First Theme Rule below. Every other name is Paperclip's: the shell's colours are the `.app-layout` scope of `components/paperclip/theme.css`, the portal colours its `:root`, each with its dark half as `-dark`; the stage tones and the four Paperclip shadows are Tailwind's; an Agent face's colour is the second stop in `lib/agent-look.ts`. `tests/design-values.test.mjs` fails when any of them differs, and when a stylesheet under `app/` writes a colour, shadow, radius, font size, family or weight that is not a token; `tests/design-components.spec.ts` reads each component below from the drawn page. HTML the server writes itself, outside the app's stylesheets (the Engine dashboard's refusal page and its way back), reads these values from `lib/design-tokens.mjs` through `lib/design-css.mjs`; after a change to the front matter, `node scripts/design-tokens.mjs write` writes that file again, and `tests/design-values.test.mjs` fails until it does.
 
 ### Primary
 
@@ -472,6 +476,7 @@ The front matter's `shadows` section holds every shadow token, each a value the 
 - **Popover** (`gw-shadow-popover`): menus, the settings save bar and tips, and a board card on hover over a hairline ring.
 - **Modal** (`gw-shadow-modal`): the reference's dialogs (`.gw.modal`, the file preview, the look window), the narrow-screen drawer and a board card while it is dragged.
 - **Bubble ring** (`gw-bubble-ring`): the hairline inside an Agent's message bubble and a log note.
+- **Block ring** (`gw-block-ring`): the hairline inside a reply's table, code or terminal frame (#1474; `design-reference-conversation/5-reading-a-reply.html`, `.mdblock`).
 - **Focus** (`outline: 2px solid var(--ring); outline-offset: 2px` on `:focus-visible`; the copied `Button` and `Input` replace the outline with a 3px ring at 50% of the ring colour, `focus-visible:ring-ring/50`; the destructive `Button` variant instead uses a 3px ring at 20% of the destructive colour, `focus-visible:ring-destructive/20`): never removed. The root also defines a 3px halo at 20% of the ring colour (`--focus-ring-halo`, `components/paperclip/theme.css`); the copied controls do not apply it.
 
 The reference's hairline rings (`var(--gw-border-2) 0 0 0 0.5px inset` and the like) are written in place with a colour token; they are on the exceptions list until they become tokens.
