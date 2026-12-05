@@ -91,6 +91,19 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  await page.locator('input[type=file]').setInputFiles({name:'can-shot.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
  await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gtmworks:unsent'))).toContain('can-shot.png');
+ // The image itself is in the browser's database, its write finished, before the page goes (CodeRabbit on #1575).
+ await expect.poll(()=>page.evaluate(()=>new Promise<string[]>(done=>{
+  // Opened as the app opens it, so a read that comes first makes the same database.
+  const opening=indexedDB.open('gtmworks-unsent',1);
+  opening.onupgradeneeded=()=>{ opening.result.createObjectStore('files'); };
+  opening.onerror=()=>done([]);
+  opening.onsuccess=()=>{
+   const db=opening.result;
+   const read=db.transaction('files').objectStore('files').getAll();
+   read.onsuccess=()=>{ db.close(); done((read.result as {files:File[]}[]).flatMap(row=>row.files.map(file=>file.name))); };
+   read.onerror=()=>{ db.close(); done([]); };
+  };
+ }))).toEqual(['can-shot.png']);
  // The image itself comes back with a reload.
  await page.reload(); await ready(page);
  await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();

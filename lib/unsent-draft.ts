@@ -6,7 +6,9 @@
 //  - The attachments themselves sit in the browser's database, one row for each place. A browser may clear it or refuse
 //    a large file; a name whose file is not there is one the box says could not be restored.
 // The entry names the person it is for. Another person signing in on the same browser profile finds the entry not theirs,
-// and it is emptied, files and all, before anything is read: they see none of it.
+// and it is emptied, files and all, before anything is read: they see none of it. Only that read, when a box opens for the
+// person signed in, empties it: a write from a box still open for the person before them leaves theirs as it is
+// (CodeRabbit on #1575).
 // Every read and write is tried and let go: with storage blocked, nothing is kept and nothing breaks.
 
 export type KeptDraft={text:string,files:string[]};
@@ -53,6 +55,7 @@ export function readDraft(person:string,place:string):KeptDraft|null {
 }
 // The words and the attachments' names; an empty box keeps nothing.
 export function keepDraft(person:string,place:string,text:string,files:string[]) {
+ if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
  if(text||files.length) entry.drafts[place]={text,files}; else delete entry.drafts[place];
  writeEntry(entry);
@@ -80,6 +83,7 @@ async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>ID
 }
 // The attachments themselves. Writing none takes the row away.
 export async function keepDraftFiles(person:string,place:string,files:File[]):Promise<void> {
+ if(!draftOwnedBy(person)) return;
  try {
   if(files.length) await onShelf('readwrite',store=>store.put({person,files} satisfies Shelved,place));
   else await onShelf('readwrite',store=>store.delete(place));

@@ -182,17 +182,18 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
  const restoring=useRef(0);
  // While the kept files are being read the draft is not whole yet, so it is not sent (Codex on #1575): a send then
- // would go without them, and they would come back after it as a new draft.
- const reading=useRef(false);
+ // would go without them, and they would come back after it as a new draft. Send shows it is not yet available
+ // (CodeRabbit on #1575); the ref stops an Enter pressed before that draw.
+ const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   setText(kept.text); setRestored(true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
-  const read=++restoring.current; reading.current=true; pendingNames.current=kept.files;
+  const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
-   reading.current=false; pendingNames.current=[];
    if(read===restoring.current) {
+    reading.current=false; setReadingFiles(false); pendingNames.current=[];
     // Each name finds its own file, in the order they were added; a name with none could not be restored.
     // The lost line shows even when the person typed before the files were read, and goes at their next change.
     const left=[...found]; const back:File[]=[]; const missing:string[]=[];
@@ -204,15 +205,17 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // A message on its way is no longer a draft: a box that holds it while it is sent keeps nothing of it, so leaving the
  // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
+ // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
+ // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
  const sending=busy&&!drawn;
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current]); },[keeping,keepPerson,keepPlace,text,files,sending]);
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost]); },[keeping,keepPerson,keepPlace,text,files,sending,lost]);
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undo() {
-  restoring.current++; reading.current=false; pendingNames.current=[]; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -349,7 +352,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}

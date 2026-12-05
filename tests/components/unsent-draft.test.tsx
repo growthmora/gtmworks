@@ -10,6 +10,12 @@ import '@/app/tokens.css';
 import '@/app/shell.css';
 // The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+// A test may hold the read of the kept files, to see the box while it is on its way.
+const gate = vi.hoisted(() => ({ held: null as Promise<void> | null }));
+vi.mock('@/lib/unsent-draft', async original => {
+ const real = await original<typeof import('@/lib/unsent-draft')>();
+ return { ...real, readDraftFiles: async (...args: Parameters<typeof real.readDraftFiles>) => { await gate.held; return real.readDraftFiles(...args); } };
+});
 
 // #1478: what a person wrote and did not send is kept in their own browser for each Conversation and each Team chat, and
 // comes back with "Restored your unsent message" and Undo (design-reference-conversation: 1-box-draft-attachments).
@@ -18,6 +24,8 @@ vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...p
 type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
 const drawn: { unmount: () => void }[] = [];
 afterEach(async () => {
+ gate.held = null;
+ localStorage.removeItem('gtmworks:unsent');
  drawn.splice(0).forEach(screen => screen.unmount());
  vi.restoreAllMocks();
  await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
@@ -111,6 +119,33 @@ test('attachments the browser no longer holds are named, the text is kept, and A
  expect(opening).toHaveBeenCalledTimes(1);
 });
 
+test('a lost attachment is still named after leaving and coming back untouched, and goes at the next change', async () => {
+ keepDraft('p1', 'c1', 'Week 2', ['brief.png', 'map.png']);
+ await keepDraftFiles('p1', 'c1', [image('brief.png')]);
+ let screen = await box({ place: 'c1' });
+ await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: map.png.');
+ await expect.poll(kept).toContain('map.png');
+ await leave();
+ screen = await box({ place: 'c1' });
+ await expect.poll(() => lines(screen)).toContain('1 attachment could not be restored: map.png.');
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), '!');
+ await expect.poll(kept).not.toContain('map.png');
+ await expect.poll(kept).toContain('brief.png');
+});
+
+test('Send waits, unavailable, while the kept files are read', async () => {
+ keepDraft('p1', 'c1', 'Week 2', ['brief.png']);
+ await keepDraftFiles('p1', 'c1', [image('brief.png')]);
+ let release = () => {};
+ gate.held = new Promise<void>(done => { release = done; });
+ const screen = await box({ place: 'c1' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Week 2');
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+ release();
+ await expect.element(screen.getByText('brief.png')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+});
+
 test('one attachment lost is named alone, in Egyptian Arabic too', async () => {
  keepDraft('p1', 'c1', 'النص', ['brief.png']);
  const screen = await box({ place: 'c1', language: 'ar' });
@@ -166,6 +201,22 @@ test('a send refused after its box was left keeps its words and files for the ne
  const again = await box({ place: 'c1' });
  await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('Left mid-send');
  await expect.element(again.getByText('cover.png')).toBeVisible();
+});
+
+test('a box still open for the person who signed out writes nothing over the next person’s draft', async () => {
+ const stale = await box({ place: 'c1', person: 'p1' });
+ const next = await box({ place: 'c2', person: 'p2' });
+ // Both boxes are on one page: each is found inside its own drawing.
+ await userEvent.type(next.container.querySelector('textarea')!, 'Theirs');
+ await expect.poll(kept).toContain('Theirs');
+ await userEvent.type(stale.container.querySelector('textarea')!, 'Mine');
+ // The first picker on the page is the stale box's.
+ await picked([image('stale.png')]);
+ await expect.poll(() => stale.container.textContent).toContain('stale.png');
+ await expect.poll(kept).toContain('Theirs');
+ expect(kept()).not.toContain('Mine');
+ expect(JSON.parse(kept() ?? '{}').person).toBe('p2');
+ await leave();
 });
 
 test('a send refused after another person signed in writes nothing over their draft', async () => {
