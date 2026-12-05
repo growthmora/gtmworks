@@ -20,13 +20,16 @@ function openSocket() {
    const frame=JSON.parse(message.data);
    if(frame.method==='event') { events.push(frame.params); if(frame.params?.type==='gateway.ready') resolve(); return; }
    if(frame.method&&frame.id!==undefined) { ws.send(JSON.stringify({jsonrpc:'2.0',id:frame.id,result:{choice:'once'}})); return; }
-   waiting.get(frame.id)?.(frame); waiting.delete(frame.id);
+   const pending=waiting.get(frame.id); waiting.delete(frame.id);
+   if(pending) { clearTimeout(pending.timer); pending.resolve(frame); }
   });
  });
  const call=(method,params={},timeout=120000)=>new Promise((resolve,reject)=>{
-  const at=++id; waiting.set(at,resolve);
+  const at=++id;
+  // The wait ends with the answer, so no timer keeps the probe running once it is done.
+  const timer=setTimeout(()=>{ if(waiting.delete(at)) reject(new Error(`${method}: no answer`)); },timeout);
+  waiting.set(at,{resolve,timer});
   ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
-  setTimeout(()=>{ if(waiting.delete(at)) reject(new Error(`${method}: no answer`)); },timeout);
  });
  const must2=async(method,params,timeout)=>{ const got=await call(method,params,timeout); if(got.error) fail(method,JSON.stringify(got.error)); return got.result; };
  return {ws,events,call,must:must2,ready:ready.then(()=>must2('client.capabilities',{server_requests:true}))};

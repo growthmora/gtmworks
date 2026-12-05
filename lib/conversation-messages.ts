@@ -125,12 +125,13 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Name
  return {files,missed};
 }
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs), read from its rows `from` to `to`: the sub-agents
-// it handed work to, each as the session says it is now, and the files it changed. A changed file is named inside its
+// it handed work to, each as the session says it is now (working only on the session's newest page, whose read reaches
+// its newest row), and the files it changed. A changed file is named inside its
 // Agent's own folder, and opens as a file its reply names does when it is one of that Agent's own (ownReplyFile); any
 // other is named alone and does not open.
-function turnCards(all:SessionMessage[],from:number,to:number,profile:string):{subagents?:ConversationMessage['subagents'],changed?:NamedChange[]} {
+function turnCards(all:SessionMessage[],from:number,to:number,profile:string,newest:boolean):{subagents?:ConversationMessage['subagents'],changed?:NamedChange[]} {
  const rows=all.slice(from,to+1);
- const subagents=subagentCards(rows,all);
+ const subagents=subagentCards(rows,all,newest);
  const changed=changedFiles(rows).map((file,at):NamedChange=>{
   const own=ownReplyFile(file.path,profile);
   return {id:at,name:own?(own.folder?`${own.folder}/${own.name}`:own.name):fileTagName(file.path),added:file.added,removed:file.removed,made:file.made,
@@ -227,14 +228,14 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),replyText(words,profile),profile):{}),
-    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile)});
+    steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest)});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
-    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile)});
+    ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest)});
   }
  }
  return shown;

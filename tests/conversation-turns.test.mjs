@@ -430,6 +430,26 @@ test('a reader of the sub-agents reads each change as it comes, and its read end
  await reading;
  assert.equal(seen[0],'working 0');
  assert.equal(seen.at(-1),'done 1');
+ // The read ends once the Engine's own Turn that answers the result began, so a page that reads on finds it open.
+ assert.equal(turnEvents(conversation,0).filter(event=>event.kind==='turn').length,2);
+});
+
+test('a sub-agent still working when the Conversation moves to another session is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ const other=randomUUID();
+ const opened=await openTurns(connection,{conversation:other,session:null});
+ assert.equal((await openTurns(connection,{conversation,session:opened.session})).state,'open');
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+ fake.settings.chat.release(id);
 });
 
 test('a sub-agent that fails is told as failed, and a reader of a Conversation with none ends at once',async()=>{

@@ -63,9 +63,15 @@ export async function GET(request:NextRequest) {
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
   const onSocket=await turnsOnSocket(db,company);
-  if(params.get('subagents')==='1') return onSocket?subagentStream(request,conversation):only({end:'none'});
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
+  if(params.get('subagents')==='1') {
+   if(!onSocket) return only({end:'none'});
+   // A process that holds nothing of the session yet (one started since the Turn) opens it on the socket as a send does,
+   // so the Engine's Turn that answers the sub-agents' result is followed here.
+   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.open({conversation,session:found.hermes_session_id}).catch(()=>null);
+   return subagentStream(request,conversation);
+  }
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
   // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
   // A Run its row still holds, started before the switch was turned on, is followed as a Run until it ends.

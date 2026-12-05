@@ -23,6 +23,9 @@ test('a delegate_task answer is one card for each sub-agent, working until the E
  // Another delegation's result says nothing of this one.
  const other={...back,display_metadata:{...back.display_metadata,delegation_id:'deleg_2'}};
  assert.deepEqual(subagentCards([call],[call,other]).map(card=>card.state),['working','working']);
+ // On an older page the row of its result may be past what was read: ended, how unknown, never working for good.
+ assert.deepEqual(subagentCards([call],[call],false).map(card=>`${card.state} ${card.seconds}`),['ended undefined','ended undefined']);
+ assert.deepEqual(subagentCards([call],[call,back],false).map(card=>card.state),['done','done']);
  assert.equal(delegationRow(back),true);
  assert.equal(delegationRow({role:'user',content:'hello'}),false);
 });

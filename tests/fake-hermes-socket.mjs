@@ -232,7 +232,7 @@ export function chatSocket(settings,engine) {
   }
   const old=String(args?.old_string??''); const now=String(args?.new_string??'');
   if(before===null||!before.includes(old)) return {answer:{success:false,error:`Failed to read file: ${path}`}};
-  const after=before.replace(old,now);
+  const after=before.replace(old,()=>now);
   engine.writeFile(path,after);
   return {answer:{success:true,diff:`--- a/${path}\n+++ b/${path}\n`,files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
  }
