@@ -518,8 +518,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
   // Files with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
+  // The send is held meanwhile (a second Enter sends nothing, and the box takes no words), and let go if it is refused.
   if(fromBox&&carried.length&&slash&&!slashList&&leading.startsWith('/')) {
-   const fresh=await slash.read(); if(fresh) setSlashList(fresh);
+   flying.current=true; setBusy(true);
+   const fresh=await slash.read().catch(()=>null);
+   flying.current=false; setBusy(false);
+   if(fresh) setSlashList(fresh);
    if(clashes(fresh,leading)) return;
   }
   const problem=conversationFilesProblem(carried,said);
