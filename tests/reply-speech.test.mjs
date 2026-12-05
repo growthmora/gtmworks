@@ -41,6 +41,8 @@ test('a fence closes only on a fence of its own kind at least as long, so a long
  assert.deepEqual(speechParts('Before.\n````text\nhidden1\n```\nhidden2\n````\nAfter.'),['Before. After.']);
  assert.deepEqual(speechParts('Before.\n~~~\nhidden\n~~~\nAfter.'),['Before. After.']);
  assert.deepEqual(speechParts('Before.\n```\nnever closed'),['Before.']);
+ assert.deepEqual(speechParts('Before.\n```js\nconst x = 1;\nconst y = 2;\n```\nAfter.'),['Before. After.']);
+ assert.deepEqual(speechParts('Before.\n```\nnever\nclosed at all'),['Before.']);
 });
 
 test('a reply with nothing to say has no part', () => {
