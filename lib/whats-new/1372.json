@@ -1,0 +1,6 @@
+{
+ "issue": 1372,
+ "date": "2026-12-05",
+ "en": { "title": "Open a Plan card with its members, labels and dates", "body": "A Plan card opens at its own link: edit its title, move it, add members, pick labels in 30 colours (with a colour-blind mode), and set its start, due date, repeat and reminder; the arrow keys go to the next card." },
+ "ar": { "title": "كل شغلانة على بورد الخطة ليها صفحتها بأعضائها وليبلزها ومواعيدها", "body": "أي شغلانة على بورد الخطة بتتفتح على لينك خاص بيها: عدّل عنوانها، انقلها، ضيف أعضاء، اختار ليبلز من 30 لون (وفيه وضع لعمى الألوان)، وحدد ميعاد البداية والنهاية والتكرار والتذكير؛ والأسهم بتوديك للي بعدها." }
+}

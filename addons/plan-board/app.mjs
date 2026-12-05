@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { adminsAlone, cameThroughGate, uuid, visitor, visitorPath } from './contract.mjs';
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
+import { colours } from './labels.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -59,10 +60,14 @@ function page(at,title,body,canChange=writes(at.role)) {
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
+  +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd></dl>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**
@@ -86,10 +91,10 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Access} board
  */
-function boardPage(at,board) {
+function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,board.name,`<main class="board" id="board" data-board="${escape(board.id)}" data-role="${escape(board.role??'')}" data-member="${board.member}"`
+ return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
@@ -199,6 +204,17 @@ const routes=[
  ['POST',new RegExp(`^/api/lists/${id}/sort$`,'i'),async(store,by,[list],request)=>[200,await store.sortCards(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/archive-cards$`,'i'),async(store,by,[list],request)=>[200,await store.archiveCards(by,list,await bodyOf(request))]],
  ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request))]],
+ // The open card (#1372): its members, its labels and the board's, and the reminders that came due.
+ ['POST',new RegExp(`^/api/cards/${id}/members$`,'i'),async(store,by,[card],request)=>[200,await store.addCardMember(by,card,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/members/${id}$`,'i'),async(store,by,[card,person])=>[200,await store.removeCardMember(by,card,person)]],
+ ['POST',new RegExp(`^/api/cards/${id}/labels$`,'i'),async(store,by,[card],request)=>[200,await store.addCardLabel(by,card,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/labels/${id}$`,'i'),async(store,by,[card,label])=>[200,await store.removeCardLabel(by,card,label)]],
+ ['GET',new RegExp(`^/api/cards/${id}/reminders$`,'i'),async(store,by,[card])=>[200,await store.reminders(by,card)]],
+ ['POST',new RegExp(`^/api/boards/${id}/labels$`,'i'),async(store,by,[board],request)=>[201,await store.makeLabel(by,board,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label],request)=>[200,await store.changeLabel(by,label,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label])=>[200,await store.deleteLabel(by,label)]],
+ // A person's own colour-blind mode: theirs alone, so a Viewer sets it too.
+ ['PUT',/^\/api\/me\/settings$/,async(store,by,_,request)=>[200,await store.changeSettings(by,await bodyOf(request))],true],
 ];
 
 /** A board's name as typed: its spaces folded, 1 to 200 characters, or null. @param {unknown} value */
@@ -221,6 +237,8 @@ export function planBoardServer({key,store}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
+ /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role}):{colourBlind:false};
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
@@ -239,7 +257,14 @@ export function planBoardServer({key,store}) {
    const board=await store.board(by,opened[1]);
    // A visitor gets the missing page for anything but a public board, as for any other address.
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
-   return send(board.reads?boardPage(at,board):privatePage(at,board));
+   return send(board.reads?boardPage(at,board,null,await settingsOf(at)):privatePage(at,board));
+  }
+  // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board.
+  const card=reading&&/^\/c\/([^/]+)$/.exec(path);
+  if(card) {
+   const board=await store.cardBoard?.(by,card[1]);
+   if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   return send(board.reads?boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)):privatePage(at,board));
   }
   // A Member of the Company asks to join a private board from its address.
   const asking=request.method==='POST'&&/^\/b\/([^/]+)\/ask$/.exec(path);
