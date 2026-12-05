@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: accepted, item 6 decided in triage (#1402)
 date: 2026-12-04
 ---
 
 # The Plan board is an Add-on: a container of its own behind gtmworks's gate
 
 Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of fourteen questions). He wants a board for people, built exactly like Trello in gtmworks's identity, that a gtmworks user installs inside gtmworks: «هعمله كـplugin يقدر المستخدم ينزلها أو لأ جوه GTM Works ... فأعمل كل حاجة جوه نفس المكان الواحد». Not built yet; a spec carries it.
+
+> Item 6 was added in triage on 2026-12-04 (#1402), not by Omar's grill: how far gtmworks trusts the Add-on's page in the browser. Open to change on Omar's word.
 
 ## Context
 
@@ -21,6 +23,12 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 3. **Installed by an Administrator, from the official catalogue only.** An Administrator presses Install on the Add-ons page. The first install on a server is carried out by the updater on the host, as Update now is; another Company of the same install only turns it on. No Add-on is installed from an arbitrary link. Removing an Add-on keeps its data; deleting the data is a separate, confirmed act.
 4. **An Agent reaches a Plan card only by a mention.** Only the Agents picked for the Member who mentions can be mentioned. The Agent reads the card, and the rest of the board read only, through a tool of gtmworks's plugin in the Engine that calls the Add-on's routes as that Member; it answers with a comment (files included). It never moves, edits or joins a card. Inside its Run it keeps its full power (ADR 0020).
 5. **Everything Trello's product does, before the first team moves.** Every feature of the reading is built, down to each option, except Trello's parts outside the product (enterprise administration, billing and plans, Atlassian accounts, Jira and the like). Trello's AI features are done by the Company's Agents; the map is OpenStreetMap; photo backgrounds, email notifications and email into a board work once the install owner sets their key and stay off until then. Built-in board features are turned on per board as in Trello, with no third-party directory. Automation is built as Trello has it, plus the action "mention an Agent". Phones use the web board, installable on the home screen; no native apps.
+6. **In the browser, an official Add-on is trusted as gtmworks's own code is.** Decided in triage on 2026-12-04 (#1402), under Omar's standing rule, stated in the issue's triage brief, that a reversible choice of architecture is decided and recorded with its reason; open to change on Omar's word. The Add-on's page opens in a frame served from gtmworks's own address, with no `sandbox`, so its script runs with gtmworks's origin: it can call gtmworks's routes with the person's cookie and reach the page around it, and the frame reads the page's address to keep back, forward and reload in step. Item 1's gate strips the cookie only on the server's hop to the Add-on. Why:
+   - An Add-on is official code built from this repository and installed from the official catalogue only (item 3), so its script in the browser carries the same risk as gtmworks's own.
+   - A sandboxed frame without the same origin sends no cookie on the Add-on's own requests: the gate would have to carry the session another way, and the address would be kept in step by `postMessage`. That is more moving parts on the path that guards sign-in, for no gain while the code is ours.
+   - It is reversible: the frame can be sandboxed later without changing the Add-on's data.
+
+   It is reopened before any Add-on that is not built from this repository can be installed: that Add-on's frame is first isolated from gtmworks's origin.
 
 ## Considered options
 
@@ -28,6 +36,7 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 - **Code loaded into the running gtmworks app.** Rejected: Next.js is not built to load code at run time, the loaded code holds all of the app's rights, and a fault in it stops gtmworks.
 - **A plugin of the Engine's dashboard.** Rejected: that dashboard knows no person, and the board's facts are about people.
 - **Install from any link.** Rejected: gtmworks is public, and an Add-on runs with access to the database and to people's identities.
+- **The Add-on's frame sandboxed without the same origin** (#1402). Not taken while every Add-on is official (item 6).
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { writeClipboard } from '@/app/settings-backup-copy';
 
@@ -12,12 +12,13 @@ import { writeClipboard } from '@/app/settings-backup-copy';
 // reader.
 // A reply whose last part is a file alone has no words to Copy: its row keeps "Copy full response".
 // The row is a toolbar: the arrow keys, Home and End move along it. `c` is the Conversation's own catalogue
-// (useConversationText).
+// (useConversationText). What else the row holds comes after Copy (`children`: Read aloud, #1482, in a person's own
+// Conversation), and a reply being read keeps its row in full (`reading`).
 type Text=(key:string,...values:unknown[])=>string;
 type Copied={which:'one'|'all',ok:boolean}|null;
 const copiedFor=2000;
 
-export function MessageActions({text,parts,label,c,say,user=false,latest=false,open=false}:{text:string,parts?:string[],label:string,c:Text,say:(words:string)=>void,user?:boolean,latest?:boolean,open?:boolean}) {
+export function MessageActions({text,parts,label,c,say,user=false,latest=false,open=false,reading=false,children}:{text:string,parts?:string[],label:string,c:Text,say:(words:string)=>void,user?:boolean,latest?:boolean,open?:boolean,reading?:boolean,children?:ReactNode}) {
  const [copied,setCopied]=useState<Copied>(null);
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
@@ -41,15 +42,16 @@ export function MessageActions({text,parts,label,c,say,user=false,latest=false,o
  const one=copied?.which==='one'?copied:null; const all=copied?.which==='all'?copied:null;
  const name=many?c('messageCopyLast'):c('messageCopy');
  const oneSays=one?(one.ok?c('messageCopied'):c('messageNotCopied')):'';
- // On a phone the row shows under the latest reply and under a message its person tapped; elsewhere it stays in the
- // page for the keyboard, out of sight until it holds focus (design: .msg-acts.is-shut).
- const shut=!(latest||open);
- return <div className={`msg-acts${user?' msg-acts--user':''}${latest?' is-latest':''}${shut?' is-shut':''}`} role="toolbar" aria-label={label} onKeyDown={move}>
+ // On a phone the row shows under the latest reply, under the one being read and under a message its person tapped;
+ // elsewhere it stays in the page for the keyboard, out of sight until it holds focus (design: .msg-acts.is-shut).
+ const shut=!(latest||open||reading);
+ return <div className={`msg-acts${user?' msg-acts--user':''}${latest?' is-latest':''}${reading?' is-reading':''}${shut?' is-shut':''}`} role="toolbar" aria-label={label} onKeyDown={move}>
   {!!text.trim()&&<button type="button" className={`mact${one?.ok?' is-done':one?' is-fail':''}`} aria-label={oneSays||name} title={name} data-copy="one" onClick={()=>void copy('one')}>
    <ShellIcon name={one?.ok?'check':one?'x':'copy'}/>{oneSays&&<span className="mact__t">{oneSays}</span>}
   </button>}
   {many&&<button type="button" className={`mact mact--label${all?.ok?' is-done':all?' is-fail':''}`} title={c('messageCopyFullTitle')} data-copy="all" onClick={()=>void copy('all')}>
    {all&&<ShellIcon name={all.ok?'check':'x'}/>}<span className="mact__t">{all?(all.ok?c('messageFullCopied'):c('messageNotCopied')):c('messageCopyFull')}</span>
   </button>}
+  {children}
  </div>;
 }

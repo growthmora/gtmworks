@@ -44,12 +44,23 @@ test('a spoken sample is the Engine\'s own sound, with the profile\'s saved voic
  } finally { await fake.close(); }
 });
 
-test('a provider that cannot speak is the Engine\'s refusal, a refused key is refused, and an Engine away is unreachable', async () => {
+test('a provider that cannot speak is no voice engine, another refusal a failed sound, a refused key is refused, and an Engine away is unreachable', async () => {
  const fake=await fakeHermes();
  try {
   profileOn(fake,'co-one');
   // What the shipped image answers with no speech package installed, as proved on the pinned digest.
-  fake.settings.speakRefusal='TTS chunk 1 failed (edge): No TTS provider available.';
+  // It is a voice engine nobody has set up (#1482), told apart from a sound that failed, as is a provider whose package is
+  // missing or whose key is not set (tools/tts_tool.py 160-225, tools/tts_tool_providers.py 79-82).
+  const none={state:'unavailable',dataUrl:null,mimeType:null,provider:null};
+  for(const refusal of ['TTS chunk 1 failed (edge): No TTS provider available.',
+   'OpenAI provider selected but \'openai\' package not installed.',
+   'TTS chunk 1 failed (openai): TTS generation failed (openai): VOICE_TOOLS_OPENAI_KEY not set. Set it in ~/.hermes/.env',
+   'TTS chunk 1 failed (xai): No xAI credentials found. Configure xAI OAuth in `hermes model` or set XAI_API_KEY.']) {
+   fake.settings.speakRefusal=refusal;
+   assert.deepEqual(await speakText(connection(fake),{text:'Hello.'}),none,refusal);
+  }
+  // Any other refusal is a sound that failed this time.
+  fake.settings.speakRefusal='TTS chunk 1 failed (edge): TTS generation failed (edge): connection reset';
   assert.deepEqual(await speakText(connection(fake),{text:'Hello.'}),{state:'failed',dataUrl:null,mimeType:null,provider:null});
   fake.settings.speakRefusal='';
   assert.deepEqual(await speakText({...connection(fake),key:'wrong'},{text:'Hello.'}),{state:'refused',dataUrl:null,mimeType:null,provider:null});
