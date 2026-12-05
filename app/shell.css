@@ -327,6 +327,26 @@
    .sb-unread, drawn as a dot: the mark says something arrived, not how many). */
 .gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
 .gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
+/* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,
+   .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations", with "Mark all as
+   read"; a row's dot hides under its ⋯ as its time does. */
+.gw #sb-recent .sb-all { margin-bottom: 8px; }
+.gw .lhead { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline-start: 12px; padding-bottom: 14px; }
+.gw .lhead__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); }
+.gw .lcount {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding-inline: 7px 8px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+}
+.gw .lcount .sb-unread--dot { width: 6px; height: 6px; }
+.gw .lhead .link-btn { display: inline-flex; align-items: center; padding: 2px 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
+@media (hover: hover) { .gw .lhead .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .thread-group--pin .sb-label { display: flex; align-items: center; gap: 6px; }
+.gw .thread-group--pin .sb-label .gw-icon { width: 12px; height: 12px; }
+.gw .thread-item .sb-unread--dot { margin-inline-start: 8px; }
+.gw .thread-row:hover .sb-unread--dot, .gw .thread-row:focus-within .sb-unread--dot, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .sb-unread--dot { visibility: hidden; }
+.gw .mobile-menu { position: relative; }
+.gw .mobile-menu__dot { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); outline: 2px solid var(--gw-bg-chrome); pointer-events: none; }
+@media (max-width: 767px) { .gw .lhead { min-height: 44px; } .gw .lhead .link-btn { min-height: 44px; } }
 .gw .sender__time, .gw .bubble__time { color: var(--gw-text-3); opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .turn:hover :is(.sender__time, .bubble__time), .gw .turn:focus-within :is(.sender__time, .bubble__time) { opacity: 1; }
 .gw .bubble {
