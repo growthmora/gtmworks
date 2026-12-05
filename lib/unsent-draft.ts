@@ -1,0 +1,86 @@
+// A person's unsent message, kept in their own browser for each place they write in (#1478; spec #1460 A7, A8, A9): a
+// Conversation by its id, a Team chat by its Company and Agent. Nothing of it reaches a table or another device (ADR
+// 0033); Hermes Desktop keeps its drafts locally the same way.
+//  - The words and the names of the attachments sit in local storage, one entry for the whole browser, so a second tab
+//    reads them too.
+//  - The attachments themselves sit in the browser's database, one row for each place. A browser may clear it or refuse
+//    a large file; a name whose file is not there is one the box says could not be restored.
+// The entry names the person it is for. Another person signing in on the same browser profile finds the entry not theirs,
+// and it is emptied, files and all, before anything is read: they see none of it.
+// Every read and write is tried and let go: with storage blocked, nothing is kept and nothing breaks.
+
+export type KeptDraft={text:string,files:string[]};
+type Entry={person:string,drafts:Record<string,KeptDraft>};
+
+const entryKey='gtmworks:unsent';
+const database='gtmworks-unsent'; const shelf='files';
+
+function readEntry(person:string):Entry {
+ let entry:Entry|null=null;
+ try {
+  const raw=localStorage.getItem(entryKey);
+  const parsed=raw?JSON.parse(raw) as Entry:null;
+  if(parsed&&typeof parsed.person==='string'&&parsed.drafts&&typeof parsed.drafts==='object') entry=parsed;
+ } catch { return {person,drafts:{}}; }
+ if(entry?.person===person) return entry;
+ // Someone else's, or nothing: theirs goes before this person writes a word.
+ if(entry) forget();
+ return {person,drafts:{}};
+}
+function writeEntry(entry:Entry) {
+ try {
+  if(Object.keys(entry.drafts).length) localStorage.setItem(entryKey,JSON.stringify(entry)); else localStorage.removeItem(entryKey);
+ } catch { /* not kept */ }
+}
+function forget() {
+ try { localStorage.removeItem(entryKey); } catch { /* blocked */ }
+ opened=null;
+ try { indexedDB.deleteDatabase(database); } catch { /* blocked */ }
+}
+
+export function readDraft(person:string,place:string):KeptDraft|null {
+ const kept=readEntry(person).drafts[place];
+ if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
+ return kept.text||kept.files.length?{text:kept.text,files:kept.files.filter(name=>typeof name==='string')}:null;
+}
+// The words and the attachments' names; an empty box keeps nothing.
+export function keepDraft(person:string,place:string,text:string,files:string[]) {
+ const entry=readEntry(person);
+ if(text||files.length) entry.drafts[place]={text,files}; else delete entry.drafts[place];
+ writeEntry(entry);
+}
+
+let opened:Promise<IDBDatabase>|null=null;
+function open():Promise<IDBDatabase> {
+ opened??=new Promise<IDBDatabase>((resolve,reject)=>{
+  const request=indexedDB.open(database,1);
+  request.onupgradeneeded=()=>{ request.result.createObjectStore(shelf); };
+  request.onsuccess=()=>{ const db=request.result; db.onversionchange=()=>{ db.close(); opened=null; }; resolve(db); };
+  request.onerror=()=>reject(request.error);
+  request.onblocked=()=>reject(new Error('blocked'));
+ });
+ opened.catch(()=>{ opened=null; });
+ return opened;
+}
+type Shelved={person:string,files:File[]};
+async function onShelf<T>(mode:IDBTransactionMode,act:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T> {
+ const db=await open();
+ return await new Promise<T>((resolve,reject)=>{
+  const step=db.transaction(shelf,mode); const request=act(step.objectStore(shelf));
+  step.oncomplete=()=>resolve(request.result); step.onerror=()=>reject(step.error); step.onabort=()=>reject(step.error);
+ });
+}
+// The attachments themselves. Writing none takes the row away.
+export async function keepDraftFiles(person:string,place:string,files:File[]):Promise<void> {
+ try {
+  if(files.length) await onShelf('readwrite',store=>store.put({person,files} satisfies Shelved,place));
+  else await onShelf('readwrite',store=>store.delete(place));
+ } catch { /* the names stay, and say these could not be restored */ }
+}
+// The attachments kept for this place and this person; none when the browser holds none.
+export async function readDraftFiles(person:string,place:string):Promise<File[]> {
+ try {
+  const kept=await onShelf('readonly',store=>store.get(place) as IDBRequest<Shelved|undefined>);
+  return kept?.person===person&&Array.isArray(kept.files)?kept.files.filter(file=>file instanceof File):[];
+ } catch { return []; }
+}

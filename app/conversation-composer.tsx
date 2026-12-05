@@ -17,6 +17,7 @@ import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
+import { keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -49,6 +50,13 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // back, with its files and its send key, beside the line that says why.
 // `insert` adds a sentence after what is typed; `fill` puts it in the field in place of what is typed (#205's "Try
 // writing", design-reference: the routine-example case), the caret at its end. Neither sends.
+// `draft` names the place whose unsent message the box keeps in this browser for its person (#1478,
+// design-reference-conversation: 1-box-draft-attachments, "The unsent message, kept"; lib/unsent-draft): a Conversation, a
+// Team chat. What the box holds is written as it changes and comes back when the place opens again, with one line at the
+// box's top, "Restored your unsent message", and Undo, which empties the box. An attachment whose file the browser no
+// longer holds is named on a second line, with the picker. Either line goes at the person's next change. A box drawn
+// with no place, or outside a Company, keeps nothing; its caller keys the box by the place, so another place opens
+// another box.
 export type MessageBoxHandle={insert:(sentence:string)=>void,fill:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
@@ -75,8 +83,9 @@ const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
  return <CallableAgents value={agents}>{children}</CallableAgents>;
 }
-// Where the composer is: the Company, and whether the reader is its Owner.
-export type ComposerPlace={company:string,owner:boolean};
+// Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
+// keeps, #1478).
+export type ComposerPlace={company:string,owner:boolean,person?:string};
 const Place=createContext<ComposerPlace|null>(null);
 export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
  return <Place value={place}>{children}</Place>;
@@ -133,13 +142,14 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,ref?:Ref<MessageBoxHandle>}) {
- const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,draft,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,draft?:string,ref?:Ref<MessageBoxHandle>}) {
+ const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [key,setKey]=useState(newId); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
  const callable=useContext(CallableAgents);
- const commands=commandList({administrator:!!useContext(Place)?.owner});
+ const place=useContext(Place);
+ const commands=commandList({administrator:!!place?.owner});
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
@@ -159,11 +169,46 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
  // here its Enter is this code's alone.
  useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterTaken,''); },[]);
+ // The kept draft (#1478) of this person in this place. `keeping` turns on once what was kept has been read, so the
+ // box's first, empty draw never writes over it. `restored` is the line at the box's top, with the attachments that did
+ // not come back; `cleared`, Undo's "Draft cleared". `restoring` counts the reads of kept files, so an Undo pressed
+ // before one lands leaves its files out.
+ const keepPerson=draft&&place?.person?place.person:null; const keepPlace=keepPerson?draft??null:null;
+ const [keeping,setKeeping]=useState(false);
+ const [restored,setRestored]=useState<{lost:string[]}|null>(null); const [cleared,setCleared]=useState(false);
+ const restoring=useRef(0);
+ function restore() {
+  const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
+  if(!keepPerson||!keepPlace||!kept) { setKeeping(true); return; }
+  setText(kept.text); setRestored({lost:[]});
+  if(!kept.files.length) { setKeeping(true); return; }
+  const read=++restoring.current;
+  void readDraftFiles(keepPerson,keepPlace).then(found=>{
+   if(read===restoring.current) {
+    // Each name finds its own file, in the order they were added; a name with none could not be restored.
+    const left=[...found]; const back:File[]=[]; const lost:string[]=[];
+    for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) lost.push(name); else back.push(...left.splice(at,1)); }
+    setFiles(current=>[...back,...current]); setRestored(current=>current&&{lost});
+   }
+   setKeeping(true);
+  });
+ }
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,text,files.map(file=>file.name)); },[keeping,keepPerson,keepPlace,text,files]);
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,files); },[keeping,keepPerson,keepPlace,files]);
+ useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
+ // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
+ const touched=()=>{ setRestored(null); setCleared(false); };
+ // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
+ function undo() {
+  restoring.current++; setText(''); setFiles([]); setKey(newId()); setRestored(null); setCleared(true); setError(''); field.current?.focus();
+ }
  const taken=useRef(false);
  useEffect(()=>{
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
-  if(early===null) { if(typed) setText(current=>current||typed); return; }
+  // An empty box brings back what was kept; words typed before this code arrived are newer, and are kept in its place.
+  if(early===null) { if(typed) { setText(current=>current||typed); setKeeping(true); } else restore(); return; }
+  setKeeping(true);
   // Words changed after the Enter leave it nothing to send: the box keeps what it now holds, and sends it on the next press.
   if(!typed.startsWith(early)) { setText(current=>current||typed); return; }
   void submit(early,[],typed.slice(early.length));
@@ -172,12 +217,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
-  caret.current=next.length; setText(next); setKey(newId()); setList(null);
+  caret.current=next.length; setText(next); setKey(newId()); setList(null); touched();
  },fill(sentence) {
   if(busy) return;
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
-  caret.current=sentence.length; setText(sentence); setKey(newId()); setList(null);
+  caret.current=sentence.length; setText(sentence); setKey(newId()); setList(null); touched();
  }}),[busy,text]);
  // design-reference: insertAtCaret. While a message is on its way the box keeps it, so nothing is put in.
  function insertAtCaret(insert:string) {
@@ -185,7 +230,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(busy) { box.focus(); return; }
   const at=box.selectionStart??text.length; const before=text.slice(0,at);
   const added=(before&&!/\s$/.test(before)?' ':'')+insert;
-  caret.current=at+added.length; setText(before+added+text.slice(at)); setKey(newId()); setList(null);
+  caret.current=at+added.length; setText(before+added+text.slice(at)); setKey(newId()); setList(null); touched();
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
@@ -201,7 +246,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
   const next=insertToken(text,list.token,chosen.insert);
-  caret.current=next.caret; setText(next.value); setKey(newId()); setList(null);
+  caret.current=next.caret; setText(next.value); setKey(newId()); setList(null); touched();
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
   if(list) {
@@ -223,12 +268,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const picked=Array.from(event.target.files??[]); event.target.value='';
   if(!picked.length) return;
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
-  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); }
+  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); touched(); }
   field.current?.focus();
  }
  // design-reference: unattach. The cross takes one off and gives the focus back to the field.
  function remove(index:number) {
-  setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
+  setFiles(current=>current.filter((_,at)=>at!==index)); touched(); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
@@ -242,7 +287,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
   flying.current=true;
-  setBusy(true); setError(''); setList(null);
+  setBusy(true); setError(''); setList(null); touched();
   flights.fly(sendButton.current);
   const rest=after||heldAfter.current;
   if(drawn) { setText(rest); setFiles([]); } else setText(said);
@@ -260,13 +305,21 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(failure) setError(failure);
  }
  return <div className={`composer${dictation.recording?' is-rec':''}`}>
+  {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
+     comes back, so a screen reader hears it restored as the box opens. */}
+  {(restored||cleared)&&<div className="composer__lines" role="status">
+   {restored&&<p className="composer__ctx"><ShellIcon name="restore"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undo}>{t('draftUndo')}</button></p>}
+   {restored&&restored.lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,restored.lost)}</span>
+    {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
+   {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}
+  </div>}
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
-    onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
+    onChange={event=>{ const value=event.target.value; setText(value); setKey(newId()); touched(); updateList(value,event.target.selectionStart??value.length); }} onKeyDown={typeKeys}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
@@ -280,6 +333,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {flights.drawn}
  </div>;
+}
+
+// "2 attachments could not be restored: a.pdf and b.png. Attach them again." Each name is its own, in its own direction,
+// joined as the interface's language joins a list.
+function lostLine(t:(key:string,...values:unknown[])=>string,locale:string,lost:string[]):ReactNode {
+ const names=new Intl.ListFormat(locale,{type:'conjunction'}).formatToParts(lost).map((part,at)=>part.type==='element'?<bdi key={at} dir="auto">{part.value}</bdi>:part.value);
+ const [before,after]=(lost.length===1?t('draftLostOne','\u0001'):t('draftLostMany',lost.length,'\u0001')).split('\u0001');
+ return <>{before}{names}{after}</>;
 }
 
 // One image chosen for the message (#1327): the thumbnail a message's image is (.file-thumb), read in this browser from

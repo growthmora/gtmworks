@@ -1,0 +1,195 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { act, type ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { userEvent } from 'vitest/browser';
+import { ComposerPlaceProvider, MessageBox } from '@/app/conversation-composer';
+import { LanguageProvider } from '@/lib/i18n-client';
+import type { Language } from '@/lib/i18n.mjs';
+import { keepDraft, keepDraftFiles } from '@/lib/unsent-draft';
+import '@/app/tokens.css';
+import '@/app/shell.css';
+// The composer's settings link is the app's Link, which needs Next's router; a plain link stands in.
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+
+// #1478: what a person wrote and did not send is kept in their own browser for each Conversation and each Team chat, and
+// comes back with "Restored your unsent message" and Undo (design-reference-conversation: 1-box-draft-attachments).
+// A box drawn again for the same place is a reload, a second tab or coming back from another Conversation: each reads
+// the same browser.
+type Send = (text: string, sendKey: string, files: File[]) => Promise<string | null>;
+const drawn: { unmount: () => void }[] = [];
+afterEach(async () => {
+ drawn.splice(0).forEach(screen => screen.unmount());
+ vi.restoreAllMocks();
+ await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
+});
+const box = async ({ place, person = 'p1', send = async () => null, attach = true, language = 'en' }: { place?: string, person?: string, send?: Send, attach?: boolean, language?: Language }) => {
+ const screen = await render(<div className="gw"><LanguageProvider language={language}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person }}>
+  <MessageBox placeholder="Write" draft={place} attach={attach} send={send}/>
+ </ComposerPlaceProvider></LanguageProvider></div>);
+ drawn.push(screen);
+ return screen;
+};
+const leave = async () => { for (const screen of drawn.splice(0)) await screen.unmount(); };
+const image = (name: string) => new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, { type: 'image/png' });
+const picked = async (files: File[]) => {
+ const input = document.querySelector<HTMLInputElement>('input[type=file]')!;
+ const carried = new DataTransfer();
+ files.forEach(file => carried.items.add(file));
+ await act(async () => { input.files = carried.files; input.dispatchEvent(new Event('change', { bubbles: true })); });
+};
+// What the lines at the top of the box say.
+const lines = (screen: { container: HTMLElement }) => screen.container.querySelector('[role=status]')?.textContent ?? '';
+const kept = () => localStorage.getItem('gtmworks:unsent');
+
+test('text written in one Conversation is there after leaving for another and coming back, with the notice and Undo', async () => {
+ let screen = await box({ place: 'c1' });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Start with the three posts');
+ await leave();
+ // Another Conversation opens on its own, empty box.
+ screen = await box({ place: 'c2' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
+ await leave();
+ screen = await box({ place: 'c1' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Start with the three posts');
+ await expect.poll(() => lines(screen)).toContain('Restored your unsent message');
+ await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+ expect(screen.container.querySelectorAll('.composer__ctx')).toHaveLength(1);
+});
+
+test('the notice goes at the next change and does not come back; the change is kept', async () => {
+ keepDraft('p1', 'c1', 'Hello', []);
+ const screen = await box({ place: 'c1' });
+ const field = screen.getByRole('textbox', { name: 'Message' });
+ await expect.element(screen.getByText('Restored your unsent message')).toBeVisible();
+ await userEvent.type(field, ' there');
+ await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+ await expect.poll(() => JSON.parse(kept()!).drafts.c1.text).toBe('Hello there');
+});
+
+test('Undo empties the box, says "Draft cleared", and nothing is kept', async () => {
+ keepDraft('p1', 'c1', 'Hello', []);
+ const screen = await box({ place: 'c1' });
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveFocus();
+ await expect.poll(() => lines(screen)).toContain('Draft cleared');
+ await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
+ await expect.poll(kept).toBeNull();
+ await leave();
+ const again = await box({ place: 'c1' });
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(again.getByText('Restored your unsent message')).not.toBeInTheDocument();
+});
+
+test('an attached image comes back with the text', async () => {
+ let screen = await box({ place: 'c1' });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'The new can shot');
+ await picked([image('can-shot.png')]);
+ await expect.element(screen.getByText('can-shot.png')).toBeVisible();
+ // The file is in the browser's database once its name is kept beside the words.
+ await expect.poll(kept).toContain('can-shot.png');
+ await expect.poll(async () => (await import('@/lib/unsent-draft')).readDraftFiles('p1', 'c1').then(files => files.map(file => file.name))).toEqual(['can-shot.png']);
+ await leave();
+ screen = await box({ place: 'c1' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('The new can shot');
+ await expect.element(screen.getByText('can-shot.png')).toBeVisible();
+ await expect.element(screen.getByText('Restored your unsent message')).toBeVisible();
+ await expect.element(screen.getByText(/could not be restored/)).not.toBeInTheDocument();
+});
+
+test('attachments the browser no longer holds are named, the text is kept, and Attach a file opens the picker', async () => {
+ keepDraft('p1', 'c1', 'Everything for week 2', ['brief.png', 'stockist-map.png', 'can-shot-02.png']);
+ await keepDraftFiles('p1', 'c1', [image('brief.png')]);
+ const screen = await box({ place: 'c1' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('Everything for week 2');
+ await expect.element(screen.getByText('brief.png')).toBeVisible();
+ await expect.poll(() => lines(screen)).toContain('2 attachments could not be restored: stockist-map.png and can-shot-02.png. Attach them again.');
+ const opening = vi.spyOn(HTMLInputElement.prototype, 'click');
+ await screen.getByRole('button', { name: 'Attach a file' }).click();
+ expect(opening).toHaveBeenCalledTimes(1);
+});
+
+test('one attachment lost is named alone, in Egyptian Arabic too', async () => {
+ keepDraft('p1', 'c1', 'النص', ['brief.png']);
+ const screen = await box({ place: 'c1', language: 'ar' });
+ await expect.element(screen.getByRole('textbox', { name: /.+/ })).toHaveValue('النص');
+ await expect.poll(() => lines(screen)).toContain('رجّعنا رسالتك اللي ماتبعتتش');
+ await expect.poll(() => lines(screen)).toContain('مرفق واحد مارجعش: brief.png. ارفقه تاني.');
+ await expect.element(screen.getByRole('button', { name: 'شيلها' })).toBeVisible();
+});
+
+test('sending clears the draft', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Go{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await expect.poll(kept).toBeNull();
+ await leave();
+ const again = await box({ place: 'c1' });
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+});
+
+test('a refused send keeps its draft', async () => {
+ const send = vi.fn<Send>(async () => 'conversationFailed');
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Go{Enter}');
+ await expect.element(screen.getByRole('alert')).toBeVisible();
+ await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('Go');
+});
+
+test('another person on the same browser sees none of it, and the first person’s draft is gone', async () => {
+ keepDraft('p1', 'c1', 'Private words', ['brief.png']);
+ await keepDraftFiles('p1', 'c1', [image('brief.png')]);
+ const screen = await box({ place: 'c1', person: 'p2' });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
+ expect(kept() ?? '').not.toContain('Private words');
+ await leave();
+ const first = await box({ place: 'c1', person: 'p1' });
+ await expect.element(first.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ expect(await (await import('@/lib/unsent-draft')).readDraftFiles('p1', 'c1')).toEqual([]);
+});
+
+test('a box with no place keeps nothing', async () => {
+ const screen = await box({});
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+ expect(kept()).toBeNull();
+});
+
+test('with browser storage blocked nothing is kept and the box still writes and sends', async () => {
+ const blocked = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+ const local = Object.getOwnPropertyDescriptor(window, 'localStorage')!;
+ const database = Object.getOwnPropertyDescriptor(window, 'indexedDB')!;
+ Object.defineProperty(window, 'localStorage', { configurable: true, get: blocked });
+ Object.defineProperty(window, 'indexedDB', { configurable: true, get: blocked });
+ try {
+  const send = vi.fn<Send>(async () => null);
+  let screen = await box({ place: 'c1', send });
+  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+  await picked([image('cover.png')]);
+  await expect.element(screen.getByText('cover.png')).toBeVisible();
+  await leave();
+  screen = await box({ place: 'c1', send });
+  await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  await expect.element(screen.getByText('Restored your unsent message')).not.toBeInTheDocument();
+  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Sent anyway{Enter}');
+  await expect.poll(() => send.mock.calls.length).toBe(1);
+ } finally {
+  Object.defineProperty(window, 'localStorage', local);
+  Object.defineProperty(window, 'indexedDB', database);
+ }
+});
+
+test('a Team chat box keeps its words the same way, by its own place', async () => {
+ let screen = await box({ place: 'team-chat:co-1:a1', attach: false });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'For the whole team');
+ await leave();
+ screen = await box({ place: 'team-chat:co-1:a2', attach: false });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+ await leave();
+ screen = await box({ place: 'team-chat:co-1:a1', attach: false });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('For the whole team');
+ await expect.element(screen.getByText('Restored your unsent message')).toBeVisible();
+});

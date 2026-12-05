@@ -508,6 +508,23 @@
 .gw .composer__send:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); }
 @media (hover: hover) { .gw .composer__send:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 .gw .composer-error { margin: 0; padding: 0 16px 10px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
+/* The lines inside the top of the box (#1478; design-reference-conversation: 1-box-draft-attachments, .composer__ctx):
+   "Restored your unsent message" with Undo, the attachments that could not come back with Attach a file, and "Draft
+   cleared". None has a colour of its own: the mark and the words carry it. */
+.gw .composer__ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding-block: 8px 0; padding-inline: 14px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .composer__ctx > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .composer__ctx > span { flex: 1 1 0; min-width: 0; }
+.gw .composer__ctx + .composer__ctx { padding-top: 2px; }
+.gw .composer__ctx--lost { align-items: flex-start; color: var(--gw-text-1); }
+.gw .composer__ctx--lost > .gw-icon { margin-top: 3px; }
+.gw .composer__ctx--lost > .link-btn { margin-top: -4px; }
+.gw .composer__ctx--done { padding-bottom: 2px; animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw .composer__ctx bdi { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw .composer__ctx .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-full); background: none; font: inherit; cursor: pointer; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none; }
+.gw .composer__ctx .link-btn--strong { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+@media (hover: hover) { .gw .composer__ctx .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+@media (max-width: 767px) { .gw .composer__ctx .link-btn { min-height: 44px; } .gw .composer__ctx--lost > .link-btn { margin-top: -12px; } }
+@media (prefers-reduced-motion: reduce) { .gw .composer__ctx--done { animation: none; } }
 .gw .composer-error__link { color: inherit; text-decoration: underline; }
 .gw .chat-usage { max-width: var(--gw-chat-col); margin: 8px auto 0; text-align: center; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 

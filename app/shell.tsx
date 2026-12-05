@@ -135,6 +135,6 @@ export default async function Shell({company,companies,personId,personName,role,
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).
  const callable=agents.map(({id,connection_id,name,speciality})=>({id,connection_id,name,speciality,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
- const place=company?.id?{company:company.id,owner}:null;
+ const place=company?.id?{company:company.id,owner,person:personId}:null;
  return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} states={states}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
 }
