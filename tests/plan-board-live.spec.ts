@@ -202,6 +202,8 @@ test('every change reaches the board\'s socket only once it is written and in th
   await call(one.page.request,'PATCH',`lists/${lists.Ideas}`,{archived:true});
   // Refused, and so neither written nor sent: the next change sent is the one made after it.
   expect((await call(one.page.request,'PATCH',`cards/${card}`,{name:'x'.repeat(16385)})).status).toBe(400);
+  // Doing is renamed again only once its first rename has been checked against the database.
+  await expect.poll(()=>arrived.length,{timeout:5000}).toBe(5);
   await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing, after'});
   await expect.poll(()=>arrived.length,{timeout:5000}).toBe(6);
   expect(arrived.map(({kind})=>kind)).toEqual(['card.created','card.moved','card.renamed','list.renamed','list.archived','list.renamed']);
