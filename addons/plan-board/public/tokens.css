@@ -36,6 +36,16 @@
   --pb-radius-md: 6.4px;
   --pb-radius-lg: 8px;
   --pb-radius-full: 999px;
+  --pb-colour-green: oklch(52.7% 0.154 150.069);
+  --pb-colour-amber: oklch(55.5% 0.163 48.998);
+  --pb-colour-red: light-dark(oklch(0.577 0.245 27.325), oklch(0.704 0.191 22.216));
+  --pb-colour-violet: oklch(49.1% 0.27 292.581);
+  --pb-colour-blue: oklch(48.8% 0.243 264.376);
+  --pb-colour-sky: #2A6AD8;
+  --pb-colour-teal: #117A80;
+  --pb-colour-rose: #C23C86;
+  --pb-colour-indigo: #5A58DE;
+  --pb-colour-slate: #4D586B;
   --pb-shadow: #1C1C1C1A 0 10px 20px -3px, #1C1C1C14 0 4px 6px -4px;
   --pb-shadow-card: #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px;
   --pb-shadow-modal: #1C1C1C1A 0 20px 32px -5px, #1C1C1C1A 0 8px 12px -6px;
