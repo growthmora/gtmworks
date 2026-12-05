@@ -76,19 +76,28 @@ create table plan_board.reminders (
  foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 
--- A person's own choices on the Plan board: colour-blind mode, which gives every label its hue's pattern too.
+-- A person's own choices on the Plan board: colour-blind mode, which gives every label its hue's pattern too. When they
+-- were last set, so erasing a Company's Plan board data takes the choices made before the request (db.mjs erase).
 create table plan_board.person_settings (
  company_id uuid not null references public.companies(id) on delete cascade,
  person_id uuid not null,
  colour_blind boolean not null default false,
+ set_at timestamptz not null default now(),
  primary key (company_id,person_id)
 );
 
 -- The Companies that have Plan boards, by id alone, so the Add-on's own loop (db.mjs remind) visits each in a transaction
--- that names it: the policies let no transaction read across Companies. A board's making adds its Company here.
+-- that names it: the policies let no transaction read across Companies. A board's making adds its Company here, in the
+-- database, so a board made by any version of the Add-on is listed.
 create table plan_board.companies (
  company_id uuid primary key references public.companies(id) on delete cascade
 );
+create function plan_board.list_company() returns trigger language plpgsql as $$
+begin
+ insert into plan_board.companies(company_id) values (new.company_id) on conflict do nothing;
+ return new;
+end $$;
+create trigger boards_list_company after insert on plan_board.boards for each row execute function plan_board.list_company();
 
 -- The boards made before this migration: their Companies are listed, and each board gets the six unnamed labels every
 -- board starts with, as recorded. Only here, as the owner of these tables, does the migration read across Companies,

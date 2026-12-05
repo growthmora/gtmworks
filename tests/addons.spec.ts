@@ -108,14 +108,23 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   await page.screenshot({path:test.info().outputPath('addons-delete.png')});
   // Another Company's boards stay.
   query(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','RS plan','${omar}')`);
-  // A person's own choice on this Company's boards (#1372) goes with them.
+  // The database lists a Company with a board for the reminders' loop, whatever made the board (#1372).
+  expect(query(`select count(*) from plan_board.companies where company_id='${rsLearning}'`)).toBe('1');
+  // A person's own choice on this Company's boards (#1372) made before the request goes with them; one made after it,
+  // like a board made after it (the Add-on installed again meanwhile), stays.
+  const later='20000000-0000-0000-0000-000000000003';
   query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values('${aleem}','${omar}',true)`);
+  query(`insert into plan_board.person_settings(company_id,person_id,colour_blind,set_at) values('${aleem}','${later}',true,now()+interval '1 hour')`);
+  query(`insert into plan_board.boards(company_id,name,made_by,made_at) values('${aleem}','Made later','${omar}',now()+interval '1 hour')`);
   await go.click();
   // gtmworks records it, and the Add-on deletes its own rows within a few seconds; the page reads it again until then.
   await expect(page.locator('#addon-plan-board-deleted')).toHaveText('Its data for this company is deleted.',{timeout:15000});
-  expect(query(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
+  expect(query(`select name from plan_board.boards where company_id='${aleem}'`)).toBe('Made later');
   expect(query(`select boards from public.addon_erasures where company_id='${aleem}'`)).toBe('1');
-  expect(query(`select count(*) from plan_board.person_settings where company_id='${aleem}'`)).toBe('0');
+  expect(query(`select person_id from plan_board.person_settings where company_id='${aleem}'`)).toBe(later);
+  expect(query(`select count(*) from plan_board.companies where company_id='${aleem}'`)).toBe('1');
+  query(`delete from plan_board.boards where company_id='${aleem}'`);
+  query(`delete from plan_board.person_settings where company_id='${aleem}'`);
   await page.goto('/c/aleem/log');
   await expect(page.getByText('deleted the data of the add-on Plan board')).toBeVisible();
   await page.goto(addonsPage);

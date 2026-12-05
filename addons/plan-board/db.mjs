@@ -246,7 +246,6 @@ export function boardStore(url) {
   /** A new board of a Company, made by a person, in the board's activity. @param {string} company @param {string} person @param {string} name @returns {Promise<Board>} */
   make:(company,person,name)=>inCompany(company,async db=>{
    const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by) values($1,$2,$3) returning id,name,made_at',[company,name,person]);
-   await db.query('insert into plan_board.companies(company_id) values($1) on conflict do nothing',[company]);
    // A board starts with six unnamed labels, as recorded (#1372), in the picker's order.
    await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
     select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[company,row.id,person,firstLabels]);
@@ -273,7 +272,7 @@ export function boardStore(url) {
   changeSettings:(by,body)=>inCompany(by.company,async db=>{
    if(typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
    const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values ($1,$2,$3)
-    on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
+    on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind,set_at=now() returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
    return row;
   }),
 
@@ -552,11 +551,12 @@ export function boardStore(url) {
      // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
-     // The people's own choices on the board go with it (#1372); the Company is listed again when a board is made.
-     // When no board of the Company is left (one made after the request stays), the people's own choices on its boards
-     // and its place on the list of Companies go too (#1372); a board made later lists it again.
+     // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
+     await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[row.id]);
+     // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
+     // too; a board made later lists it again.
      if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[row.id])).rowCount) {
-      await client.query('delete from plan_board.person_settings s using public.addon_erasures e where e.id=$1 and s.company_id=e.company_id',[row.id]);
       await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[row.id]);
      }
      await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);

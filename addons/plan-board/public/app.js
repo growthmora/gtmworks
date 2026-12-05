@@ -373,7 +373,13 @@
      * drawn again under the person's hands; the card behind it is, once the form closes.
      */
     const changing = new Map();
-    const redraw = () => { if (popover !== 'dates' && popover !== 'move' && !editing) drawCard(); };
+    // The Dates form is drawn again only when the card's stored dates are no longer those it shows (a repeating card
+    // moved on by a mark of done saved meanwhile): it never shows dates the card does not have.
+    let datesShown = null;
+    const datesOf = card => card ? [card.start, card.due, card.repeat, card.reminder].join('|') : null;
+    const redraw = () => {
+      if (popover === 'dates' ? datesShown !== datesOf(cardOf(opened)?.card) : popover !== 'move' && !editing) drawCard();
+    };
     /** @param path the path after the card's, or a function giving it when the write's turn comes */
     function saveCard(card, path, method, body, { draw: now = true } = {}) {
       if (now) drawCard();
@@ -626,6 +632,7 @@
 
     function drawDatesPopover(card, close) {
       const shownCard = card;
+      datesShown = datesOf(card);
       const now = new Date();
       const due = card.due ? new Date(card.due) : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0);
       const start = card.start ? new Date(card.start) : new Date(now.getFullYear(), now.getMonth(), now.getDate());
