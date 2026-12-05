@@ -108,6 +108,8 @@
         if (board) say(t('loadFailed'));
         else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
         behind = true;
+        // Every change that came meanwhile was saved before the next read begins, which holds it.
+        inbox.length = 0;
         readAgain = setTimeout(load, later(readTries++));
       }).finally(() => {
         loading = false;
@@ -165,6 +167,8 @@
     const inbox = [];
     const received = message => {
       if (!(message.id > lastChange)) return;
+      // Waiting to read the board again after a read failed: that read will hold this change.
+      if (behind && !loading) return;
       inbox.push(message);
       drain();
     };
