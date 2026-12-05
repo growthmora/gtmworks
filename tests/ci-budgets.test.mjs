@@ -3,25 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 
-// Every job of the full check has a time limit near its budget (#410), so a job that slows down turns the pull request
-// that slowed it red. The limits below are one table on purpose: each is one and a half times the minutes measured on
-// run 44636876755, the first run with every other ticket of spec #401, kept between 3 and 12 minutes. Raising a limit
-// means changing its row here in the same diff, where the reviewer sees it.
-const budgets = {
-  changes: { limit: 3, measured: 0.2 },
-  fast: { limit: 7, measured: 4.4 }, // run 45665003628, as the suite grew; cancelled at 5.2 min on run 45626470767 (#755)
-  image: { limit: 12, measured: 9.9 }, // the work sandbox image built again for a sandbox/ change, run 45664486098 (#755)
-  database: { limit: 4, measured: 2.1 },
-  integration: { limit: 12, measured: 11.6 }, // its slowest of eight shards, run 45664486098, before #755 measured the split again (10.0 of seven on run 45088411177, #653)
-  install: { limit: 12, measured: 10.0 }, // its slowest area, updater, run 44967491326, once #553 split agents and backup (from 11.3 min, backup)
-  // One lane's stack, one build and the one chat-open test, with the machine to itself (#421). The first estimate for
-  // the run that starts it; the job says its measured minutes in the pull request that adds it.
-  'chat-open': { limit: 8, measured: 5 },
-  // The cloud walk with the stack it brings up (#1221), measured on the run its comment in the workflow names.
-  'cloud-verify': { limit: 6, measured: 3.4, run: 46774449606 },
-  check: { limit: 3, measured: 0.1 },
-};
-const MAX = 12;
+// No job of the full check has a time limit of its own (#1558, Omar, 2026-12-04). Until then each had one near its own
+// minutes (#410: one and a half times the minutes measured, kept between 3 and 12), so a job that became slower was
+// cancelled and `check` was red. On 2026-12-04 that limit ended healthy install areas at 12 minutes and emptied the merge
+// queue (#1446): a slow run is not a wrong one. What ends a job that hangs is GitHub's own limit for a job, 360 minutes.
 // What the full check runs. `budgets` and `install-measure` are not part of it: they run on main and on a manual run.
 // `supabase-images` is not part of it either: it only warms a cache, never fails a run, and after a cache-key change it
 // pulls every Supabase image, so its limit is not one of the check's.
@@ -30,31 +15,24 @@ const fullCheck = ['changes', 'fast', 'image', 'database', 'integration', 'chat-
 const text = readFileSync('.github/workflows/ci.yml', 'utf8');
 const { jobs } = load(text);
 
-test('the budget table covers the jobs of the full check, and check needs only jobs it covers', () => {
-  assert.deepEqual(Object.keys(budgets).sort(), [...fullCheck].sort());
-  for (const name of [...(jobs.check.needs ?? []), 'check']) assert.ok(budgets[name], `${name} has a budget`);
+test('check needs only jobs of the full check, and every job of the full check is in the workflow', () => {
+  for (const name of fullCheck) assert.ok(jobs[name], `${name} is a job of the full check`);
+  for (const name of [...(jobs.check.needs ?? []), 'check']) assert.ok(fullCheck.includes(name), `${name} is a job of the full check`);
 });
 
-test('every job of the full check has its limit, at most 12 minutes and near its measured minutes', () => {
-  for (const [name, { limit, measured }] of Object.entries(budgets)) {
-    assert.ok(jobs[name], `${name} is a job of the full check`);
-    assert.equal(jobs[name]['timeout-minutes'], limit, `${name} carries its budget`);
-    assert.ok(limit <= MAX, `${name} is at most ${MAX} minutes`);
-    assert.equal(limit, Math.min(MAX, Math.max(3, Math.ceil(measured * 1.5))), `${name}: one and a half times its measured minutes, kept between 3 and 12`);
+test('no job of the full check has a time limit of its own, so a slow job is never cancelled', () => {
+  for (const name of fullCheck) {
+    assert.equal(jobs[name]['timeout-minutes'], undefined, `${name} carries no time limit`);
+    for (const [index, step] of (jobs[name].steps ?? []).entries()) assert.equal(step['timeout-minutes'], undefined, `${name}: step ${index + 1} carries no time limit`);
   }
 });
 
-// A limit set from a measured run names that run beside the limit in the workflow (#1221): the comment just above the
-// job's `timeout-minutes` says the minutes measured and the run they were measured on.
-test('a job whose budget names its measured run carries that run and its minutes beside its limit', () => {
-  for (const [name, { limit, measured, run }] of Object.entries(budgets)) {
-    if (run === undefined) continue;
-    const start = text.indexOf(`\n  ${name}:\n`);
-    assert.ok(start >= 0, `${name} is a job`);
-    const comment = text.slice(start, text.indexOf(`timeout-minutes: ${limit}\n`, start)).split('\n').filter(line => /^\s+#/.test(line)).join(' ');
-    assert.match(comment, new RegExp(`\\b${measured} min measured on run ${run}\\b`), `${name} names its measured run`);
-    assert.match(String(run), /^\d{11}$/, `${name}: a run of this repository's CI`);
-  }
+// The jobs that are no part of the full check keep their own limits: none of them can turn `check` red.
+test('the jobs outside the full check keep their own limits', () => {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(jobs).filter(([name]) => !fullCheck.includes(name)).map(([name, job]) => [name, job['timeout-minutes']])),
+    { 'supabase-images': 15, budgets: 25, 'flaky-record': 5, 'install-measure': 90 },
+  );
 });
 
 test('the Supabase images cache job is no part of the full check: it never fails a run, so its limit is its own', () => {

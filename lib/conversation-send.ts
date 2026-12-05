@@ -1,7 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
-import { isAsked } from './conversations';
+import { isAsked, unanswered } from './conversations';
 import { startConversationRun, type ConversationStart } from './conversation-start.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -11,7 +11,7 @@ export type EngineSend=ConversationStart|{state:'nothing'};
 
 // A person's message in their Conversation: one Run on its Engine session, started by lib/conversation-start.mjs, which
 // says how. The images the route checked go as their own bytes in the Run's input.
-// `rerun`: Try again on the Conversation's unanswered last message (#980), or the one a stopped turn follows (#1330). The words the page sends must be that message
+// `rerun`: Try again on the Conversation's unanswered last message (#980), or the one a stopped turn (#1330) or a cut one (#1408) follows. The words the page sends must be that message
 // (checked here, on the Engine's own session, past any page of tool calls); the Run is started as any send with the same
 // send key, and the page hides the Run's own copy of the words by the id the Engine stamps on its row.
 export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],rerun=false,messageId}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],rerun?:boolean,messageId?:number}):Promise<EngineSend> {
@@ -22,8 +22,8 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
   const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
   if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
   const target={id:conversation,agent_id:found.agent_id,agent_name:'',hermes_session_id:found.hermes_session_id};
-  // A turn its person stopped (#1330) is drawn after the message it answered and is no answer: Try again on it sends that
-  // message, the one before it.
+  // A turn its person stopped (#1330), or one cut off before it replied (#1408), is drawn after the message it answered
+  // and is no answer: Try again on it sends that message, the one before it.
   let said=null; let stoppedSeen=false;
   for(let offset=0;;) {
    const page=await conversationMessagesPage(db,company,target,{offset,limit:50});
@@ -31,7 +31,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    if(page.state!=='found') return {state:'refused',error:page.state==='notSeen'?'conversationNotFound':'conversationUnread',status:page.state==='notSeen'?404:503};
    // A question the Agent asked (#1328) is no message of the person's or reply of the Agent's.
    const drawn=page.messages.filter(message=>!isAsked(message));
-   if(!stoppedSeen&&drawn.at(-1)?.author==='agent'&&drawn.at(-1)?.stopped) { drawn.pop(); stoppedSeen=true; }
+   if(!stoppedSeen&&unanswered(drawn.at(-1))) { drawn.pop(); stoppedSeen=true; }
    said=drawn.at(-1)??null;
    if(said||!page.hasMore) break;
    offset=page.nextOffset;
