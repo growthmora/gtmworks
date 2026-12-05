@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // Selecting several Cards on the Engine's own board and archiving them at once (spec #831, #842; design-reference-card:
 // the board's select icon, .bsel, bsel-all, bsel-archive, the Done column's "Archive everything in Done", cwArchive's
@@ -49,16 +50,11 @@ const bar=(page:Page)=>page.getByRole('region',{name:'Selecting cards'});
 const toast=(page:Page)=>page.locator('.toast');
 const confirmOf=(page:Page)=>page.getByRole('dialog',{name:/^Archive/});
 const status=(id:string)=>fake.settings.kanban.tasks.find(task=>task.id===id)?.status;
-// A press before React hydrated the board does nothing: wait until the button has its handlers.
-const hydrated=(page:Page,selector:string)=>page.waitForFunction(found=>{
- const control=document.querySelector(found);
- return !!control&&Object.getOwnPropertyNames(control).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
-},selector);
 
 test('with the keyboard: select mode, a Card, "Select all shown", Escape on the confirmation archives nothing, Cancel ends it',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
  await expect(onBoard(page,cards.meta)).toBeVisible();
- await hydrated(page,'button[aria-label="Select several cards"]');
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).focus();
  await page.keyboard.press('Enter');
  const all=bar(page).getByRole('button',{name:'Select all shown'});
@@ -91,7 +87,7 @@ test('with the keyboard: select mode, a Card, "Select all shown", Escape on the 
 
 test('with the mouse: several Cards selected ask once for what stops across them, archive together, and one Undo restores them all',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
- await hydrated(page,'button[aria-label="Select several cards"]');
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).click();
  await expect(bar(page)).toContainText('0 selected');
  await expect(bar(page).getByRole('button',{name:'Archive'})).toBeDisabled();
@@ -127,7 +123,7 @@ test('by touch: a tap selects a Card and a tap on Archive archives it, with Undo
  const page=await context.newPage();
  try {
   await signIn(page,'manager@example.com',board);
-  await hydrated(page,'button[aria-label="Select several cards"]');
+  await hydrated(page.locator('button[aria-label="Select several cards"]'));
   await toggle(page).tap();
   await pick(page,cards.ramadan).tap();
   await expect(pick(page,cards.ramadan)).toHaveAttribute('aria-pressed','true');
@@ -156,7 +152,7 @@ test('"Archive everything in Done" archives exactly the Cards shown in Done, and
  kanban.run(late,{status:'done',outcome:'completed',summary:'Autumn post is out.',ended_at:Math.floor(Date.now()/1000)});
  await expect(page.getByText('Couldn’t refresh the board. Showing what it last read.')).toBeVisible();
  {
-  await hydrated(page,'button.col__act[aria-label="Archive everything in Done"]');
+  await hydrated(page.locator('button.col__act[aria-label="Archive everything in Done"]'));
   await page.getByRole('button',{name:'Archive everything in Done'}).click();
   await expect(toast(page)).toContainText('2 archived');
   expect([status(made[0]),status(made[1]),status(late)]).toEqual(['archived','archived','done']);
@@ -179,7 +175,7 @@ test('"Archive everything in Done" archives exactly the Cards shown in Done, and
 
 test('a selected Card that changed meanwhile is left and named; the others are archived',async({page})=>{
  await signIn(page,'reviewer@example.com',board);
- await hydrated(page,'button[aria-label="Select several cards"]');
+ await hydrated(page.locator('button[aria-label="Select several cards"]'));
  await toggle(page).click();
  await pick(page,cards.idea).click();
  await pick(page,cards.email).click();
