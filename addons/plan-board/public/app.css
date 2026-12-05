@@ -278,6 +278,11 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .board-menu .close { font-size: var(--pb-fs-xl); line-height: 1; padding: 0 var(--pb-space-sm); }
 .board-menu h3 { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); margin: var(--pb-space-md) 0 var(--pb-space-xs); }
 .board-menu-items { display: grid; gap: 1px; }
+.board-menu .board-labels { display: grid; gap: var(--pb-space-sm); }
+.board-labels input[type="search"], .board-labels input[type="text"] { width: 100%; font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); }
+.board-labels .switch input { width: auto; }
+.board-labels .row { margin: 0; }
+.board-labels button.danger { margin-inline-start: auto; color: var(--pb-danger); }
 .board-menu-items button { border: 0; background: none; text-align: start; padding: var(--pb-space-sm); }
 .board-menu-items button:hover { background: var(--pb-hover); }
 .board-menu-items .check[aria-checked="true"]::after { content: " ✓"; }

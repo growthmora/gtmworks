@@ -992,7 +992,7 @@
     // has the change at once, and it is saved through the board's queue of writes, an activity entry each, which the
     // store sends to everyone on the board.
     /** Shown again wherever the board's labels are drawn, once a label made has the store's id. */
-    function labelsShown() { redraw(); }
+    function labelsShown() { redraw(); if (menuOpen && menuPanel === 'labels' && !labelEditing) drawBoardMenu(); }
     function makeLabel(fields) {
       const label = { id: `pending-${++pending}`, ...fields };
       board.labels.push(label);
@@ -1605,6 +1605,9 @@
     const makesBoards = !visiting && companyRoleOf() !== 'viewer';
     function companyRoleOf() { return document.body.dataset.role; }
     let menuOpen = false, menuPanel = 'menu', menuSaid = '';
+    // The Labels panel (#1646): what its search holds, and the label being made or edited ({id, name, colour}, id null
+    // for a new one), or null while the board's labels are listed.
+    let labelSearch = '', labelEditing = null;
     let activityTab = 'all', activity = null, activityMore = false, activityTurn = 0;
     let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
     const chosen = { cards: new Set(), lists: new Set() };
@@ -1717,11 +1720,13 @@
       if (closed) closedBanner.replaceChildren(el('p', { text: t('boardClosedSaid') }), isAdmin ? el('div', { class: 'row' },
         el('button', { type: 'button', class: 'primary', id: 'reopen-board', text: t('reopenBoard'), onclick: () => reopen() }),
         el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') })) : null);
-      if (menuOpen && ['menu', 'about', 'settings', 'archived'].includes(menuPanel)) drawBoardMenu();
+      // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
+      // person's hands.
+      if (menuOpen && (['menu', 'about', 'settings', 'archived'].includes(menuPanel) || (menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
     }
 
     function openBoardMenu(panelName) {
-      menuOpen = true; menuPanel = panelName; menuSaid = ''; confirmDelete = null;
+      menuOpen = true; menuPanel = panelName; menuSaid = ''; confirmDelete = null; labelSearch = ''; labelEditing = null;
       menuButton.setAttribute('aria-expanded', 'true');
       drawer.hidden = false;
       if (panelName === 'activity') readActivity();
@@ -1739,13 +1744,14 @@
       const focused = active?.id || null;
       // A field being typed in keeps where its caret was when the panel is drawn again by a change from elsewhere.
       const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
-      const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
+      const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
+      if (menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
       const head = el('div', { class: 'panel-head' },
         menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => showPanel('menu') }) : null,
         el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[menuPanel]).replace(/…$/, '') }),
         el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeBoardMenu }));
       const body = el('div', { class: 'panel-body' });
-      ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[menuPanel](body);
+      ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[menuPanel](body);
       if (menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: menuSaid }));
       drawer.replaceChildren(head, body);
       if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
@@ -1758,6 +1764,7 @@
         item('menu-about', t('aboutBoard'), () => showPanel('about')),
         item('menu-visibility', t('visibilityIs', visibilityWord(visibility)), () => showPanel('visibility')),
         item('menu-settings', t('boardSettings'), () => showPanel('settings')),
+        item('menu-labels', t('labels'), () => showPanel('labels')),
         item('menu-activity', t('activityTitle'), () => showPanel('activity')),
         item('menu-archived', t('archivedItems'), () => showPanel('archived')),
         el('hr', { role: 'separator' }),
@@ -1766,6 +1773,28 @@
         makesBoards ? item('menu-copy', t('copyBoard'), () => showPanel('copy')) : null,
         isAdmin && !closed ? item('menu-close', t('closeBoard'), () => showPanel('close')) : null,
         isAdmin && closed ? item('menu-reopen', t('reopenBoard'), () => reopen()) : null));
+    }
+    // Labels (#1646): the board's labels with their colours and names, searched; its Members and Admins make, edit and
+    // delete them here as on an open card (labelForm), each change an activity entry that reaches everyone on the board.
+    function drawLabels(body) {
+      body.classList.add('board-labels');
+      if (labelEditing && canChange) {
+        const back = () => { labelEditing = null; drawBoardMenu(); document.getElementById('board-labels-search')?.focus(); };
+        body.append(...labelForm(labelEditing, { redraw: drawBoardMenu, root: () => drawer, back }));
+        return;
+      }
+      const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
+      search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
+      const wanted = labelSearch.trim().toLocaleLowerCase();
+      const shown = board.labels.filter(label => labelText(label).toLocaleLowerCase().includes(wanted));
+      const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); };
+      body.append(...[search,
+        shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
+          canChange && !label.id.startsWith('pending-') ? el('button', { type: 'button', class: 'edit', id: `edit-label-${label.id}`, 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => edit(label) }) : null)))
+          : el('p', { class: 'empty', text: board.labels.length ? t('noMatches') : t('noLabels') }),
+        canChange ? el('button', { type: 'button', class: 'wide', id: 'create-label', text: t('createLabel'), onclick: () => {
+          labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); } }) : null,
+        colourBlindSwitch()].filter(Boolean));
     }
     async function toggleWatch() {
       const watching = !board.you.watching;
@@ -2006,6 +2035,7 @@
       else if (menuOpen && drawer.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') {
         event.preventDefault();
         if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }
+        else if (menuPanel === 'labels' && labelEditing) { labelEditing = null; drawBoardMenu(); document.getElementById('board-labels-search')?.focus(); }
         else if (menuPanel !== 'menu') { showPanel('menu'); }
         else closeBoardMenu();
       }

@@ -55,6 +55,7 @@
   "leave": "Leave",
   "addToCard": "Add to card",
   "noMatches": "Nothing matches that.",
+  "noLabels": "This board has no labels yet.",
   "labels": "Labels",
   "addLabels": "Add labels",
   "searchLabels": "Search labels…",

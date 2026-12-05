@@ -1,0 +1,126 @@
+import { test, expect, freshSeed } from './fresh-seed';
+import type { APIRequestContext, Browser } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #1646: Labels in the board menu. The board's labels with their colours and names, searched; a Member makes, edits and
+// deletes one there, each change an activity entry with its author, and the change reaches a card open in someone
+// else's browser; an Observer reads them and changes none. Through gtmworks's gate, in English and in Arabic.
+const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
+const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string) {
+ const context=await browser.newContext({viewport:{width:1400,height:900}});
+ const page=await context.newPage();
+ await signIn(page,email,frame);
+ return {context,page,request:page.request};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member makes, edits and deletes the board's labels from the board menu, and the change reaches a card open elsewhere, in ${language==='en'?'English':'Arabic'} (#1646)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);
+  const admin=await signedIn(browser,'reviewer@example.com');
+  const member=await signedIn(browser,'manager@example.com');
+  const observer=await signedIn(browser,'viewer@example.com');
+  try {
+   const board=(await call(admin.request,'POST','boards',{name:`Labels ${language}`,visibility:'private'})).body.id as string;
+   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.viewer,role:'observer'})).status).toBe(201);
+   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Reel'})).body.id as string;
+   const green=(await call(admin.request,'GET',`boards/${board}`)).body.labels[0].id as string;
+   expect((await call(admin.request,'POST',`cards/${card}/labels`,{label:green})).status).toBe(200);
+
+   // The Admin has the card open in their own browser.
+   await admin.page.goto(`${frame}/c/${card}`);
+   const theirs=admin.page.frameLocator('iframe').getByRole('dialog',{name:'Reel'});
+   await expect(theirs.locator('.card-field .chip.label')).toHaveAttribute('title',t.hueGreen);
+
+   // The Member opens Labels from the board menu: the board's six labels, each with its colour's name.
+   await member.page.goto(`${frame}/b/${board}`);
+   const inner=member.page.frameLocator('iframe');
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await inner.locator('#menu-labels').click();
+   const menu=inner.getByRole('dialog',{name:t.labels});
+   await expect(menu).toBeVisible();
+   await expect(menu.locator('.picks .chip')).toHaveCount(6);
+   await expect(menu.locator('.picks .chip').first()).toHaveAttribute('title',t.hueGreen);
+   // Read right to left in Arabic: the drawer opens at the board's end side.
+   const box=(await inner.locator('#board-menu').boundingBox())!, page=(await member.page.locator('iframe').boundingBox())!;
+   if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
+   await expect(menu.getByRole('checkbox',{name:t.colourBlind})).toBeVisible();
+
+   // Made: from what was searched, a name and a colour.
+   await menu.getByRole('searchbox',{name:t.searchLabels}).fill('Launch');
+   await expect(menu.getByText(t.noMatches)).toBeVisible();
+   await menu.getByRole('button',{name:t.createLabel}).click();
+   const made=inner.getByRole('dialog',{name:t.createLabelTitle});
+   await expect(made.getByRole('textbox',{name:t.labelTitle,exact:true})).toHaveValue('Launch');
+   await made.getByRole('radio',{name:fill(t.shadeBold,t.hueSky)}).click();
+   await made.getByRole('button',{name:t.create}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(1);
+   await expect(menu.locator('.picks .chip')).toHaveText('Launch');
+   await menu.getByRole('searchbox',{name:t.searchLabels}).fill('');
+   await expect(menu.locator('.picks .chip')).toHaveCount(7);
+
+   // Edited: the green label named and turned red; the card open in the Admin's browser shows it at once.
+   await menu.getByRole('button',{name:fill(t.editLabel,t.hueGreen)}).click();
+   const edited=inner.getByRole('dialog',{name:t.editLabelTitle});
+   await edited.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Approved');
+   await edited.getByRole('radio',{name:fill(t.shadeSubtle,t.hueRed)}).click();
+   await edited.getByRole('button',{name:t.save}).click();
+   await expect(menu.locator('.picks .chip').first()).toHaveText('Approved');
+   await expect(theirs.locator('.card-field .chip.label')).toHaveText('Approved');
+
+   // Escape leaves a label being edited for the list, then the list for the menu.
+   await menu.getByRole('button',{name:fill(t.editLabel,'Launch')}).click();
+   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('textbox',{name:t.labelTitle,exact:true}).press('Escape');
+   await expect(menu.locator('.picks .chip')).toHaveCount(7);
+
+   // Deleted: gone from the menu; the Approved one deleted too leaves the open card without it.
+   await menu.getByRole('button',{name:fill(t.editLabel,'Launch')}).click();
+   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('button',{name:t.deleteLabel}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(6);
+   await menu.getByRole('button',{name:fill(t.editLabel,'Approved')}).click();
+   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('button',{name:t.deleteLabel}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(5);
+   await expect(theirs.locator('.card-field .chip.label')).toHaveCount(0);
+
+   // Each change an activity entry, by the Member.
+   await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/activity`)).body as Array<{kind:string,person:{id:string}}>)
+    .filter(entry=>entry.kind.startsWith('label.')).map(entry=>[entry.kind,entry.person.id]))
+    .toEqual([['label.deleted',people.manager],['label.deleted',people.manager],['label.changed',people.manager],['label.created',people.manager]]);
+
+   // An Observer reads the board's labels and has nothing to change them with.
+   await observer.page.goto(`${frame}/b/${board}`);
+   const read=observer.page.frameLocator('iframe');
+   await read.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await read.locator('#menu-labels').click();
+   const theirMenu=read.getByRole('dialog',{name:t.labels});
+   await expect(theirMenu.locator('.picks .chip')).toHaveCount(5);
+   await expect(theirMenu.getByRole('button',{name:t.createLabel})).toHaveCount(0);
+   await expect(theirMenu.locator('.edit')).toHaveCount(0);
+   await expect(theirMenu.locator('.panel-body')).not.toContainText('null');
+   await read.locator('#board-menu').screenshot({path:test.info().outputPath(`labels-${language}.png`)});
+  } finally {
+   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);
+   for(const one of [admin,member,observer]) await one.context.close();
+  }
+ });
+}
