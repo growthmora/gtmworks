@@ -1575,7 +1575,12 @@ plan_board_check() {
 }
 plan_board_check request || fail 'the Administrator asks for the Plan board Add-on'
 [[ -z $(compose ps -q plan-board) ]] || fail 'the web app records the request and starts nothing'
-HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || fail 'one run of the updater'
+# The updater runs on an install the one line made, whose installer sits at its top (scripts/get.sh in_install and
+# run_installer). This source checkout keeps it in scripts/, which finds the checkout from its own path, so a stand-in
+# there hands the updater's steps to it unchanged for this one run.
+printf '%s\n' '#!/bin/sh' 'exec sh scripts/install.sh "$@"' > install.sh
+HOME="$RUNNER_TEMP/updater-home" sh scripts/get.sh --command --dir "$PWD" updater || { rm -f install.sh; fail 'one run of the updater'; }
+rm -f install.sh
 cat .gtmworks-addon.log
 [[ $(db -c "select state||' '||version from public.install_addons where addon='plan-board'") =~ ^done\ [0-9]+\.[0-9]+\.[0-9]+$ ]] \
   || fail 'the updater installed the Plan board Add-on and wrote the outcome'
