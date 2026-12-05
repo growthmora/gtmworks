@@ -156,3 +156,39 @@ test('each server page taken in while filters are on asks again, so the newest r
  answer({ ...view, items: items.filter(item => item.id === 'cv-shelf') });
  await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
 });
+
+// A server two rows to a page over `rows`, its Runs still being read; `rows` can change between reads.
+const twoAPage = (rows: typeof list): ListPageReader => async (_company, tab, asked, after) => {
+ const { items, ...view } = conversationViewPage(rows, { ...asked, show: tab }, after, 2);
+ return { ...view, settling: true, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+};
+const extendedUnder = async (rows: typeof list) => {
+ listPage.mockImplementation(twoAPage(rows));
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ await panel.getByRole('checkbox', { name: /Running/ }).click();
+ await panel.getByRole('checkbox', { name: /Idle/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('button', { name: 'Show more' }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'Shelf photos', 'The brewing reel']));
+ return screen;
+};
+
+test('a list extended with Show more, read again, drops a row that left its status filter (#1612)', async () => {
+ const rows = list.map(row => ({ ...row }));
+ await extendedUnder(rows);
+ // Meanwhile the emails Run stops for Nour: it no longer matches Running or Idle.
+ rows[0].status = 'waiting';
+ await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos', 'The brewing reel']), { timeout: 5000 });
+});
+
+test('a list extended with Show more, read again after a Conversation sorts ahead, keeps the row it moved down (#1612)', async () => {
+ const rows = list.map(row => ({ ...row }));
+ const screen = await extendedUnder(rows);
+ rows.unshift(chat('cv-new', 'Ramadan teaser', mira, 1, 1, 300, 'running'));
+ // Read again page by page as far as the list reached, whole pages: the row moved to fourth is still shown, once.
+ await vi.waitFor(() => expect(titles()).toEqual(['Ramadan teaser', 'Launch-week emails', 'Shelf photos', 'The brewing reel']), { timeout: 5000 });
+ await expect.element(screen.getByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
+});
