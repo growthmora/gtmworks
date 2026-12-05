@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 import { i18n } from '../lib/i18n.mjs';
 
 // #1211, on the app: an Administrator opens an Agent's Advanced settings and reads every setting the Engine publishes for
@@ -248,7 +249,7 @@ test('a setting with a control elsewhere still changes from its own screen, and 
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
  const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
  await expect(limit).toHaveValue('3',{timeout:30000});
- await page.waitForFunction(id=>{ const control=document.getElementById(id); return !!control&&Object.getOwnPropertyNames(control).some(name=>name.startsWith('__reactProps$')); },`mdl-sub-${writer}-max_concurrent_children`);
+ await hydrated(limit);
  // It waits under the Agent's sub-agent Advanced, closed until opened (#614).
  await page.locator(`#mdl-sub-${writer}-advanced`).getByText('Advanced',{exact:true}).click();
  await expect(limit).toBeVisible();
