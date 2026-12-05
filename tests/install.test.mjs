@@ -1280,6 +1280,11 @@ esac
   assert.doesNotMatch(sql,/003_third_cutover/,'the cutover is not applied before the app answers');
   assert.match(cutover,/\\echo Applying migration: 003_third_cutover\.sql\n\\ir \/migrations\/003_third_cutover\.sql/);
   assert.doesNotMatch(cutover,/00[12]_/,'the cutover transaction applies the cutover alone');
+  // The Plan board Add-on's role (#1368) is given the install's password for it after the migrations, on psql's input.
+  const password=secrets.match(/^PLAN_BOARD_DB_PASSWORD=(.+)$/m)[1];
+  assert.match(sql,new RegExp(`00[12]_[\\s\\S]*\\\\if :plan_board_role\\nalter role plan_board login password '${password}';\\n\\\\endif`));
+  assert.doesNotMatch(cutover,/plan_board/);
+  assert.doesNotMatch(readFileSync(`${env.INSTALL_SQL}.args`,'utf8'),new RegExp(password));
   assert.match(readFileSync(`${env.INSTALL_SQL}.args`,'utf8'),/ON_ERROR_STOP=1 --single-transaction/);
   assert.match(sql,/pg_advisory_xact_lock/);
   assert.match(sql,/\\gset\n\\if :applied\n\\else\n\\echo Applying migration: 001_first.sql\n\\ir \/migrations\/001_first.sql/);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { ADR, PAGE, REGISTER, addonTables, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
 import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
@@ -19,6 +19,7 @@ const tree = () => ({
  offColumns: switchedOffColumns(),
  repeated: [...repeatedKeys(text, 'tables'), ...repeatedKeys(text, 'loops')],
  adr: adrExceptionLoops(readFileSync(ADR, 'utf8')),
+ addons: addonTables(readRegister()),
 });
 
 test('the register holds every table of the snapshot and every loop of the worker, each with a reason (#1033)', t => {
@@ -43,6 +44,16 @@ test('the register reads the worker\'s and the snapshot\'s own lists', () => {
 
 /** The tree, with one change. @param {(tree: ReturnType<typeof tree>) => void} change */
 const changed = change => { const copy = structuredClone(tree()); change(copy); return registerFaults(copy); };
+
+test('an Add-on\'s tables are on the register under the Add-on, each with its reason, as its own migrations make them (#1368)', () => {
+ assert.deepEqual(tree().addons.get('plan-board'), ['schema_migrations', 'boards', 'lists', 'cards', 'activity']);
+ assert.deepEqual(changed(copy => { copy.addons.get('plan-board').push('labels'); }), ['plan-board\'s migrations make labels and the register lacks it under the Add-on']);
+ assert.deepEqual(changed(copy => { delete copy.register.addons['plan-board'].tables.cards; }), ['plan-board\'s migrations make cards and the register lacks it under the Add-on']);
+ assert.deepEqual(changed(copy => { copy.register.addons['plan-board'].tables.cards.why = ' '; }), ['cards of plan-board has no reason']);
+ assert.deepEqual(changed(copy => { copy.register.addons['plan-board'].tables.gone = { why: 'Was here.' }; }), ['gone is on the register under plan-board and its migrations do not make it']);
+ assert.deepEqual(changed(copy => { copy.addons.delete('plan-board'); }), ['the Add-on plan-board is on the register and its migrations were not read']);
+ assert.match(registerPage(readRegister()), /^## Tables of the Add-on plan-board \(5\)$/m);
+});
 
 test('the check is red on a snapshot table the register lacks', () => {
  assert.deepEqual(changed(copy => copy.tables.push('brand_new_table')), ['brand_new_table is in the schema snapshot and not on the register']);

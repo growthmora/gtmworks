@@ -507,6 +507,29 @@
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
   }
  },
+ "addons": {
+  "plan-board": {
+   "schema": "plan_board",
+   "migrations": "addons/plan-board/migrations",
+   "tables": {
+    "schema_migrations": {
+     "why": "Which of the Add-on's own migrations its container applied when it started (addons/plan-board/store.mjs), so each runs once."
+    },
+    "boards": {
+     "why": "Each Plan board of a Company: its name, who made it and when (#1368). People's own organisation of their work (ADR 0045)."
+    },
+    "lists": {
+     "why": "The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368)."
+    },
+    "cards": {
+     "why": "The Plan cards of a list: their name and their place in it, made and moved by people (#1368)."
+    },
+    "activity": {
+     "why": "Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it."
+    }
+   }
+  }
+ },
  "gone": {
   "Conversation archive marks": {
    "does": "Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark.",

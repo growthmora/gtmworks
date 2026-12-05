@@ -35,8 +35,10 @@ test('the web and worker containers name each value they get, and none of the ho
  // The services that do need the host-only secrets still get them.
  assert.match(JSON.stringify(compose.services.db.environment),/POSTGRES_PASSWORD/);
  assert.match(JSON.stringify(compose.services.auth.environment),/SUPABASE_JWT_SECRET/);
- // The Plan board Add-on (#1366, ADR 0045) gets its gate key alone, and is reached only through the app: no port.
- assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:-}'});
+ // The Plan board Add-on (#1366, ADR 0045) gets its gate key and its own role's way into the database (#1368) alone, and
+ // is reached only through the app: no port.
+ assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:-}',PLAN_BOARD_DATABASE_URL:'postgres://plan_board:${PLAN_BOARD_DB_PASSWORD:-}@db:5432/postgres'});
+ for(const service of ['web','worker']) assert.doesNotMatch(JSON.stringify(compose.services[service].environment),/PLAN_BOARD_DB_PASSWORD|PLAN_BOARD_DATABASE_URL/,`${service} never reaches the database as the Add-on`);
  assert.equal(compose.services['plan-board'].ports,undefined);
 });
 

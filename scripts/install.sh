@@ -1515,6 +1515,14 @@ apply_migrations() {
           '\if :applied' '\else' "\echo Applying migration: $migration" "\ir /migrations/$migration" \
           "insert into gtmworks_install.schema_migrations values ('$migration');" '\endif'
       done
+      # The Plan board Add-on's own database role (#1368) signs in with the install's password for it, given again on
+      # every run so an install that gained the password since keeps it. It is install-generated hexadecimal
+      # (lib/install-env.mjs), so it is a plain SQL literal; it reaches psql on its input, never on a command line.
+      plan_board_password=$(sed -n 's/^PLAN_BOARD_DB_PASSWORD=//p' .env.install)
+      if [ "$stage" != cutover ] && printf '%s' "$plan_board_password" | grep -Eq '^[a-f0-9]{64}$'; then
+        printf '%s\n' "select exists(select 1 from pg_roles where rolname='plan_board') as plan_board_role \gset" \
+          '\if :plan_board_role' "alter role plan_board login password '$plan_board_password';" '\endif'
+      fi
       printf "notify pgrst, 'reload schema';\n"
     } | compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 --single-transaction 2> .install-lock/migrations.log; then
       cat .install-lock/migrations.log >&2

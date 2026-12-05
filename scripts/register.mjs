@@ -5,7 +5,7 @@
 // against the tracked tree; docs/register.md is `registerPage` of the register, with the counts "done" is read from.
 //
 // Usage: node scripts/register.mjs write|--print
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const REGISTER = 'supabase/register.json';
@@ -32,7 +32,8 @@ const keyAction = new RegExp(`\\bON DELETE (${keyActions.join('|')})\\b`, 'i');
  * @typedef {{group:string,why:string,goes?:string,check?:string,columns?:Record<string,string>,agentKeys?:Record<string,string>}} TableEntry
  * @typedef {{kind:string,does:string,why?:string}} LoopEntry
  * @typedef {{does:string,gone:string}} GoneLoopEntry
- * @typedef {{about?:string,tables:Record<string,TableEntry>,loops:Record<string,LoopEntry>,gone?:Record<string,GoneLoopEntry>}} Register
+ * @typedef {{schema:string,migrations:string,tables:Record<string,{why:string}>}} AddonEntry
+ * @typedef {{about?:string,tables:Record<string,TableEntry>,addons?:Record<string,AddonEntry>,loops:Record<string,LoopEntry>,gone?:Record<string,GoneLoopEntry>}} Register
  */
 
 /** @returns {Register} */
@@ -41,6 +42,17 @@ export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, '
 export const adrExceptionLoops = text => [...((text.split('## Exceptions to item 3')[1] || '').split(/\n## /)[0]).matchAll(/\*\*The worker's "([^"]+)" loop\*\*/gi)].map(match => match[1]);
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
+/**
+ * Every table an Add-on's own migrations make in its schema (#1368), and the record of those migrations its store makes
+ * when it runs them (addons/plan-board/store.mjs), by Add-on. @param {Register} register @returns {Map<string,string[]>}
+ */
+export function addonTables(register) {
+ return new Map(Object.entries(register.addons || {}).map(([name, addon]) => {
+  const made = readdirSync(addon.migrations).filter(file => file.endsWith('.sql')).sort()
+   .flatMap(file => [...readFileSync(`${addon.migrations}/${file}`, 'utf8').matchAll(new RegExp(`^create table (?:if not exists )?${addon.schema}\\.(\\w+) \\(`, 'gim'))].map(match => match[1]));
+  return [name, ['schema_migrations', ...made]];
+ }));
+}
 /** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */
 export const snapshotColumns = schema => new Map([...schema.matchAll(/^CREATE TABLE public\.(\w+) \(([\s\S]*?)^\);/gm)]
  .map(match => [match[1], [...match[2].matchAll(/^    (?!CONSTRAINT\b)(\w+) /gm)].map(column => column[1])]));
@@ -84,13 +96,24 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
 
 /**
  * Every way the register and the tree disagree, as sentences; none when it holds.
- * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,agentKeys?:Map<string,Map<string,string>>,repeated?:string[],adr?:string[]}} tree
+ * @param {{register:Register,tables:string[],loops:string[],off:Map<string,string[]>,offColumns?:Map<string,{column:string,checks:string[]}[]>,columns?:Map<string,string[]>,agentKeys?:Map<string,Map<string,string>>,repeated?:string[],adr?:string[],addons?:Map<string,string[]>}} tree
  * `tables` are the snapshot's, `loops` the worker's, `off` each table a switch-off check lists with that check's file,
  * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot,
- * `agentKeys` every foreign key of the snapshot onto the Agents table with its action, `adr` the loops ADR 0036's exceptions record.
+ * `agentKeys` every foreign key of the snapshot onto the Agents table with its action, `adr` the loops ADR 0036's exceptions record,
+ * `addons` the tables each Add-on's own migrations make (addonTables).
  */
-export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [] }) {
+export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [], addons = new Map() }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
+ // An Add-on's tables (#1368) are under the Add-on, each with its reason, exactly as its own migrations make them.
+ for (const [addon, made] of addons) {
+  const listed = register.addons?.[addon]?.tables || {};
+  for (const name of made) if (!(name in listed)) faults.push(`${addon}'s migrations make ${name} and the register lacks it under the Add-on`);
+  for (const [name, entry] of Object.entries(listed)) {
+   if (!made.includes(name)) faults.push(`${name} is on the register under ${addon} and its migrations do not make it`);
+   if (!said(entry.why)) faults.push(`${name} of ${addon} has no reason`);
+  }
+ }
+ for (const addon of Object.keys(register.addons || {})) if (!addons.has(addon)) faults.push(`the Add-on ${addon} is on the register and its migrations were not read`);
  const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
  for (const [name, entry] of Object.entries(entries)) {
@@ -210,6 +233,12 @@ export function registerPage(register) {
    const cells = [`\`${name}\``, cell(entry.why), ...(columns ? [cell(off)] : []), ...(extra ? [cell(more || '')] : [])];
    lines.push(`| ${cells.join(' | ')} |`);
   }
+  lines.push('');
+ }
+ for (const [addon, entry] of Object.entries(register.addons || {})) {
+  const rows = Object.entries(entry.tables);
+  lines.push(`## Tables of the Add-on ${addon} (${rows.length})`, '', `In the schema \`${entry.schema}\`, made by the Add-on's own migrations (\`${entry.migrations}\`) when its container starts, with its own database role.`, '', '| Table | Why it exists |', '|---|---|');
+  for (const [name, table] of rows) lines.push(`| \`${name}\` | ${cell(table.why)} |`);
   lines.push('');
  }
  lines.push(`## Worker loops (${Object.values(register.loops).length})`, '', '| Loop | Kind | What it does | Why it copies |', '|---|---|---|---|');

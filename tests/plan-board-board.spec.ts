@@ -1,0 +1,292 @@
+import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #1368 (spec #1365, stories 12, 25, 26, 30, 31): the Plan board's boards, lists and Plan cards, each change an entry of
+// the board's activity. First at the Add-on's own HTTP interface, reached through gtmworks's gate as a signed-in person
+// (every write, as a Member who may make it, a Viewer who may not and a Member of another Company), then as a person
+// sees it in the browser, in English and in Arabic.
+const reviewer='20000000-0000-0000-0000-000000000003';
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
+const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string,path=frame,viewport={width:1280,height:800}) {
+ const context=await browser.newContext({viewport});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown,prefix=addon) {
+ const answer=await request.fetch(`${prefix}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+type Entry={kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string}};
+const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
+
+test('through the gate, every write of a board, a list and a Plan card is made and is an activity entry with its author, time and before and after',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const started=Date.now();
+  const made=await call(request,'POST','boards',{name:'  Content plan  '});
+  expect(made.status).toBe(201);
+  expect(made.body.name).toBe('Content plan');
+  const board=made.body.id;
+  expect((await call(request,'GET','boards')).body.map((one:{name:string})=>one.name)).toEqual(['Content plan']);
+  // Lists: each added at the end.
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body;
+  const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'In progress'})).body;
+  const done=(await call(request,'POST',`boards/${board}/lists`,{name:'Done'})).body;
+  expect(done.position).toBeGreaterThan(doing.position);
+  expect(doing.position).toBeGreaterThan(ideas.position);
+  // Renamed, moved first, archived and restored.
+  expect((await call(request,'PATCH',`lists/${doing.id}`,{name:'Doing'})).body.name).toBe('Doing');
+  expect((await call(request,'PATCH',`lists/${done.id}`,{position:ideas.position/2})).status).toBe(200);
+  expect((await call(request,'PATCH',`lists/${ideas.id}`,{archived:true})).body.archivedAt).not.toBeNull();
+  let read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.lists.map((list:{name:string})=>list.name)).toEqual(['Done','Doing']);
+  expect(read.archivedLists.map((list:{name:string})=>list.name)).toEqual(['Ideas']);
+  expect((await call(request,'PATCH',`lists/${ideas.id}`,{archived:false})).body.archivedAt).toBeNull();
+  // Plan cards: at the end, at the top, and at a position between two others.
+  const one=(await call(request,'POST',`lists/${ideas.id}/cards`,{name:'One'})).body;
+  const two=(await call(request,'POST',`lists/${ideas.id}/cards`,{name:'Two',at:'end'})).body;
+  const zero=(await call(request,'POST',`lists/${ideas.id}/cards`,{name:'Zero',at:'top'})).body;
+  const half=(await call(request,'POST',`lists/${ideas.id}/cards`,{name:'Half',position:(zero.position+one.position)/2})).body;
+  expect(half.position).toBe((zero.position+one.position)/2);
+  // A move within the list, between two others, and one to another list.
+  expect((await call(request,'PATCH',`cards/${two.id}`,{position:(zero.position+half.position)/2})).status).toBe(200);
+  expect((await call(request,'PATCH',`cards/${one.id}`,{list:doing.id,position:65536})).body.list).toBe(doing.id);
+  read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.lists.map((list:{name:string,cards:{name:string}[]})=>[list.name,list.cards.map(card=>card.name)]))
+   .toEqual([['Done',[]],['Ideas',['Zero','Two','Half']],['Doing',['One']]]);
+  // Two was moved between Zero and Half, which was added between Zero and One.
+  // A change to what it already is writes nothing.
+  expect((await call(request,'PATCH',`lists/${doing.id}`,{name:'Doing'})).status).toBe(200);
+  // Every change, newest first, by the Contributor, now, with its values before and after.
+  const entries=await activity(request,board);
+  expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
+   ['card.moved',{list:ideas.id,position:one.position},{list:doing.id,position:65536}],
+   ['card.moved',{list:ideas.id,position:two.position},{list:ideas.id,position:(zero.position+half.position)/2}],
+   ['card.created',null,{name:'Half',list:ideas.id,position:half.position}],
+   ['card.created',null,{name:'Zero',list:ideas.id,position:zero.position}],
+   ['card.created',null,{name:'Two',list:ideas.id,position:two.position}],
+   ['card.created',null,{name:'One',list:ideas.id,position:one.position}],
+   ['list.restored',{archived:true},{archived:false}],
+   ['list.archived',{archived:false},{archived:true}],
+   ['list.moved',{position:done.position},{position:ideas.position/2}],
+   ['list.renamed',{name:'In progress'},{name:'Doing'}],
+   ['list.created',null,{name:'Done',position:done.position}],
+   ['list.created',null,{name:'In progress',position:doing.position}],
+   ['list.created',null,{name:'Ideas',position:ideas.position}],
+   ['board.created',null,{name:'Content plan'}],
+  ]);
+  for(const entry of entries) {
+   expect(entry.person).toEqual({id:reviewer,name:'مراجع'});
+   expect(Date.parse(entry.at)).toBeGreaterThanOrEqual(started-2000);
+   expect(Date.parse(entry.at)).toBeLessThanOrEqual(Date.now()+2000);
+  }
+  expect(entries.filter(entry=>entry.kind.startsWith('card.')).every(entry=>entry.card)).toBe(true);
+  expect(entries.filter(entry=>entry.kind.startsWith('list.')).every(entry=>entry.list)).toBe(true);
+  // The record is the Add-on's own, in its schema of gtmworks's database.
+  expect(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)).toEqual([{n:14}]);
+ } finally { await context.close(); }
+});
+
+test('through the gate, a write that cannot be made is refused, and refused writes leave no activity',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const other=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Refusals'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const shut=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Shut'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'A card'})).body.id;
+  await call(page.request,'PATCH',`lists/${shut}`,{archived:true});
+  const before=(await activity(page.request,board)).length;
+  // Names: missing, empty, too long; a body that is not JSON.
+  for(const [path,body,reason] of [
+   ['boards',{},'nameMissing'],[`boards/${board}/lists`,{name:'   '},'nameMissing'],[`boards/${board}/lists`,{name:'x'.repeat(513)},'nameTooLong'],
+   [`lists/${list}/cards`,{name:'x'.repeat(16385)},'nameTooLong'],[`lists/${list}/cards`,{name:'A',at:'middle'},'atInvalid'],
+   [`lists/${list}/cards`,{name:'A',at:'top',position:5},'oneChange'],[`lists/${list}/cards`,{name:'A',position:-5},'positionInvalid'],
+  ] as const) expect(await call(page.request,'POST',path,body),path).toEqual({status:400,body:{error:reason}});
+  const notJson=await page.request.fetch(`${addon}/api/boards`,{method:'POST',headers:{'content-type':'text/plain'},data:'name=x'});
+  expect(notJson.status()).toBe(415);
+  // One change at a time to a list; a position must be a number above nothing.
+  expect((await call(page.request,'PATCH',`lists/${list}`,{name:'A',archived:true})).body).toEqual({error:'oneChange'});
+  for(const position of [0,-1,'1',null]) expect((await call(page.request,'PATCH',`cards/${card}`,{position})).body,String(position)).toEqual({error:'positionInvalid'});
+  // A Plan card goes into no archived list, and into no list of another board.
+  const elsewhere=(await call(page.request,'POST','boards',{name:'Elsewhere'})).body.id;
+  const theirs=(await call(page.request,'POST',`boards/${elsewhere}/lists`,{name:'Theirs'})).body.id;
+  expect((await call(page.request,'PATCH',`cards/${card}`,{list:shut,position:1})).body).toEqual({error:'listInvalid'});
+  expect((await call(page.request,'PATCH',`cards/${card}`,{list:theirs,position:1})).body).toEqual({error:'listInvalid'});
+  expect((await call(page.request,'POST',`lists/${shut}/cards`,{name:'No'})).status).toBe(404);
+  // Nothing that does not exist.
+  const none='0b0a0000-0000-4000-8000-00000000dead';
+  for(const [method,path] of [['GET',`boards/${none}`],['POST',`boards/${none}/lists`],['PATCH',`lists/${none}`],['POST',`lists/${none}/cards`],['PATCH',`cards/${none}`]]) {
+   expect((await call(page.request,method,path,method==='GET'?undefined:{name:'A',position:1})).status,`${method} ${path}`).toBe(404);
+  }
+  // A Viewer reads the board and changes nothing.
+  expect((await call(viewer.page.request,'GET',`boards/${board}`)).status).toBe(200);
+  for(const [method,path] of [['POST','boards'],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
+   expect(await call(viewer.page.request,method,path,{name:'Mine',position:5}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
+  }
+  // A Member of another Company (Aleem), through that Company's gate, reaches nothing of this one.
+  expect((await call(other.page.request,'GET','boards',undefined,'/c/aleem/plan/addon')).body).toEqual([]);
+  for(const [method,path] of [['GET',`boards/${board}`],['GET',`boards/${board}/activity`],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
+   expect((await call(other.page.request,method,path,method==='GET'?undefined:{name:'Mine',position:5},'/c/aleem/plan/addon')).status,`${method} ${path}`).toBe(404);
+  }
+  expect((await activity(page.request,board)).length).toBe(before);
+ } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+// ---------- in the browser ----------
+const inside=(page:Page)=>page.frameLocator('iframe');
+/** A drag with the mouse from the middle of one element to a point, in steps, as a person drags. */
+async function drag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
+ await page.mouse.move(from.x,from.y);
+ await page.mouse.down();
+ for(let step=1;step<=12;step++) await page.mouse.move(from.x+(to.x-from.x)*step/12,from.y+(to.y-from.y)*step/12);
+ await page.mouse.up();
+}
+const middle=async(locator:ReturnType<FrameLocator['locator']>)=>{ const box=(await locator.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,box}; };
+const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextContents();
+const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card').allTextContents();
+const scrollLeft=(board:FrameLocator)=>board.locator('#canvas').evaluate(canvas=>canvas.scrollLeft);
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member makes a board, its lists and its Plan cards, drags them, and moves sideways through it, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const board=inside(page);
+  try {
+   await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   // Making a board.
+   await board.getByRole('button',{name:t.createBoard}).click();
+   await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
+   await board.getByRole('button',{name:t.create}).click();
+   await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
+   await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
+   const boardId=page.url().split('/b/')[1];
+   // Lists: Enter adds and keeps the composer open for the next; Escape closes it.
+   await board.getByRole('button',{name:`+ ${t.addList}`}).click();
+   const listName=board.getByRole('textbox',{name:t.listName});
+   for(const name of ['Ideas','In progress','Done','Later']) { await listName.fill(name); await listName.press('Enter'); await expect(board.locator('.list-name',{hasText:name})).toBeVisible(); }
+   await expect(listName).toBeFocused();
+   await listName.press('Escape');
+   await expect(board.getByRole('button',{name:`+ ${t.addAnotherList}`})).toBeVisible();
+   expect(await listNames(board)).toEqual(['Ideas','In progress','Done','Later']);
+   // In Arabic the first list is on the right.
+   const [first,second]=await Promise.all([0,1].map(index=>board.locator('.list').nth(index).boundingBox()));
+   expect(language==='ar'?first!.x>second!.x:first!.x<second!.x).toBe(true);
+   // Renamed in place.
+   await board.getByRole('button',{name:fill(t.renameList,'In progress')}).click();
+   await board.getByRole('textbox',{name:t.listName}).fill('Doing');
+   await board.getByRole('textbox',{name:t.listName}).press('Enter');
+   await expect(board.getByRole('button',{name:fill(t.renameList,'Doing')})).toBeVisible();
+   // Dragged by its head to the board's start: Done goes before Ideas.
+   const done=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Done")')}).locator('.list-head'));
+   const ideas=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')}).locator('.list-head'));
+   await drag(page,done,{x:language==='ar'?ideas.box.x+ideas.box.width-10:ideas.box.x+10,y:ideas.y});
+   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+   // Archived from its menu, and restored from Archived items.
+   await board.getByRole('button',{name:fill(t.listActions,'Later')}).click();
+   await board.getByRole('menuitem',{name:t.archiveList}).click();
+   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing']);
+   await board.getByRole('button',{name:t.archivedItems}).click();
+   await board.getByRole('button',{name:fill(t.restoreList,'Later')}).click();
+   await expect(board.getByText(t.noArchivedLists)).toBeVisible();
+   await board.getByRole('button',{name:t.close,exact:true}).click();
+   await expect.poll(()=>listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+   // Plan cards at the end of Ideas, Enter adding each and keeping the composer open; then one at its top.
+   const ideasList=board.locator('.list',{has:board.locator('.list-name:text-is("Ideas")')});
+   await ideasList.getByRole('button',{name:`+ ${t.addCard}`}).click();
+   const cardName=ideasList.getByRole('textbox',{name:t.cardName});
+   for(const name of ['One','Two','Three']) { await cardName.fill(name); await cardName.press('Enter'); await expect(ideasList.locator('.card',{hasText:name})).toBeVisible(); }
+   await expect(cardName).toBeFocused();
+   await cardName.press('Escape');
+   await ideasList.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
+   await board.getByRole('menuitem',{name:t.menuAddCard}).click();
+   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Zero');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
+   // The top composer stays below the card just added.
+   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Half');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
+   await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Half','One','Two','Three']);
+   // Three dropped between Zero and Half; Two dropped into Doing.
+   const three=await middle(ideasList.locator('.card',{hasText:'Three'}));
+   const half=await middle(ideasList.locator('.card',{hasText:'Half'}));
+   await drag(page,three,{x:half.x,y:half.box.y+4});
+   await expect.poll(()=>cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One','Two']);
+   const two=await middle(ideasList.locator('.card',{hasText:'Two'}));
+   const doing=await middle(board.locator('.list',{has:board.locator('.list-name:text-is("Doing")')}).locator('.cards'));
+   await drag(page,two,doing);
+   await expect.poll(()=>cardNames(board,'Doing')).toEqual(['Two']);
+   // After a reload every change is where it was put.
+   await expect.poll(async()=>(await activity(page.request,boardId)).map(entry=>entry.kind)).toEqual(['card.moved','card.moved',
+    'card.created','card.created','card.created','card.created','card.created','list.restored','list.archived','list.moved','list.renamed',
+    'list.created','list.created','list.created','list.created','board.created']);
+   await page.reload();
+   await expect(board.locator('.card',{hasText:'Two'})).toBeVisible();
+   expect(await listNames(board)).toEqual(['Done','Ideas','Doing','Later']);
+   expect(await cardNames(board,'Ideas')).toEqual(['Zero','Three','Half','One']);
+   expect(await cardNames(board,'Doing')).toEqual(['Two']);
+   await page.screenshot({path:test.info().outputPath(`plan-board-board-${language}.png`)});
+   // The board is wider than its page: Shift and the wheel move it toward its end, and dragging its background moves it
+   // the way the pointer goes.
+   const canvas=await middle(board.locator('#canvas'));
+   const empty={x:canvas.x,y:canvas.box.y+canvas.box.height-20};
+   await page.mouse.move(empty.x,empty.y);
+   await page.keyboard.down('Shift');
+   await page.mouse.wheel(0,300);
+   await page.keyboard.up('Shift');
+   const forward=language==='ar'?-1:1;
+   await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
+   // Back at its start, the background dragged toward the board's start shows more of its end.
+   await board.locator('#canvas').evaluate(canvas=>{ canvas.scrollLeft=0; });
+   await drag(page,empty,{x:empty.x-forward*150,y:empty.y});
+   await expect.poll(async()=>forward*await scrollLeft(board)).toBeGreaterThan(100);
+  } finally {
+   query(`update public.people set language='en' where id='${reviewer}'`);
+   await context.close();
+  }
+ });
+}
+
+test('a Viewer sees a board as it is and is offered nothing that changes it',async({browser})=>{
+ const maker=await signedIn(browser,'reviewer@example.com');
+ const board=(await call(maker.page.request,'POST','boards',{name:'Looked at'})).body.id;
+ const list=(await call(maker.page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+ await call(maker.page.request,'POST',`lists/${list}/cards`,{name:'A card'});
+ await maker.context.close();
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${board}`);
+ try {
+  const inner=inside(page);
+  await expect(inner.locator('.card',{hasText:'A card'})).toBeVisible();
+  await expect(inner.getByText(en.readOnly)).toBeVisible();
+  await expect(inner.getByRole('button',{name:`+ ${en.addCard}`})).toHaveCount(0);
+  await expect(inner.getByRole('button',{name:`+ ${en.addAnotherList}`})).toHaveCount(0);
+  await expect(inner.getByRole('button',{name:fill(en.listActions,'Ideas')})).toHaveCount(0);
+  await page.goto(frame);
+  await expect(inner.getByRole('link',{name:'Looked at'})).toBeVisible();
+  await expect(inner.getByRole('button',{name:en.createBoard})).toHaveCount(0);
+ } finally { await context.close(); }
+});
+
+test('a board that is not the Company\'s says so',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com',`${frame}/b/0b0a0000-0000-4000-8000-00000000dead`);
+ try {
+  await expect(inside(page).getByText(en.boardMissing)).toBeVisible();
+ } finally { await context.close(); }
+});

@@ -1555,7 +1555,7 @@ plan_board=$(compose ps -q --status running plan-board) || fail 'read the Plan b
 [[ -n $plan_board ]] || fail 'the install started the Plan board Add-on'
 [[ $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$plan_board") == plan-board ]] || fail 'the Plan board Add-on runs as its own service'
 ! publishes_host_port "$plan_board" || fail 'the Plan board Add-on publishes no host port'
-for path in / /b/sample /api/me; do
+for path in / /b/00000000-0000-4000-8000-000000000000 /api/boards /api/me; do
   skipped=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' "http://plan-board:8080$path") || true
   [[ $skipped == 404 ]] || fail "a request to the Plan board Add-on that skips the gate gets the missing page at $path (got $skipped)"
   forged=$(docker run --rm --network gtmworks-install_default curlimages/curl:8.12.1 -s -o /dev/null -w '%{http_code}' \
