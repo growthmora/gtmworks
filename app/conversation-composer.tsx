@@ -336,9 +336,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
- // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words
- // and its send key.
- useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); setKey(newId()); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
+ // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words,
+ // and so its send key.
+ useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
  // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
  const heldAfter=useRef('');
  async function submit(said=text,carried=files,after='') {
