@@ -14,6 +14,8 @@ const paths = {
  user: <><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></>,
  info: <><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.75v.5"/></>,
  // The reference's mic (design-reference/app.js, ICONS.mic).
+ // The waveform for live voice, for Your voice (design-reference-conversation/4-voice.html `live`, #1481).
+ live: <path d="M4.5 10v4M8.25 7.5v9M12 4.5v15M15.75 7.5v9M19.5 10v4"/>,
  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></>,
  // A key, for the tools' keys (#1132), drawn in the set's own 24px box and 1.75 stroke.
  key: <><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5L19 4M16 7l2.5 2.5M14 9l2 2"/></>,

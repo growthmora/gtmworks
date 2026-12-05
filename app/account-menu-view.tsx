@@ -48,11 +48,11 @@ function MenuBox(props:Omit<ComponentProps<'div'>,'className'|'id'|'role'>) {
  return <div {...props} className={rises?'menu me-menu':'menu me-menu is-kept'} id="me-menu" role="menu" aria-labelledby="btn-me"/>;
 }
 
-export type AccountMenuProps={slug?:string,company?:string,personId?:string,personName:string,role:string,owner?:boolean,canManage?:boolean,alone?:boolean,theme:string,companyName?:string,settingsHref?:string,team?:TeamActions};
+export type AccountMenuProps={slug?:string,company?:string,personId?:string,personName:string,role:string,owner?:boolean,canManage?:boolean,alone?:boolean,theme:string,companyName?:string,settingsHref?:string,voiceHref?:string,team?:TeamActions};
 type Save=(state:string,form:FormData)=>Promise<string>;
 
 // The menu takes its two saves as props, so its component test renders it with no server action imported (#218).
-export default function AccountMenuView({slug,company,personId,personName,role,owner=false,canManage=false,alone=false,theme,companyName,settingsHref,team,saveLanguage,saveTheme}:AccountMenuProps&{saveLanguage:Save,saveTheme:Save}) {
+export default function AccountMenuView({slug,company,personId,personName,role,owner=false,canManage=false,alone=false,theme,companyName,settingsHref,voiceHref,team,saveLanguage,saveTheme}:AccountMenuProps&{saveLanguage:Save,saveTheme:Save}) {
  const {t,language}=useI18n();
  const pathname=usePathname();
  const openApps=useAppsSheet(); const appsCompany=useAppsCompany();
@@ -105,7 +105,9 @@ export default function AccountMenuView({slug,company,personId,personName,role,o
   }}>
    <div className="me-menu__head"><span className="me__av" aria-hidden="true">{initial}</span><span className="me__text"><span className="me__name"><bdi>{personName}</bdi></span><span className="me__role">{role}{companyName&&<> · <bdi>{companyName}</bdi></>}</span></span></div>
    {settingsHref&&<><div className="menu__sep" role="separator"/>
-    <Link className="menu__item" role="menuitem" href={settingsHref} onClick={()=>{rememberOpener('btn-me');closeMenu();}}><ShellIcon name="gear"/><span className="menu__t">{t('settings')}<span className="menu__d">{t('settingsMenuDescription')}</span></span></Link></>}
+    <Link className="menu__item" role="menuitem" href={settingsHref} onClick={()=>{rememberOpener('btn-me');closeMenu();}}><ShellIcon name="gear"/><span className="menu__t">{t('settings')}<span className="menu__d">{t('settingsMenuDescription')}</span></span></Link>
+    {/* A Member's own voice preferences (#1481), for everyone with a box: a Viewer writes nothing, so has none. */}
+    {voiceHref&&<Link className="menu__item" role="menuitem" href={voiceHref} onClick={()=>{rememberOpener('btn-me');closeMenu();}}><ShellIcon name="live"/><span className="menu__t">{t('settingsYourVoice')}<span className="menu__d">{t('yourVoiceMenuDescription')}</span></span></Link>}</>}
    {canManage&&company&&team&&<><div className="menu__sep" role="separator"/>
     <button type="button" className="menu__item" role="menuitem" onClick={()=>{ closeMenu(); setTeamOpen(true); }}><ShellIcon name="team"/><span className="menu__t">{t('team')}<span className="menu__d">{t(alone?'teamMenuSoloDescription':'teamMenuDescription')}</span></span></button></>}
    <div className="menu__sep" role="separator"/>
