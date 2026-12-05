@@ -241,7 +241,7 @@
   "deleteAttachmentTitle": "Delete attachment?",
   "deleteAttachmentSaid": "Deleting an attachment is permanent. There is no undo.",
   "deleteButton": "Delete",
-  "attachmentsBadge": "{0} attachments",
+  "attachmentsBadge": "Attachments: {0}",
   "previous": "Previous",
   "next": "Next",
   "download": "Download",
@@ -280,5 +280,11 @@
   "stickerSparkle": "sparkle",
   "stickerPin": "pin",
   "stickerBolt": "bolt",
-  "stickerEyes": "eyes"
+  "stickerEyes": "eyes",
+  "uploadedSticker": "an uploaded sticker",
+  "moveLeft": "Move {0} left",
+  "moveRight": "Move {0} right",
+  "moveUp": "Move {0} up",
+  "moveDown": "Move {0} down",
+  "erasing": "This board is being deleted."
 }

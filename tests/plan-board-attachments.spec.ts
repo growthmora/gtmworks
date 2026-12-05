@@ -181,6 +181,12 @@ test('through the gate, stickers of gtmworks\'s own set and a person\'s uploads 
   const moved=await call(request,'PATCH',`stickers/${star.body.sticker}`,{x:12.5,y:80});
   expect(moved.body.stickers[0]).toMatchObject({x:12.5,y:80,rotate:10});
   expect((await call(request,'PATCH',`stickers/${star.body.sticker}`,{rotate:-30})).body.stickers[0]).toMatchObject({x:12.5,y:80,rotate:-30});
+  // A file is sent only where one is taken: anywhere else the gate refuses it and keeps nothing.
+  const none=stored();
+  for(const path of [`cards/${card}/stickers`,`boards/${board}/labels`,`cards/${card}`]) {
+   expect(await send(request,path,'stray.png','image/png',png),path).toEqual({status:400,body:{error:'noFileHere'}});
+  }
+  expect(stored()).toEqual(none);
   // A person's upload: an image alone, theirs to place; another person neither places nor deletes it.
   const before=stored();
   expect(await send(request,'me/stickers','sticker.txt','text/plain',text)).toEqual({status:400,body:{error:'notImage'}});
@@ -335,6 +341,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const placed=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0];
    await stickers.getByRole('button',{name:fill(t.turnRight,t.stickerStar)}).click();
    await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0].rotate).toBe(((placed.rotate+15+540)%360)-180);
+   // Moved without dragging: a step right and a step down.
+   await stickers.getByRole('button',{name:fill(t.moveRight,t.stickerStar)}).click();
+   await stickers.getByRole('button',{name:fill(t.moveDown,t.stickerStar)}).click();
+   await expect.poll(async()=>{ const one=(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers[0]; return [one.x,one.y]; })
+    .toEqual([Math.min(100,placed.x+5),Math.min(100,placed.y+5)]);
    await stickers.locator('input[type=file]').setInputFiles({name:'mine.png',mimeType:'image/png',buffer:png});
    await stickers.getByRole('button',{name:fill(t.placeSticker,fill(t.yourSticker,'1'))}).click();
    await expect(front.locator('img.sticker')).toHaveCount(2);
@@ -345,7 +356,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The card front: its cover, its attachments badge, its stickers.
    await expect(front.getByRole('img',{name:fill(t.attachmentsBadge,'5')})).toBeVisible();
    await expect(front.locator('.card-name')).toHaveText('Launch post');
-   // A sticker dragged on the front moves there, measured from the front's start whichever way the page reads.
+   // A sticker dragged on the front moves there, measured from the front's left edge whichever way the page reads, so it
+   // stands where it was put for everyone.
    await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.every((one:{id:string})=>!one.id.startsWith('pending'))).toBe(true);
    // The one placed last is on top, so it is the one under the pointer.
    const sticker=front.locator('img.sticker').last();
@@ -354,7 +366,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const from=(await sticker.boundingBox())!;
    await page.mouse.move(from.x+from.width/2,from.y+from.height/2);
    await page.mouse.down();
-   const toX=language==='ar'?box.x+box.width*0.8:box.x+box.width*0.2;
+   const toX=box.x+box.width*0.2;
    for(let step=1;step<=8;step++) await page.mouse.move(from.x+from.width/2+(toX-from.x-from.width/2)*step/8,box.y+box.height*0.5);
    await page.mouse.up();
    await expect.poll(async()=>Math.round((await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].stickers.find((one:{id:string})=>one.id===draggedId).x)).toBe(20);

@@ -241,7 +241,7 @@
   "deleteAttachmentTitle": "تمسح المرفق؟",
   "deleteAttachmentSaid": "مسح المرفق نهائي، ومفيش رجوع فيه.",
   "deleteButton": "امسح",
-  "attachmentsBadge": "{0} مرفقات",
+  "attachmentsBadge": "المرفقات: {0}",
   "previous": "اللي قبله",
   "next": "اللي بعده",
   "download": "نزّل",
@@ -280,5 +280,11 @@
   "stickerSparkle": "لمعة",
   "stickerPin": "دبوس",
   "stickerBolt": "برق",
-  "stickerEyes": "عيون"
+  "stickerEyes": "عيون",
+  "uploadedSticker": "ستيكر حد رفعه",
+  "moveLeft": "حرّك {0} شمال",
+  "moveRight": "حرّك {0} يمين",
+  "moveUp": "حرّك {0} لفوق",
+  "moveDown": "حرّك {0} لتحت",
+  "erasing": "البورد ده بيتمسح."
 }

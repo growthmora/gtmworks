@@ -56,6 +56,11 @@ export const visitorPath=new RegExp(`^/(?:b/${uuid.source.slice(1,-1)}|api/board
 //   files from the Company's folder.
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
+/**
+ * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
+ * else for no one, so it refuses it before keeping anything.
+ */
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`, `drop`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',

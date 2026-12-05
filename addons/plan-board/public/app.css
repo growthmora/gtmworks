@@ -304,7 +304,7 @@ a.button { display: inline-block; text-decoration: none; padding: 4px var(--pb-s
 .link-preview { display: grid; gap: var(--pb-space-xs); }
 .link-preview .thumb { width: 48px; height: 40px; }
 .viewer { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-rows: auto 1fr auto; gap: var(--pb-space-sm); padding: var(--pb-space-lg); background: color-mix(in srgb, #000 82%, transparent); color: #fff; }
-.viewer:focus { outline: none; }
+.viewer:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 .viewer-head { display: flex; align-items: center; gap: var(--pb-space-md); }
 .viewer-head h3 { flex: 1 1 auto; margin: 0; font-size: var(--pb-fs-base); overflow-wrap: anywhere; }
 .viewer .muted { color: #fffc; }

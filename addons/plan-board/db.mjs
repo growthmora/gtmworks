@@ -995,6 +995,11 @@ export function boardStore(url) {
    const card=await lockedCard(db,by,cardId);
    let row;
    if(stored) {
+    // A board an Administrator asked to delete (#1367) takes no new file: gtmworks's worker deletes the Company's files
+    // stored up to the request, so one stored after it on a board that goes would be left behind.
+    const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+     and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
+    if(erasing.length) throw new Refused(409,'erasing');
     const said=attachmentName(name);
     if(cover&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
     [row]=await db.query(`insert into plan_board.attachments as a(company_id,board_id,card_id,name,file,type,size,created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)

@@ -61,7 +61,7 @@
   /** The position between two neighbours' positions (either may be missing). */
   const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
     : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
-  const failedWith = error => t(['nameTooLong', 'nameMissing', 'linkInvalid', 'notImage', 'tooManyStickers'].includes(error?.reason) ? error.reason : 'saveFailed');
+  const failedWith = error => t(['nameTooLong', 'nameMissing', 'linkInvalid', 'notImage', 'tooManyStickers', 'erasing'].includes(error?.reason) ? error.reason : 'saveFailed');
 
   // ---------- one board ----------
   const boardPage = document.getElementById('board');
@@ -503,7 +503,7 @@
       if (card.stickers?.length) {
         front.append(el('span', { class: 'stickers', 'aria-hidden': 'true' }, card.stickers.map(sticker => {
           const image = el('img', { class: 'sticker', src: stickerImage(sticker), alt: '', draggable: 'false', 'data-sticker': sticker.id,
-            style: `inset-inline-start: ${sticker.x}%; top: ${sticker.y}%; transform: translate(${rtl ? 50 : -50}%, -50%) rotate(${sticker.rotate}deg)` });
+            style: `left: ${sticker.x}%; top: ${sticker.y}%; transform: translate(-50%, -50%) rotate(${sticker.rotate}deg)` });
           if (canChange) image.addEventListener('pointerdown', event => moveSticker(event, card, sticker, front, image));
           return image;
         })));
@@ -533,7 +533,8 @@
     }
     /**
      * A sticker moved on a card front (#1375): carried under the pointer, and saved where it is let go, in hundredths of
-     * the front across (from its start, so it stays where it was put whichever way the page reads) and down.
+     * the front across from its left edge and down. A sticker is stuck on the front as on a picture, so it stands where it
+     * was put for everyone, whichever way their page or the card's name reads.
      */
     function moveSticker(event, card, sticker, front, image) {
       if (event.button !== 0 || sticker.id.startsWith('pending-')) return;
@@ -547,10 +548,9 @@
       const follow = move => {
         if (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) < 3) return;
         moved = true;
-        const across = rtl ? box.right - move.clientX : move.clientX - box.left;
-        x = Math.round(Math.min(100, Math.max(0, across / box.width * 100)) * 10) / 10;
+        x = Math.round(Math.min(100, Math.max(0, (move.clientX - box.left) / box.width * 100)) * 10) / 10;
         y = Math.round(Math.min(100, Math.max(0, (move.clientY - box.top) / box.height * 100)) * 10) / 10;
-        image.style.insetInlineStart = `${x}%`;
+        image.style.left = `${x}%`;
         image.style.top = `${y}%`;
       };
       const end = () => {
@@ -1504,8 +1504,20 @@
       redrawFront(card);
       saveCard(card, '', 'PATCH', { rotate }, { path: () => `stickers/${sticker.id}` });
     }
+    function nudgeSticker(card, sticker, byX, byY) {
+      if (sticker.id.startsWith('pending-')) return;
+      const x = Math.min(100, Math.max(0, sticker.x + byX)), y = Math.min(100, Math.max(0, sticker.y + byY));
+      if (x === sticker.x && y === sticker.y) return;
+      Object.assign(sticker, { x, y });
+      redrawFront(card);
+      saveCard(card, '', 'PATCH', { x, y }, { path: () => `stickers/${sticker.id}` });
+    }
     function drawStickersPopover(card, shell) {
-      const label = sticker => sticker.sticker ? stickerWords(sticker.sticker) : t('yourSticker', String((myStickers ?? []).findIndex(one => one.file === sticker.file) + 1 || ''));
+      const label = sticker => {
+        if (sticker.sticker) return stickerWords(sticker.sticker);
+        const mine = (myStickers ?? []).findIndex(one => one.file === sticker.file);
+        return mine >= 0 ? t('yourSticker', String(mine + 1)) : t('uploadedSticker');
+      };
       const own = el('ul', { class: 'sticker-grid' }, ownStickers.map(name => el('li', {}, el('button', { type: 'button', class: 'sticker-pick', 'data-focus': `sticker-${name}`,
         'aria-label': t('placeSticker', stickerWords(name)), title: stickerWords(name), onclick: () => placeSticker(card, { sticker: name, file: null }) }, el('img', { src: `stickers/${name}.svg`, alt: '' })))));
       const mine = myStickers?.length ? el('ul', { class: 'sticker-grid' }, myStickers.map((upload, index) => el('li', { class: 'mine' },
@@ -1519,6 +1531,10 @@
         } })))) : el('p', { class: 'hint', text: t('noOwnUploads') });
       const placed = card.stickers.length ? el('ul', { class: 'placed' }, card.stickers.map(sticker => el('li', {},
         el('img', { src: stickerImage(sticker), alt: '', style: `transform: rotate(${sticker.rotate}deg)` }), el('span', { text: label(sticker) }),
+        // Moved without dragging too: a step of 5 hundredths of the front each way.
+        ...[['moveLeft', -5, 0, '←'], ['moveRight', 5, 0, '→'], ['moveUp', 0, -5, '↑'], ['moveDown', 0, 5, '↓']].map(([words, x, y, arrow]) =>
+          el('button', { type: 'button', class: 'act', 'data-focus': `${words}-${sticker.id}`, 'aria-label': t(words, label(sticker)), text: arrow,
+            onclick: () => { nudgeSticker(card, sticker, x, y); drawCard(); cardWindow.querySelector(`[data-focus="${words}-${sticker.id}"]`)?.focus(); } })),
         el('button', { type: 'button', class: 'act', 'data-focus': `left-${sticker.id}`, 'aria-label': t('turnLeft', label(sticker)), text: '↺', onclick: () => { turnSticker(card, sticker, -15); drawCard(); cardWindow.querySelector(`[data-focus="left-${sticker.id}"]`)?.focus(); } }),
         el('button', { type: 'button', class: 'act', 'data-focus': `right-${sticker.id}`, 'aria-label': t('turnRight', label(sticker)), text: '↻', onclick: () => { turnSticker(card, sticker, 15); drawCard(); cardWindow.querySelector(`[data-focus="right-${sticker.id}"]`)?.focus(); } }),
         el('button', { type: 'button', class: 'act danger', 'aria-label': t('takeOffSticker', label(sticker)), text: '×', onclick: () => {
