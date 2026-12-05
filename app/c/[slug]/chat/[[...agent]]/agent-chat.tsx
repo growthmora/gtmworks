@@ -90,7 +90,9 @@ export default function AgentChat({project:projectId=null,slug,company,agent,det
  const headState=useAgentState(current?.id??'');
  const projects=useProjects();
  const project=projectId&&current&&current.id===agent?.id?projects?.find(current.id,projectId)??null:null;
- const inProject=project?{project:project.id}:{};
+ // The id the address names goes with the first message whether or not the read has arrived: the server checks it, and
+ // refuses a project that is not the Agent's (conversationProjectMissing), so no Conversation starts outside the one asked for.
+ const inProject=projectId&&current&&current.id===agent?.id?{project:projectId}:{};
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
    <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={project&&<ProjectHead project={project}/>}/>
