@@ -560,8 +560,11 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(open.getByText(t.reminderDay)).toBeVisible();
    await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1]).toMatchObject({
     start:'2027-01-03T22:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:1440,members:[reviewer]});
-   // Marked done, the weekly card's due date moves on a week.
-   await open.getByRole('checkbox',{name:t.markDueComplete}).check();
+   // Marked done, the weekly card's due date moves on a week. Clicked once, as a person does: the mark does not stay, as
+   // the card is not left done (its next due date is not), so `check()` would click again until it saw it checked.
+   const marked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().endsWith(`/cards/${cards.Two}`));
+   await open.getByRole('checkbox',{name:t.markDueComplete}).click();
+   await marked;
    await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1].due).toBe('2027-01-14T08:30:00.000Z');
    // Moved by pressing its list's name: to Doing.
    await open.getByRole('button',{name:fill(t.moveFromList,'Ideas')}).click();
@@ -790,7 +793,8 @@ test('the Dates form open on a repeating card shows the dates a mark of done sav
   });
   await page.goto(`${frame}/c/${card}`);
   const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
-  await dialog.getByRole('checkbox',{name:en.markDueComplete}).check();
+  // Clicked once: a repeating card is not left marked done.
+  await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
   await dialog.getByRole('button',{name:en.dates,exact:true}).click();
   await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
   const answered=page.waitForResponse(response=>response.url().endsWith(`/cards/${card}`)&&response.request().method()==='PATCH');
