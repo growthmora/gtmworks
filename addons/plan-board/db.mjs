@@ -125,6 +125,8 @@ const readsBoardOf=board=>`(p.role='owner' or exists(select 1 from plan_board.bo
  or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))`;
 /** Whether the person `p` reads the board $2. */
 const readsBoard=readsBoardOf('$2');
+/** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */
+const personReads=async(db,company,board,person)=>(await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[company,board,person])).length>0;
 /** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
 const iso=at=>at?at.toISOString():null;
 /** A card row with its dates as the API sends them. @param {any} card */
@@ -927,8 +929,7 @@ export function boardStore(url) {
    if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
    const person=body.person.toLowerCase();
    // One who reads the board (#1370): a private board's cards are for its own people.
-   const [known]=await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,person]);
-   if(!known) throw new Refused(400,'personInvalid');
+   if(!await personReads(db,by.company,card.board,person)) throw new Refused(400,'personInvalid');
    const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
     on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
    if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});
@@ -1113,8 +1114,7 @@ export function boardStore(url) {
      if(typeof body.member!=='string'||!uuid.test(body.member)) throw new Refused(400,'personInvalid');
      member=body.member.toLowerCase();
      // One who reads the board (#1370), as a card's members are.
-     const [known]=await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,member]);
-     if(!known) throw new Refused(400,'personInvalid');
+     if(!await personReads(db,by.company,card.board,member)) throw new Refused(400,'personInvalid');
     }
     if(member!==item.member) await set('person_id',member,'item.member_changed','member',item.member);
    } else {
@@ -1146,9 +1146,8 @@ export function boardStore(url) {
     [by.company,card.board,card.list,item.name,position,item.due,by.person]);
    // Its member goes on the card only while they read its board, as addCardMember asks (#1663): one taken off a private
    // board keeps the item, not a way back onto it.
-   const [reads]=item.member?await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,item.member]):[];
-   const members=reads?[item.member]:[];
-   for(const person of members) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,person,by.person]);
+   const members=item.member&&await personReads(db,by.company,card.board,item.member)?[item.member]:[];
+   if(members.length) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
    await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'item.converted',before:{item:item.id,checklist:item.checklist,name:item.name},after:{card:made.id}});
    const change=await recordActivity(db,by,{board:card.board,list:card.list,card:made.id,kind:'card.created',
@@ -1158,12 +1157,13 @@ export function boardStore(url) {
   }),
 
   /**
-   * The reminders that came due (#1372), for each Company with boards, each in a transaction that names it: a card with
+   * The reminders that came due (#1372), for each Company with boards, in transactions that name it: a card with
    * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members. It reaches
    * them as a notification once notifications come (#1377); until then it is recorded. A due date more than a day gone
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
-   * to be done soon, and a day late it is noise. One Company that fails is written to the log and the next ones are
-   * still visited. @returns {Promise<number>} reminders recorded
+   * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
+   * (#1663). A transaction that fails is written to the log; the Company's other one and the next Companies are still
+   * visited. @returns {Promise<number>} reminders recorded
    */
   async remind() {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
