@@ -200,16 +200,16 @@ test('every change reaches the board\'s socket only once it is written and in th
   await call(one.page.request,'PATCH',`cards/${card}`,{name:'One, renamed'});
   await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing now'});
   await call(one.page.request,'PATCH',`lists/${lists.Ideas}`,{archived:true});
-  // Refused, and so neither written nor sent.
+  // Refused, and so neither written nor sent: the next change sent is the one made after it.
   expect((await call(one.page.request,'PATCH',`cards/${card}`,{name:'x'.repeat(16385)})).status).toBe(400);
-  await expect.poll(()=>arrived.length,{timeout:5000}).toBe(5);
-  expect(arrived.map(({kind})=>kind)).toEqual(['card.created','card.moved','card.renamed','list.renamed','list.archived']);
+  await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing, after'});
+  await expect.poll(()=>arrived.length,{timeout:5000}).toBe(6);
+  expect(arrived.map(({kind})=>kind)).toEqual(['card.created','card.moved','card.renamed','list.renamed','list.archived','list.renamed']);
   expect(arrived.every(({inActivity,written})=>inActivity&&written)).toBe(true);
   // In the order they were made.
   expect(arrived.map(({id})=>id)).toEqual([...arrived.map(({id})=>id)].sort((a,b)=>a-b));
-  await expect.poll(()=>shown(inside(other.page))).toEqual([['Doing now',['One, renamed']]]);
-  await other.page.waitForTimeout(500);
-  expect(arrived).toHaveLength(5);
+  await expect.poll(()=>shown(inside(other.page))).toEqual([['Doing, after',['One, renamed']]]);
+  expect(arrived).toHaveLength(6);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
 
@@ -265,6 +265,9 @@ test('a person typing a list\'s new name or a Plan card keeps what they type whi
  const other=await signedIn(browser,'manager@example.com');
  try {
   const {board,lists,card}=await boardWith(one.page.request,'Typing',['Ideas','Doing']);
+  // The changes that reached the second person's page.
+  let changes=0;
+  other.page.on('websocket',socket=>socket.on('framereceived',({payload})=>{ if(String(payload).includes('"kind":"change"')) changes++; }));
   await other.page.goto(`${frame}/b/${board}`);
   const theirs=inside(other.page);
   await expect(theirs.locator('#live')).toHaveText(en.live);
@@ -285,7 +288,9 @@ test('a person typing a list\'s new name or a Plan card keeps what they type whi
   await name.fill('Ideas for');
   await call(one.page.request,'PATCH',`cards/${card}`,{list:lists.Doing,position:2**47});
   await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing now'});
-  await other.page.waitForTimeout(300);
+  // Both have reached the page, and wait there: the name being typed stays as it is.
+  await expect.poll(()=>changes).toBe(3);
+  expect(await listNames(theirs)).toEqual(['Doing']);
   await expect(name).toBeFocused();
   await name.pressSequentially(' May');
   await expect(name).toHaveValue('Ideas for May');
