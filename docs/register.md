@@ -148,7 +148,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (5)
+## Tables of the plan-board Add-on (11)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
@@ -159,6 +159,12 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `lists` | The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368). |
 | `cards` | The Plan cards of a list: their name and their place in it, made and moved by people (#1368). |
 | `activity` | Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it. |
+| `card_members` | The people on a Plan card, its owners, and who added each and when (#1372). |
+| `labels` | A Plan board's labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372). |
+| `card_labels` | Which of its board's labels each Plan card carries (#1372). |
+| `reminders` | Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); notifications (#1377) deliver it. |
+| `person_settings` | A person's own choices on the Plan board: colour-blind mode (#1372). |
+| `companies` | The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372). |
 
 ## Worker loops (9)
 

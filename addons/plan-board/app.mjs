@@ -62,7 +62,10 @@ function page(at,title,body) {
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd></dl>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**

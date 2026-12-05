@@ -5,9 +5,9 @@
 // This file imports nothing: the server checks a label's colour against it and the page is given it to draw with.
 
 /** The hues, in the picker's order. */
-export const hues=Object.freeze(['green','yellow','orange','red','purple','blue','sky','lime','pink','black']);
+const hues=Object.freeze(['green','yellow','orange','red','purple','blue','sky','lime','pink','black']);
 /** The shades, from the lightest. */
-export const shades=Object.freeze(['subtle','','bold']);
+const shades=Object.freeze(['subtle','','bold']);
 
 /** @type {Record<string,[string,string,string]>} each hue's subtle, plain and bold value */
 const values={

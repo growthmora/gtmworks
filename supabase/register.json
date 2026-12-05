@@ -542,6 +542,24 @@
     },
     "activity": {
      "why": "Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it."
+    },
+    "card_members": {
+     "why": "The people on a Plan card, its owners, and who added each and when (#1372)."
+    },
+    "labels": {
+     "why": "A Plan board's labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372)."
+    },
+    "card_labels": {
+     "why": "Which of its board's labels each Plan card carries (#1372)."
+    },
+    "reminders": {
+     "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); notifications (#1377) deliver it."
+    },
+    "person_settings": {
+     "why": "A person's own choices on the Plan board: colour-blind mode (#1372)."
+    },
+    "companies": {
+     "why": "The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372)."
     }
    }
   }

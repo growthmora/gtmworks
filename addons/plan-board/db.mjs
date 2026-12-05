@@ -542,6 +542,10 @@ export function boardStore(url) {
      // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
+     // The people's own choices on the board go with it (#1372); the Company is listed again when a board is made.
+     await client.query(`delete from plan_board.person_settings s using public.addon_erasures e where e.id=$1 and s.company_id=e.company_id`,[row.id]);
+     await client.query(`delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id
+      and not exists (select 1 from plan_board.boards b where b.company_id=e.company_id)`,[row.id]);
      await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
     }
     await client.query('commit');

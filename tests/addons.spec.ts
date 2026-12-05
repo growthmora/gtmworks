@@ -108,11 +108,14 @@ test('deleting the Company\'s Plan board data is its own act, confirmed with the
   await page.screenshot({path:test.info().outputPath('addons-delete.png')});
   // Another Company's boards stay.
   query(`insert into plan_board.boards(company_id,name,made_by) values('${rsLearning}','RS plan','${omar}')`);
+  // A person's own choice on this Company's boards (#1372) goes with them.
+  query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values('${aleem}','${omar}',true)`);
   await go.click();
   // gtmworks records it, and the Add-on deletes its own rows within a few seconds; the page reads it again until then.
   await expect(page.locator('#addon-plan-board-deleted')).toHaveText('Its data for this company is deleted.',{timeout:15000});
   expect(query(`select count(*) from plan_board.boards where company_id='${aleem}'`)).toBe('0');
   expect(query(`select boards from public.addon_erasures where company_id='${aleem}'`)).toBe('1');
+  expect(query(`select count(*) from plan_board.person_settings where company_id='${aleem}'`)).toBe('0');
   await page.goto('/c/aleem/log');
   await expect(page.getByText('deleted the data of the add-on Plan board')).toBeVisible();
   await page.goto(addonsPage);

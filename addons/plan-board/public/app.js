@@ -393,8 +393,9 @@
       const found = cardOf(opened);
       if (!found) { cardWindow.hidden = true; return; }
       const { card, list } = found;
-      const focused = document.activeElement && cardWindow.contains(document.activeElement)
-        ? (document.activeElement.dataset.focus ?? null) : null;
+      // Focus inside the card stays on the control drawn in its place, or else on the card itself.
+      const hadFocus = cardWindow.contains(document.activeElement);
+      const focused = hadFocus ? (document.activeElement.dataset.focus ?? null) : null;
       const kept = cardWindow.querySelector('.popover input[type="search"]');
       const keptAt = kept ? [kept.selectionStart, kept.selectionEnd] : null;
 
@@ -430,8 +431,7 @@
         head, title, el('div', { class: 'card-fields' }, members, labels, dates), actions, popover && drawPopover(card, list));
       cardWindow.replaceChildren(box);
       cardWindow.hidden = false;
-      const again = focused && box.querySelector(`[data-focus="${focused}"]`);
-      if (again) again.focus();
+      if (hadFocus) (focused && box.querySelector(`[data-focus="${focused}"]`) || box).focus();
       const searchInput = box.querySelector('.popover input[type="search"]');
       if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
     }
@@ -466,8 +466,9 @@
         } else text.value = card.name;
       };
       text.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); }
-        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = card.name; text.blur(); }
+        // Enter or Escape leaves the title, and the keys go on to the card: the arrows, Space and Escape work at once.
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); text.value = card.name; text.blur(); cardWindow.querySelector('.card-window')?.focus(); }
       });
       text.addEventListener('blur', () => finish(true));
       return text;
@@ -525,7 +526,7 @@
         name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
         let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
         const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
-          class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
+          class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
           onclick: () => { editing.colour = colour.name; drawCard(); cardWindow.querySelector('.colours [aria-checked="true"]')?.focus(); } })));
         const save = () => {
           const fields = { name: editing.name.trim(), colour: editing.colour };
