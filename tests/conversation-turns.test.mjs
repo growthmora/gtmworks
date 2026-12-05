@@ -246,6 +246,24 @@ test('a message sent while Stop is on its way is not let go with the queued ones
   [[second.turn,'stopped'],[first.turn,'stopped'],[third.turn,'done']]);
 });
 
+test('a queued message\'s Turn, once it begins and is stopped, names the Engine\'s row of its message',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const text='DELAY 1\nREPLY never';
+ const second=await sendTurn({conversation,text});
+ assert.equal(second.state,'queued');
+ assert.equal(second.row,undefined);
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>openTurn(conversation)===second.turn,'the queued Turn to begin');
+ assert.equal(await stopTurn({conversation}),'stopped');
+ await ended(conversation,2);
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===second.turn);
+ assert.equal(end.outcome,'stopped');
+ assert.equal(end.row,fake.settings.sessions.get(session).messages.find(row=>row.role==='user'&&row.content===text).id);
+});
+
 test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
