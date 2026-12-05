@@ -103,6 +103,13 @@ test('a link is an http or https address with no space, quoted in its reference 
  assert.equal(linkReference('https://a.example/x'),'@url:https://a.example/x');
  assert.equal(linkReference('https://a.example/(x)'),'@url:`https://a.example/(x)`');
  assert.equal(linkReference('https://a.example/`(x)'),'@url:"https://a.example/`(x)"');
+ // The Engine takes `,.;!?` off the end of a value written bare (agent/context_references.py
+ // _strip_trailing_punctuation), so a link ending in one is quoted and reaches it whole (#1696 review).
+ assert.equal(linkReference('https://a.example/report?mode=go!'),'@url:`https://a.example/report?mode=go!`');
+ assert.equal(linkReference('https://a.example/a.'),'@url:`https://a.example/a.`');
+ // A link holding all three quotes has no quote left to wrap it in, so it is not taken.
+ assert.equal(attachedLink('https://a.example/?q=(x)"\'`.'),null);
+ assert.equal(attachedLink('https://a.example/?q="\''),'https://a.example/?q="\'');
 });
 
 test('a large paste is named as Hermes Desktop names one, and read back by that name', () => {

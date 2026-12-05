@@ -78,6 +78,9 @@ export function chatSocket(settings,engine) {
   approvalTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next image.attach_bytes stages its image at once and answers this many milliseconds later (an answer late past
+  // the holder's wait).
+  attachLate:0,
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file the socket was given (#1494): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
@@ -304,7 +307,10 @@ export function chatSocket(settings,engine) {
    const name=`upload_${hex(8)}.${ext}`; const folder=`${chat.profile==='default'?'/opt/data':`/opt/data/profiles/${chat.profile}`}/images`; const path=`${folder}/${name}`;
    settings.files.set(folder,[...(settings.files.get(folder)??[]),{name,size:bytes.length}]); settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
    chat.images.push(path); state.attached.push({live:chat.live,kind:'image',name:String(params.filename??''),bytes:bytes.length});
-   return ok({attached:true,path,count:chat.images.length,remainder:'',text:`[User attached image: ${name}]`,bytes:bytes.length,name,width:1,height:1,token_estimate:85}),true;
+   const answer=()=>ok({attached:true,path,count:chat.images.length,remainder:'',text:`[User attached image: ${name}]`,bytes:bytes.length,name,width:1,height:1,token_estimate:85});
+   const late=state.attachLate; state.attachLate=0;
+   if(late) setTimeout(answer,late); else answer();
+   return true;
   }
   case 'image.detach': {
    const chat=chatOf(); if(!chat) return true;

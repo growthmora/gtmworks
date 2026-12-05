@@ -498,6 +498,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setLinks(current=>current.filter(each=>each!==link)); touched(); field.current?.focus();
  }
  function addLink(link:string) {
+  // A message on its way took the links it had: one added now would be lost when it lands, as files are kept out.
+  if(busy) return;
   setLinks(current=>current.includes(link)||current.length>=maxLinks?current:[...current,link]); touched(); field.current?.focus();
  }
  // Put it back as text: pasted content goes into the words after any already there, and its tile goes.
@@ -564,7 +566,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { setList(null); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}
-    link={attachAny?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}
+    link={attachAny&&!busy?{open:linkField,agent,add:addLink,set:setLinkField}:undefined}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()} onPaste={pasted}/>
    {dictation.recording&&dictation.wave}
@@ -676,7 +678,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
    {(attach||place)&&(agents.length>0||commands.length>0)&&<div className="menu__sep" role="separator"/>}
    {attach&&<button type="button" className="menu__item" role="menuitem" onClick={()=>{ setOpen(false); pickFile(); }}>
     <ShellIcon name="clip"/><span className="menu__t">{anyFile?<><span>{t('plusAttach')}</span><span className="menu__d">{t('attachLimits',maxFiles)}</span></>:t('plusAttach')}</span></button>}
-   {attach&&anyFile&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link?.set(true); }}>
+   {attach&&anyFile&&link&&<button type="button" className="menu__item" role="menuitem" onClick={event=>{ event.stopPropagation(); setOpen(false); link.set(true); }}>
     <ShellIcon name="link"/><span className="menu__t">{t('attachLink')}</span></button>}
    {place&&<Suspense fallback={null}><ConnectApps place={place} close={()=>setOpen(false)} opener={()=>button.current}/></Suspense>}
    {/* Read replies aloud (#1482): the person's own switch, after the product's entries, in their own Conversation only. */}

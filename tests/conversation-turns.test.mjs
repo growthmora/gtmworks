@@ -438,16 +438,36 @@ test('a file the Engine refuses sends nothing, and the images staged for that me
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
 
+// #1696 review: an image the Engine staged but whose answer came after the holder stopped waiting is taken back when the
+// answer comes, so the next message does not carry it.
+test('an image whose answer comes too late is taken back when it comes, and the next message goes without it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=16000;
+ const sent=await sendTurn({conversation,text:'one image',files:[pixel]});
+ assert.equal(sent.state,'unreachable');
+ await until(()=>liveOf(session).images.length===0,'the late image taken back');
+ await sendTurn({conversation,text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
+});
+
 test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
  await until(()=>openTurn(conversation),'the first Turn to open');
- const [queued,after]=await Promise.all([sendTurn({conversation,text:'REPLY second',files:[pixel]}),sendTurn({conversation,text:'REPLY third'})]);
+ const [queued,after]=await Promise.all([sendTurn({conversation,text:'DELAY 1\nREPLY second',files:[pixel]}),sendTurn({conversation,text:'REPLY third'})]);
  assert.equal(queued.state,'queued'); assert.equal(after.state,'queued');
  await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ // Its row is found though the Engine wrote it with the image's line after the words (#1696 review).
+ await until(()=>openTurn(conversation)===queued.turn,'the queued image message\'s Turn to begin');
+ await until(()=>turnRows(conversation).length===2,'the queued image message\'s row');
+ const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n@image:')).id;
+ assert.equal(turnRows(conversation)[1],imageRow);
+ fake.settings.chat.release(liveOf(session).live);
  // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
  await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
  const rows=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content.replace(/upload_\w+/,'upload'));
- assert.deepEqual(rows,['DELAY 1\nREPLY first','REPLY second\n@image:/opt/data/profiles/chat/images/upload.png','REPLY third']);
+ assert.deepEqual(rows,['DELAY 1\nREPLY first','DELAY 1\nREPLY second\n@image:/opt/data/profiles/chat/images/upload.png','REPLY third']);
 });

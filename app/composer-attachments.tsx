@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { counted } from '@/lib/i18n.mjs';
@@ -53,11 +53,12 @@ function useRead(file:File) {
  useEffect(()=>{ let live=true; void readFile(file).then(found=>{ if(live) setRead(found); }); return ()=>{ live=false; }; },[file]);
  return read;
 }
-// The picked image itself, through a URL of this page alone, let go when its tile or preview goes.
+// The picked image itself, through a URL of this page alone, let go when its tile or preview goes. The picture is given
+// it whenever it is drawn, as a preview draws it only once the file is read.
 function useImageSrc(file:File|null) {
- const image=useRef<HTMLImageElement>(null);
- useEffect(()=>{ if(!file) return; const made=URL.createObjectURL(file); if(image.current) image.current.src=made; return ()=>URL.revokeObjectURL(made); },[file]);
- return image;
+ const url=useRef<string|null>(null); const image=useRef<HTMLImageElement|null>(null);
+ useEffect(()=>{ if(!file) return; const made=URL.createObjectURL(file); url.current=made; if(image.current) image.current.src=made; return ()=>{ url.current=null; URL.revokeObjectURL(made); }; },[file]);
+ return useCallback((node:HTMLImageElement|null)=>{ image.current=node; if(node&&url.current) node.src=url.current; },[]);
 }
 const noPreview=(read:Read|null)=>!!read&&(read.preview.kind==='none'||read.preview.kind==='locked'||(read.preview.kind==='pdf'&&!read.preview.lines.length));
 

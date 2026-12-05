@@ -137,6 +137,19 @@ test('Add a link takes a link, says when something is not one, and the message g
  expect(send.mock.calls[0][4]).toEqual(['https://tidewater.example/launch']);
 });
 
+test('while a message is on its way no link can be added, so none is lost when it lands', async () => {
+ let land: (value: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(resolve => { land = resolve; }));
+ const screen = await box({ send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Draft the post');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+ await screen.getByRole('button', { name: /^More:/ }).click();
+ await expect.element(screen.getByRole('menuitem', { name: /Attach a file/ })).toBeVisible();
+ await expect.element(screen.getByRole('menuitem', { name: 'Add a link' })).not.toBeInTheDocument();
+ await act(async () => { land(null); });
+});
+
 test('files dragged over the Conversation draw "Drop files to attach" over the box, and dropped there they are attached', async () => {
  const screen = await box();
  const carried = carrying([file('week1.csv', csv, 'text/csv')]);
@@ -151,6 +164,14 @@ test('files dragged over the Conversation draw "Drop files to attach" over the b
  await act(async () => { document.body.dispatchEvent(outside); });
  expect(outside.defaultPrevented).toBe(true);
  expect(tiles()).toHaveLength(1);
+});
+
+test('an image\'s preview draws the picture itself, though it appears only once the file is read', async () => {
+ const screen = await box();
+ await picked([file('shot.png', new Uint8Array(await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==')).arrayBuffer()), 'image/png')]);
+ await screen.getByRole('button', { name: /^Preview shot\.png/ }).click();
+ const preview = screen.getByRole('region', { name: 'Preview of shot.png' });
+ await vi.waitFor(() => expect(preview.element().querySelector('img')?.getAttribute('src')).toMatch(/^blob:/));
 });
 
 test('the tiles and their lines are in Egyptian Arabic', async () => {
