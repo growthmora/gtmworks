@@ -242,6 +242,23 @@ test('a refused message with an attachment added, taken off or not restored is a
  expect(send.mock.calls[3][1]).not.toBe(send.mock.calls[2][1]);
 });
 
+// #1417: words typed before the code arrived are this person's draft, even with another person's drafts in the browser.
+test('words typed before the page hydrates are kept for the person signed in, not refused as another person’s', async () => {
+ keepDraft('p1', 'c1', 'Private words', []);
+ const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p2' }}>
+  <MessageBox placeholder="Write" draft="c1" send={async () => null}/>
+ </ComposerPlaceProvider></LanguageProvider></div>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ host.querySelector('textarea')!.value = 'Typed early';
+ const root = await act(async () => hydrateRoot(host, page));
+ try {
+  await expect.poll(() => drafts().c1?.text).toBe('Typed early');
+  expect(JSON.parse(kept() ?? '{}').person).toBe('p2');
+  expect(kept()).not.toContain('Private words');
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
 // #1417: the words typed after an early Enter are a message of their own, so they are kept with their own send key.
 test('words typed after an early Enter in a box that draws its message are kept with a key of their own', async () => {
  let answer: (failure: string | null) => void = () => {};

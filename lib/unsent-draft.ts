@@ -51,6 +51,9 @@ export function draftOwnedBy(person:string):boolean {
   return !owner||owner===person;
  } catch { return false; }
 }
+// A box opening for the person signed in: the browser's drafts are theirs from now on, whether or not it brings any
+// back (words typed before the code arrived win over a kept draft, and are still theirs to keep; Codex on #1575).
+export function claimDrafts(person:string) { readEntry(person); }
 export function readDraft(person:string,place:string):KeptDraft|null {
  const kept=readEntry(person).drafts[place];
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
