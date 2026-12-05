@@ -97,3 +97,23 @@ test('a replayed start is drawn once; an end with no id closes the oldest open c
  const full=Array.from({length:mostLiveSteps},(_,index)=>({call:`c${index}`,tool:'t',preview:null,state:/** @type {const} */('done')}));
  assert.equal(withStep(full,{call:'more',tool:'t',preview:null,state:'started'}),full,'a Run past its limit shows its first calls');
 });
+
+// #1453: Hermes previews its tool search with its own English label first (tools/tool_labels.py _bridge_labels); the page
+// names the tool in its own words, so the live step keeps only what was searched for, as the finished step does.
+test('a live tool search keeps only what it searched for, and a read of tool details no preview',async()=>{
+ const fake=await fakeHermes();
+ try {
+  const run=await runOn(fake);
+  const reading=collect(liveLines(run,/** @type {AsyncIterable<any>} */(engineFor(connection(fake)).steps?.(run))));
+  fake.settings.emit(run,started('call_1','tool_search','Searching tools · schedule'));
+  fake.settings.emit(run,completed('call_1','tool_search'));
+  fake.settings.emit(run,started('call_2','tool_search','Searching tools'));
+  fake.settings.emit(run,completed('call_2','tool_search'));
+  fake.settings.emit(run,started('call_3','tool_describe','Reading tool details · 2 tools'));
+  fake.settings.emit(run,completed('call_3','tool_describe'));
+  fake.settings.emit(run,{event:'run.completed',output:'Done.'});
+  fake.settings.emit(run,null);
+  const lines=/** @type {any[]} */(await reading);
+  assert.deepEqual(lines.at(-2).steps,[{tool:'tool_search',preview:'schedule',state:'done'},{tool:'tool_search',preview:null,state:'done'},{tool:'tool_describe',preview:null,state:'done'}]);
+ } finally { await fake.close(); }
+});

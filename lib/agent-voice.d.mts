@@ -8,4 +8,4 @@ export type VoiceValues={speed:number,voice:string|null};
 export type VoiceRefusal='invalid'|'notOwn'|'notAllowed'|'noEngine'|'noVoices'|'refused'|'unreachable'|'failed'|'mismatch';
 export function readAgentVoice(db:SupabaseClient,request:{company:string,agent:string}):Promise<AgentVoice|null>;
 export function changeAgentVoice(db:SupabaseClient,request:{company:string,agent:unknown,voice:unknown}):Promise<{state:'written',voice:VoiceValues}|{state:VoiceRefusal,voice:null}>;
-export function speakAgentSample(db:SupabaseClient,request:{company:string,agent:unknown,text:unknown}):Promise<{state:'spoken',dataUrl:string,mimeType:string|null,provider:string|null}|{state:'invalid'|'notAllowed'|'noEngine'|'refused'|'unreachable'|'failed'|'tooLarge',dataUrl:null,mimeType:null,provider:null}>;
+export function speakAgentSample(db:SupabaseClient,request:{company:string,agent:unknown,text:unknown}):Promise<{state:'spoken',dataUrl:string,mimeType:string|null,provider:string|null}|{state:'invalid'|'notAllowed'|'noEngine'|'refused'|'unreachable'|'failed'|'tooLarge'|'unavailable',dataUrl:null,mimeType:null,provider:null}>;
