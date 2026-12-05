@@ -42,7 +42,7 @@ test.afterAll(async()=>{ await fake.close(); });
 test.afterEach(()=>{ fake.settings.chatRefused=false; });
 
 // The live session the fake Engine holds for a Conversation's stored session.
-type LiveChat={stored:string,live:string,running:boolean,queue:unknown[],pending:Map<string,{settle:(answer:object,how:string)=>void}>};
+type LiveChat={stored:string,live:string,running:boolean,queue:unknown[],pending:Map<string,{settle:(answer:object,how:string)=>void,locked:Record<string,unknown>}>};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
 const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
 // The approval the Turn waits on, allowed as the person would allow it once.
@@ -338,7 +338,7 @@ test('a question of one part is answered from its card or the message box, and t
  await expect(page.getByRole('group',{name:'What is the course called?: Answered'})).toContainText('Accounting 101');
 });
 
-test('a question of three parts shows its progress, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
+test('a question of three parts shows its progress, takes words in place of a choice, lets one be skipped, is confirmed once, and stays answered',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -348,25 +348,31 @@ test('a question of three parts shows its progress, lets one be skipped, is conf
  await expect(card.getByRole('status')).toHaveText('0 of 3 answered',{timeout:20000});
  const confirm=card.getByRole('button',{name:'Confirm and continue'});
  await expect(confirm).toBeDisabled();
- await card.getByRole('group',{name:'Which plan?'}).getByRole('button',{name:'Team'}).click();
+ const plan=card.getByRole('group',{name:'Which plan?'});
+ await plan.getByRole('button',{name:'Team'}).click();
+ // Words typed beside the choices replace the pick, as the single question takes them.
+ await plan.getByLabel('Your answer to: Which plan?').fill('Enterprise');
+ await expect(plan.getByRole('button',{name:'Team'})).toHaveAttribute('aria-pressed','false');
  const channels=card.getByRole('group',{name:'Which channels?'});
  await channels.getByRole('button',{name:'Ads'}).click();
  await channels.getByRole('button',{name:'SEO'}).click();
  await expect(card.getByRole('status')).toHaveText('2 of 3 answered');
  await card.getByRole('group',{name:'Anything else?'}).getByRole('button',{name:'Skip'}).click();
  await expect(card.getByRole('group',{name:'Anything else?'})).toContainText('Skipped');
- // Nothing reached the Engine before the one Confirm.
+ // Nothing reached the Engine before the one Confirm: the question waits with no part locked.
  const stored=storedOf(conversation);
- expect([...liveOf(stored).pending.values()].length).toBe(1);
+ const waiting=[...liveOf(stored).pending.values()];
+ expect(waiting.length).toBe(1);
+ expect(waiting[0].locked).toEqual({});
  await confirm.click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted, thank you\./,{timeout:20000});
  const tool=fake.settings.sessions.get(stored)!.messages.find((row:{role:string})=>row.role==='tool') as {content:string};
  expect(JSON.parse(tool.content).responses.map((each:{status:string,user_response:unknown})=>[each.status,each.user_response]))
-  .toEqual([['answered','Team'],['answered',['Ads','SEO']],['skipped',null]]);
+  .toEqual([['answered','Enterprise'],['answered',['Ads','SEO']],['skipped',null]]);
  // The answered question stays in the Conversation with what was given (#1340), each part as it was answered.
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Noted, thank you\./,{timeout:20000});
- await expect(page.getByRole('group',{name:'Which plan?: Answered'})).toContainText('Team');
+ await expect(page.getByRole('group',{name:'Which plan?: Answered'})).toContainText('Enterprise');
  await expect(page.getByRole('group',{name:'Which channels?: Answered'})).toContainText(/Ads[\s\S]*SEO/);
  await expect(page.getByRole('group',{name:'Anything else?'})).toContainText('Skipped');
 });

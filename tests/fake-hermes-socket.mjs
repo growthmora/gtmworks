@@ -92,6 +92,10 @@ export function chatSocket(settings,engine) {
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
+  // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
+  // makes both happen while a socket that came back asks what it missed.
+  raise:(/** @type {any} */ chat,/** @type {string} */ method,/** @type {object} */ params)=>{ void ask(chat,method,params); return [...chat.pending.keys()].at(-1); },
+  withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;

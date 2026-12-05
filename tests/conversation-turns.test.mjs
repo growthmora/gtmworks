@@ -510,6 +510,22 @@ test('a choice whose answer is lost is settled with that choice once the Engine 
  assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','published','end done']);
 });
 
+test('a request asked and withdrawn while the missed events are read is never shown',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'HOLD\nREPLY after'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ fake.settings.chat.beforeReplay=chat=>{
+  const id=fake.settings.chat.raise(chat,'approval',{request_id:'gone-by',command:'publish the post',description:'Publish to the page',choices:['once','deny']});
+  fake.settings.chat.withdraw(chat,id,'timeout');
+ };
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.beforeReplay===null,'the missed events to be asked for');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','after','end done']);
+});
+
 test('Stop while a question waits closes it with the Turn',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});

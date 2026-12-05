@@ -2,7 +2,7 @@
 // A question of several parts the Agent asks at once on a Turn on the Engine's socket (#1484, B21; Hermes Desktop's own
 // batch card, apps/desktop/src/components/assistant-ui/clarify/pending.tsx, in gtmworks's question card look,
 // app/question-card.tsx): "2 of 3 answered" over the parts, each with its lettered choices (a toggle each where several
-// may be picked) or a line for the person's words, and a Skip that leaves it unanswered. Nothing reaches the Engine
+// may be picked) and a line for the person's own words, and a Skip that leaves it unanswered. Nothing reaches the Engine
 // until the one "Confirm and continue", which sends every part's answer at once, a skipped one as skipped, so it is
 // confirmed once. Settled, each part shows the answer given, "Skipped", or the question as closed.
 // Every word on it but the progress, the letters, Skip and the button is the Engine's, laid out in its own direction
@@ -67,13 +67,13 @@ export function QuestionPartsCard({parts,state,answer,fresh}:{parts:LivePart[],s
     <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/></div>)}</div>}</div>;
    return <div key={at} className={`qpart${now.skipped?' is-skipped':''}`} dir={dir} role="group" aria-label={part.text}>
     {head(now.skipped?t('questionSkipped'):undefined)}
-    {!now.skipped&&(part.choices.length>0
-     ?<div className="qcard__opts">{part.choices.map((choice,index)=><button key={index} type="button" className="opt" aria-pressed={now.picks.includes(index)} disabled={sending}
-       onClick={()=>stage(at,was=>({...was,words:'',picks:part.multiple?(was.picks.includes(index)?was.picks.filter(each=>each!==index):[...was.picks,index].sort((a,b)=>a-b)):(was.picks[0]===index?[]:[index])}))}>
-       <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>{now.picks.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
-      </button>)}</div>
-     :<div className="qpart__words"><textarea className="qpart__input" rows={2} dir="auto" maxLength={20000} aria-label={t('questionPartAnswer',part.text)} value={now.words} disabled={sending}
-       onChange={event=>{ const words=event.target.value; stage(at,was=>({...was,words})); }}/></div>)}
+    {!now.skipped&&part.choices.length>0&&<div className="qcard__opts">{part.choices.map((choice,index)=><button key={index} type="button" className="opt" aria-pressed={now.picks.includes(index)} disabled={sending}
+      onClick={()=>stage(at,was=>({...was,words:'',picks:part.multiple?(was.picks.includes(index)?was.picks.filter(each=>each!==index):[...was.picks,index].sort((a,b)=>a-b)):(was.picks[0]===index?[]:[index])}))}>
+      <span className="opt__key" aria-hidden="true">{keys[index]}</span><OwnWords className="opt__t" text={choice}/>{now.picks.includes(index)&&<ShellIcon name="check" className="opt__check"/>}
+     </button>)}</div>}
+    {/* The person's own words, beside the choices too, as the single question takes them: typed, they replace the picks. */}
+    {!now.skipped&&<div className="qpart__words"><textarea className="qpart__input" rows={2} dir="auto" maxLength={20000} aria-label={t('questionPartAnswer',part.text)} value={now.words} disabled={sending}
+      onChange={event=>{ const words=event.target.value; stage(at,was=>({...was,words,picks:words.trim()?[]:was.picks})); }}/></div>}
     <div className="qpart__skip"><button type="button" className="btn btn--secondary" disabled={sending} onClick={()=>stage(at,was=>was.skipped?empty:{...empty,skipped:true})}>{t(now.skipped?'questionUnskip':'questionSkip')}</button></div>
    </div>;
   })}
