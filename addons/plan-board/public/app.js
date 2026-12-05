@@ -1353,6 +1353,8 @@
         section.addEventListener('drop', event => {
           if (draggedChecklist) {
             event.preventDefault();
+            // Dropped on itself, it stays where it is.
+            if (draggedChecklist === checklist.id) { draggedChecklist = null; return; }
             const box = section.getBoundingClientRect();
             const others = card.checklists.filter(one => one.id !== draggedChecklist);
             const index = others.indexOf(checklist) + (event.clientY > box.top + box.height / 2 ? 1 : 0);
@@ -1430,6 +1432,7 @@
           if (!draggedItem) return;
           event.preventDefault();
           event.stopPropagation();
+          if (draggedItem === item.id) { draggedItem = null; return; }
           const box = row.getBoundingClientRect();
           const others = checklist.items.filter(one => one.id !== draggedItem);
           moveItem(card, draggedItem, checklist.id, others.indexOf(item) + (event.clientY > box.top + box.height / 2 ? 1 : 0));
@@ -1522,29 +1525,35 @@
           if (!named) return name.focus();
           const card = cardNow();
           if (!card) return close();
+          // The checklist chosen to copy from, sent even when the page no longer has it, so the store refuses a copy of
+          // one deleted meanwhile rather than making an empty checklist.
           const source = copy.value ? board.lists.flatMap(one => one.cards).flatMap(one => one.checklists).find(one => one.id === copy.value) : null;
           const made = { id: `pending-${++pending}`, name: named, position: undefined,
             // Its saved items only, as the server copies; the answer gives them their ids.
-            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
+            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, from: one.id, name: one.name, position: one.position, checked: false, member: null, due: null })) };
           const copies = [...made.items];
           card.checklists.push(made);
           popover = null; popoverFor = null;
           // The item composer opens in it, for its first item.
           addingItem = { checklist: made.id, text: '' };
-          checklistsSave(card, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
+          checklistsSave(card, '/checklists', 'POST', copy.value ? { name: named, copyFrom: copy.value } : { name: named }, { saved: answer => {
             if (addingItem?.checklist === made.id) addingItem.checklist = answer.made.id;
             savedAs.set(made.id, answer.made.id);
             made.id = answer.made.id;
-            // The copied items as the server made them, in its order: each copy the page drew takes its saved id in place, so
-            // a change already queued for it (a tick) is saved; one the server did not copy goes, one it copied more comes.
+            // Each copy the page drew takes in place the saved id of the copy of the same item (the store answers which is
+            // which), so a change already queued for it (a tick) is saved on it; one whose item was not copied goes, and
+            // one the store copied that the page did not draw comes.
             const copied = answer.checklists.find(one => one.id === answer.made.id)?.items ?? [];
-            copies.forEach((one, index) => {
-              const kept = copied[index];
-              if (!kept) { if (made.items.includes(one)) made.items.splice(made.items.indexOf(one), 1); return; }
+            const copyOf = new Map(Object.entries(answer.made.copies ?? {}));
+            for (const one of copies) {
+              const kept = copied.find(each => each.id === copyOf.get(one.from));
+              delete one.from;
+              if (!kept) { if (made.items.includes(one)) made.items.splice(made.items.indexOf(one), 1); continue; }
               savedAs.set(one.id, kept.id);
               Object.assign(one, { id: kept.id, position: kept.position });
-            });
-            made.items.splice(Math.min(copies.length, copied.length), 0, ...copied.slice(copies.length).map(one => ({ ...one })));
+            }
+            const drawn = new Set(made.items.map(one => one.id));
+            made.items.push(...copied.filter(one => !drawn.has(one.id)).map(one => ({ ...one })));
           } });
           cardWindow.querySelector(`[data-focus="new-${made.id}"]`)?.focus();
         };
@@ -1596,7 +1605,10 @@
         // A date left as it was keeps the instant it has (as the card's Dates form does).
         const save = () => {
           if (!dueDay.value) return dueDay.focus();
-          set(item.due && dueDay.value === shown.day && dueTime.value === shown.time ? item.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
+          // The item as the page has it now: its due date may have been changed while the form was open.
+          const current = itemNow(found.item.id);
+          if (!current) return close();
+          set(current.due && dueDay.value === shown.day && dueTime.value === shown.time ? current.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
         };
         return shell(t('itemDueTitle'), el('div', { class: 'row' }, dueDay, dueTime), el('p', { class: 'hint', text: t('itemReminderHint') }),
           el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: save }),
@@ -1612,7 +1624,12 @@
             members: item.member ? [item.member] : [], labels: [], checklists: [] };
           list.cards.push(made);
           warnPast(list);
-          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => { saved(made, answer.made, 'card'); } });
+          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => {
+            saved(made, answer.made, 'card');
+            // The item's member is on the card only if the store put them there (they read the board); a member change
+            // made to the card meanwhile stays.
+            if (item.member && !answer.made.members.includes(item.member)) made.members = made.members.filter(one => one !== item.member);
+          } });
           say(t('itemConverted', item.name, list.name));
           cardWindow.querySelector('[data-focus="checklist-action"]')?.focus();
         };

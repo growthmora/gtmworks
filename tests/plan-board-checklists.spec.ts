@@ -171,7 +171,8 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   expect((await call(request,'POST',`boards/${hidden}/members`,{person:manager,role:'member'})).status).toBe(201);
   const hiddenList=(await call(request,'POST',`boards/${hidden}/lists`,{name:'Hidden'})).body.id as string;
   const secret=(await call(request,'POST',`lists/${hiddenList}/cards`,{name:'Secret'})).body.id as string;
-  expect((await call(request,'POST',`cards/${secret}/members`,{person:reviewer})).status).toBe(200);
+  // The removed member is a member of the card too: they keep that place, and are reminded of nothing on it.
+  for(const person of [reviewer,manager]) expect((await call(request,'POST',`cards/${secret}/members`,{person})).status).toBe(200);
   const steps=(await call(request,'POST',`cards/${secret}/checklists`,{name:'Steps'})).body.made.id as string;
   const leftBehind=await item(steps,'Left behind'), toCard=await item(steps,'To a card');
   for(const one of [leftBehind,toCard]) expect((await call(request,'PATCH',`items/${one}`,{member:manager})).status).toBe(200);
@@ -343,6 +344,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(shoot.locator('.progress')).toHaveClass(/all-done/);
    await expect(front.locator('.checklist-badge')).toHaveClass(/all-done/);
    await page.screenshot({path:test.info().outputPath(`plan-board-checklists-${language}.png`)});
+   // Saved before the reload, so the reload tests what was kept, not how fast the last write went.
+   await expect.poll(async()=>(await cardOf(request,board,launch)).checklists.flatMap(one=>one.items).find(one=>one.name==='Post')?.checked).toBe(true);
 
    // After a reload, everything is where it was put.
    await page.reload();
@@ -378,13 +381,18 @@ test('checklist changes made while an earlier write is on its way are saved as t
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
-  const board=(await call(request,'POST','boards',{name:'Queued checklists'})).body.id as string;
+  const board=(await call(request,'POST','boards',{name:'Queued checklists',visibility:'private'})).body.id as string;
   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
   const checklist=async(name:string)=>(await call(request,'POST',`cards/${card}/checklists`,{name})).body.made.id as string;
-  const first=await checklist('A');
-  for(const name of ['B','C']) await checklist(name);
+  const first=await checklist('A'), second=await checklist('B');
+  await checklist('C');
   for(const name of ['x','y','z']) await call(request,'POST',`checklists/${first}/items`,{name});
+  // An item whose member is then taken off this private board.
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const w=(await call(request,'POST',`checklists/${second}/items`,{name:'w'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${w}`,{member:manager})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
   const saved=async()=>(await cardOf(request,board,card)).checklists;
   const gate=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open:()=>open()}; };
   await page.goto(`${frame}/c/${card}`);
@@ -428,25 +436,32 @@ test('checklist changes made while an earlier write is on its way are saved as t
   const copy=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Copy'})});
   await copy.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
   await copy.getByRole('checkbox',{name:'x'}).check();
+  // Another person reorders the source meanwhile: the copies are paired by the item each was copied from, not by place.
+  const y=(await saved()).find(one=>one.name==='A')!.items.find(one=>one.name==='y')!.id;
+  expect((await call(request,'PATCH',`items/${y}`,{position:1})).status).toBe(200);
   adding.open();
   await expect.poll(async()=>(await saved()).find(one=>one.name==='Copy')?.items.map(one=>[one.name,one.checked]),{timeout:15000})
-   .toEqual([['z',false],['x',true],['y',false]]);
+   .toEqual([['y',false],['z',false],['x',true]]);
   await expect(copy.getByRole('checkbox',{name:'x'})).toBeChecked();
   await context.unroute('**/plan/addon/api/cards/*/checklists');
 
   // A refused write has the board read again while a form is open: the add-checklist and the item due-date forms then
   // save to the card the page has now, and the open card shows what they saved.
-  let refuse=()=>{};
+  // Each Join is held until it has reached the route, then refused.
+  let refuse=()=>{}, came=()=>{}, arrived=Promise.resolve();
+  const joining=()=>{ arrived=new Promise<void>(resolve=>{ came=resolve; }); };
   await context.route('**/plan/addon/api/cards/*/members',async route=>{
-   await new Promise<void>(resolve=>{ refuse=resolve; });
+   await new Promise<void>(resolve=>{ refuse=resolve; came(); });
    await route.fulfill({status:500,json:{error:'failed'}});
   });
   const refusedAndReadAgain=async()=>{
    const before=await inner.locator('#canvas .lists').elementHandle();
+   await arrived;
    refuse();
    await expect.poll(()=>before!.evaluate(element=>element.isConnected)).toBe(false);
    await expect(inner.locator('#status')).toHaveText(en.saveFailed);
   };
+  joining();
   await open.getByRole('button',{name:en.join}).click();
   await open.getByRole('button',{name:en.checklist,exact:true}).click();
   await form.getByRole('textbox',{name:en.checklistTitle}).fill('After the read');
@@ -455,6 +470,7 @@ test('checklist changes made while an earlier write is on its way are saved as t
   await expect(open.locator('.checklist-title',{hasText:'After the read'})).toBeVisible();
   await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
   await expect.poll(async()=>(await saved()).map(one=>one.name),{timeout:15000}).toEqual(['C','A','B','Copy','After the read']);
+  joining();
   await open.getByRole('button',{name:en.join}).click();
   await a.getByRole('button',{name:fill(en.itemDue,'z')}).click();
   const dating=open.getByRole('dialog',{name:en.itemDueTitle});
@@ -465,6 +481,20 @@ test('checklist changes made while an earlier write is on its way are saved as t
   await expect(a.getByRole('button',{name:new RegExp(`^${fill(en.itemDueIs,'z','.*')}$`)})).toBeVisible();
   const due=new Date('2027-02-01T09:00:00+02:00').toISOString();
   await expect.poll(async()=>(await saved()).find(one=>one.name==='A')!.items.find(one=>one.name==='z')!.due,{timeout:15000}).toBe(due);
+  await context.unroute('**/plan/addon/api/cards/*/members');
+
+  // The item whose member was taken off the board, turned into a card: the page shows the card without them, as saved.
+  const b=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:/^B$/})});
+  const converted=page.waitForResponse(answer=>answer.request().method()==='POST'&&/\/items\/[^/]+\/card$/.test(answer.url()));
+  await b.getByRole('button',{name:fill(en.itemActions,'w')}).click();
+  await open.getByRole('dialog',{name:en.itemActionsTitle}).getByRole('button',{name:en.convertToCard}).click();
+  const made=(await (await converted).json()).made as Card;
+  expect(made.members).toEqual([]);
+  await open.getByRole('button',{name:en.closeCard}).click();
+  await inner.locator(`#canvas [data-card="${made.id}"]`).click();
+  const card2=inner.getByRole('dialog',{name:'w'});
+  await expect(card2).toBeVisible();
+  await expect(card2.locator('.faces .face:not(.add)')).toHaveCount(0);
  } finally { await context.close(); }
 });
 
@@ -484,6 +514,9 @@ test('one person\'s checklist changes appear on another\'s open card and card fr
   await expect(theirs.locator('#live')).toHaveAttribute('data-live','open');
   // A mark on the page inside the frame: it is still there at the end, so the page was never loaded again.
   await theirs.locator('body').evaluate(()=>{ (window as unknown as {kept:boolean}).kept=true; });
+  // Nor was the board read again: each change is drawn from its own event.
+  let reads=0;
+  other.page.on('request',asked=>{ if(asked.method()==='GET'&&new URL(asked.url()).pathname.endsWith(`/api/boards/${board}`)) reads++; });
   const checklist=(await call(request,'POST',`cards/${card}/checklists`,{name:'Steps'})).body.made.id as string;
   const first=(await call(request,'POST',`checklists/${checklist}/items`,{name:'First'})).body.made.id as string;
   const second=(await call(request,'POST',`checklists/${checklist}/items`,{name:'Second'})).body.made.id as string;
@@ -504,5 +537,6 @@ test('one person\'s checklist changes appear on another\'s open card and card fr
   await expect(open.locator('.checklist')).toHaveCount(0,{timeout:1000});
   await expect(theirs.locator(`#canvas [data-card="${card}"] .checklist-badge`)).toHaveCount(0);
   expect(await theirs.locator('body').evaluate(()=>(window as unknown as {kept?:boolean}).kept)).toBe(true);
+  expect(reads).toBe(0);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });

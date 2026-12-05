@@ -1015,12 +1015,15 @@ export function boardStore(url) {
    const position=await endOf(db,'checklists',card.id,undefined);
    const [made]=await db.query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [by.company,card.board,card.id,name,position,by.person]);
-   const items=source?(await db.query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
-    select company_id,board_id,$2,name,position,$3 from plan_board.checklist_items where checklist_id=$1 returning id,name,position`,[source.id,made.id,by.person]))
-    .sort((one,other)=>one.position-other.position):[];
+   // Each copy with the item it was copied from, so the page pairs its own drawn copies by that, not by their place (#1663).
+   const items=source?await db.query(`with copied as (select gen_random_uuid() as id,i.id as source,i.company_id,i.board_id,i.name,i.position
+     from plan_board.checklist_items i where i.checklist_id=$1),
+    made as (insert into plan_board.checklist_items(id,company_id,board_id,checklist_id,name,position,created_by)
+     select id,company_id,board_id,$2,name,position,$3 from copied returning id)
+    select c.id,c.source,c.name,c.position from copied c order by c.position,c.id`,[source.id,made.id,by.person]):[];
    await recordActivity(db,by,{...aboutCard(card),kind:'checklist.added',
     after:{checklist:made.id,name,position,...source?{copiedFrom:source.id}:{},items:items.map(item=>({item:item.id,name:item.name,position:item.position}))}});
-   return cardWith(db,card.id,{id:made.id,items:items.map(item=>item.id)});
+   return cardWith(db,card.id,{id:made.id,items:items.map(item=>item.id),copies:Object.fromEntries(items.map(item=>[item.source,item.id]))});
   }),
 
   /**
@@ -1169,7 +1172,10 @@ export function boardStore(url) {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
    let recorded=0;
    for(const company of companies) {
-    const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')`;
+    // A card's members who read its board (#1663): one taken off a private board, or a board made private, keeps their
+    // place on the card but is not reminded of it.
+    const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m
+     where m.card_id=c.id and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoardOf('c.board_id')})),'{}')`;
     try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
