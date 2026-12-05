@@ -35,9 +35,13 @@
   const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
 
   /** The Add-on's API, under the gate's address (the page's base). */
-  async function api(method, path, body) {
+  /**
+   * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
+   * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
+   */
+  async function api(method, path, body, own = false) {
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
-      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': 'application/json' } : {}), 'X-Plan-Board-Page': pageId }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}) }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
     });
     const read = await answer.json().catch(() => ({}));
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
@@ -101,6 +105,8 @@
         // A write made on the page while the board was read may be missing from what was read: the page keeps its own
         // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
         if (writesMade !== writesBefore) { if (waiting > 0) stale = true; else loadAgain = true; return; }
+        // Closed or reopened while this page missed it (its socket was down): the page is drawn again for what it is now.
+        if (Boolean(read.closed) !== closed) { location.reload(); return; }
         board = read;
         lastChange = read.lastChange ?? 0;
         // Every write of this page is saved and in what was read.
@@ -153,7 +159,7 @@
       writesMade++;
       const run = writes.then(async () => {
         try {
-          const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
+          const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true);
           ownOnItsWay++;
           if (made?.spreadOut) placed(made.spreadOut);
           return made;
@@ -196,7 +202,7 @@
     };
     function drain() {
       if (!board || loading || behind || busy()) return;
-      let changed = false;
+      let changed = false, ownChanged = false;
       while (inbox.length) {
         const message = inbox.shift();
         if (!(message.id > lastChange)) continue;
@@ -204,12 +210,16 @@
         // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
         if (message.entry?.card) touch(message.entry.card, message.entry.at);
         // This page's own change is on it already.
-        if (message.own) { ownOnItsWay--; changed = true; continue; }
+        if (message.own) { ownOnItsWay--; changed = true; ownChanged = true; continue; }
         if (waiting > 0) { stale = true; continue; }
         if (ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
+        // The board was deleted: nothing more is put on it.
+        if (!board) { inbox.length = 0; return; }
         changed = true;
       }
+      // This page's own change is in the open Activity panel too.
+      if (ownChanged && menuOpen && menuPanel === 'activity') readActivity();
       if (changed) {
         draw();
         // The open card's list went to another board.
@@ -1887,7 +1897,9 @@
     }
     async function archiveAct(act, cards, lists) {
       menuSaid = ''; confirmDelete = null;
-      const made = await write('POST', `boards/${boardId}/archived`, { act, ...(cards.length ? { cards } : {}), ...(lists.length ? { lists } : {}) });
+      // A list archived while its making was on its way is chosen by its object: its id is the store's by the time this is sent.
+      const chosenLists = lists.map(id => board.archivedLists.find(one => one.id === id) ?? { id });
+      const made = await write('POST', `boards/${boardId}/archived`, () => ({ act, ...(cards.length ? { cards } : {}), ...(chosenLists.length ? { lists: chosenLists.map(one => one.id) } : {}) }));
       if (made) {
         for (const id of [...made.cards, ...made.lists]) { chosen.cards.delete(id); chosen.lists.delete(id); }
         menuSaid = made.waiting.length ? t('restoreListFirst') : t(act === 'delete' ? 'deletedCount' : 'restoredCount', made.cards.length + made.lists.length);
@@ -1943,7 +1955,8 @@
     // Copy board: a new board of the Company, by the name and visibility chosen, with its cards or without them.
     function drawCopy(body) {
       const name = el('input', { type: 'text', id: 'copy-board-name', dir: 'auto', maxlength: '200', value: board.name });
-      const seen = el('select', { id: 'copy-board-visibility' }, ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one) })));
+      // The copy is first offered to whom this board is seen by: a private board's copy is shared only by a choice.
+      const seen = el('select', { id: 'copy-board-visibility' }, ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one), selected: one === visibility })));
       const keep = el('input', { type: 'checkbox', id: 'copy-board-cards', checked: true });
       const go = async () => {
         const named = name.value.replace(/\s+/g, ' ').trim();
