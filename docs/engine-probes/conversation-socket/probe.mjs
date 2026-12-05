@@ -405,6 +405,47 @@ await main(async()=>{
   'import os,sys,tempfile; os.environ["HERMES_HOME"]=tempfile.mkdtemp(); import tui_gateway.server as s; sys.__stdout__.write(str(len(s._methods)))');
  answer('9.2','the socket\'s method table in the pinned Engine holds (read in its own table)',`${table.trim().split('\n').at(-1)} methods`);
  answer('9.3','the methods this probe called, each answered',[...methodsCalled].filter(name=>!['session.model','session.rewind'].includes(name)).sort().join(', '));
+
+ // --- 10. Voice (#1496) -------------------------------------------------------------------------------------------------
+ // The socket's voice methods (tui_gateway/methods_voice.py) and the management listener's audio routes
+ // (hermes_cli/web_routers/audio.py), as Hermes Desktop's voice conversation uses them. The Engine runs in a container
+ // with no sound device, and the stack has no route out: an OpenAI address is the fake model's.
+ say('--- 10. voice');
+ const voiceSocket=openSocket(); await voiceSocket.ready;
+ const voiced=await create(voiceSocket);
+ const voiceAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const status=await voiceSocket.call('voice.toggle',{action:'status'});
+ answer('10.1','voice.toggle {action: status} answers',status.error?voiceAnswer(status):`${Object.keys(status.result).sort().join(', ')}; enabled ${status.result.enabled}, available ${status.result.available}, audio_available ${status.result.audio_available}, stt_available ${status.result.stt_available}`);
+ answer('10.2','voice.record {action: start} with voice mode off',voiceAnswer(await voiceSocket.call('voice.record',{action:'start',session_id:voiced.session_id})));
+ const on=await voiceSocket.call('voice.toggle',{action:'on'});
+ answer('10.3','voice.toggle {action: on} answers',on.error?voiceAnswer(on):`${Object.keys(on.result).sort().join(', ')}; stop_hint "${on.result.stop_hint}"`);
+ // The Engine's answer names an install path that changes from run to run: its first sentence is kept.
+ answer('10.4','then voice.record {action: start}, on the Engine\'s own microphone',voiceAnswer(await voiceSocket.call('voice.record',{action:'start',session_id:voiced.session_id})).replace(/\. venv:.*$/,'.'));
+ answer('10.5','voice.tts {text}, on the Engine\'s own speaker',voiceAnswer(await voiceSocket.call('voice.tts',{text:'Hello from the probe.'})));
+ await voiceSocket.call('voice.toggle',{action:'off'});
+ const heard=voiceSocket.events.filter(event=>String(event.type).startsWith('voice.')).map(event=>event.type);
+ answer('10.6','voice events that reached the socket',heard.length?[...new Set(heard)].sort().join(', '):'none');
+ await voiceSocket.close();
+ const voiceConfig=(await must('read the profile config',manage(`/api/config?profile=${PROFILE}`))).voice??{};
+ answer('10.7','the profile\'s voice options as the Engine reads them',['voice_chat_mode','silence_duration','thinking_sound','barge_in','stop_phrases','max_recording_seconds'].map(key=>`${key} ${JSON.stringify(voiceConfig[key])}`).join(', '));
+ const liveStatus=async()=>{ const read=await manage(`/api/audio/voice-live/status?profile=${PROFILE}`); return `${read.status} ${read.json?`mode ${read.json.mode}, available ${read.json.available}, model ${read.json.model}, keys ${Object.keys(read.json).sort().join(', ')}`:''}`; };
+ answer('10.8','GET /api/audio/voice-live/status, nothing set',await liveStatus());
+ const offer='v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
+ const openLive=async()=>{ const sent=await manage(`/api/audio/voice-live/session?profile=${PROFILE}`,{method:'POST',body:{sdp:offer,history:[]}}); return `${sent.status} ${short(String(sent.json?.detail??JSON.stringify(sent.json)))}`; };
+ answer('10.9','POST /api/audio/voice-live/session with no OpenAI key',await openLive());
+ await must('set GPT-Live',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{voice:{voice_chat_mode:'gpt-live',gpt_live:{base_url:'http://fake-model:8080/v1'}}}}}));
+ answer('10.10','the same status after voice.voice_chat_mode gpt-live, still no key',await liveStatus());
+ await must('give the profile an OpenAI key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'OPENAI_API_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('10.11','the same status with the profile\'s own OPENAI_API_KEY',await liveStatus());
+ answer('10.12','POST /api/audio/voice-live/session, the OpenAI address the fake model\'s',await openLive());
+ await must('put chained back',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{voice:{voice_chat_mode:'chained'}}}}));
+ answer('10.13','the same status after voice.voice_chat_mode chained',await liveStatus());
+ await manage(`/api/env?profile=${PROFILE}`,{method:'DELETE',body:{key:'OPENAI_API_KEY'}});
+ const wav=Buffer.alloc(44+3200); wav.write('RIFF',0); wav.writeUInt32LE(36+3200,4); wav.write('WAVEfmt ',8); wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22); wav.writeUInt32LE(16000,24); wav.writeUInt32LE(32000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(3200,40);
+ const transcribed=await manage(`/api/audio/transcribe?profile=${PROFILE}`,{method:'POST',body:{data_url:`data:audio/wav;base64,${wav.toString('base64')}`,mime_type:'audio/wav'}});
+ answer('10.14','POST /api/audio/transcribe, no speech-to-text provider',`${transcribed.status} ${short(String(transcribed.json?.detail??JSON.stringify(transcribed.json)))}`);
+ const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
+ answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);

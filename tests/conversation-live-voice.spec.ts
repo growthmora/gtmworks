@@ -1,0 +1,194 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1496: a live voice conversation with an Agent. "Talk with Lead" starts it in the person's own Conversation; the page
+// holds the microphone, the Engine's speech-to-text turns each turn into words, the words go as the Conversation's own
+// message and the reply is said by the Engine's voice. The microphone is a tone the test turns up and down, and the
+// browser's audio element one the test ends by hand, so nothing waits a fixed time: every step waits on what the page,
+// the fake Engine or the database shows.
+test.use({permissions:['microphone'],launchOptions:{args:['--autoplay-policy=no-user-gesture-required']}});
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const lead=randomUUID();
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.use({actionTimeout:15000});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en',voice_turn_end=null,voice_thinking_sound=null where id='${omar}'`);
+ query(`do $$ begin
+  update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+// The microphone: a tone through the browser's own audio, silent until the test talks. The page's sounds: each one's
+// state, ended by the test.
+const stubs=()=>{
+ type Voice={talk:()=>void,quiet:()=>void,opened:number};
+ const voice:Voice={talk:()=>{},quiet:()=>{},opened:0};
+ (window as unknown as {voice:Voice}).voice=voice;
+ navigator.mediaDevices.getUserMedia=async()=>{
+  const context=new AudioContext(); await context.resume();
+  const tone=context.createOscillator(); const gain=context.createGain(); gain.gain.value=0;
+  const out=context.createMediaStreamDestination(); tone.connect(gain).connect(out); tone.start();
+  voice.talk=()=>{ gain.gain.value=0.6; }; voice.quiet=()=>{ gain.gain.value=0; }; voice.opened+=1;
+  return out.stream;
+ };
+ const sounds:{state:string,end:()=>void}[]=[];
+ (window as unknown as {sounds:typeof sounds}).sounds=sounds;
+ class Sound extends EventTarget {
+  state='new'; src:string; srcObject:unknown=null; autoplay=false;
+  constructor(src='') { super(); this.src=src; sounds.push(this); }
+  play() { this.state='playing'; return Promise.resolve(); }
+  pause() { if(this.state==='playing') this.state='paused'; }
+  removeAttribute() {}
+  end() { this.state='ended'; this.dispatchEvent(new Event('ended')); }
+ }
+ (window as unknown as {Audio:unknown}).Audio=Sound;
+};
+const talk=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{talk:()=>void}}).voice.talk());
+const quiet=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{quiet:()=>void}}).voice.quiet());
+const playing=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string}[]}).sounds.filter(sound=>sound.state==='playing').length);
+const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string,end:()=>void}[]}).sounds.find(sound=>sound.state==='playing')?.end());
+const transcribed=()=>fake.settings.transcriptions.length;
+const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={voice}; };
+
+const openConversation=async(page:Page)=>{
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Plan the week',timestamp:1},{role:'assistant',content:'Here is the week.',finish_reason:'stop',timestamp:2}]});
+ await page.addInitScript(stubs);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Here is the week\./,{timeout:20000});
+ return {conversation};
+};
+const panel=(page:Page)=>page.getByRole('region',{name:'Live voice conversation with Lead'});
+const startTalking=async(page:Page)=>{
+ await page.getByRole('button',{name:'Talk with Lead'}).click();
+ await expect(panel(page).getByRole('status').first()).toHaveText('Listening',{timeout:20000});
+};
+
+test('a spoken request is answered in voice, and both sides are in the Conversation as text',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ fake.settings.transcriptionTranscript='Move the reel to Wednesday';
+ const asked=transcribed();
+ await page.getByRole('button',{name:'Talk with Lead'}).click();
+ // It takes the box's place, and only End works while it connects.
+ await expect(panel(page)).toBeVisible();
+ await expect(page.getByRole('textbox',{name:'Message'})).toHaveCount(0);
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
+ await expect(panel(page).getByText('Talk. Lead answers when you pause.')).toBeVisible();
+ // The person talks, then pauses: their turn ends, and its words go as the Conversation's message.
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await quiet(page);
+ await expect.poll(transcribed).toBe(asked+1);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Move the reel to Wednesday/,{timeout:20000});
+ // The reply is said with the Agent's voice, and shown in the panel while it is.
+ await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+ await expect(panel(page).getByText('Speaking · talk to interrupt')).toBeVisible();
+ await expect(panel(page).locator('.lv__said').last()).toHaveText('Reply to: Move the reel to Wednesday');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Move the reel to Wednesday/);
+ await endSound(page);
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible();
+ // End: the box comes back, with the line over what was said in voice; both sides stay in the thread as text.
+ await panel(page).getByRole('button',{name:'End',exact:true}).click();
+ await expect(panel(page)).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Talk with Lead'})).toBeFocused();
+ await expect(page.locator('[data-voice-line]')).toContainText(/Voice conversation · \d+:\d\d/);
+ const order=await page.locator('.turns > li').evaluateAll(items=>items.map(item=>item.hasAttribute('data-voice-line')?'line':item.getAttribute('data-author')));
+ expect(order.slice(order.indexOf('line'))).toEqual(['line','person','agent']);
+});
+
+test('Mute, Stop listening and send, End and a stop phrase each do what they say; talking over the reply stops it',async({page})=>{
+ test.setTimeout(180000);
+ // A long pause, so only Stop listening and send ends a turn here.
+ voiceOf({silence_duration:10});
+ await openConversation(page);
+ await startTalking(page);
+ // Muted, nothing is heard.
+ await panel(page).getByRole('button',{name:'Mute'}).click();
+ await expect(panel(page).getByRole('button',{name:'Unmute'})).toHaveAttribute('aria-pressed','true');
+ await expect(panel(page).getByText('Muted · Lead can’t hear you')).toBeVisible();
+ await expect(panel(page).getByText('Unmute to talk. Lead hears nothing while you are muted.')).toBeVisible();
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeDisabled();
+ await quiet(page);
+ await panel(page).getByRole('button',{name:'Unmute'}).click();
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible();
+ // Stop listening and send ends the turn at once.
+ fake.settings.transcriptionTranscript='Draft the newsletter';
+ const asked=transcribed();
+ await talk(page);
+ const send=panel(page).getByRole('button',{name:'Stop listening and send'});
+ await expect(send).toBeEnabled();
+ await quiet(page);
+ await send.click();
+ await expect.poll(transcribed).toBe(asked+1);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Draft the newsletter/,{timeout:20000});
+ // Talking over the reply stops it, and the Agent listens.
+ await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+ await talk(page);
+ await expect.poll(()=>playing(page)).toBe(0);
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible();
+ // A stop phrase alone ends the conversation, and is sent nowhere.
+ fake.settings.transcriptionTranscript='Stop.';
+ await expect(send).toBeEnabled();
+ await quiet(page);
+ const people=await page.locator('.msg[data-author=person]').count();
+ await send.click();
+ await expect(panel(page)).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(people);
+ // End ends one at once.
+ await startTalking(page);
+ await panel(page).getByRole('button',{name:'End',exact:true}).click();
+ await expect(panel(page)).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Message'})).toBeVisible();
+});
+
+test('GPT-Live is opened only where an Administrator switched it on, with the Company\'s own key',async({page,browser})=>{
+ test.setTimeout(120000);
+ voiceOf({silence_duration:0.5});
+ const {conversation}=await openConversation(page);
+ const at=new URLSearchParams({company,conversation});
+ const offer={company,conversation,sdp:'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n',history:[]};
+ const before=fake.settings.liveSessions.length;
+ // Off: the conversation runs on Hermes's chained loop, and an offer is refused before anything reaches the Engine.
+ expect((await (await page.request.get(`/api/live-voice?${at}`)).json()).live).toBe(false);
+ const refused=await page.request.post('/api/live-voice',{data:offer});
+ expect([refused.status(),await refused.json()]).toEqual([403,{state:'off'}]);
+ expect(fake.settings.liveSessions.length).toBe(before);
+ // Switched on (Settings → Voice writes voice.voice_chat_mode on every profile), but no OpenAI key: still refused.
+ voiceOf({silence_duration:0.5,voice_chat_mode:'gpt-live'});
+ expect((await page.request.post('/api/live-voice',{data:offer})).status()).toBe(403);
+ // With the Company's own key the Engine opens it, and the page gets only the session's answer.
+ fake.settings.profiles.get(profile)!.env={OPENAI_API_KEY:'sk-test-only-0000000000'};
+ expect((await (await page.request.get(`/api/live-voice?${at}`)).json()).live).toBe(true);
+ const opened=await page.request.post('/api/live-voice',{data:offer});
+ expect(opened.status()).toBe(200);
+ expect(Object.keys(await opened.json())).toEqual(['sdp']);
+ expect(fake.settings.liveSessions.slice(before)).toEqual([{profile,history:0}]);
+ // Only the Conversation's own person opens one.
+ for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
+  const context=await browser.newContext(); const other=await context.newPage();
+  await signIn(other,email,'/c/rs-learning/home');
+  expect((await other.request.post('/api/live-voice',{data:offer})).status(),email).toBe(status);
+  await context.close();
+ }
+ expect(fake.settings.liveSessions.length).toBe(before+1);
+ delete fake.settings.profiles.get(profile)!.env;
+});

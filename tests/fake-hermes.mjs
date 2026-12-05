@@ -890,6 +890,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Engine hears ('' is silence). A `transcriptionStatus` that is not 200 answers with `transcriptionDetail`, and the
   // pinned image's missing speech-to-text provider is that detail with a 400, as its route answers.
   transcriptions:/** @type {{profile:string,mimeType:unknown,bytes:number}[]} */([]),transcriptionTranscript:'The words the engine heard',
+  // GPT-Live sessions the Engine was asked to open (#1496).
+  liveSessions:[],
   transcriptionStatus:200,transcriptionDetail:'No STT provider available. Configure stt.provider or install a local speech model.',
   // Sessions by id (#346): the profile each belongs to and its messages as the listener returns them
   // (hermes_cli/web_routers/sessions.py get_session_messages), oldest first: role, content, tool_calls, tool_call_id,
@@ -2169,6 +2171,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const env=(scoped==='default'?settings.defaultEnv:settings.profiles.get(scoped)?.env)||{};
     if(!env.ELEVENLABS_API_KEY) return send(response,200,{available:false,voices:[]});
     return send(response,200,settings.elevenLabsVoices);
+   }
+   // GPT-Live (#1496; hermes_cli/web_routers/audio.py voice-live, tools/voice_live.py), as the probe recorded it
+   // (docs/engine-probes/conversation-socket.md, section 10): the status follows `voice.voice_chat_mode` and is available
+   // once the profile holds an OpenAI key; a session needs the key, and each one the Engine would open with OpenAI is
+   // kept in `liveSessions` (its profile only), so a test sees whether anything would have reached OpenAI.
+   if(url.pathname==='/api/audio/voice-live/status'&&request.method==='GET') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    const mode=String(home.config?.voice?.voice_chat_mode||'chained').replaceAll('_','-')==='gpt-live'?'gpt-live':'chained';
+    const available=Boolean(env.OPENAI_API_KEY||env.VOICE_TOOLS_OPENAI_KEY);
+    return send(response,200,{ok:true,mode,available,reason:available?null:'no OpenAI API key (set OPENAI_API_KEY or voice.gpt_live.api_key)',model:'gpt-live-1',voice:'marin'});
+   }
+   if(url.pathname==='/api/audio/voice-live/session'&&request.method==='POST') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    if(typeof body?.sdp!=='string'||!body.sdp.trim()) return send(response,400,{detail:'An SDP offer is required'});
+    if(!(env.OPENAI_API_KEY||env.VOICE_TOOLS_OPENAI_KEY)) return send(response,503,{detail:'GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)'});
+    settings.liveSessions.push({profile:scoped,history:Array.isArray(body.history)?body.history.length:0});
+    return send(response,200,{ok:true,session:{id:`sess_${settings.liveSessions.length}`},transport:{type:'webrtc',sdp:'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n'}});
    }
    if(url.pathname==='/api/audio/speak'&&request.method==='POST') {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});

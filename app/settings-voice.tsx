@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n-client';
 import type { CompanyVoice } from '@/lib/company-speech.mjs';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
 import { InfoTip } from './settings-info';
+import { Label } from './settings-overlay-parts';
 import { send, useSave } from './settings-saved';
 import { toast } from './toast';
 
@@ -19,7 +20,7 @@ const providerNames:Record<string,string>={deepgram:'Deepgram Nova-3',elevenlabs
 type Provider=NonNullable<CompanyVoice['provider']>;
 const order=Object.keys(providerNames) as Provider[];
 type Read={data:CompanyVoice|null,readAt:number,state:'reading'|'read'|'failed'};
-const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prompt:null,trimSilence:null,languages:null,models:null};
+const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prompt:null,trimSilence:null,languages:null,models:null,live:null,liveReady:null};
 const voiceOf=(data:Record<string,unknown>|null):CompanyVoice=>({...unread,...(data as Partial<CompanyVoice>|null)});
 
 export function VoiceSettings({company,slug,owner}:{company:string,slug:string,owner:boolean}) {
@@ -42,7 +43,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  const [missed,setMissed]=useState<string[]>([]);
  const current=saved.value;
  // One option, saved at once to every profile; the answer is the Engine's own read-back.
- const change=async(options:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'>>)=>{
+ const change=async(options:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>)=>{
   const answer=await saved.save({...current,...options},()=>send('/api/voice-settings',{company,...options}),found=>voiceOf(found.data));
   if(!answer.ok) return;
   const failed=Array.isArray(answer.data?.failed)?(answer.data.failed as {name:string|null}[]).map(item=>item.name||t('settingsModelsAnAgent')):[];
@@ -95,12 +96,26 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
    ?<button type="button" className="switch" role="switch" id="vc-trim" aria-checked={current.trimSilence!==false} aria-labelledby="vc-trim-t" aria-describedby="vc-trim-d" onClick={()=>change({trimSilence:current.trimSilence===false})}/>
    :shown(t(current.trimSilence===false?'settingsVoiceTrimOff':'settingsVoiceTrimOn')))}
  </ul>;
- return <section className="dp-sec" aria-labelledby="sov-h">
+ // Live voice conversations with GPT-Live (#1496): the Administrator's switch, off until turned on, as it is billed by the
+ // minute on the Company's own OpenAI key. It turns on only with a speech-to-text provider and an OpenAI key the Engine
+ // finds; a Manager reads it as On or Off.
+ const liveOk=!!current.provider&&current.liveReady===true;
+ const liveOn=current.live===true;
+ const live=read.data&&<section className="dp-sec" aria-labelledby="vc-live-l"><Label id="vc-live-l">{t('settingsLiveVoice')}</Label>
+  <ul className="panel-card" aria-busy={busy}>
+   {row('live',t('settingsLiveVoiceSwitch'),t('settingsLiveVoiceSwitchD'),owner
+    ?<button type="button" className="switch" role="switch" id="vc-live" aria-checked={liveOn} aria-labelledby="vc-live-t" aria-describedby="vc-live-d" aria-disabled={!liveOk&&!liveOn||undefined}
+      onClick={()=>{ if(!liveOk&&!liveOn) return; void change({live:!liveOn}); }}/>
+    :shown(t(liveOn?'settingsVoiceTrimOn':'settingsVoiceTrimOff')))}
+   {!liveOk&&!liveOn&&<li className="panel-row" id="vc-live-need"><span className="panel-row__text"><span className="panel-row__d">{t('settingsLiveVoiceNeeds')}</span></span></li>}
+   {liveOn&&row('engine',t('settingsLiveVoiceEngine'),t('settingsLiveVoiceEngineD'),<span className="panel-row__meta"><bdi dir="ltr">{t('settingsLiveVoiceSwitch')}</bdi></span>)}
+  </ul></section>;
+ return <><section className="dp-sec" aria-labelledby="sov-h">
   {body}
   {saved.saving&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
   {read.state==='failed'&&read.data&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
-  {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':'settingsVoiceError')}</p>}
+  {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':saved.error==='liveVoiceNotReady'?'settingsLiveVoiceNeeds':'settingsVoiceError')}</p>}
   {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.join(', '))}</p>}
   {!owner&&<p className="set-hint">{t('settingsVoiceOwnerOnly')}</p>}
- </section>;
+ </section>{live}</>;
 }

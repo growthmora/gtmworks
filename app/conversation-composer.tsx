@@ -14,6 +14,7 @@ import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
 import { dictating, ReadRepliesLine, ReadRepliesSwitch, stopReading } from './read-aloud';
+import { useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
@@ -411,6 +412,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // Nor is a new reply read aloud while the microphone records.
  const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
  useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
+ // A live voice conversation (#1496), started by "Talk with {Agent}" beside the mic, takes the box's place until End:
+ // what the person says goes by this box's own send, and starting it cancels a dictation.
+ const live=useLiveVoice({target:voice,send:said=>send(said,newId(),[],''),starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.
@@ -458,6 +462,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   if(failure) setError(failure);
  }
+ if(live.panel) return live.panel;
  return <div ref={box} className={`composer${dictation.recording?' is-rec':''}`}>
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
@@ -480,6 +485,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    {dictation.recording&&dictation.clock}
    {voice&&!dictation.recording&&dictation.tip}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
+   {!dictation.recording&&live.button}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
    :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
   </div>
