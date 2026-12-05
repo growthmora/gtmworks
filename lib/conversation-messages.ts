@@ -1,7 +1,7 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import type { ConversationMessage, MessageFile } from './conversations';
+import { readAloudable, type ConversationMessage, type MessageFile } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
 import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
@@ -303,16 +303,20 @@ export async function readConversationFile(db:Database,{company,person,conversat
 export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:number,parts:number}|{state:'missing'|'unavailable'|'notNow'|'failed'};
 export async function speakConversationReply(db:Database,{company,person,conversation,reply,part}:{company:string,person:string,conversation:string,reply:number,part:number}):Promise<SpokenPart> {
  if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(part)||part<0) return {state:'missing'};
- const {data:found,error}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
+ const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
  if(error) return {state:'notNow'};
  if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'missing'};
  if(target.state==='noEngine') return {state:'unavailable'};
  if(target.state!=='found') return {state:'notNow'};
- const said=await target.engine.sessions.find(found.hermes_session_id,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===reply);
- if(said.state!=='found') return {state:said.state==='missing'?'missing':'notNow'};
- const parts=speechParts(replyText(said.message));
+ // The reply is found as the thread draws it, so only a reply the thread offers Read aloud under is spoken: never an
+ // Agent's interim words in a turn, nor a stopped or cut one.
+ const read=await target.engine.sessions.all(found.hermes_session_id);
+ if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
+ const shown=pageMessages(read.messages,[],[],found.agent_name,target.engine.profile,true).find(message=>message.id===reply);
+ if(!shown||!readAloudable(shown)) return {state:'missing'};
+ const parts=speechParts(shown.body);
  if(part>=parts.length) return {state:'missing'};
  const spoken=await target.engine.speech.speak({text:parts[part]});
  if(spoken.state==='spoken') return {state:'spoken',dataUrl:spoken.dataUrl,mimeType:spoken.mimeType,part,parts:parts.length};

@@ -3,7 +3,7 @@ import { type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
-import { ReadAloudBar, ReadAloudPlace } from '@/app/read-aloud';
+import { dictating, ReadAloudBar, ReadAloudPlace } from '@/app/read-aloud';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -168,6 +168,38 @@ test('with the switch on and a message waiting its turn, each reply is read when
  await thread.rerender(turns([asked, reply, second, first, third, last], false));
  await expect.poll(() => asks.map(ask => ask.reply)).toEqual([4, 6]);
  await thread.unmount();
+});
+
+test('while the person dictates, a new reply is not read, so the microphone never hears it', async () => {
+ const screen = await page();
+ await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
+ await screen.unmount();
+ const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-dictating'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
+ const where = { company: 'co-1', conversation: 'cv-dictating', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
+ const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ const second = { ...asked, id: 3, turn: 't2' };
+ const next = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
+ const thread = await render(turns([asked, reply, second], true));
+ dictating(true);
+ try {
+  await thread.rerender(turns([asked, reply, second, next], false));
+  await expect.element(thread.getByRole('button', { name: 'Read aloud' }).last()).toBeVisible();
+  expect(asks, 'nothing is read while the microphone records').toHaveLength(0);
+ } finally { dictating(false); }
+ await thread.unmount();
+});
+
+test('turning the switch off while a reply is read stops it and still says the switch is off', async () => {
+ const screen = await page();
+ await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
+ await screen.getByRole('button', { name: 'Read aloud' }).click();
+ await expect.poll(() => playing()).toHaveLength(1);
+ await screen.getByRole('button', { name: 'Turn off' }).click();
+ await expect.poll(() => playing()).toHaveLength(0);
+ await expect.element(screen.getByRole('status').filter({ hasText: 'Replies are no longer read aloud.' })).toBeInTheDocument();
+ await screen.unmount();
 });
 
 test('with no voice engine, Read aloud says an Administrator sets it up and where; an Administrator gets the way there', async () => {

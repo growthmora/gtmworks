@@ -37,6 +37,12 @@ test('code and addresses are not read, a link keeps its words, Arabic is cut on 
  for(const part of parts) { assert.ok(part.length<=speakLimit); assert.ok(part.endsWith('؟')); }
 });
 
+test('a fence closes only on a fence of its own kind at least as long, so a longer fence may hold a shorter one', () => {
+ assert.deepEqual(speechParts('Before.\n````text\nhidden1\n```\nhidden2\n````\nAfter.'),['Before. After.']);
+ assert.deepEqual(speechParts('Before.\n~~~\nhidden\n~~~\nAfter.'),['Before. After.']);
+ assert.deepEqual(speechParts('Before.\n```\nnever closed'),['Before.']);
+});
+
 test('a reply with nothing to say has no part', () => {
  assert.deepEqual(speechParts(''),[]);
  assert.deepEqual(speechParts('```\ncode only\n```'),[]);

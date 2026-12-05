@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -53,10 +53,15 @@ const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{sta
 const speaks=()=>fake.settings.managementRequests.filter(request=>request.path===`/api/audio/speak?profile=${profile}`);
 
 const reply='Here is the week-2 draft. It leads with the tasting.';
+const interim='Let me look at last week first.';
+const interimUid='interim-words';
+// A message's id as gtmworks gives it (lib/conversation-messages.ts idOf).
+const idOf=(uid:string)=>Number.parseInt(createHash('sha1').update(uid).digest('hex').slice(0,10),16);
 const openConversation=async(page:Page)=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
- fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Draft the newsletter',timestamp:1},{role:'assistant',content:reply,finish_reason:'stop',timestamp:2}]});
+ // The Agent's interim words in the turn, before its reply: the thread does not show them, and they are never spoken.
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Draft the newsletter',timestamp:1},{role:'assistant',content:interim,message_uid:interimUid,timestamp:2},{role:'assistant',content:reply,finish_reason:'stop',timestamp:3}]});
  await page.addInitScript(soundsStub);
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(new RegExp(reply),{timeout:20000});
@@ -101,6 +106,7 @@ test('only the Conversation\'s own person hears its replies',async({page,browser
  expect((await page.request.post('/api/conversation-speak',{data:body})).status()).toBe(200);
  expect((await page.request.post('/api/conversation-speak',{data:{...body,part:1}})).status(),'a part the reply does not have').toBe(404);
  expect((await page.request.post('/api/conversation-speak',{data:{...body,reply:id+1}})).status(),'a reply the session does not hold').toBe(404);
+ expect((await page.request.post('/api/conversation-speak',{data:{...body,reply:idOf(interimUid)}})).status(),'the Agent\'s interim words, which the thread does not show').toBe(404);
  for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
   await signIn(other,email,'/c/rs-learning/home');

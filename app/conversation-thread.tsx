@@ -11,7 +11,7 @@ import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import { isAsked, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
+import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
@@ -282,7 +282,6 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
 
 // A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
 // the main Agent's opening (no message of the session) and a question's card are not.
-const readAloudable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
 // The reply's face is awake while it is read aloud (design-reference-conversation/NOTES.md, "While it reads").
 function ReplyFace({reply,agent,name}:{reply:number,agent:string,name:string}) {
  const reading=useReadingReply(reply);

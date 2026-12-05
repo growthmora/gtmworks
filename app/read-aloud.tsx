@@ -101,7 +101,8 @@ async function readAloud(where:ReadAloudWhere,{reply,at,language,zone,announce}:
  const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf(language);
  const time=clockOf(at,language,zone,'numeric');
  set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time},notSetUp:null,said:announce(time)});
- const end=(said='')=>{ if(turn!==mine) return; fetching=null; set({reading:null,said}); giveFocusBack(reply); };
+ // An end stops the next part being made too: it would never play.
+ const end=(said='')=>{ if(turn!==mine) return; fetching?.abort(); fetching=null; set({reading:null,said}); giveFocusBack(reply); };
  let next=part(where,reply,0,signal);
  for(;;) {
   const got=await next;
@@ -194,9 +195,16 @@ function useReadRepliesAloud() {
 
 // The switch turned on or off, said to a screen reader; turning it off stops what this Conversation reads.
 function chooseSwitch(where:ReadAloudWhere,on:boolean,c:Text) {
- writeSwitch(where.person,on); set({said:c(on?'readRepliesAloudOnSaid':'readRepliesAloudOffSaid')});
+ // The reading stops first, so its quiet end does not take the line that says the switch is off.
  if(!on&&state.reading?.conversation===where.conversation) stopReading({quiet:true});
+ writeSwitch(where.person,on); set({said:c(on?'readRepliesAloudOnSaid':'readRepliesAloudOffSaid')});
 }
+
+// While the person dictates, no new reply is read: the microphone would hear the Agent's voice and write it into the
+// message. A reply that lands meanwhile stays for Read aloud. Starting to dictate stops a reading (the composer's onStart).
+let listening=false;
+/** The composer says when its microphone records and when it stops. */
+export function dictating(on:boolean) { listening=on; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
 export function ReadRepliesSwitch({close}:{close:()=>void}) {
  const where=useReadAloudPlace(); const c=useText(); const {on}=useReadRepliesAloud();
@@ -225,7 +233,7 @@ export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}
  const id=newest?.id??null;
  useEffect(()=>{
   if(known.current===undefined) { if(working) known.current=id; return; }
-  if(id!==known.current&&newest&&on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+  if(id!==known.current&&newest&&on&&where&&!listening) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   known.current=working?id:undefined;
  },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
