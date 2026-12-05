@@ -248,6 +248,24 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
+
+test('a visitor to a public board opens a Plan card and is offered no Share, whose routes are not a visitor\'s (#1379)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const stranger=await browser.newContext({viewport:{width:1280,height:900}});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Open to all',visibility:'public'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(page.request,'POST',`lists/${list}/cards`,{name:'Seen'});
+  const visitor=await stranger.newPage();
+  await visitor.goto(`${frame}/b/${board}`);
+  const shown=inside(visitor);
+  await shown.locator('#canvas .card',{hasText:'Seen'}).click();
+  const open=shown.getByRole('dialog',{name:'Seen'});
+  await expect(open).toBeVisible();
+  await expect(open.getByRole('button',{name:en.shareAction})).toHaveCount(0);
+  await expect(open.getByRole('group',{name:en.actions}).getByRole('button')).toHaveCount(0);
+ } finally { await Promise.all([context.close(),stranger.close()]); }
+});
 const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-name').allTextContents();
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
@@ -355,6 +373,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.emulateMedia({media:'print'});
    await expect(inner.locator('#canvas')).toBeHidden();
    await expect(renamed.getByRole('heading',{name:t.members})).toBeVisible();
+   await expect(renamed.locator('.card-list')).toContainText('Ideas');
    await expect(menu).toBeHidden();
    await page.emulateMedia({media:'screen'});
 
@@ -386,6 +405,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const card=inner.getByRole('dialog',{name:'Brief v2'});
    await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
    await expect(card.getByText(t.cardArchived)).toBeVisible();
+   // Archived, nothing of it changes but its being sent back or deleted; it is still shared.
+   await expect(card.getByRole('textbox',{name:t.cardTitle})).toHaveCount(0);
+   await expect(card.getByRole('group',{name:t.addToCard})).toHaveCount(0);
+   await expect(card.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.shareAction]);
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Week 1 brief']);
    await page.screenshot({path:test.info().outputPath(`plan-board-card-archived-${language}.png`)});
    await card.getByRole('button',{name:t.sendToBoard}).click();
@@ -406,6 +429,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.getByRole('dialog',{name:'Duplicate'}).getByText(t.cardArchived)).toBeVisible();
    const kinds=(await activity(request,board)).map(entry=>entry.kind);
    expect(kinds.slice(0,8)).toEqual(['card.deleted','card.archived','card.restored','card.archived','card.moved','card.archived','card.merged','card.renamed']);
+   // A card just added from the composer opens with its actions, before the board is read again.
+   await page.keyboard.press('Escape');
+   const ideasList=inner.locator('#canvas .list',{has:inner.locator('.list-name:text-is("Ideas")')});
+   await ideasList.getByRole('button',{name:`+ ${t.addCard}`}).click();
+   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Fresh');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
+   await expect.poll(async()=>(await contents(request,board)).lists[0].cards.map(card=>card.name)).toContain('Fresh');
+   await ideasList.locator('.card',{hasText:'Fresh'}).click();
+   await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();
   } finally {
    query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);
    await Promise.all([context.close(),other.context.close()]);

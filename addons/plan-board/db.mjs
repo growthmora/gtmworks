@@ -105,6 +105,15 @@ async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,
  return change;
 }
 
+/**
+ * The boards with a mirror of a card carrying a label (#1379), told once a change of the label commits.
+ * @param {Connection} db @param {string} label
+ */
+async function mirrorsOfLabel(db,label) {
+ for(const {board} of await db.query(`select distinct m.board_id as board from plan_board.cards m join plan_board.card_labels x on x.card_id=m.mirror_of
+  where x.label_id=$1`,[label])) db.mirrors.add(board);
+}
+
 const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
 // A Plan card as the page draws it: its place, its name, its dates, and the people and labels on it (#1372).
 // With its number on the board, whether it is a template, the card it mirrors and who voted on it (#1379).
@@ -501,6 +510,12 @@ export function boardStore(url) {
   if(!board) throw new Refused(400,'boardInvalid');
   try { await lockedBoard(db,by,board); }
   catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
+  // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
+  // nothing is copied from a board the person does not read.
+  const [now]=await db.query('select board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 for share',[source.id]);
+  if(!now) throw notFound();
+  if(now.board!==source.board) await readBoard(db,by,now.board);
+  Object.assign(source,now);
   if(board!==source.board) await notErasing(db,source.board,board);
   const list=typeof body.list==='string'&&uuid.test(body.list)?body.list.toLowerCase():null;
   const [open]=list?await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[list,board]):[];
@@ -1103,7 +1118,7 @@ export function boardStore(url) {
    // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
    const changes=board.role==='admin'||board.role==='member';
    return {...card,archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
-  }),
+  },{snapshot:true}),
 
   /**
    * A person made a member of a Plan card (#1372): one of the people of the Company the board is in. Already a member,
@@ -1171,6 +1186,7 @@ export function boardStore(url) {
    const name=body.name===undefined?label.name:labelName(body.name), colour=body.colour===undefined?label.colour:colourOf(body.colour);
    if(name!==label.name||colour!==label.colour) {
     await db.query('update plan_board.labels set name=$2,colour=$3 where id=$1',[label.id,name,colour]);
+    await mirrorsOfLabel(db,label.id);
     await recordActivity(db,by,{board:label.board,kind:'label.changed',before:{label:label.id,name:label.name,colour:label.colour},after:{label:label.id,name,colour}});
    }
    return {id:label.id,name,colour};
@@ -1178,6 +1194,7 @@ export function boardStore(url) {
   /** A label deleted from its board and every card it was on. @param {Asker} by @param {string} labelId */
   deleteLabel:(by,labelId)=>inCompany(by.company,async db=>{
    const label=await lockedLabel(db,by,labelId);
+   await mirrorsOfLabel(db,label.id);
    await db.query('delete from plan_board.labels where id=$1',[label.id]);
    await recordActivity(db,by,{board:label.board,kind:'label.deleted',before:{label:label.id,name:label.name,colour:label.colour}});
    return {id:label.id};

@@ -22,6 +22,8 @@
   const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
   const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
   const canChange = document.body.dataset.canChange === 'true';
+  // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
+  const visitor = document.getElementById('board')?.dataset.visitor === 'true';
   const rtl = document.documentElement.dir === 'rtl';
   // Where a list or a Plan card stands, as the Add-on's store puts it (store.mjs): the first at 2^47, one at the end 16384 on.
   const origin = 2 ** 47, step = 16384;
@@ -764,7 +766,8 @@
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const previous = list.cards[index - 1], next = list.cards[index];
         // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, members: [], labels: [] };
+        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, members: [], labels: [],
+          number: null, template: false, mirrorOf: null, voters: [] };
         list.cards.splice(index, 0, card);
         warnPast(list);
         if (at !== 'end') composer.after = card.id;
@@ -999,34 +1002,35 @@
         if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
       };
       if (card.mirrorOf) return put(drawMirror(card, list, found.archived));
+      // An archived card is changed by nothing but being sent back to its board or deleted (#1379).
+      const live = canChange && !found.archived;
 
       const head = el('header', { class: 'card-head' },
-        canChange
+        live
           ? el('button', { type: 'button', class: 'card-list', 'data-focus': 'list', 'aria-haspopup': 'dialog', 'aria-expanded': String(popover === 'move'),
             'aria-label': t('moveFromList', list.name), onclick: () => { popover = popover === 'move' ? null : 'move'; drawCard(); } },
             t('inList'), el('bdi', { text: list.name }))
           : el('p', { class: 'card-list' }, t('inList'), el('bdi', { text: list.name })),
         el('button', { type: 'button', class: 'card-close', 'data-focus': 'close', 'aria-label': t('closeCard'), text: '×', onclick: () => closeCard() }));
-      const title = canChange ? drawTitle(card) : el('h2', { id: 'card-title', class: 'card-title', dir: 'auto', text: card.name });
+      const title = live ? drawTitle(card) : el('h2', { id: 'card-title', class: 'card-title', dir: 'auto', text: card.name });
 
       const members = el('section', { class: 'card-field', 'aria-labelledby': 'card-members' }, el('h3', { id: 'card-members', text: t('members') }),
         el('ul', { class: 'faces' }, card.members.map(id => { const person = personOf(id);
-          return el('li', {}, canChange
+          return el('li', {}, live
             ? el('button', { type: 'button', class: 'face', title: person.name, 'aria-label': t('removeCardMember', person.name), onclick: () => toggleMember(card, id) }, initials(person.name))
             : el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); }),
-          canChange && el('li', {}, el('button', { type: 'button', class: 'face add', 'data-focus': 'members', 'aria-label': t('addMembers'), text: '+', onclick: () => openPopover('members') }))));
+          live && el('li', {}, el('button', { type: 'button', class: 'face add', 'data-focus': 'members', 'aria-label': t('addMembers'), text: '+', onclick: () => openPopover('members') }))));
       const labels = el('section', { class: 'card-field', 'aria-labelledby': 'card-labels' }, el('h3', { id: 'card-labels', text: t('labels') }),
         el('ul', { class: 'chips' }, board.labels.filter(label => card.labels.includes(label.id)).map(label => el('li', {}, chip(label))),
-          canChange && el('li', {}, el('button', { type: 'button', class: 'chip add', 'data-focus': 'labels', 'aria-label': t('addLabels'), text: '+', onclick: () => openPopover('labels') }))),
+          live && el('li', {}, el('button', { type: 'button', class: 'chip add', 'data-focus': 'labels', 'aria-label': t('addLabels'), text: '+', onclick: () => openPopover('labels') }))),
         !canChange && colourBlindSwitch());
-      const dates = el('section', { class: 'card-field', 'aria-labelledby': 'card-dates' }, el('h3', { id: 'card-dates', text: t('dates') }), drawDates(card));
+      const dates = el('section', { class: 'card-field', 'aria-labelledby': 'card-dates' }, el('h3', { id: 'card-dates', text: t('dates') }), drawDates(card, live));
 
       // Votes (#1379): who voted, when the board has Voting on or the card has votes.
       const voted = card.voters.includes(myself);
       const votes = (board.voting || card.voters.length > 0) && el('section', { class: 'card-field', 'aria-labelledby': 'card-votes' }, el('h3', { id: 'card-votes', text: t('votes') }),
         el('p', { class: 'vote-count', text: t('votesCount', String(card.voters.length)) }),
         el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })));
-      const live = canChange && !found.archived;
       const actions = live && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('addToCard') },
         el('button', { type: 'button', 'data-focus': 'join', text: card.members.includes(myself) ? t('leave') : t('join'), onclick: () => toggleMember(card, myself) }),
         el('button', { type: 'button', 'data-focus': 'members-action', 'aria-haspopup': 'dialog', text: t('members'), onclick: () => openPopover('members') }),
@@ -1039,11 +1043,11 @@
       const cardMenu = el('div', { class: 'card-actions card-menu', role: 'group', 'aria-label': t('actions') },
         live && action('move-action', 'move', t('moveAction')),
         live && card.template && action('fromTemplate-action', 'fromTemplate', t('createFromTemplate')),
-        canChange && action('copy-action', 'copy', t('copyAction')),
+        live && action('copy-action', 'copy', t('copyAction')),
         live && action('mirror-action', 'mirror', t('mirrorAction')),
         live && el('button', { type: 'button', 'data-focus': 'template', 'aria-pressed': String(card.template), text: t('makeTemplate'), onclick: () => setTemplate(card) }),
         live && action('merge-action', 'merge', t('mergeAction')),
-        action('share-action', 'share', t('shareAction')),
+        !visitor && action('share-action', 'share', t('shareAction')),
         live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) }));
       const archivedNote = found.archived && el('div', { class: 'archived-note', role: 'note' }, el('p', { text: t('cardArchived') }),
         canChange && el('div', { class: 'row' },
@@ -1080,7 +1084,7 @@
       !mirror.hidden && el('p', {}, el('a', { href: `c/${mirror.id}`, 'data-focus': 'source', text: t('openMirrored') })),
       el('div', { class: 'card-actions card-menu', role: 'group', 'aria-label': t('actions') },
         live && action('move-action', 'move', t('moveAction')),
-        action('share-action', 'share', t('shareAction')),
+        !visitor && action('share-action', 'share', t('shareAction')),
         live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) })),
       popover && drawPopover(card, list));
     }
@@ -1140,7 +1144,8 @@
       let target = { id: board.id, name: board.name, lists: board.lists };
       // The card and its list are looked up when used: a board read again while the form is open has new ones.
       const now = () => cardOf(card.id) ?? { card, list };
-      const into = () => target?.lists.find(one => one.id === listSelect.value);
+      // This board's lists are read from the board as it is now: a reconnect reads it again while the form stays open.
+      const into = () => (target?.id === board.id ? board.lists : target?.lists)?.find(one => one.id === listSelect.value);
       const others = chosen => mode === 'move' ? chosen.cards.filter(one => one.id !== card.id) : chosen.cards;
       const fillPlaces = () => {
         const chosen = into();
@@ -1227,13 +1232,14 @@
       return text;
     }
 
-    function drawDates(card) {
+    /** A card's dates; its mark of done changed here when `editable`. */
+    function drawDates(card, editable) {
       if (!card.start && !card.due) return el('p', { class: 'empty', text: t('noDates') });
       const parts = [];
       if (card.start) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('startDate')} ` }), day(card.start)));
       if (card.due) {
         parts.push(el('p', { class: 'due' },
-          canChange ? el('input', { type: 'checkbox', checked: card.complete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
+          editable ? el('input', { type: 'checkbox', checked: card.complete, 'data-focus': 'due-complete', 'aria-label': t('markDueComplete'),
             onchange: event => { const due = card.due; card.complete = event.target.checked; saveCard(card, '', 'PATCH', { complete: card.complete, due }); } }) : null,
           el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(card.due),
           card.complete ? el('span', { class: 'badge done', text: t('complete') }) : new Date(card.due) < new Date() ? el('span', { class: 'badge overdue', text: t('overdue') }) : null));

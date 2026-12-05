@@ -280,5 +280,8 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  body > :not(main), .board > :not(.card-backdrop) { display: none !important; }
  .card-backdrop { position: static; padding: 0; background: none; overflow: visible; }
  .card-window { width: 100%; box-shadow: none; }
- .card-window button, .card-window .popover, .card-window .card-actions { display: none !important; }
+ /* What the card says stays, its list and its members drawn as text; what changes it goes. */
+ .card-window .card-close, .card-window .face.add, .card-window .chip.add, .card-window .popover, .card-window .card-actions,
+ .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
+ .card-window button { border: none; background: none; padding: 0; color: inherit; }
 }
