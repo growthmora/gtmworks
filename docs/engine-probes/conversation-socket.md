@@ -205,6 +205,15 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   gone may instead keep the request in `session.events.since`'s `open_requests` until a socket attaches or the
   approval's time limit ends. Either way, the tool does not run without a person's answer.
 - **Marking a socket session as an Administrator's.** It is the stored id (section 4). Not run.
+- **After a restart (#1486), read in the pinned Engine's code, not run by the probe.** `gateway.ready` names the process's
+  `replay_epoch` (`tui_gateway/entry.py`, `event_replay.py`): a new one after the Engine restarts, when every live session
+  and its numbering is gone. `session.active_list` lists the process's live sessions, each with its stored id
+  (`session_key`) and `status` `working`, `waiting`, `starting` or `idle` (`session_registry.py`). A request whose session
+  has no client attached waits in `open_requests` for the client's return (`session_transports.py`), and one the Engine
+  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`). A cold
+  `session.resume` of a session whose turn the process's death cut runs that turn again, with a note naming it, when
+  the cut is fresh (`desktop.auto_continue`, on, 15 minutes; `session_auto_continue.py`), and answers `auto_continue`.
+  The fake Engine speaks these as read (`tests/fake-hermes-socket.mjs`); a probe run at the next pin bump should record them.
 
 # 3. The answer for Omar
 
