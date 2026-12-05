@@ -885,9 +885,10 @@
       return write(method, () => `cards/${card.id}${typeof path === 'function' ? path() : path}`, body).then(made => {
         const left = changing.get(card) - 1;
         if (left) changing.set(card, left); else changing.delete(card);
-        if (!made || left) return;
+        if (!made || left) return made;
         for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'description']) card[field] = made[field];
         redraw();
+        return made;
       });
     }
     function toggleMember(card, person) {
@@ -1106,11 +1107,19 @@
       const found = cardOf(id);
       if (save && found) {
         const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
-        if (description !== found.card.description) {
+        const before = found.card.description;
+        if (description !== before) {
           found.card.description = description;
           // The card front's badge follows at once.
           draw();
-          saveCard(found.card, '', 'PATCH', { description }, { draw: false });
+          // Not saved, the text written is kept as the card's draft again, unless a new one was started meanwhile.
+          saveCard(found.card, '', 'PATCH', { description }, { draw: false }).then(made => {
+            if (made || drafts.has(id)) return;
+            if (found.card.description === description) found.card.description = before;
+            drafts.set(id, area.value);
+            draw();
+            if (opened === id) drawCard();
+          });
         }
       }
       drawCard();

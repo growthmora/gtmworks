@@ -345,7 +345,7 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
 });
 
 /** A PNG of one pixel, as a person pastes it. */
-const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f0005000201a5f0d1c60000000049454e44ae426082','hex');
+const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
 /** A file put on a card through the gate, as the description's editor sends it: its own bytes, its name in the address. */
 async function upload(request:APIRequestContext,card:string,name:string,bytes:Buffer,type='image/png',prefix=addon) {
  const answer=await request.fetch(`${prefix}/api/cards/${card}/files?name=${encodeURIComponent(name)}`,{method:'POST',headers:{'content-type':type},data:bytes});
@@ -816,7 +816,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
-test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
+test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a save that fails keeps the draft; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -872,6 +872,20 @@ test('an image still on its way when a Plan card closes lands in the description
   const shown=inside(page).getByRole('dialog',{name:'Brief'}).locator('.markdown');
   await expect(shown).toHaveText(`Ask [@Ghost](mention:${ghost})`);
   await expect(shown.locator('.mention')).toHaveCount(0);
+  // A save that fails keeps what was written as the card's draft, to save again.
+  const reopened=inside(page).getByRole('dialog',{name:'Brief'});
+  await context.route(`**/plan/addon/api/cards/${card}`,async route=>{
+   if(route.request().method()==='PATCH') await route.fulfill({status:500,contentType:'application/json',body:'{"error":"unavailable"}'}); else await route.continue();
+  });
+  await reopened.getByRole('button',{name:en.edit,exact:true}).click();
+  await page.keyboard.type(' soon');
+  await reopened.getByRole('button',{name:en.save}).click();
+  const again=reopened.getByRole('textbox',{name:en.description});
+  await expect(again).toHaveValue(`Ask [@Ghost](mention:${ghost}) soon`);
+  await expect(reopened.getByText(en.draftKept)).toBeVisible();
+  await context.unroute(`**/plan/addon/api/cards/${card}`);
+  await reopened.getByRole('button',{name:en.save}).click();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toBe(`Ask [@Ghost](mention:${ghost}) soon`);
  } finally {
   await context.unroute('**/plan/addon/api/cards/*/files?*');
   await context.close();
