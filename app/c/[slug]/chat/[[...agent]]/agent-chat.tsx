@@ -11,6 +11,7 @@ import { PrivateLine } from '@/app/private-line';
 import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
 import { OpenedMark } from '@/app/agent-made';
 import { OpenedHere, useAgentState } from '@/app/sidebar-live';
+import { PageMarks } from '@/app/shell-place';
 import { FirstRunToast } from '@/app/first-run-toast';
 import Link from '@/lib/link';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
@@ -116,6 +117,8 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
   </div>
   {current&&shownDetails&&<AgentDetails key={current.id} panel={panel} agent={current} details={shownDetails} slug={slug} suggest={writer?text=>box.current?.fill(text):undefined}/>}
   {agent&&isNew&&<OpenedMark company={company} agent={agent.id}/>}
+  {/* The Agent picked from the chips is this page's Agent for the Shell too: the search box's Ask names it (#1476). */}
+  {picked&&<PageMarks agent={picked}/>}
   {/* Opening an Agent's chat wakes it for this reader (#699), the one picked from the chips too. */}
   <OpenedHere company={company} agent={current?.id}/>
  </div>;
