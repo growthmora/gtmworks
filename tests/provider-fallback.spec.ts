@@ -102,7 +102,7 @@ async function apply(page:Page,id:string,over:string[]) {
  await page.locator('#md-fallback-apply').click();
  const dialog=page.locator('dialog.cf-dlg');
  await expect(dialog).toBeVisible();
- await expect(dialog).toContainText(`${over.length} agents hold another fallback model. Applying writes over it:`);
+ await expect(dialog).toContainText(`${['One agent holds','Two agents hold'][over.length-1]} another fallback model. Applying writes over it:`);
  expect(await dialog.locator('.cf-row').allTextContents()).toEqual(over);
  return dialog;
 }
@@ -230,7 +230,7 @@ test('one Agent changed straight in the Engine stays changed, the section says i
  expect(chainAt(criticProfile)).toEqual([opus]);
  expect(chainAt(co)).toEqual([sonnet]);
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
- await expect(held(page)).toHaveText('1 of 3 agents hold a different fallback model from anthropic/claude-sonnet-4-6.',{timeout:30000});
+ await expect(held(page)).toHaveText('A different fallback model from anthropic/claude-sonnet-4-6 on 1 of 3 agents.',{timeout:30000});
  await expect(await agentFallback(page,critic)).toHaveText('anthropic/claude-opus-4-6',{timeout:30000});
  await page.goto('/c/rs-learning/settings?section=models');
  await expect(held(page)).toBeVisible({timeout:30000});
