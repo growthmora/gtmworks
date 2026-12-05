@@ -205,8 +205,8 @@ const readBoard=async(db,by,id)=>{
  * make the change, the missing page when they do not read it.
  * @param {Connection} db @param {Asker} by @param {string} id @param {'member'|'admin'} least
  */
-const boardFor=async(db,by,id,least)=>{
- const access=await accessOf(db,by,id,{lock:true});
+const boardFor=async(db,by,id,least,lock=true)=>{
+ const access=await accessOf(db,by,id,{lock});
  if(!access.reads) throw notFound();
  if(access.role!=='admin'&&(least==='admin'||access.role!=='member')) throw new Refused(403,least==='admin'?'adminOnly':'readOnly');
  return access;
@@ -746,9 +746,13 @@ export function boardStore(url) {
    * @param {Asker} by @param {string} boardId @param {{person?:unknown,email?:unknown,role?:unknown}} body
    */
   addMember:(by,boardId,body)=>inCompany(by.company,async db=>{
-   const access=await boardFor(db,by,boardId,'admin');
+   await boardFor(db,by,boardId,'admin',false);
    const role=roleOf(body.role);
-   const person=await personOf(db,by,body);
+   let person=await personOf(db,by,body);
+   // A Guest is added holding their lock before the board's, the order their removal takes, and read again under it: a
+   // removal under way ends first and they are no one to add, or it waits and finds this board among theirs.
+   if(person.companyRole===guest) { await guestLock(db,person.id); person=await personOf(db,by,body); }
+   const access=await boardFor(db,by,boardId,'admin');
    if(cappedRole(person.companyRole,role)!==role) throw roleRefused(person.companyRole);
    const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$5)
     on conflict (board_id,person_id) do nothing returning person_id`,[by.company,access.id,person.id,role,by.person]);
@@ -932,6 +936,17 @@ export function boardStore(url) {
   arrived:by=>inCompany(by.company,async db=>{
    if(by.role!==guest||!by.person) return [];
    await guestLock(db,by.person);
+   // A board they were on before their Guest standing began (as a Member of the Company since removed) is not theirs as a
+   // Guest: they are taken off it, and are on the boards they were invited to or added to as a Guest alone.
+   const [standing]=await db.query(`select guest_since as since from plan_board.people where person_id=$1 and company_id=$2 and role='guest'`,[by.person,by.company]);
+   if(!standing) return [];
+   const stale=await db.query('select board_id as board from plan_board.members where person_id=$1 and company_id=$2 and added_at<$3 order by board_id',[by.person,by.company,standing.since]);
+   for(const {board} of stale) {
+    await db.query('select id from plan_board.boards where id=$1 for update',[board]);
+    db.took(board);
+    const [gone]=await db.query('delete from plan_board.members where board_id=$1 and person_id=$2 and added_at<$3 returning role',[board,by.person,standing.since]);
+    if(gone) await recordActivity(db,by,{board,kind:'member.removed',before:{person:by.person,role:gone.role,guest:true}});
+   }
    const waiting=await db.query(`select i.link_id as link,i.board_id as board,i.role from plan_board.guest_invitations i join plan_board.guest_links l on l.id=i.link_id
     where l.used_by=$1 and i.company_id=$2 order by i.board_id,i.made_at`,[by.person,by.company]);
    const joined=[];

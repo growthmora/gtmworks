@@ -211,11 +211,11 @@ $$;
 -- The people of the Company the Add-on shows and invites: its active Members with their Role, and now its Guests, with
 -- the Role 'guest'. Still only the Company the Add-on's transaction names.
 create or replace view plan_board.people with (security_barrier) as
- select m.company_id, p.id as person_id, p.name, m.role::text as role, lower(u.email) as email
+ select m.company_id, p.id as person_id, p.name, m.role::text as role, lower(u.email) as email, null::timestamptz as guest_since
  from public.members m join public.people p on p.id=m.person_id left join auth.users u on u.id=p.id
  where m.removed_at is null and m.company_id=nullif(current_setting('plan_board.company',true),'')::uuid
  union all
- select g.company_id, p.id, p.name, 'guest', lower(u.email)
+ select g.company_id, p.id, p.name, 'guest', lower(u.email), g.added_at
  from public.company_guests g join public.people p on p.id=g.person_id left join auth.users u on u.id=p.id
  where g.removed_at is null and g.company_id=nullif(current_setting('plan_board.company',true),'')::uuid
   and not exists(select 1 from public.members m where m.company_id=g.company_id and m.person_id=g.person_id and m.removed_at is null);

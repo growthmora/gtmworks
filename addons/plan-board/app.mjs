@@ -375,6 +375,8 @@ export function planBoardServer({key,store}) {
   void (async()=>{
    // A board's socket opens for a board of the person's Company that they read (#1370) alone.
    const by={person:at.person,company:at.company,role:at.role};
+   // A Guest is settled on their boards before a socket opens, as before a page is answered.
+   if(at.role===guest&&store.arrived) await store.arrived(by);
    const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
    if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
    if(socket.destroyed) return;

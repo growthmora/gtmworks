@@ -2,7 +2,7 @@ import { test, expect, freshSeed, laneRows, type BrowserContext } from './fresh-
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
 import { dbContainerOf } from './lane.mjs';
@@ -216,6 +216,12 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await call(admin.request,'POST',`boards/${companyBoard}/members`,{email,role:'observer'})).status).toBe(201);
   expect(await call(admin.request,'PATCH',`boards/${companyBoard}/members/${guestId}`,{role:'admin'})).toEqual({status:400,body:{error:'guestNotAdmin'}});
   expect(await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email,role:'member'})).toEqual({status:409,body:{error:'personInCompany'}});
+  // Added while their removal is under way, they wait for it and are no one to add: no board is left to them after it.
+  const removing=holding(`select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext('${guestId}')); update public.company_guests set removed_at=now() where person_id='${guestId}'`,2);
+  await expect.poll(sleeping).toBe(true);
+  expect(await call(admin.request,'POST',`boards/${publicBoard}/members`,{person:guestId,role:'observer'})).toEqual({status:404,body:{error:'noSuchPerson'}});
+  await removing;
+  query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id).sort()).toEqual([board,companyBoard].sort());
   expect(await call(guest,'POST',`boards/${companyBoard}/lists`,{name:'x'})).toEqual({status:403,body:{error:'readOnly'}});
   const members=(await call(admin.request,'GET',`boards/${board}/members`)).body.members;
@@ -277,6 +283,18 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(()=>query(`select public.claim_invite_link('${raced}','${guestId}',null,null)`)).toThrow(/alreadyMember/);
   await joining;
   expect(guestStanding(email)?.active).toBe(false);
+  // A Member removed from the Company and invited back as a Guest is on the board they were invited to alone: a board they
+  // were on as a Member is not theirs, and they are taken off it when they arrive.
+  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${people.multi}'`);
+  const back=secretOf((await call(admin.request,'POST',`boards/${companyBoard}/guests`,{email:'multi@example.com',role:'observer'})).body.link);
+  query(`select public.claim_invite_link('${createHash('sha256').update(back).digest('hex')}','${people.multi}',null,null)`);
+  expect((await call(observer.request,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([companyBoard]);
+  expect((await call(observer.request,'GET',`boards/${board}`)).status).toBe(404);
+  expect(laneRows(`select board_id from plan_board.members where person_id='${people.multi}' order by board_id`)).toEqual([{board_id:companyBoard}]);
+  expect(laneRows(`select after is null as gone from plan_board.activity where board_id='${board}' and kind='member.removed' and before->>'person'='${people.multi}'`)).toEqual([{gone:true}]);
+  // A Member again, they are a Guest no longer, and the next journey starts with no Guest.
+  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${people.multi}'`);
+  expect(guestStanding('multi@example.com')?.active).toBe(false);
  } finally { for(const context of contexts) await context.close(); }
 });
 
@@ -361,7 +379,7 @@ async function journey(browser:Browser,language:'en'|'ar') {
   await owner.page.screenshot({path:test.info().outputPath(`plan-board-guests-${language}.png`)});
   const removed=Date.now();
   await row.getByRole('button',{name:fill(words.removeGuestNamed,name)}).click();
-  await expect(guests.getByRole('status')).toHaveText(fill(words.guestRemoved,name));
+  await expect(guests.locator('.said[role=status]')).toHaveText(fill(words.guestRemoved,name));
   await expect(guests.locator('[data-guest]')).toHaveCount(0);
   await expect(guests.getByText(words.noGuests)).toBeVisible();
   // The Guest's open board is cut off within five seconds, and loaded again it is the missing page.
