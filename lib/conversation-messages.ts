@@ -75,6 +75,12 @@ const runOf=(message?:SessionMessage)=>{
  const id=meta&&typeof meta==='object'&&'submission_id' in meta?(meta as {submission_id?:unknown}).submission_id:undefined;
  return typeof id==='string'&&id? id:null;
 };
+// The Engine's own row number of a person's message no Run stamped: a Turn on the Engine's socket (#1473) names the row it
+// wrote (prompt.submit's user_row_id), which the page uses as it uses a Run's stamp. Null when the row has none.
+const rowOf=(message?:SessionMessage)=>{
+ const id=(message as {id?:unknown}|undefined)?.id;
+ return typeof id==='number'&&Number.isSafeInteger(id)&&id>0?id:null;
+};
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
 const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };
 // A Conversation's file (#880) is told by the message it is in and its place there: `i<message>-<n>` a person's n-th
@@ -140,7 +146,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
-   if(body.trim()||files.length) { const run=runOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
    continue;
   }
   const stoppedLater=(stopRow.get(turn)??-1)>index;

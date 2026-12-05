@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, companyEngine } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, turnEnded } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import { liveLines, type LiveDelta, type LiveHeld, type LiveLine } from '@/lib/live-steps.mjs';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
-import { conversationLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
+import { conversationLines, turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
+import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { logFallbackMove } from '@/lib/fallback-model.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
@@ -31,6 +32,8 @@ import { pausedTurn } from '@/lib/paused-turn.mjs';
 // that turn's Run, the read ends, and the page offers its Discard. The row keeps every Run it holds, since the Engine
 // runs the ones behind it once the lost one is discarded.
 type Line=LiveLine|LiveDelta|LiveAskingLine|LiveMade|LiveHeld;
+type Database=Awaited<ReturnType<typeof supabase>>;
+type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.
 const headers={'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'};
 const refuse=(error:string,status:number)=>NextResponse.json({error},{status,headers:{'Cache-Control':'no-store'}});
@@ -55,8 +58,13 @@ export async function GET(request:NextRequest) {
   const {data:found}=await db.from('conversations').select('id,agent_id,open_runs,unseen_run,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',user.id).maybeSingle<{id:string,agent_id:string|null,open_runs:string[]|null,unseen_run:string|null,hermes_session_id:string|null}>();
   if(!found) return refuse('conversationNotFound',404);
   if(!found.agent_id) return only({end:'none'});
+  const onSocket=await turnsOnSocket(db,company);
   const target=await agentEngine(db,{company,agent:found.agent_id,presence:true});
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
+  // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
+  // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
+  if(onSocket) return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
+   ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
   // A Run that did not finish while nobody had the Conversation open, which the worker let go of (#882), is told next.
   const run=found.open_runs?.[0]??found.unseen_run;
@@ -105,22 +113,7 @@ export async function GET(request:NextRequest) {
   // tool removed (#1136) has its row and its Conversations removed there too, and the same line names it, so the page
   // draws itself again without it in the sidebar and the Agents list.
   const session=found.hermes_session_id;
-  const adopted=async():Promise<LiveMade|null>=>{
-   if(!session) return null;
-   const [made,acts]=await Promise.all([
-    adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
-    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[]}; }),
-   ]);
-   return made.length||acts.removed.length?{made,...(acts.removed.length?{removed:acts.removed}:{})}:null;
-  };
-  // A sign-in Hermes's own connections tool started (#1133): the tool answers with the vendor's link, which comes back to
-  // gtmworks, and the person finishes it there. The open sign-in row that way back matches is kept when the call ends in
-  // this Conversation's Run, naming its person, the Company and the Agent whose profile the tool ran in; the Agent's Apps
-  // screen shows the App once it connects, and nothing of it is told to the page.
-  const signIns=async():Promise<void>=>{
-   if(!session) return;
-   await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person:user.id,on:engine,run}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
-  };
+  const {adopted,signIns}=sessionHooks(db,{company,conversation,person:user.id,engine,session,run});
   const main=target.agent.main===true;
   const settled=await told();
   // The lost turn may have made or changed Agents before the restart cut it (#885, #1134): what its session holds is
@@ -220,4 +213,63 @@ export async function GET(request:NextRequest) {
    async cancel() { stopped.abort(); await lines.return?.(undefined); },
   }),{headers});
  } catch { return refuse('conversationFailed',500); }
+}
+
+// What a Turn or a Run of the Conversation did that gtmworks keeps (#885, #1133, #1134, #1136), read from its session:
+// the Agents the main Agent's tool made, added naming the reader as the Owner whose ask it was, and the team tools' acts
+// written into the Activity log (`adopted`, a `{made}` line for the page when it changed a list); and the sign-in Hermes's
+// connections tool started (#1133), kept for the way back (`signIns`): the vendor's link comes back to gtmworks, the open
+// sign-in row it matches names the person, the Company and the Agent whose profile the tool ran in, and nothing of it is
+// told to the page. `run` names the Run whose turn it reads; a Turn's is the
+// session's last.
+function sessionHooks(db:Database,{company,conversation,person,engine,session,run}:{company:string,conversation:string,person:string,engine:Engine,session:string|null,run?:string}) {
+ const adopted=async():Promise<LiveMade|null>=>{
+  if(!session) return null;
+  const [made,acts]=await Promise.all([
+   adoptMadeAgents(service(),{company,owner:person,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
+   adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[]}; }),
+  ]);
+  return made.length||acts.removed.length?{made,...(acts.removed.length?{removed:acts.removed}:{})}:null;
+ };
+ const signIns=async():Promise<void>=>{
+  if(!session) return;
+  await noteToolSignIns(db,{company,conversation,profile:engine.profile,session,person,on:engine,...(run?{run}:{})}).catch(()=>{ logActionFailure('conversation',new Error('App sign-in not kept')); });
+ };
+ return {adopted,signIns};
+}
+
+// The Conversation's open Turn on the Engine's socket, as its live lines (#1473). What the Turn did is kept as a Run's is,
+// by the same hooks: when one of the team tools' calls or a connections call ends, and when the Turn ends. A Turn that
+// ended in this process while nobody read it is kept when its person next opens the Conversation.
+function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,engine?:Engine,main?:boolean}) {
+ const ended=new AbortController();
+ request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
+ const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
+ const kept=async(controller:ReadableStreamDefaultController)=>{
+  if(!hooks) return;
+  await hooks.signIns();
+  const made=main?await hooks.adopted():null;
+  if(made) controller.enqueue(line(made));
+ };
+ const endedHere=turnEnded(conversation);
+ const turn=turnLines(conversation,ended.signal)[Symbol.asyncIterator]();
+ let doneCalls=0; let doneSignIns=0;
+ return new Response(new ReadableStream({
+  async pull(controller) {
+   try {
+    const next=await turn.next();
+    if(next.done) { controller.close(); return; }
+    const value=next.value;
+    if('end' in value&&(value.end==='ended'||value.end==='none'&&endedHere)) await kept(controller);
+    if('steps' in value&&hooks) {
+     const done=value.steps.filter(step=>[madeAgentTool,agentSettingTool,giveAppsTool,agentRemovalTool].includes(step.tool)&&step.state==='done').length;
+     const signs=value.steps.filter(step=>step.tool===connectionsTool&&step.state==='done').length;
+     if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
+     if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(); }
+    }
+    controller.enqueue(line(value));
+   } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
+  },
+  async cancel() { ended.abort(); await turn.return?.(undefined); },
+ }),{headers});
 }

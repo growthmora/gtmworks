@@ -10,7 +10,8 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
-import { answerEngineRun, discardLostTurn, permitEngineRun, stopEngineRun } from '@/lib/conversation-steer';
+import { answerEngineRun, discardLostTurn, permitEngineRun, stopConversationTurn, stopEngineRun } from '@/lib/conversation-steer';
+import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -64,7 +65,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(engine.state==='started') {
   // Writing in an archived Conversation brings it back (#881): its session's archived mark is cleared after the answer.
   after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
-  return reply({conversation,...(engine.run?{run:engine.run}:{}),engine:true,...(engine.queued?{queued:true}:{})});
+  return reply({conversation,...(engine.run?{run:engine.run}:{}),...(engine.row!==undefined?{row:engine.row}:{}),engine:true,...(engine.queued?{queued:true}:{})});
  }
  return engine.code?(engine.code==='22023'?refuse('conversationFailed',400):refuseFor(engine.code)):refuse(engine.error??'conversationFailed',engine.status??500);
 }
@@ -73,6 +74,8 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
 // stop (lib/conversation-steer.ts checks the Run against the row and the Run's own record).
 async function stop(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)||!runId(body.run)) return refuse('conversationFailed',400);
+ // A Turn on the Engine's socket (#1473) is stopped with the Engine's own stop, named by the Turn the page follows.
+ if(await turnsOnSocket(db,body.company as string)) return steered(await stopConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
  return steered(await stopEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
 }
 
