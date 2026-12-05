@@ -2,7 +2,7 @@
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
-import { makeBusinessLine as make, editBusinessLine as edit, countBusinessLineCards as count, removeBusinessLine as remove } from '@/lib/business-lines.mjs';
+import { makeBusinessLine as make, editBusinessLine as edit, countBusinessLineCards as count, removeBusinessLine as remove, type BusinessLine } from '@/lib/business-lines.mjs';
 
 // A Business line made by the signed-in Administrator (#1157, spec #1050), as the Company's shared Skills in its Engine
 // (lib/business-lines.mjs). check_business_line checks the Role again, trims the name and description and refuses one
@@ -15,11 +15,13 @@ export const makeBusinessLine=withActionLog('makeBusinessLine',async function ma
 });
 
 // A line's name and description edited by the signed-in Administrator (#1159): the same checks as a line made; the slug
-// stays, so no Card moves, and the line's own Skill keeps the detail written in it. Each edit is logged.
-export const editBusinessLine=withActionLog('editBusinessLine',async function editBusinessLine(company:string,slug:string,name:string,description:string):Promise<{outcome:string,slug?:string}> {
+// stays, so no Card moves, and the line's own Skill keeps the detail written in it. Each edit is logged. The edit says the
+// name and description its form opened: a line another Administrator changed since is refused, with the line as it is
+// now (#1437).
+export const editBusinessLine=withActionLog('editBusinessLine',async function editBusinessLine(company:string,slug:string,opened:{name:string,description:string},name:string,description:string):Promise<{outcome:string,slug?:string,line?:BusinessLine}> {
  const db=await supabase();
  if(!await actionAllowed(db,'editBusinessLine',company)) return {outcome:'businessLineNotAllowed'};
- return edit(db,{company,slug,name,description});
+ return edit(db,{company,slug,opened,name,description});
 });
 
 // How many Cards carry a line, open and archived, told to the signed-in Administrator before they confirm its removal
