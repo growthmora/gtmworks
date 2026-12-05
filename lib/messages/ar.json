@@ -1160,7 +1160,7 @@
   "plusPartAttach": "إرفاق",
   "plusAttach": "إرفاق ملف",
   "draftRestored": "رجّعنا رسالتك اللي ماتبعتتش",
-  "draftUndo": "شيلها",
+  "draftUndo": "تراجع",
   "draftCleared": "اتمسحت المسودة",
   "draftLostOne": "مرفق واحد مارجعش: {0}. ارفقه تاني.",
   "draftLostMany": "{0} مرفقات مارجعتش: {1}. ارفقهم تاني.",

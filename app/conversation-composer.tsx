@@ -170,37 +170,41 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // here its Enter is this code's alone.
  useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterTaken,''); },[]);
  // The kept draft (#1478) of this person in this place. `keeping` turns on once what was kept has been read, so the
- // box's first, empty draw never writes over it. `restored` is the line at the box's top, with the attachments that did
+ // box's first, empty draw never writes over it. `restored` is the line at the box's top, `lost` the attachments that did
  // not come back; `cleared`, Undo's "Draft cleared". `restoring` counts the reads of kept files, so an Undo pressed
  // before one lands leaves its files out.
  const keepPerson=draft&&place?.person?place.person:null; const keepPlace=keepPerson?draft??null:null;
  const [keeping,setKeeping]=useState(false);
- const [restored,setRestored]=useState<{lost:string[]}|null>(null); const [cleared,setCleared]=useState(false);
+ const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
  const restoring=useRef(0);
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); return; }
-  setText(kept.text); setRestored({lost:[]});
+  setText(kept.text); setRestored(true);
   if(!kept.files.length) { setKeeping(true); return; }
   const read=++restoring.current;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
    if(read===restoring.current) {
     // Each name finds its own file, in the order they were added; a name with none could not be restored.
-    const left=[...found]; const back:File[]=[]; const lost:string[]=[];
-    for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) lost.push(name); else back.push(...left.splice(at,1)); }
-    setFiles(current=>[...back,...current]); setRestored(current=>current&&{lost});
+    // The lost line shows even when the person typed before the files were read, and goes at their next change.
+    const left=[...found]; const back:File[]=[]; const missing:string[]=[];
+    for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) missing.push(name); else back.push(...left.splice(at,1)); }
+    setFiles(current=>[...back,...current]); setLost(missing);
    }
    setKeeping(true);
   });
  }
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,text,files.map(file=>file.name)); },[keeping,keepPerson,keepPlace,text,files]);
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,files); },[keeping,keepPerson,keepPlace,files]);
+ // A message on its way is no longer a draft: a box that holds it while it is sent keeps nothing of it, so leaving the
+ // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
+ const sending=busy&&!drawn;
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:files.map(file=>file.name)); },[keeping,keepPerson,keepPlace,text,files,sending]);
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keeping,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
- const touched=()=>{ setRestored(null); setCleared(false); };
+ const touched=()=>{ setRestored(false); setLost([]); setCleared(false); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undo() {
-  restoring.current++; setText(''); setFiles([]); setKey(newId()); setRestored(null); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  const taken=useRef(false);
  useEffect(()=>{
@@ -307,9 +311,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  return <div className={`composer${dictation.recording?' is-rec':''}`}>
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
-  {(restored||cleared)&&<div className="composer__lines" role="status">
-   {restored&&<p className="composer__ctx"><ShellIcon name="restore"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undo}>{t('draftUndo')}</button></p>}
-   {restored&&restored.lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,restored.lost)}</span>
+  {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">
+   {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undo}>{t('draftUndo')}</button></p>}
+   {lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,lost)}</span>
     {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
    {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}
   </div>}

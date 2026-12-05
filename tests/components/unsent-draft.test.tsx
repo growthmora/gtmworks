@@ -117,7 +117,7 @@ test('one attachment lost is named alone, in Egyptian Arabic too', async () => {
  await expect.element(screen.getByRole('textbox', { name: /.+/ })).toHaveValue('النص');
  await expect.poll(() => lines(screen)).toContain('رجّعنا رسالتك اللي ماتبعتتش');
  await expect.poll(() => lines(screen)).toContain('مرفق واحد مارجعش: brief.png. ارفقه تاني.');
- await expect.element(screen.getByRole('button', { name: 'شيلها' })).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: 'تراجع' })).toBeVisible();
 });
 
 test('sending clears the draft', async () => {
@@ -137,6 +137,17 @@ test('a refused send keeps its draft', async () => {
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Go{Enter}');
  await expect.element(screen.getByRole('alert')).toBeVisible();
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('Go');
+});
+
+test('a message on its way is no draft: leaving mid-send brings none of it back, and a refused send keeps it again', async () => {
+ let refuse: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'On its way{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await expect.poll(kept).toBeNull();
+ refuse('conversationFailed');
+ await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('On its way');
 });
 
 test('another person on the same browser sees none of it, and the first person’s draft is gone', async () => {
