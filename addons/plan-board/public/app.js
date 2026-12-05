@@ -1349,7 +1349,8 @@
     /** One activity entry as a sentence: {0} who, {1} the Plan card, {2} the list, {3} and {4} what changed. */
     function sentenceOf(entry) {
       const before = entry.before ?? {}, after = entry.after ?? {};
-      const card = entry.cardName ?? after.name ?? before.name ?? '…', list = entry.listName ?? '…', subject = entry.subjectName ?? '…';
+      // A list or card moved to another board is named by what its entry recorded.
+      const card = entry.cardName ?? after.name ?? before.name ?? '…', list = entry.listName ?? (entry.card ? '…' : after.name ?? before.name ?? '…'), subject = entry.subjectName ?? '…';
       let key = sentenceKeys[entry.kind] ?? 'didSomething', detail = '', extra = '';
       if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
       if (['list.renamed', 'card.renamed', 'board.renamed'].includes(entry.kind)) detail = before.name ?? '';

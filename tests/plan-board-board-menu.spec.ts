@@ -304,6 +304,18 @@ test('through the gate, a board\'s archived items are searched, restored and del
    ['card.deleted',cards['Reel two'],'Reel two'],['card.restored',cards.Shelved,'Shelved reel'],['list.restored','Shelved ideas',null],
    ['card.restored',cards['Reel one'],'Reel one'],['card.deleted',cards.Post,'Post'],['card.restored',cards.Story,'Story'],
   ]);
+
+  // A list moved to a board the reader does not read is named there as it is now, and here no more: its new names stay
+  // on the board it went to.
+  const away=(await call(admin.request,'POST','boards',{name:'Away',visibility:'private'})).body.id as string;
+  const leaving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Leaving'})).body.id as string;
+  const goer=(await call(admin.request,'POST',`lists/${leaving}/cards`,{name:'Goer'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`lists/${leaving}`,{board:away,position:1})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`lists/${leaving}`,{name:'Secret list'})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`cards/${goer}`,{name:'Secret card'})).status).toBe(200);
+  const left=await activity(viewer.request,board);
+  expect(JSON.stringify(left)).not.toContain('Secret');
+  expect(left.find(entry=>entry.card===goer)).toMatchObject({kind:'card.created',cardName:null,listName:null,after:{name:'Goer'}});
  } finally { await Promise.all([admin.context.close(),viewer.context.close()]); }
 });
 
