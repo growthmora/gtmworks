@@ -223,6 +223,10 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   await removing;
   query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id).sort()).toEqual([board,companyBoard].sort());
+  // A Plan card's members are picked from those who read its board: a Guest on the boards they are on alone.
+  for(const [on,reads] of [[board,true],[companyBoard,true],[publicBoard,false]] as const) {
+   expect((await call(admin.request,'GET',`boards/${on}`)).body.people.some((one:{id:string})=>one.id===guestId),on).toBe(reads);
+  }
   expect(await call(guest,'POST',`boards/${companyBoard}/lists`,{name:'x'})).toEqual({status:403,body:{error:'readOnly'}});
   const members=(await call(admin.request,'GET',`boards/${board}/members`)).body.members;
   expect(members.find((one:{id:string})=>one.id===guestId)).toEqual({id:guestId,name:'Sara Guest',role:'member',companyRole:'guest'});

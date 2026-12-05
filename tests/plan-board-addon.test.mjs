@@ -204,9 +204,12 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board is refused before the board is asked, and a board\'s page carries the board its script draws (#1368)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
+  // The open card's writes (#1372).
+  ['POST',`/api/cards/${plan.id}/members`],['DELETE',`/api/cards/${plan.id}/members/${person}`],['POST',`/api/cards/${plan.id}/labels`],
+  ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
   // The list menu's acts (#1380).
   ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`])]) {
   const refused=await write(method,path);
@@ -362,6 +365,42 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+});
+
+test('a Plan board label\'s thirty colours each carry their name at AA contrast, 4.5:1 or more (#1372)',async()=>{
+ const { colours } = await import('../addons/plan-board/labels.mjs');
+ assert.equal(colours.length,30);
+ const light=/** @param {string} hex */hex=>{ const [r,g,b]=[1,3,5].map(at=>parseInt(hex.slice(at,at+2),16)/255).map(v=>v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4); return 0.2126*r+0.7152*g+0.0722*b; };
+ for(const colour of colours) {
+  const [a,b]=[light(colour.value),light(colour.ink)];
+  assert.ok((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)>=4.5,`${colour.name}: ${colour.ink} on ${colour.value}`);
+ }
+});
+
+test('a repeating Plan card\'s next due date is the same time of day in the zone it was set in, a day, a week, a month or a year on (#1372)',async()=>{
+ const { nextDue, repeats, reminders } = await import('../addons/plan-board/dates.mjs');
+ assert.deepEqual([...repeats],['daily','weekly','monthly','yearly']);
+ assert.deepEqual([...reminders],[0,5,10,15,60,120,1440,2880]);
+ const cairo='Africa/Cairo';
+ // 9:00 in Cairo on Thursday 3 December 2026 (winter: UTC+2).
+ const due=new Date('2026-12-03T07:00:00Z');
+ assert.equal(nextDue(due,'daily',cairo).toISOString(),'2026-12-04T07:00:00.000Z');
+ assert.equal(nextDue(due,'weekly',cairo).toISOString(),'2026-12-10T07:00:00.000Z');
+ assert.equal(nextDue(due,'monthly',cairo).toISOString(),'2027-01-03T07:00:00.000Z');
+ assert.equal(nextDue(due,'yearly',cairo).toISOString(),'2027-12-03T07:00:00.000Z');
+ // Across Cairo's move to summer time (the last Friday of April 2027), 9:00 stays 9:00: UTC+3 from then.
+ assert.equal(nextDue(new Date('2027-04-29T07:00:00Z'),'daily',cairo).toISOString(),'2027-04-30T06:00:00.000Z');
+ // A month without the day ends on its last day; a year without 29 February on the 28th.
+ assert.equal(nextDue(new Date('2027-01-31T07:00:00Z'),'monthly',cairo).toISOString(),'2027-02-28T07:00:00.000Z');
+ assert.equal(nextDue(new Date('2028-02-29T07:00:00Z'),'yearly',cairo).toISOString(),'2029-02-28T07:00:00.000Z');
+ // A time the clocks skip that day (02:30 when New York moves to summer time) is the first time after the gap, 03:30;
+ // a time they read twice (01:30 when they go back) is the first of the two.
+ assert.equal(nextDue(new Date('2027-03-13T07:30:00Z'),'daily','America/New_York').toISOString(),'2027-03-14T07:30:00.000Z');
+ assert.equal(nextDue(new Date('2027-11-06T05:30:00Z'),'daily','America/New_York').toISOString(),'2027-11-07T05:30:00.000Z');
+ // East of UTC too: 02:30 in Auckland the morning its clocks go back from 03:00 is the first 02:30, at +13.
+ assert.equal(nextDue(new Date('2027-04-02T13:30:00Z'),'daily','Pacific/Auckland').toISOString(),'2027-04-03T13:30:00.000Z');
+ // Without a zone, the clock is UTC's.
+ assert.equal(nextDue(new Date('2026-12-03T23:30:00Z'),'daily').toISOString(),'2026-12-04T23:30:00.000Z');
 });
 
 test('a visitor, passed by the gate with no person, reads a public board\'s page and nothing else (#1370)',async()=>{

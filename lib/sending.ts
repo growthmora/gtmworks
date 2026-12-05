@@ -14,7 +14,7 @@ import { reportWait } from './waits';
 // it any more. What the Engine accepted is kept in this tab's sessionStorage, as the last read of a Conversation is
 // (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
 export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true};
-export type Accepted={run?:string,queued?:boolean};
+export type Accepted={run?:string,queued?:boolean,row?:number};
 export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>void;
 // The messages this tab sent to one Conversation, as it keeps them: every accepted send, until a read of the session
 // holds it and the page lets it go.
