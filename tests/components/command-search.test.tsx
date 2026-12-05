@@ -6,6 +6,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import { ShellPlace } from '@/app/shell-place';
 import { takeComposerFocus } from '@/lib/composer-focus';
 import { registerSave, restoreDraft, seedDraft, setDraftValue } from '@/app/settings-draft';
+import { leaveOverlay, rememberOpener } from '@/app/settings-opener';
 import '@/app/globals.css';
 
 const push = vi.fn();
@@ -137,4 +138,23 @@ test('over Settings with an Agent\'s unsaved change, choosing a place keeps the 
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  expect(push).not.toHaveBeenCalled();
  await expect.element(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+});
+
+// Settings remember the page they were opened over, to return to it on close; moving to another Settings page from the box
+// keeps that page, as the overlay's own section links do.
+test('over Settings opened on a Conversation, opening another Settings page from the box keeps the way back to it', async () => {
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
+ rememberOpener();
+ history.replaceState(history.state, '', '/c/rs/settings?section=profile');
+ const screen = await render(<LanguageProvider language="en">
+  <div data-workspace="" inert><p>Launch-week report</p></div>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </LanguageProvider>);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'members');
+ await screen.getByRole('option', { name: /^Members/ }).click();
+ expect(push).toHaveBeenCalledWith(expect.stringMatching(/^\/c\/rs\/settings/));
+ expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
 });
