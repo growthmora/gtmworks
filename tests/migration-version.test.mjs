@@ -20,8 +20,14 @@ function breaksRule(name,firstLine,versions=[]) {
  if(Number.isNaN(day.getTime())||day.toISOString().slice(0,10).replaceAll('-','')!==parts.day) return `${name}: ${parts.day} is not a day`;
  const ticket=/#(\d+)/.exec(firstLine)?.[1];
  if(Number(ticket)!==parts.ticket) return `${name}: its version names ticket #${parts.ticket}, its first line ${ticket?`#${ticket}`:'no ticket'}`;
+ const below=versions.filter(other=>other<version&&versionParts(other)?.ticket!==parts.ticket).at(-1);
+ if(below&&parts.day>dayAfter(below.slice(0,8))) return `${name}: its day is past the day after ${below}, the newest version of another ticket below it`;
  return null;
 }
+
+// The line that names a migration's ticket: its first, or its second in a cutover that drops tables, whose first line
+// must stay exactly `-- drops tables` for the installer to back the install up first (scripts/install.sh, #1295).
+const ticketLine=sql=>{ const [first,second='']=sql.split('\n'); return first==='-- drops tables'?second:first; };
 
 // The versions from before the rule are a closed list: a migration added below the rule's start would sort among them.
 const beforeRule=289;
@@ -32,7 +38,7 @@ test('a migration added since the rule began has the version the rule makes, and
  assert.equal(before.at(-1),'20270615000000_person_voice.sql');
  const versions=migrations.map(versionOf);
  const problems=migrations.filter(name=>versionOf(name)>ruleStart)
-  .map(name=>breaksRule(name,readFileSync(`supabase/migrations/${name}`,'utf8').split('\n')[0],versions)).filter(Boolean);
+  .map(name=>breaksRule(name,ticketLine(readFileSync(`supabase/migrations/${name}`,'utf8')),versions)).filter(Boolean);
  assert.deepEqual(problems,[]);
 });
 
@@ -44,6 +50,15 @@ test('the check fails a new migration whose version is not the rule\'s, and pass
  assert.match(breaksRule('20271131016290_x.sql','-- #1629: …'),/20271131 is not a day/);
  assert.match(breaksRule('20270614016290_x.sql','-- #1629: …'),/a new migration's version is/,'a version at or before the rule\'s start');
  assert.equal(breaksRule('20270616016290_x.sql','-- #1629 (spec #1365): …'),null);
+ // The day is the rule's: no later than the day after the newest version of another ticket below it.
+ const main=['20270614000000','20270615000000'];
+ assert.match(breaksRule('20991231016290_x.sql','-- #1629: …',[...main,'20991231016290']),/past the day after 20270615000000/);
+ assert.equal(breaksRule('20270616016340_x.sql','-- #1634: …',[...main,'20270616016290','20270616016340']),null,'two made from one main, merged in either order');
+ assert.equal(breaksRule('20270616016291_x.sql','-- #1629: …',[...main,'20270616016290','20270616016291']),null,'a ticket\'s second migration');
+ // A cutover that drops tables keeps `-- drops tables` as its first line and names its ticket on the next.
+ assert.equal(ticketLine('-- drops tables\n-- #1629: the old tables go.\ndrop table x;'),'-- #1629: the old tables go.');
+ assert.equal(ticketLine('-- #1629: …\nselect 1;'),'-- #1629: …');
+ assert.equal(breaksRule('20270616016290_x_cutover.sql',ticketLine('-- drops tables\n-- #1629: …')),null);
  // The one version on main that is not the next whole number came before the rule and is not read as a ticket.
  assert.equal(versionParts('20270613135400'),null);
 });

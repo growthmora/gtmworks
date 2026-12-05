@@ -140,6 +140,34 @@ test('through the gate, every role on a board is refused what it may not do, and
  }
 });
 
+test('through the gate, a list moves to another board only when the person is a Member or Admin of both, and a refused move leaves no activity',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ try {
+  const board=async(name:string,visibility:string)=>(await call(admin.request,'POST','boards',{name,visibility})).body.id as string;
+  const from=await board('Move from','private'), mine=await board('Move to mine','private');
+  const hidden=await board('Move to hidden','private'), seen=await board('Move to seen','company');
+  expect((await call(admin.request,'POST',`boards/${from}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`boards/${mine}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  const list=(await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'})).body.id as string;
+  const counts=()=>[from,mine,hidden,seen].map(activityCount);
+  const before=counts();
+  // A private board they are not on is no board they may name; a Company board they read but are not on, they may not change.
+  expect(await call(member.request,'PATCH',`lists/${list}`,{board:hidden,position:1})).toEqual({status:400,body:{error:'boardInvalid'}});
+  expect(await call(member.request,'PATCH',`lists/${list}`,{board:seen,position:1})).toEqual({status:403,body:{error:'readOnly'}});
+  // An Observer of the board the list is on may not move it away, even to a board they are a Member of.
+  expect((await call(admin.request,'PATCH',`boards/${from}/members/${people.manager}`,{role:'observer'})).status).toBe(200);
+  const observing=counts();
+  expect(await call(member.request,'PATCH',`lists/${list}`,{board:mine,position:1})).toEqual({status:403,body:{error:'readOnly'}});
+  expect(counts()).toEqual(observing);
+  expect(observing.slice(1)).toEqual(before.slice(1));
+  // A Member of both moves it.
+  expect((await call(admin.request,'PATCH',`boards/${from}/members/${people.manager}`,{role:'member'})).status).toBe(200);
+  expect((await call(member.request,'PATCH',`lists/${list}`,{board:mine,position:1})).status).toBe(200);
+  expect(laneRows(`select board_id from plan_board.lists where id='${list}'`)).toEqual([{board_id:mine}]);
+ } finally { await Promise.all([admin.context.close(),member.context.close()]); }
+});
+
 test('through the gate, an Admin invites by name or email, changes roles, removes, keeps an invite link and answers requests; a member leaves; a board keeps an Admin',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const manager=await signedIn(browser,'manager@example.com');

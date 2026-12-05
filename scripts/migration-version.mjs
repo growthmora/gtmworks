@@ -7,9 +7,11 @@
 // - YYYYMMDD: the day after the newest version on `main` that is not this ticket's, so the migration sorts after every
 //   migration it was written against.
 // - TTTTT: the number of the ticket the pull request closes, five digits, and the first `#<n>` on the migration's first
-//   line (`-- #1629: …`). One ticket has one pull request, so two pull requests never share these digits. A second pull
-//   request for a ticket whose first is still open (a follow-up, a replacement) is the one way two meet: it waits for
-//   the first to merge or close, then takes its version with this command.
+//   line (`-- #1629: …`), or on its second in a cutover that drops tables, whose first line stays exactly
+//   `-- drops tables` (scripts/install.sh backs the install up on it). One ticket has one pull request, so two pull
+//   requests never share these digits. A second pull request for a ticket whose first is still open (a follow-up, a
+//   replacement) is the one way two meet: it waits for the first to merge or close, then takes its version with this
+//   command.
 // - P: 0 for the ticket's first migration on that day, then 1, 2 … up to 9, so one pull request's migrations apply in
 //   the order it wrote them.
 //

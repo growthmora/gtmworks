@@ -24,7 +24,7 @@ Omar's yes to #1629 (2026-12-05, «موافق» to س63). The rule is written on
 1. **A new migration's version is made from its own ticket**: a day, the ticket's number and the migration's place
    on that day, as the header of `scripts/migration-version.mjs` words it, and `node scripts/migration-version.mjs
    <ticket> <name>` prints the file's path. The ticket is also the first `#<n>` on the migration's first line, as every
-   migration already names it.
+   migration already names it; a cutover that drops tables keeps `-- drops tables` first and names it on the next.
 2. **One ticket has one pull request**, so two pull requests built from one `main` differ in the ticket's digits and
    never meet on one version; nothing is coordinated and no other pull request is read. A version made once is kept.
    A second pull request for a ticket whose first is still open is the one way two meet: it waits for the first.

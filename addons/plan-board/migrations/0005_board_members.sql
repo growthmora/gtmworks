@@ -54,7 +54,9 @@ create table plan_board.join_requests (
 -- Each change to who is on a board, its visibility, its link and the requests to join it is in the activity too.
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
- 'list.archived','list.restored','card.created','card.moved','card.renamed','board.visibility','member.added','member.role','member.removed','member.left',
+ 'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
+ 'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
+ 'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
  'member.joined','link.made','link.deleted','join.asked','join.declined'));
 
 do $$ declare t text; begin
