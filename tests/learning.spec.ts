@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #28: Settings › Learning reads how each Agent learns from its own Engine profile (memory.write_approval and
 // skills.write_approval), applies the Company's mode to every Agent profile and never the shared space (#938), and writes
@@ -108,10 +109,7 @@ test('the Owner applies the Company\'s mode and changes one Agent\'s, and each p
  await expect(overlay).not.toContainText('Follow the company');
  // The Owner applies "Asks first" to every Agent: both write approvals, on every Agent profile, never the shared space.
  // A radio does nothing until React hydrated it: wait for its handlers.
- await page.waitForFunction(()=>{
-  const radio=document.getElementById('ln-co-ask');
-  return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$'));
- });
+ await hydrated(page.locator('#ln-co-ask'));
  await applyMode(page,/^Asks first/,['Lead','Writer']);
  for(const name of [profile,writerProfile]) await wrote(name,true);
  expect(unwritten(space),'the shared space holds no Company mode').toEqual([undefined,undefined]);
@@ -129,10 +127,7 @@ test('the Owner applies the Company\'s mode and changes one Agent\'s, and each p
  // the confirmation names it.
  await page.reload();
  await expect(group(page,'Writer').getByRole('radio',{name:'Learns on its own',exact:true})).toHaveAttribute('aria-checked','true',{timeout:30000});
- await page.waitForFunction(()=>{
-  const radio=document.getElementById('ln-co-ask');
-  return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactProps$'));
- });
+ await hydrated(page.locator('#ln-co-ask'));
  await applyMode(page,/^Asks first/,['Writer']);
  await wrote(writerProfile,true);
  await expect(page.locator('#ln-co-held')).toHaveText('Every agent: Asks first.');

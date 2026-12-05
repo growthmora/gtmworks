@@ -34,7 +34,6 @@ const kept = [
  ['app/c/[slug]/[[...section]]/members.tsx', "m.role!=='owner'", 'the member row is not an Administrator'],
  ['app/team-table.tsx', "member.role!=='owner'", 'the team table: the row is not an Administrator'],
  ['app/team-table.tsx', "member.role==='owner'", 'the team table marks the Administrator row as seeing every Agent'],
- ['lib/agent-details.mjs', "member.role === 'owner'", 'another Member of the Company is an Administrator'],
  ['app/agent-empty-chat.tsx', "empty.reader==='owner'", "the empty chat's reader kind ('alone', 'owner', 'member'), not a Role"],
 ];
 const names = '(owner|manager|contributor|viewer)';
