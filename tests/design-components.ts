@@ -106,12 +106,14 @@ export async function differences(page: Page, component: string, selector: strin
 export type Placement = { path: string, selector: string, text?: string, hover?: boolean, open?: (page: Page) => Promise<void> };
 const board = '/c/rs-learning/work/board';
 export const placements: Record<string, Placement> = {
-  button: { path: '/c/rs-learning/settings/members', selector: 'main button[name="op"][value="update"]' },
-  'button-hover': { path: '/c/rs-learning/settings/members', selector: 'main button[name="op"][value="update"]', hover: true },
+  // The old Members page left for Settings › Members (#1351): the skills hub's Search is the same plain button.
+  button: { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button' },
+  'button-hover': { path: '/c/rs-learning/skills', selector: 'main #skill-hub form[role="search"] button.button', hover: true },
   // The work list's toolbar opens New card on the board (#836, #845).
   'button-toolbar-primary': { path: '/c/rs-learning/work/list', selector: 'main [data-toolbar-primary]' },
-  // The Projects page's input left with the page (#1034): the Team page's invite link is a plain input of the design system.
-  input: { path: '/c/rs-learning/settings/members', selector: 'main input#lnk-label', open: page => page.locator('#lnk-toggle').click() },
+  // The Projects page's input left with the page (#1034), and the old Members page's with it (#1351): the skills hub's
+  // search field is a plain input of the design system.
+  input: { path: '/c/rs-learning/skills', selector: 'main #skill-hub-q' },
   // The old sections that drew an empty panel are gone (#1335): Home's Recent cards is the same neutral panel.
   panel: { path: '/c/rs-learning/home', selector: 'main .home-recent .panel' },
   'board-card': { path: board, selector: 'main .kcard' },

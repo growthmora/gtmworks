@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderAgents, groupRecents, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
+import { orderAgents, groupRecents, conversationUnread, sidebarChats, waitingLabel, themeChoices, companyAgents, moreSections, isNewFor } from '../lib/sidebar.mjs';
 import { readFileSync } from 'node:fs';
 import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 
@@ -90,9 +90,31 @@ test('a day with no chats has no group', () => {
 });
 
 test('"More sections" reaches every existing section the reference has no place for, each named in both languages', () => {
- assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'approvals', 'usage', 'settings/members', 'agents']);
+ assert.deepEqual(moreSections.map(([path]) => path), ['home', 'skills', 'approvals', 'usage', 'agents']);
  for (const language of ['en', 'ar']) {
   const catalogue = JSON.parse(readFileSync(new URL(`../lib/messages/${language}.json`, import.meta.url), 'utf8'));
   for (const [path, key] of moreSections) assert.ok(catalogue[key], `${language}: ${path} has a name`);
  }
+});
+
+test('a pinned Conversation sits in Pinned above the days, and unpinned it returns to its day (#1479)', () => {
+ const now = new Date(2026, 10, 12, 9, 0);
+ const at = (day, hour) => new Date(2026, 10, day, hour).toISOString();
+ const chats = [{ id: 'today', at: at(12, 8) }, { id: 'old', at: at(3, 10), pinned: true }, { id: 'older-pin', at: at(2, 10), pinned: true }];
+ assert.deepEqual(groupRecents(chats, now).map(group => [group.day, group.items.map(item => item.id)]), [['pinned', ['old', 'older-pin']], ['today', ['today']]]);
+ assert.deepEqual(groupRecents(chats.map(chat => ({ ...chat, pinned: false })), now).map(group => [group.day, group.items.map(item => item.id)]), [['today', ['today']], ['earlier', ['old', 'older-pin']]]);
+});
+
+test('a Conversation is unread while its last activity is newer than its person last read it, or once marked unread (#1479)', () => {
+ assert.equal(conversationUnread({ at: '2026-12-04T10:05:00Z', readAt: '2026-12-04T10:00:00Z', archived: false }), true);
+ assert.equal(conversationUnread({ at: '2026-12-04T10:00:00Z', readAt: '2026-12-04T10:05:00Z', archived: false }), false);
+ assert.equal(conversationUnread({ at: '2026-12-04T10:00:00Z', readAt: null, archived: false }), true, 'marked unread');
+ assert.equal(conversationUnread({ at: '2026-12-04T10:05:00Z', readAt: null, archived: true }), false, 'an archived one is never counted');
+});
+
+test('the sidebar keeps the twenty newest current Conversations, and every pinned or unread one besides (#1479)', () => {
+ const chats = Array.from({ length: 25 }, (_, n) => ({ id: `c${n}`, at: new Date(Date.UTC(2026, 11, 4, 0, 60 - n)).toISOString(), archived: false, pinned: n === 23, unread: n === 24 }));
+ chats.push({ id: 'archived', at: '2026-12-05T00:00:00Z', archived: true, pinned: false, unread: false });
+ const kept = sidebarChats(chats).map(chat => chat.id);
+ assert.deepEqual(kept, [...Array.from({ length: 20 }, (_, n) => `c${n}`), 'c23', 'c24']);
 });
