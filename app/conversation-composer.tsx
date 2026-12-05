@@ -321,14 +321,16 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true;
   setBusy(true); setError(''); setList(null); touched();
   flights.fly(sendButton.current);
-  const rest=after||heldAfter.current;
-  if(drawn) { setText(rest); setFiles([]); } else setText(said);
+  const rest=after||heldAfter.current; const sentWith=key;
+  // What stays in a box that draws its message is another message, with a key of its own: kept as a draft, it never
+  // goes under the key of the one sent (Codex on #1575).
+  if(drawn) { setText(rest); setFiles([]); setKey(newId()); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
-  const failure=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
+  const failure=await send(said,sentWith,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest,key); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
+  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); setKey(sentWith); keepRefused(said,carried,rest,sentWith); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');

@@ -82,6 +82,33 @@ test('text written in a Conversation is back after switching to another and back
  await expect(restoredLine(page)).toHaveCount(0);
 });
 
+test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Run',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ // The first post reaches the server and is taken; its answer never reaches the page.
+ let first:{run?:string}|null=null;
+ await page.route('**/api/conversations',async route=>{
+  if(first||route.request().method()!=='POST') return route.fallback();
+  const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
+ });
+ await box(page).fill('Draft the Friday post');
+ await box(page).press('Enter');
+ await expect.poll(()=>first?.run).toBeTruthy();
+ await expect(box(page)).toHaveValue('Draft the Friday post');
+ // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
+ // answers with the Run it already started.
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('Draft the Friday post');
+ await expect(restoredLine(page)).toBeVisible();
+ const again=page.waitForResponse(response=>response.url().endsWith('/api/conversations')&&response.request().method()==='POST');
+ await box(page).press('Enter');
+ expect((await (await again).json() as {run?:string}).run).toBe(first!.run);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the Friday post'})).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Draft the Friday post'})).toHaveCount(1);
+});
+
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
  test.setTimeout(120000);
  const conversation=conversationOnEngine();

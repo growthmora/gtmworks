@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, type ComponentProps } from 'react';
 import { render } from 'vitest-browser-react';
+import { renderToString } from 'react-dom/server';
+import { hydrateRoot } from 'react-dom/client';
 import { userEvent } from 'vitest/browser';
 import { ComposerPlaceProvider, MessageBox } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
@@ -238,6 +240,32 @@ test('a refused message with an attachment added, taken off or not restored is a
  await screen.getByRole('button', { name: 'Send' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(4);
  expect(send.mock.calls[3][1]).not.toBe(send.mock.calls[2][1]);
+});
+
+// #1417: the words typed after an early Enter are a message of their own, so they are kept with their own send key.
+test('words typed after an early Enter in a box that draws its message are kept with a key of their own', async () => {
+ let answer: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { answer = done; }));
+ const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+  <MessageBox placeholder="Write" draft="c1" drawn send={send}/>
+ </ComposerPlaceProvider></LanguageProvider></div>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'First and then the second'; field.setAttribute('data-early-send', 'First');
+ const root = await act(async () => hydrateRoot(host, page));
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ const first = send.mock.calls[0][1];
+ await expect.poll(() => drafts().c1?.text).toBe(' and then the second');
+ expect(drafts().c1?.key).not.toBe(first);
+ // The first message goes; the box is left before its answer comes.
+ act(() => root.unmount()); host.remove();
+ answer(null);
+ const again = await box({ place: 'c1', send });
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue(' and then the second');
+ await again.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][1]).not.toBe(first);
 });
 
 test('a send refused after its box was left keeps its words and files for the next open', async () => {
