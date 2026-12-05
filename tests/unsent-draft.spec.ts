@@ -1,0 +1,195 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1478 (spec #1460, A7, A8, A9): what a person wrote and did not send is kept in their own browser for each Conversation
+// and each Team chat, and is back when they switch chats, reload or open a second tab, with "Restored your unsent
+// message" and Undo; an attachment the browser no longer holds is named; sending clears it; another Member signing in on
+// the same browser profile finds none of it. Nothing of it reaches the database. No step waits a fixed time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const lead=randomUUID();
+let fake:Awaited<ReturnType<typeof laneHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en' where id in ('${omar}','20000000-0000-0000-0000-000000000002')`);
+ query(`do $$ begin
+  update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake?.close(); });
+
+// A Conversation already on the Engine, with one exchange in its session.
+const conversationOnEngine=()=>{
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
+ fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
+ return conversation;
+};
+const box=(page:Page)=>page.getByLabel('Message',{exact:true});
+const restoredLine=(page:Page)=>page.locator('.composer__ctx').filter({hasText:'Restored your unsent message'});
+// The box takes the person's words only once its code has arrived (#1417): the kept draft is read then.
+const ready=async(page:Page)=>{ await expect(box(page)).toHaveAttribute('data-early-enter-taken',''); };
+const openConversation=async(page:Page,conversation:string)=>{
+ await page.goto(`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.locator('.msg[data-author=agent]').first()).toHaveText(/Hi Omar\./,{timeout:20000});
+ await ready(page);
+};
+
+test('text written in a Conversation is back after switching to another and back, a reload and in a second tab; sending clears it',async({page})=>{
+ test.setTimeout(120000);
+ const first=conversationOnEngine(); const second=conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${first}`);
+ await openConversation(page,first);
+ await box(page).fill('Start with the three Instagram posts');
+ // Another Conversation opens on its own, empty box.
+ await openConversation(page,second);
+ await expect(box(page)).toHaveValue('');
+ await expect(restoredLine(page)).toHaveCount(0);
+ await openConversation(page,first);
+ await expect(box(page)).toHaveValue('Start with the three Instagram posts');
+ await expect(restoredLine(page)).toBeVisible();
+ await expect(restoredLine(page).getByRole('button',{name:'Undo'})).toBeVisible();
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('Start with the three Instagram posts');
+ await expect(restoredLine(page)).toHaveCount(1);
+ const tab=await page.context().newPage();
+ await openConversation(tab,first);
+ await expect(box(tab)).toHaveValue('Start with the three Instagram posts');
+ await expect(restoredLine(tab)).toBeVisible();
+ await tab.close();
+ // Nothing of it is stored on the server.
+ expect(list(`select id from public.conversations where id='${first}' and to_jsonb(conversations)::text like '%Instagram posts%'`)).toEqual([]);
+ // Sending clears the draft: the next open of the Conversation starts empty.
+ const starts=fake.settings.counts().runStart??0;
+ await box(page).press('Enter');
+ await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Start with the three Instagram posts'})).toBeVisible({timeout:20000});
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await expect(restoredLine(page)).toHaveCount(0);
+});
+
+test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Run',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ // The first post reaches the server and is taken; its answer never reaches the page.
+ let first:{run?:string}|null=null;
+ await page.route('**/api/conversations',async route=>{
+  if(first||route.request().method()!=='POST') return route.fallback();
+  const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
+ });
+ // The Runs the Engine created; a replay under the same key adds none.
+ const created=fake.settings.runs.length;
+ await box(page).fill('Draft the Friday post');
+ await box(page).press('Enter');
+ await expect.poll(()=>first?.run).toBeTruthy();
+ await expect(box(page)).toHaveValue('Draft the Friday post');
+ // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
+ // answers with the Run it already started.
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('Draft the Friday post');
+ await expect(restoredLine(page)).toBeVisible();
+ const again=page.waitForResponse(response=>response.url().endsWith('/api/conversations')&&response.request().method()==='POST');
+ await box(page).press('Enter');
+ expect((await (await again).json() as {run?:string}).run).toBe(first!.run);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the Friday post'})).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'Draft the Friday post'})).toHaveCount(1);
+ expect(fake.settings.runs.length).toBe(created+1);
+});
+
+test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=conversationOnEngine();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ await box(page).fill('The new can shot');
+ await page.locator('input[type=file]').setInputFiles({name:'can-shot.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
+ await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gtmworks:unsent'))).toContain('can-shot.png');
+ // The image itself is in the browser's database, its write finished, before the page goes (CodeRabbit on #1575).
+ await expect.poll(()=>page.evaluate(()=>new Promise<string[]>(done=>{
+  // Opened as the app opens it, so a read that comes first makes the same database.
+  const opening=indexedDB.open('gtmworks-unsent',1);
+  opening.onupgradeneeded=()=>{ opening.result.createObjectStore('files'); };
+  opening.onerror=()=>done([]);
+  opening.onsuccess=()=>{
+   const db=opening.result;
+   const read=db.transaction('files').objectStore('files').getAll();
+   read.onsuccess=()=>{ db.close(); done((read.result as {files:File[]}[]).flatMap(row=>row.files.map(file=>file.name))); };
+   read.onerror=()=>{ db.close(); done([]); };
+  };
+ }))).toEqual(['can-shot.png']);
+ // The image itself comes back with a reload.
+ await page.reload(); await ready(page);
+ await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ // The browser lets its stored files go: the words come back, and the image is named.
+ await page.evaluate(()=>new Promise(done=>{ const gone=indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess=gone.onerror=gone.onblocked=()=>done(null); }));
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('The new can shot');
+ await expect(page.locator('.composer__ctx--lost')).toHaveText(/1 attachment could not be restored: can-shot\.png\. Attach it again\./);
+ await expect(page.locator('.composer__ctx--lost').getByRole('button',{name:'Attach a file'})).toBeVisible();
+ // Undo empties the box, and the next open finds nothing.
+ await restoredLine(page).getByRole('button',{name:'Undo'}).click();
+ await expect(box(page)).toHaveValue('');
+ await expect(page.locator('.composer__ctx--done')).toHaveText('Draft cleared');
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await expect(restoredLine(page)).toHaveCount(0);
+});
+
+test('the Team chat keeps its words the same way, and another Member signing in on the same browser sees none of it',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/team/${lead}`);
+ await ready(page);
+ await box(page).fill('For the whole team: the launch moves to Monday');
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('For the whole team: the launch moves to Monday');
+ await expect(restoredLine(page)).toBeVisible();
+ // Omar's session ends; Nour signs in on the same browser profile and opens the same Team chat.
+ await page.context().clearCookies();
+ await signIn(page,'manager@example.com',`/c/rs-learning/team/${lead}`);
+ await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await expect(restoredLine(page)).toHaveCount(0);
+ expect(await page.evaluate(()=>localStorage.getItem('gtmworks:unsent')??'')).not.toContain('launch moves');
+});
+
+test('with browser storage blocked the Conversation still writes and sends, and keeps nothing',async({browser})=>{
+ test.setTimeout(120000);
+ const conversation=conversationOnEngine();
+ const context=await browser.newContext();
+ await context.addInitScript(()=>{
+  const blocked=()=>{ throw new DOMException('The operation is insecure.','SecurityError'); };
+  Object.defineProperty(window,'localStorage',{configurable:true,get:blocked});
+  Object.defineProperty(window,'indexedDB',{configurable:true,get:blocked});
+ });
+ const page=await context.newPage();
+ const failures:string[]=[]; page.on('pageerror',error=>failures.push(error.message));
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await openConversation(page,conversation);
+ await box(page).fill('Kept nowhere');
+ await page.reload(); await ready(page);
+ await expect(box(page)).toHaveValue('');
+ await expect(restoredLine(page)).toHaveCount(0);
+ const starts=fake.settings.counts().runStart??0;
+ await box(page).fill('Sent anyway'); await box(page).press('Enter');
+ await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Sent anyway'})).toBeVisible({timeout:20000});
+ expect(failures.filter(message=>/insecure|unsent/i.test(message))).toEqual([]);
+ await context.close();
+});
