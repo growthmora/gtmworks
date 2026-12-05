@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -77,6 +77,13 @@ function messageParts(message:SessionMessage|undefined,profile:string):{body:str
  return {body:body===engineQuestion?'':body,paths:[],images};
 }
 const replyText=(message:SessionMessage|undefined,profile:string)=>messageParts(message,profile).body;
+// Every part of a turn's words in order (#1477): what the Agent wrote beside its steps, then its reply, for "Copy full
+// response". Read from the session with the turn, never kept; carried only when they say more than the reply's own
+// `body`: several parts, or words beside a step before a reply that is a file alone.
+const replyParts=(turn:SessionMessage[],body:string,profile:string)=>{
+ const parts=turn.filter(agentWords).map(message=>replyText(message,profile)).filter(text=>text.trim());
+ return parts.length>1||(parts.length===1&&parts[0]!==body)?{parts}:{};
+};
 // The Run that submitted a person's message (#980): the Engine stamps each API Run's input row with its own id
 // (`display_metadata.submission_id`, docs/engine-probes/conversation-read.md), which the page uses to hide a retry's own
 // copy of the message it already shows. Null for a row the Engine did not stamp.
@@ -188,14 +195,14 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),replyText(words,profile),profile):{}),
     steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{})});
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile)&&!stoppedLater) {
    const steps=stepsBetween(all,turn,index);
    const {files,missed}=namedFiles(message,idOf(message),profile);
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{})});
   }
  }

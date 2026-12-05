@@ -288,3 +288,15 @@ test('outside a person\'s own Conversation (a Card\'s sheet, a Team chat) no rep
  await expect.element(screen.getByText('Here is the draft. It leads with the tasting.')).toBeVisible();
  expect(screen.container.querySelector('[data-read-aloud]')).toBeNull();
 });
+
+test('one row under a reply holds Copy, then Read aloud, and the arrow keys move along it (#1477)', async () => {
+ const screen = await page();
+ const row = screen.getByRole('toolbar', { name: /^Actions for Mira’s .+ reply$/ });
+ await expect.element(row.getByRole('button', { name: 'Read aloud' })).toBeVisible();
+ expect(screen.getByRole('toolbar', { name: /Mira’s .+ reply/ }).elements(), 'a reply has one row').toHaveLength(1);
+ const buttons = [...(row.element() as HTMLElement).querySelectorAll('button')].map(button => button.getAttribute('aria-label'));
+ expect(buttons).toEqual(['Copy', 'Read aloud']);
+ (row.getByRole('button', { name: 'Copy' }).element() as HTMLElement).focus();
+ await userEvent.keyboard('{ArrowRight}');
+ await expect.element(row.getByRole('button', { name: 'Read aloud' })).toHaveFocus();
+});
