@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
 import { SettingsIcon } from './settings-icons';
-import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon, type AddonRow } from './addons-actions';
+import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon } from './addons-actions';
+import type { AddonRow } from '@/lib/addons.mjs';
 
 // Settings → Add-ons (#1367, spec #1365, ADR 0045 item 3), an Administrator's alone: gtmworks's official catalogue
 // (lib/addons.mjs), each Add-on with what it does and its version, and whether it is on for this Company. Install turns

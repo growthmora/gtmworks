@@ -3,13 +3,12 @@ import { revalidatePath } from 'next/cache';
 import { withActionLog } from '@/lib/diagnostics.mjs';
 import { supabase } from '@/lib/supabase';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
-import { catalogueAddon } from '@/lib/addons.mjs';
+import { catalogueAddon, type AddonRow } from '@/lib/addons.mjs';
 
 // The Add-ons page's acts (#1367, spec #1365, ADR 0045 item 3), each as the signed-in Administrator: the database checks
 // the Role again and keeps to gtmworks's official catalogue (lib/addons.mjs). Nothing here reaches Docker: an install or
 // an update the server must carry out is a request the updater on the host takes (ADR 0020). Each answers the page's
 // rows as the database reads them after it, or a message key.
-export type AddonRow = { addon: string, on: boolean, removed: boolean, version: string|null, state: 'idle'|'requested'|'working'|'done'|'current'|'failed', changedAt: string|null };
 type Answer = { rows?: AddonRow[], outcome?: string, deleted?: number };
 const known=(addon:string)=>!!catalogueAddon(addon);
 const refusals=new Set(['addonNotAllowed','addonUnknown','addonNotOn','addonNotInstalled','addonStillOn','addonDataNotConfirmed']);

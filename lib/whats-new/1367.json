@@ -1,0 +1,6 @@
+{
+ "issue": 1367,
+ "date": "2026-12-05",
+ "en": { "title": "Install the Plan board from the Add-ons page", "body": "An Administrator installs, updates and removes the Plan board from Settings › Add-ons; removing it keeps your boards, and deleting them is a separate step you confirm by typing your company’s name." },
+ "ar": { "title": "نزّل بورد الخطة من صفحة الإضافات", "body": "الأدمن بينزّل بورد الخطة ويحدّثه ويشيله من الإعدادات › الإضافات؛ لما تشيله بوردات فريقك بتفضل موجودة، ومسحها خطوة لوحدها بتأكدها بكتابة اسم شركتك." }
+}

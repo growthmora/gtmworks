@@ -38,7 +38,7 @@ import { AgentTabs } from './settings-agent-tabs';
 import { AdvancedSettingsPart } from './settings-agent-advanced';
 import { BackupSection } from './settings-backup';
 import { AddonsSection } from './settings-addons';
-import type { AddonRow } from './addons-actions';
+import type { AddonRow } from '@/lib/addons.mjs';
 import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { AboutSection } from './settings-about';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
