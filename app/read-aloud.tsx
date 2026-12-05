@@ -31,7 +31,7 @@ const Where=createContext<ReadAloudWhere|null>(null);
 export function ReadAloudPlace({where,children}:{where:ReadAloudWhere|null,children:ReactNode}) {
  return <Where.Provider value={where}>{children}</Where.Provider>;
 }
-export const useReadAloudPlace=()=>useContext(Where);
+const useReadAloudPlace=()=>useContext(Where);
 
 // The page's one reading, and the line that says no voice engine is set up.
 type Reading={conversation:string,reply:number,agent:string,time:string};
