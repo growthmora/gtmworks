@@ -480,6 +480,19 @@ test('a message sent or a Cancel while the retry reads the session lets it go: i
  }
 });
 
+test('a retry whose answer is lost is taken as sent, never sent again, and its Turn keeps its name',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY taken at the reset'});
+ await ended(conversation);
+ const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ // The socket drops as the retry's cut is sent: the Engine took it, and plays its Turn back once the socket is open again.
+ fake.settings.chat.dropOnSubmit=true;
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
+ assert.equal(turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry).outcome,'done');
+ assert.deepEqual(rows(session),['user REPLY taken at the reset','assistant taken at the reset']);
+});
+
 test('a message sent while a retry waits lets the retry go: the new message is the Conversation\'s next Turn',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
