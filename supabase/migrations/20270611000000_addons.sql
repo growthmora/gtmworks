@@ -8,6 +8,18 @@
 -- schema are made here, the Add-on's tables by its own migrations when its container starts (addons/plan-board). So a
 -- backup holds them and a restore puts them back with everything else.
 
+-- The Plan board Add-on's own role and schema (ADR 0045 item 2). The role logs in only once the installer gives it the
+-- password the install generated for it (PLAN_BOARD_DATABASE_PASSWORD, scripts/install.sh); it makes and owns its tables
+-- in its schema and reaches nothing of gtmworks's but the Companies its rows belong to and the erasures asked of it.
+do $$ begin
+ if not exists(select 1 from pg_roles where rolname='plan_board') then create role plan_board nologin; end if;
+end $$;
+create schema if not exists plan_board;
+revoke all on schema plan_board from public;
+grant usage, create on schema plan_board to plan_board;
+grant usage on schema public to plan_board;
+grant references (id) on public.companies to plan_board;
+
 -- The install's copy of each Add-on: its version running on the server (null before the first install), and the last
 -- request an Administrator made and how the updater ended it. Only the updater writes the outcome; the app's roles reach
 -- this row through the functions below alone.
@@ -37,6 +49,25 @@ alter table public.company_addons enable row level security;
 revoke all on public.company_addons from public, anon, authenticated, service_role;
 comment on table public.company_addons is 'Whether an Add-on is on for a Company, and who turned it on or off (#1367, ADR 0045).';
 
+-- A Company's data of an Add-on an Administrator asked to delete (#1367). gtmworks never runs an Add-on's code (ADR 0045):
+-- it records the request here, and the Add-on, as its own role, deletes the Company's rows made before it and marks it
+-- erased with how many boards went. Its role reads and marks its own Add-on's requests alone.
+create table public.addon_erasures (
+ id bigint generated always as identity primary key,
+ company_id uuid not null references public.companies(id) on delete cascade,
+ addon text not null check (addon in ('plan-board')),
+ requested_by uuid references public.people(id) on delete set null,
+ requested_at timestamptz not null default now(),
+ erased_at timestamptz,
+ boards integer check (boards >= 0)
+);
+create index addon_erasures_waiting on public.addon_erasures(addon) where erased_at is null;
+alter table public.addon_erasures enable row level security;
+revoke all on public.addon_erasures from public, anon, authenticated, service_role;
+grant select, update (erased_at, boards) on public.addon_erasures to plan_board;
+create policy addon_erasures_plan_board on public.addon_erasures for all to plan_board using (addon='plan-board') with check (addon='plan-board');
+comment on table public.addon_erasures is 'A Company''s data of an Add-on an Administrator asked to delete, which the Add-on erases as its own role (#1367, ADR 0045).';
+
 -- Installs, removals and data deletions in the Activity log. They leave no row of their own to number them.
 create sequence public.addon_log_ids;
 revoke all on sequence public.addon_log_ids from public, anon, authenticated, service_role;
@@ -59,11 +90,12 @@ create function public.addons_on(c uuid) returns text[] language sql stable secu
 $$;
 
 -- The Add-ons page's read, for an Administrator of the Company: each Add-on of the catalogue, on or off for the Company
--- (removed: it was on once, so the Company may have data of it), the version on the install and the updater's last
--- outcome. null for anyone else.
+-- (removed: it was on once, so the Company may have data of it; erasing: the Add-on has yet to delete the data asked),
+-- the version on the install and the updater's last outcome. null for anyone else.
 create function public.company_addons(c uuid) returns json language sql stable security definer set search_path='' as $$
  select case when public.is_company_owner(c) then
-  (select json_agg(json_build_object('addon',k.addon,'on',coalesce(a.turned_on,false),'removed',a.turned_on is false,'version',i.version,
+  (select json_agg(json_build_object('addon',k.addon,'on',coalesce(a.turned_on,false),'removed',a.turned_on is false,
+    'erasing',exists(select 1 from public.addon_erasures e where e.company_id=c and e.addon=k.addon and e.erased_at is null),'version',i.version,
     'state',coalesce(i.state,'idle'),'changedAt',i.changed_at) order by k.addon)
    from (values ('plan-board')) k(addon)
    left join public.company_addons a on a.company_id=c and a.addon=k.addon
@@ -97,6 +129,7 @@ create function public.update_addon(c uuid, a text) returns text language plpgsq
 declare installed public.install_addons;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if not exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonNotOn' using errcode='55000'; end if;
  select * into installed from public.install_addons where addon=a for update;
  if installed.version is null then raise exception 'addonNotInstalled' using errcode='55000'; end if;
@@ -111,24 +144,25 @@ create function public.remove_addon(c uuid, a text) returns boolean language plp
 declare turned boolean;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  update public.company_addons set turned_on=false,changed_by=auth.uid(),changed_at=now() where company_id=c and addon=a and turned_on returning true into turned;
  if turned then perform public.log_addon(c,a,'addon_removed',null); end if;
  return coalesce(turned,false);
 end $$;
 
 -- Deleting the Company's data of a removed Add-on: its own act, confirmed by the Company's name typed again, and written
--- in the Activity log with how many boards went. The Add-on's own function deletes them (addons/plan-board/migrations):
--- an install that never ran it has nothing to delete. Returns how many boards were deleted.
-create function public.delete_addon_data(c uuid, a text, typed text) returns integer language plpgsql security definer set search_path='' as $$
-declare gone integer:=0;
+-- in the Activity log. It is recorded for the Add-on, which deletes the Company's rows itself (public.addon_erasures):
+-- gtmworks runs none of its code. Asking again while one waits records nothing more.
+create function public.delete_addon_data(c uuid, a text, typed text) returns boolean language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
- if to_regprocedure('plan_board.erase_company(uuid)') is not null then execute 'select plan_board.erase_company($1)' into gone using c; end if;
- perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('boards',coalesce(gone,0),'private','owners'));
- return coalesce(gone,0);
+ if exists(select 1 from public.addon_erasures where company_id=c and addon=a and erased_at is null) then return true; end if;
+ insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid());
+ perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
+ return true;
 end $$;
 
 revoke all on function public.addons_on(uuid), public.company_addons(uuid), public.install_addon(uuid,text), public.update_addon(uuid,text),
@@ -136,14 +170,3 @@ revoke all on function public.addons_on(uuid), public.company_addons(uuid), publ
 grant execute on function public.addons_on(uuid), public.company_addons(uuid), public.install_addon(uuid,text), public.update_addon(uuid,text),
  public.remove_addon(uuid,text), public.delete_addon_data(uuid,text,text) to authenticated;
 
--- The Plan board Add-on's own role and schema (ADR 0045 item 2). The role logs in only once the installer gives it the
--- password the install generated for it (PLAN_BOARD_DATABASE_PASSWORD, scripts/install.sh); it makes and owns its tables
--- in its schema and reaches nothing of gtmworks's but the Companies its rows belong to.
-do $$ begin
- if not exists(select 1 from pg_roles where rolname='plan_board') then create role plan_board nologin; end if;
-end $$;
-create schema if not exists plan_board;
-revoke all on schema plan_board from public;
-grant usage, create on schema plan_board to plan_board;
-grant usage on schema public to plan_board;
-grant references (id) on public.companies to plan_board;

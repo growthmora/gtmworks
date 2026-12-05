@@ -6,9 +6,9 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 85 |
+| Tables | 86 |
 |---|---|
-| people | 23 |
+| people | 24 |
 | install | 9 |
 | exception | 8 |
 | off | 45 |
@@ -42,10 +42,11 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (23)
+## Tables: people (24)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
+| `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
 | `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
 | `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |

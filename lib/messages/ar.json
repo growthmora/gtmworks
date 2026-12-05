@@ -2011,9 +2011,15 @@
   "addonDeleteType": "اكتب {0} عشان تأكّد",
   "addonDeleteGo": "امسح نهائي",
   "addonDataDeleted": "بياناتها للشركة دي اتمسحت.",
+  "addonDataDeleting": "بنمسح بياناتها للشركة دي…",
+  "addonNotAllowed": "الأدمن بس في الشركة دي هو اللي يقدر يعمل كده.",
+  "addonUnknown": "مفيش إضافة كده في gtmworks.",
+  "addonNotOn": "نزّلها للشركة دي الأول.",
+  "addonNotInstalled": "السيرفر لسه منزّلهاش.",
+  "addonStillOn": "شيلها من الشركة دي الأول قبل ما تمسح بياناتها.",
+  "addonDataNotConfirmed": "اكتب اسم الشركة زي ما هو بالظبط عشان تأكّد.",
   "addonActionFailed": "مانفعش. جرّب تاني.",
   "logActAddonInstalled": "نزّل الإضافة {0}",
   "logActAddonRemoved": "شال الإضافة {0}",
-  "logActAddonDataDeleted": "مسح بيانات الإضافة {0}",
-  "logAddonBoardsDeleted": "اتمسح {0} بورد"
+  "logActAddonDataDeleted": "مسح بيانات الإضافة {0}"
 }

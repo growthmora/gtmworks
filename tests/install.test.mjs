@@ -1259,7 +1259,7 @@ case "$*" in
  *engine-key*) printf '%s\n' "$ENGINE_KEY";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
- *'installed addons'*) ;;
+ *' -v addon='*) cat > /dev/null;;
  *'exec -T db psql'*) printf '%s\n' "$*" > "$INSTALL_SQL.args"; n=$(ls "$INSTALL_SQL".* 2> /dev/null | grep -c '\.[0-9]*$' || true); cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL";;
 esac
 `,{mode:0o755});
@@ -1316,7 +1316,7 @@ case "$*" in
  *engine-key*) printf '%s\\n' "$ENGINE_KEY";;
  *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
  *'moved main agents'*) echo "\${MOVED_MAIN:-0}";; *'moved main companies'*) echo "\${MOVED_COMPANIES:-}";;
- *'installed addons'*) ;;
+ *' -v addon='*) cat > /dev/null;;
  *'exec -T db psql'*) n=$(cat "$ATTEMPTS" 2> /dev/null || echo 0); echo $((n+1)) > "$ATTEMPTS"
    cat > "$INSTALL_SQL.$n"; cp "$INSTALL_SQL.$n" "$INSTALL_SQL"
    if [ -n "\${DEADLOCKED:-}" ] && [ "$n" = 0 ]; then echo 'psql:/migrations/002_deadlocked.sql:11: ERROR:  deadlock detected' >&2; exit 3; fi

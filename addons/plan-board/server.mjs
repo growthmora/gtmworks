@@ -16,4 +16,6 @@ const server=planBoardServer({key,store});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+// The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
+const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

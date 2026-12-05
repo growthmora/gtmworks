@@ -34,12 +34,10 @@ test('installs, removals and data deletions read in the Activity log by the Add-
  const entry = (action, details) => describeEntry({ subject: 'company', action, details: { addon: 'plan-board', ...details } });
  assert.deepEqual(entry('addon_installed', { pulled: true }).act, ['logActAddonInstalled', { key: 'planBoard' }]);
  assert.deepEqual(entry('addon_removed').act, ['logActAddonRemoved', { key: 'planBoard' }]);
- const deleted = entry('addon_data_deleted', { boards: 3 });
- assert.deepEqual(deleted.act, ['logActAddonDataDeleted', { key: 'planBoard' }]);
- assert.deepEqual(deleted.to, { key: 'logAddonBoardsDeleted', values: ['3'] });
+ assert.deepEqual(entry('addon_data_deleted').act, ['logActAddonDataDeleted', { key: 'planBoard' }]);
  // An Add-on outside the catalogue is never named from the row.
  assert.notDeepEqual(describeEntry({ subject: 'company', action: 'addon_installed', details: { addon: '<b>x</b>' } }).act?.[0], 'logActAddonInstalled');
- for (const lang of ['en', 'ar']) for (const name of ['logActAddonInstalled', 'logActAddonRemoved', 'logActAddonDataDeleted', 'logAddonBoardsDeleted']) {
+ for (const lang of ['en', 'ar']) for (const name of ['logActAddonInstalled', 'logActAddonRemoved', 'logActAddonDataDeleted']) {
   assert.match(messages(lang)[name] ?? '', /\{0\}/, `${lang} ${name}`);
  }
 });

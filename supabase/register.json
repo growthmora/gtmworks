@@ -1,6 +1,10 @@
 {
  "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, each table's switched-off columns beside it, each switched-off table's foreign keys onto the Agents table with what they do when an Agent is removed (#1107), and each loop that is gone with what took its place (#1033, #1090, #1098, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
  "tables": {
+  "addon_erasures": {
+   "group": "people",
+   "why": "Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."

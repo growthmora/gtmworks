@@ -51,6 +51,25 @@ export function boardStore(url) {
    const {rows:[row]}=await pool.query('insert into plan_board.boards(company_id,name,made_by) values($1,$2,$3) returning id,name,made_at',[company,name,person]);
    return {id:row.id,name:row.name,madeAt:row.made_at.toISOString()};
   },
+  /**
+   * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
+   * the request, so a board made after the Add-on was installed again stays, and marks it erased with how many went.
+   * gtmworks only records the request; this role, which owns the boards, deletes them. @returns {Promise<number>} requests done
+   */
+  async erase() {
+   const client=await pool.connect();
+   try {
+    await client.query('begin');
+    const {rows}=await client.query("select id,company_id,requested_at from public.addon_erasures where addon='plan-board' and erased_at is null order by id for update skip locked");
+    for(const row of rows) {
+     const gone=await client.query('delete from plan_board.boards where company_id=$1 and made_at<=$2',[row.company_id,row.requested_at]);
+     await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
+    }
+    await client.query('commit');
+    return rows.length;
+   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
+   finally { client.release(); }
+  },
   end:()=>pool.end(),
  };
 }

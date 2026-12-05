@@ -2011,9 +2011,15 @@
   "addonDeleteType": "Type {0} to confirm",
   "addonDeleteGo": "Delete for good",
   "addonDataDeleted": "Its data for this company is deleted.",
+  "addonDataDeleting": "Deleting its data for this company…",
+  "addonNotAllowed": "Only an Administrator of this company can do that.",
+  "addonUnknown": "gtmworks has no such add-on.",
+  "addonNotOn": "Install it for this company first.",
+  "addonNotInstalled": "The server has not installed it yet.",
+  "addonStillOn": "Remove it from this company before deleting its data.",
+  "addonDataNotConfirmed": "Type the company’s name exactly as it is to confirm.",
   "addonActionFailed": "That did not work. Try again.",
   "logActAddonInstalled": "installed the add-on {0}",
   "logActAddonRemoved": "removed the add-on {0}",
-  "logActAddonDataDeleted": "deleted the data of the add-on {0}",
-  "logAddonBoardsDeleted": "{0} boards deleted"
+  "logActAddonDataDeleted": "deleted the data of the add-on {0}"
 }

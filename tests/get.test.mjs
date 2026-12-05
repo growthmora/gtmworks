@@ -152,8 +152,8 @@ case "$*" in
   # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
   sql=$(cat)
   case "$sql" in
-   *"state in ('requested','working')"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
-   *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s\n' "$sql" >> "$ADDONS_LOG";;
+   *"select addon||"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
+   *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
   esac;;
  *'exec -T db psql'*) [ ! -f "$DB_FILE" ] || cat "$DB_FILE";;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
@@ -1534,7 +1534,14 @@ test('every updater run asks the installer to mount the work disks first, with n
 test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
- const after=extra=>{ m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra})); return m.addons(); };
+ // Each run first drops a request no Company wants any more (each removed it while it waited).
+ const dropped=/^update public\.install_addons i set state='idle'.*not exists\(select 1 from public\.company_addons c where c\.addon=i\.addon and c\.turned_on\);/;
+ const after=extra=>{
+  m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
+  const [first,...rest]=m.addons();
+  assert.match(first,dropped);
+  return rest;
+ };
  // A first install: working while the installer builds or pulls it, then done with the version that runs.
  assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),["update public.install_addons set state='working', changed_at=now() where addon=:'addon'; addon=plan-board version=",
   "update public.install_addons set state='done', version=:'version', changed_at=now() where addon=:'addon'; addon=plan-board version=0.2.0"]);

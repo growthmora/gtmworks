@@ -3516,7 +3516,8 @@ CREATE FUNCTION public.company_addons(c uuid) RETURNS json
     SET search_path TO ''
     AS $$
  select case when public.is_company_owner(c) then
-  (select json_agg(json_build_object('addon',k.addon,'on',coalesce(a.turned_on,false),'removed',a.turned_on is false,'version',i.version,
+  (select json_agg(json_build_object('addon',k.addon,'on',coalesce(a.turned_on,false),'removed',a.turned_on is false,
+    'erasing',exists(select 1 from public.addon_erasures e where e.company_id=c and e.addon=k.addon and e.erased_at is null),'version',i.version,
     'state',coalesce(i.state,'idle'),'changedAt',i.changed_at) order by k.addon)
    from (values ('plan-board')) k(addon)
    left join public.company_addons a on a.company_id=c and a.addon=k.addon
@@ -4466,20 +4467,20 @@ ALTER FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, 
 -- Name: delete_addon_data(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.delete_addon_data(c uuid, a text, typed text) RETURNS integer
+CREATE FUNCTION public.delete_addon_data(c uuid, a text, typed text) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
-    AS $_$
-declare gone integer:=0;
+    AS $$
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
- if to_regprocedure('plan_board.erase_company(uuid)') is not null then execute 'select plan_board.erase_company($1)' into gone using c; end if;
- perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('boards',coalesce(gone,0),'private','owners'));
- return coalesce(gone,0);
-end $_$;
+ if exists(select 1 from public.addon_erasures where company_id=c and addon=a and erased_at is null) then return true; end if;
+ insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid());
+ perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
+ return true;
+end $$;
 
 ALTER FUNCTION public.delete_addon_data(c uuid, a text, typed text) OWNER TO postgres;
 
@@ -9398,6 +9399,7 @@ CREATE FUNCTION public.remove_addon(c uuid, a text) RETURNS boolean
 declare turned boolean;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  update public.company_addons set turned_on=false,changed_by=auth.uid(),changed_at=now() where company_id=c and addon=a and turned_on returning true into turned;
  if turned then perform public.log_addon(c,a,'addon_removed',null); end if;
  return coalesce(turned,false);
@@ -11446,6 +11448,7 @@ CREATE FUNCTION public.update_addon(c uuid, a text) RETURNS text
 declare installed public.install_addons;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if not exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonNotOn' using errcode='55000'; end if;
  select * into installed from public.install_addons where addon=a for update;
  if installed.version is null then raise exception 'addonNotInstalled' using errcode='55000'; end if;
@@ -11609,6 +11612,43 @@ CREATE FUNCTION public.written_message(m public.conversation_messages) RETURNS b
 $$;
 
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
+
+--
+-- Name: addon_erasures; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.addon_erasures (
+    id bigint NOT NULL,
+    company_id uuid NOT NULL,
+    addon text NOT NULL,
+    requested_by uuid,
+    requested_at timestamp with time zone DEFAULT now() NOT NULL,
+    erased_at timestamp with time zone,
+    boards integer,
+    CONSTRAINT addon_erasures_addon_check CHECK ((addon = 'plan-board'::text)),
+    CONSTRAINT addon_erasures_boards_check CHECK ((boards >= 0))
+);
+
+ALTER TABLE public.addon_erasures OWNER TO postgres;
+
+--
+-- Name: TABLE addon_erasures; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.addon_erasures IS 'A Company''s data of an Add-on an Administrator asked to delete, which the Add-on erases as its own role (#1367, ADR 0045).';
+
+--
+-- Name: addon_erasures_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.addon_erasures ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME public.addon_erasures_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
 
 --
 -- Name: addon_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -13480,6 +13520,13 @@ ALTER TABLE public.work_projects ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTIT
 );
 
 --
+-- Name: addon_erasures addon_erasures_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.addon_erasures
+    ADD CONSTRAINT addon_erasures_pkey PRIMARY KEY (id);
+
+--
 -- Name: agent_access_requests agent_access_requests_conversation_id_run_id_call_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -14355,6 +14402,12 @@ ALTER TABLE ONLY public.work_projects
     ADD CONSTRAINT work_projects_pkey PRIMARY KEY (id);
 
 --
+-- Name: addon_erasures_waiting; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX addon_erasures_waiting ON public.addon_erasures USING btree (addon) WHERE (erased_at IS NULL);
+
+--
 -- Name: agent_access_requests_asked; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -15001,6 +15054,20 @@ CREATE TRIGGER resolve_waiting_on_reply AFTER INSERT ON public.conversation_mess
 --
 
 CREATE TRIGGER shared_space_agent BEFORE INSERT OR UPDATE OF profile ON public.hermes_agents FOR EACH ROW EXECUTE FUNCTION public.guard_shared_space_agent();
+
+--
+-- Name: addon_erasures addon_erasures_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.addon_erasures
+    ADD CONSTRAINT addon_erasures_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: addon_erasures addon_erasures_requested_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.addon_erasures
+    ADD CONSTRAINT addon_erasures_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
 -- Name: agent_access_requests agent_access_requests_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -16358,6 +16425,18 @@ ALTER TABLE ONLY public.work_projects
 --
 
 CREATE POLICY active_member_read ON public.members AS RESTRICTIVE FOR SELECT TO authenticated USING ((removed_at IS NULL));
+
+--
+-- Name: addon_erasures; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.addon_erasures ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: addon_erasures addon_erasures_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY addon_erasures_plan_board ON public.addon_erasures TO plan_board USING ((addon = 'plan-board'::text)) WITH CHECK ((addon = 'plan-board'::text));
 
 --
 -- Name: agent_access_requests; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20898,6 +20977,24 @@ GRANT SELECT ON TABLE public.conversation_messages TO authenticated;
 --
 
 REVOKE ALL ON FUNCTION public.written_message(m public.conversation_messages) FROM PUBLIC;
+
+--
+-- Name: TABLE addon_erasures; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT ON TABLE public.addon_erasures TO plan_board;
+
+--
+-- Name: COLUMN addon_erasures.erased_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(erased_at) ON TABLE public.addon_erasures TO plan_board;
+
+--
+-- Name: COLUMN addon_erasures.boards; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(boards) ON TABLE public.addon_erasures TO plan_board;
 
 --
 -- Name: TABLE agent_change_proposals; Type: ACL; Schema: public; Owner: postgres

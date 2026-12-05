@@ -1452,10 +1452,11 @@ complete_env() {
 # `addons` profile, so nothing starts one the install does not have.
 addon_known() { [ "$1" = plan-board ]; }
 # The version of an Add-on the install runs, as its database row records it; empty before its first install.
-addon_version() {
-  compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-    "/* installed addons */ select coalesce(version,'') from public.install_addons where addon='$1';" < /dev/null
+# Each value goes to psql as a variable, never into the statement's text.
+addon_sql() {
+  printf '%s\n' "$1" | compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -v "addon=$2" -v "version=${3:-}"
 }
+addon_version() { addon_sql "/* installed addons */ select coalesce(version,'') from public.install_addons where addon=:'addon';" "$1"; }
 # An Add-on's image made ready and its container started: a source checkout builds it from its own folder, a release
 # pulls the image it pins (a release carries none yet: #1546). Its database role first gets the install's password for
 # it, so the role of a database put back by a restore logs in too. Prints the version now running.
@@ -1476,13 +1477,15 @@ addon_up() {
 addons_again() {
   for addon in plan-board; do
     [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
-    if running=$(addon_up "$addon" | tail -n 1) && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-      compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-        "update public.install_addons set version='$running' where addon='$addon';" < /dev/null > /dev/null
+    # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
+    if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
+      && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+      printf '%s\n' "$output" | sed '$d'
+      addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
       echo "The $addon Add-on runs, version $running."
     else
-      compose exec -T db psql -X -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c \
-        "update public.install_addons set state='failed', changed_at=now() where addon='$addon';" < /dev/null > /dev/null || true
+      printf '%s\n' "${output:-}" >&2
+      addon_sql "/* installed addons */ update public.install_addons set state='failed', changed_at=now() where addon=:'addon';" "$addon" > /dev/null || true
       echo "The $addon Add-on did not start: gtmworks serves without it. Run the install command again." >&2
     fi
   done
