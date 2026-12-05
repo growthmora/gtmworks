@@ -217,6 +217,8 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   expect((await call(request,'PATCH',`cards/${gone.id}`,{archived:true})).status).toBe(200);
   expect((await page.request.get(`${addon}/c/${gone.id}`)).status()).toBe(200);
   expect(await call(request,'PATCH',`cards/${gone.id}`,{name:'Changed'})).toEqual({status:404,body:{error:'notFound'}});
+  // An archived card is sent back before it is copied.
+  expect(await call(request,'POST',`cards/${gone.id}/copy`,{name:'Again',list,position:1,keep:[]})).toEqual({status:400,body:{error:'cardInvalid'}});
   expect((await call(request,'PATCH',`cards/${gone.id}`,{archived:false})).status).toBe(200);
   read=await contents(request,board);
   expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Keep','Gone']);
@@ -239,6 +241,7 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   expect(exported.body).toMatchObject({id:keep.id,name:'Keep',number:keep.number,archived:false,board:{id:board,name:'Archive'},list:{id:list,name:'Ideas'},
    labels:[{id:green.id,name:'',colour:'green'},{id:yellow.id,name:'',colour:'yellow'}],members:[{id:reviewer,name:'مراجع'},{id:manager,name:'مدير'}]});
   expect(exported.body.email).toBeUndefined();
+  expect(exported.body.changes).toBeUndefined();
   expect((exported.body.activity as Entry[]).map(entry=>entry.kind)).toEqual(['card.merged','card.label_added','card.member_added','card.created']);
   expect((await call(other.page.request,'GET','cards/70000000-0000-4000-8000-00000000dead')).status).toBe(404);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }

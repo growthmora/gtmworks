@@ -990,6 +990,8 @@ export function boardStore(url) {
   copyCard:(by,cardId,body)=>inCompany(by.company,async db=>{
    const {source,board,list,position}=await placeFrom(db,by,cardId,body);
    if(source.mirror_of) throw new Refused(400,'mirrorCard');
+   // An archived card is sent back to its board before it is copied, as before it is mirrored.
+   if(source.archived_at) throw new Refused(400,'cardInvalid');
    const name=nameOf(body.name,16384);
    if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
    const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
@@ -1098,7 +1100,9 @@ export function boardStore(url) {
    const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
     where m.card_id=$1 order by m.added_at,m.person_id`,[card.id,by.company]);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
-   return {...card,archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
+   // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
+   const changes=board.role==='admin'||board.role==='member';
+   return {...card,archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
   }),
 
   /**

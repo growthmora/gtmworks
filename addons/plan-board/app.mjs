@@ -324,8 +324,12 @@ export function planBoardServer({key,store,receiving}) {
    if(method!=='GET'&&!viewerMay&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
     let [status,body]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
-    // A card's export: its email address only once the install receives email, to someone who may change the card.
-    if(route===cardExport&&receiving&&body&&typeof body==='object'&&writes(at.role)) body={...body,email:cardEmail(key,receiving,/** @type {{id:string}} */(body).id)};
+    // A card's export: its email address only once the install receives email, to someone who may change the card (a
+    // Member or Admin of its board, as the store says).
+    if(route===cardExport) {
+     const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
+     body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
+    }
     return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
     if(error instanceof Refused) {

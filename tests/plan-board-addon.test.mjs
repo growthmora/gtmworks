@@ -479,14 +479,16 @@ test('a Plan card\'s QR code is a QR code of its link: level M, its finder patte
 
 test('a Plan card\'s export carries its own email address only once the install receives email, and only to a person who may write (#1379)',async()=>{
  const card='70000000-0000-4000-8000-0000000000aa';
- const exporting={...store,card:async(_,id)=>({id,name:'Brief',number:3})};
+ // The store says whether the person may change the card: a Member or Admin of its board, never a Company Viewer.
+ const exporting={...store,card:async(by,id)=>({id,name:'Brief',number:3,changes:id===card&&by.role!=='viewer'})};
+ const readOnly='70000000-0000-4000-8000-0000000000bb';
  const receivingPort=port+1000;
  const receiving=planBoardServer({key,store:exporting,receiving:'in.gtm.example.com'});
  const silent=planBoardServer({key,store:exporting});
  await new Promise(resolve=>receiving.listen(receivingPort,'127.0.0.1',resolve));
  await new Promise(resolve=>silent.listen(receivingPort+1,'127.0.0.1',resolve));
  try {
-  const read=async(at,role)=>(await fetch(`http://127.0.0.1:${at}/api/cards/${card}`,{headers:gate({'x-gtmworks-role':role})})).json();
+  const read=async(at,role,id=card)=>(await fetch(`http://127.0.0.1:${at}/api/cards/${id}`,{headers:gate({'x-gtmworks-role':role})})).json();
   const address=cardEmail(key,'in.gtm.example.com',card);
   assert.match(address,/^700000000000400080000000000000aa\.[0-9a-f]{16}@in\.gtm\.example\.com$/);
   assert.deepEqual(await read(receivingPort,'contributor'),{id:card,name:'Brief',number:3,email:address});
@@ -494,6 +496,8 @@ test('a Plan card\'s export carries its own email address only once the install 
   assert.notEqual(cardEmail(randomBytes(32).toString('hex'),'in.gtm.example.com',card),address);
   assert.deepEqual(await read(receivingPort,'viewer'),{id:card,name:'Brief',number:3});
   assert.deepEqual(await read(receivingPort+1,'contributor'),{id:card,name:'Brief',number:3});
+  // A Contributor who only reads the card's board, or observes it, is given no address.
+  assert.deepEqual(await read(receivingPort,'contributor',readOnly),{id:readOnly,name:'Brief',number:3});
  } finally {
   for(const server of [receiving,silent]) { server.closeAllConnections(); server.close(); }
  }
