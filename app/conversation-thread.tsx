@@ -21,7 +21,8 @@ import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activ
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { MadeCard } from '@/app/agent-card';
-import { AgentMadeToast, ReaderTime } from '@/app/agent-made';
+import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
+import { MessageActions } from '@/app/message-actions';
 import { ReplyCard } from '@/app/reply-card';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
@@ -157,8 +158,14 @@ export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
- const {t}=useI18n(); const {c,cb}=useConversationText();
+ const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ // The message whose row under it its person tapped open (#1477): on a phone the row shows under the latest reply and
+ // under this one.
+ const [tapped,setTapped]=useState<string|null>(null);
+ const tap=(key:string)=>()=>setTapped(open=>open===key?null:key);
+ // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
+ const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
  // A card an Agent shows while the chat is open rises in once (design-reference: card-in); those already there do not.
  const [drawnCards]=useState(()=>new Set(replyCardIds(messages)));
@@ -213,10 +220,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
-   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${tapped===drawn[index].element?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
-   {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
+   {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto" onClick={tap(drawn[index].element)}>{message.body}</div></div>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
@@ -226,11 +233,14 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
+   {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
+   {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={tapped===drawn[index].element}
+    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clockOf(message.created_at,language,zone,'2-digit')):c('messageActsYours',clockOf(message.created_at,language,zone,'2-digit'))}/>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${rise(index)}`} data-author="agent" data-kind={message.kind}>
+  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${tapped===drawn[index].element?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind}>
    <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
@@ -238,8 +248,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
-   {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
+   {message.body&&<div className="bubble bubble--agent" dir="auto" onClick={tap(drawn[index].element)}>{linked(message.body)}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* Copy under the Agent's words (#1477), and "Copy full response" when its Turn wrote them in several parts. The
+       latest reply's row stays at full strength. */}
+   {!!message.body.trim()&&<MessageActions text={message.body} parts={message.parts} c={c} say={setSaid} latest={message.id===newest&&!working} open={tapped===drawn[index].element}
+    label={c('messageActsReply',message.author_name,clockOf(message.created_at,language,zone,'2-digit'))}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
@@ -253,6 +267,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.cut&&<CutNote agent={message.author_name} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
+  <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so

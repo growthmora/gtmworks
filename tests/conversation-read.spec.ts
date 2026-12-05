@@ -131,6 +131,41 @@ test('each reply lists the tool calls its own turn holds, with no matching by ti
  await expect(replies.first().locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone']);
 });
 
+// #1477: Copy puts the reply's words as written on the clipboard, its Markdown source; "Copy full response" puts every
+// part of the Turn's words in order, the narration beside its steps first and the steps' labels left out. A reply in one
+// part has Copy alone, and a person's message has Copy too.
+test('Copy takes the reply as written, and "Copy full response" every part of its Turn in order',async({page})=>{
+ test.setTimeout(120000);
+ const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+ const plan='## The plan\n\n- **Monday:** the teaser\n- [The post](https://example.com/post)';
+ const {conversation}=talk([
+  user(100,'Plan the *launch*'),
+  {role:'assistant',content:'Let me check last year first.',tool_calls:[call('call_1','web_search',{query:'launch week'})],timestamp:101},
+  {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
+  {role:'assistant',content:'Up 12% then. Now the plan.',tool_calls:[call('call_2','web_search',{query:'teaser'})],timestamp:103},
+  {role:'tool',tool_call_id:'call_2',tool_name:'web_search',content:'{"results":[]}',timestamp:104},
+  replied(105,plan),
+  user(200,'And the budget?'),replied(201,'15,000 a month.')]);
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
+ const replies=page.locator('.msg[data-author=agent]');
+ await expect(replies).toHaveCount(2);
+ const first=replies.first().getByRole('toolbar');
+ await first.getByRole('button',{name:'Copy full response'}).click();
+ await expect(first.getByRole('button',{name:'Full response copied'})).toBeVisible();
+ expect(await clipboard()).toBe(`Let me check last year first.\n\nUp 12% then. Now the plan.\n\n${plan}`);
+ await first.getByRole('button',{name:'Copy the last part'}).click();
+ await expect(first.getByRole('button',{name:'Copied'})).toBeVisible();
+ await expect.poll(clipboard).toBe(plan);
+ await expect(replies.nth(1).getByRole('button',{name:'Copy full response'})).toHaveCount(0);
+ await replies.nth(1).getByRole('button',{name:'Copy'}).click();
+ await expect.poll(clipboard).toBe('15,000 a month.');
+ await page.locator('.msg[data-author=person]').first().getByRole('button',{name:'Copy'}).click();
+ await expect.poll(clipboard).toBe('Plan the *launch*');
+});
+
 test('a newest page of only tool calls loads the messages before it, and a page with nothing to draw is passed over',async({page})=>{
  test.setTimeout(120000);
  const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});

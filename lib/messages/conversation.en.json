@@ -36,5 +36,18 @@
   "chatCardOpen": "Open the card",
   "chatAppSignIn": "{0} waits for your sign-in for {1}",
   "chatAppSignInDo": "Sign in",
-  "chatAppSignedIn": "{0} works for {1}"
+  "chatAppSignedIn": "{0} works for {1}",
+  "messageCopy": "Copy",
+  "messageCopyLast": "Copy the last part",
+  "messageCopied": "Copied",
+  "messageNotCopied": "Not copied",
+  "messageCopyFull": "Copy full response",
+  "messageCopyFullTitle": "Every part of this reply, in order",
+  "messageFullCopied": "Full response copied",
+  "messageCopiedSay": "Copied.",
+  "messageFullCopiedSay": "Full response copied.",
+  "messageNotCopiedSay": "Not copied. The browser did not allow it. Select the words and copy them instead.",
+  "messageActsReply": "Actions for {0}’s {1} reply",
+  "messageActsYours": "Actions for your {0} message",
+  "messageActsTheirs": "Actions for {0}’s {1} message"
 }
