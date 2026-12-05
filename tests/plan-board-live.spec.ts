@@ -43,6 +43,8 @@ async function boardWith(request:APIRequestContext,name:string,lists:string[]) {
  const ids:Record<string,string>={};
  for(const list of lists) ids[list]=(await call(request,'POST',`boards/${board}/lists`,{name:list})).body.id;
  const card=(await call(request,'POST',`lists/${ids[lists[0]]}/cards`,{name:'One'})).body.id as string;
+ // The second person writes to it as a Member of the board (a Company Member not on a board only reads it, #1370).
+ expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
  return {board,lists:ids,card};
 }
 

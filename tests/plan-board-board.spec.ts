@@ -89,7 +89,7 @@ test('through the gate, every write of a board, a list and a Plan card is made a
    ['list.created',null,{name:'Done',position:done.position}],
    ['list.created',null,{name:'In progress',position:doing.position}],
    ['list.created',null,{name:'Ideas',position:ideas.position}],
-   ['board.created',null,{name:'Content plan'}],
+   ['board.created',null,{name:'Content plan',visibility:'company'}],
   ]);
   for(const entry of entries) {
    expect(entry.person).toEqual({id:reviewer,name:'مراجع'});

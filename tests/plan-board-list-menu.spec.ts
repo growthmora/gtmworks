@@ -9,7 +9,7 @@ import { signIn } from './sign-in';
 // move all its Plan cards, sort them by date made, name or due date, archive all of them or the complete ones, watch it,
 // pin it, give it a colour, collapse it and set a card limit that warns when passed; each act an activity entry. First at
 // the Add-on's HTTP interface through gtmworks's gate, then as a person sees it, in English and in Arabic.
-const reviewer='20000000-0000-0000-0000-000000000003';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
@@ -426,6 +426,8 @@ test('a list menu act made by someone else reaches an open board: a pinned list 
  try {
   const boardId=(await call(page.request,'POST','boards',{name:'Menu live'})).body.id;
   const away=(await call(page.request,'POST','boards',{name:'Menu live away'})).body.id;
+  // The other person changes both boards as a Member of each (a Company Member not on a board only reads it, #1370).
+  for(const one of [boardId,away]) expect((await call(page.request,'POST',`boards/${one}/members`,{person:manager,role:'member'})).status).toBe(201);
   const lists:Record<string,string>={};
   for(const name of ['First','Second','Third']) lists[name]=(await call(page.request,'POST',`boards/${boardId}/lists`,{name})).body.id;
   await page.goto(`${frame}/b/${boardId}`);

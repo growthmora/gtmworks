@@ -7,6 +7,7 @@ import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
+import { Refused } from '../addons/plan-board/refused.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -18,15 +19,23 @@ const otherCompany='10000000-0000-0000-0000-000000000003';
 // The Add-on's boards, held here in place of its schema (addons/plan-board/db.mjs, which the browser spec and the install
 // proof drive on the real database): a board of this Company and one of another.
 const plan={id:'70000000-0000-4000-8000-000000000001',name:'Content plan',madeAt:'2026-12-05T00:00:00.000Z'};
-const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'}];
+const open={id:'70000000-0000-4000-8000-000000000003',name:'Open plan',madeAt:'2026-12-05T00:00:00.000Z',visibility:'public'};
+const boards=[{company,...plan},{company:otherCompany,id:'70000000-0000-4000-8000-000000000002',name:'Aleem plan',madeAt:'2026-12-05T00:00:00.000Z'},{company,...open}];
 const shown=({company:_,...board})=>board;
+// Each is read by every Member of its Company, a Company Administrator its Admin; a visitor reads the public one alone
+// (#1370: db.mjs works out who reads which).
 // Who watches each board's changes (db.mjs `watch`), which the tests hand changes to as the store does after a commit.
 const watching=new Map();
 const store={
  watch:(board,watcher)=>{ watching.set(board,watcher); return ()=>watching.delete(board); },
- boards:async of=>boards.filter(board=>board.company===of).map(shown),
- board:async(of,id)=>{ const found=boards.find(board=>board.company===of&&board.id===id); return found?shown(found):null; },
- make:async(of,_person,name)=>{ const made={company:of,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
+ boards:async by=>boards.filter(board=>board.company===by.company).map(shown),
+ board:async(by,id)=>{
+  const found=boards.find(board=>board.company===by.company&&board.id===id);
+  const visibility=found?.visibility??'company';
+  return found?{...shown(found),visibility,role:by.role==='owner'?'admin':null,member:false,reads:by.role!=='visitor'||visibility==='public'}:null;
+ },
+ contents:async(by,id)=>{ const read=await store.board(by,id); if(!read?.reads) throw new Refused(404,'notFound'); return {id,name:read.name,lists:[],archivedLists:[]}; },
+ make:async(by,name)=>{ const made={company:by.company,id:randomUUID(),name,madeAt:new Date().toISOString()}; boards.push(made); return shown(made); },
 };
 let addon;
 before(async()=>{
@@ -70,9 +79,11 @@ test('through the gate the Add-on serves its page in the person\'s language, its
  assert.match(html,/<html lang="en" dir="ltr"/);
  assert.match(html,/<base href="\/c\/rs-learning\/plan\/addon\/">/);
  assert.match(html,/Plan boards/);
- const arabic=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-language':'ar','x-gtmworks-role':'manager'}))).text();
+ const arabic=await (await ask(`/b/${plan.id}`,gate({'x-gtmworks-language':'ar','x-gtmworks-role':'owner'}))).text();
  assert.match(arabic,/<html lang="ar" dir="rtl"/);
- assert.match(arabic,/دورك هنا: مدير/);
+ // A Company Administrator is Admin of every board (#1370).
+ assert.match(arabic,/دورك في البورد ده: أدمن/);
+ assert.match(arabic,/data-can-change="true"/);
  const me=await ask('/api/me',gate({'x-gtmworks-role':'contributor'}));
  assert.deepEqual({...await me.json(),version:undefined},{person,company,role:'contributor',language:'en',version:undefined});
  assert.deepEqual(await upgrade(gate()),{status:101,said:JSON.stringify({kind:'hello',role:'viewer'})});
@@ -145,11 +156,50 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
   {kind:'change',id:8,own:true,spreadOut:[{id:'c',position:1}]},
   {kind:'change',id:9,own:false,spreadOut:undefined},
  ]);
- assert.deepEqual(said[0],{kind:'hello',role:'viewer',beat:15000});
+ assert.deepEqual(said[0],{kind:'hello',role:'viewer',boardRole:null,beat:15000});
  assert.equal(said[1].entry.kind,'card.created');
  // No page is told another page's name.
  assert.ok(said.every(message=>!('page' in message)));
  // Closed, it watches the board no more.
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(watching.size,0);
+});
+
+/** The text frames a board's socket sends until it closes, the store handed `changes` once it said hello. */
+function watched(headers,board,changes) {
+ return new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${board}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...headers}});
+  asked.on('upgrade',(_answer,socket,early)=>{
+   let got=early, handed=false;
+   const read=()=>{ if(!handed&&textFrames(got).length>=1) { handed=true; for(const change of changes) watching.get(board)?.change(change); } };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
+   socket.on('close',()=>resolve(textFrames(got)));
+   setTimeout(()=>socket.end(),1000);
+   read();
+  });
+  asked.on('response',answer=>reject(new Error(`HTTP ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+}
+
+test('a board\'s socket opens for a person who reads the board alone, sends a board\'s links and requests to its Admins alone, and closes once a change may narrow who reads it (#1370)',{timeout:10000},async()=>{
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-05T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'مشاهد'},board:plan.id},page:null});
+ // A visitor, who reads a public board's page, gets no socket, not even the public board's.
+ assert.deepEqual(await upgrade(gate({'x-gtmworks-role':'visitor','x-gtmworks-person':''}),`/live?board=${open.id}`),{status:404});
+ assert.equal(watching.size,0);
+ const kinds=frames=>frames.map(frame=>frame.entry?.kind??frame.kind);
+ // A Viewer (no board role) is not told of a link made or a request to join; a Company Administrator, Admin, is.
+ const changes=[entry(1,'link.made'),entry(2,'join.asked'),entry(3,'card.created')];
+ const viewer=await watched(gate(),plan.id,changes);
+ assert.deepEqual(kinds(viewer),['hello','card.created']);
+ const owner=await watched(gate({'x-gtmworks-role':'owner'}),plan.id,changes);
+ assert.deepEqual(kinds(owner),['hello','link.made','join.asked','card.created']);
+ assert.equal(owner[0].boardRole,'admin');
+ // A change that may narrow who reads the board is sent, then the socket closes, so the page asks again what it may read.
+ for(const kind of ['board.visibility','member.role','member.removed','member.left']) {
+  assert.deepEqual(kinds(await watched(gate(),plan.id,[entry(4,kind),entry(5,'card.created')])),['hello',kind],kind);
+ }
  await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(watching.size,0);
 });
@@ -293,7 +343,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
  assert.match(at,/^\/c\/rs-learning\/plan\/addon\/b\/[0-9a-f-]{36}$/);
  const page=await (await ask(at.replace('/c/rs-learning/plan/addon',''),writer)).text();
  assert.match(page,/<h1 id="board-name"><bdi>Launch week<\/bdi><\/h1>/);
- assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Launch week']);
+ assert.deepEqual((await (await ask('/api/boards',writer)).json()).map(board=>board.name),['Content plan','Open plan','Launch week']);
  const empty=await form(writer,'   ');
  assert.equal(empty.status,400);
  assert.match(await empty.text(),/Give the board a name\./);
@@ -312,4 +362,39 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
  for(const [name,said] of Object.entries(ar)) assert.notEqual(said.trim(),'',name);
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
+});
+
+test('a visitor, passed by the gate with no person, reads a public board\'s page and nothing else (#1370)',async()=>{
+ const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
+ const page=await ask(`/b/${open.id}`,visitor);
+ assert.equal(page.status,200);
+ const html=await page.text();
+ assert.match(html,/<h1 id="board-name"><bdi>Open plan<\/bdi><\/h1>/);
+ assert.match(html,/data-can-change="false"/);
+ assert.match(html,/data-visitor="true"/);
+ assert.match(html,/This is a public board\. You can see it but not change it\./);
+ assert.doesNotMatch(html,/<a class="back"/,'a visitor is offered no way to the Company\'s boards');
+ // Any board that is not public is the missing page to a visitor, as is anything that does not exist.
+ for(const path of [`/b/${plan.id}`,`/api/boards/${plan.id}`,'/b/70000000-0000-4000-8000-000000000009']) {
+  const closed=await ask(path,visitor);
+  assert.equal(closed.status,404,path);
+  assert.equal(await closed.text(),'Not found',`${path}: the gate's own missing page, nothing of the board`);
+ }
+ assert.equal((await (await ask(`/api/boards/${open.id}`,visitor)).json()).name,'Open plan');
+ // A HEAD is answered as its GET, with no body: the public board's read is there, the other board's is not.
+ for(const [board,status] of [[open.id,200],[plan.id,404]]) {
+  const head=await fetch(`http://127.0.0.1:${port}/api/boards/${board}`,{method:'HEAD',headers:visitor});
+  assert.equal(head.status,status,`HEAD ${board}`);
+  assert.equal(await head.text(),'');
+ }
+ for(const path of ['/','/api/me','/api/boards',`/api/boards/${plan.id}/members`,`/api/boards/${plan.id}/activity`,'/join/'+'a'.repeat(43)]) {
+  assert.equal((await ask(path,visitor)).status,404,path);
+ }
+ for(const [method,path] of [['POST','/boards'],['POST',`/api/boards/${open.id}/requests`],['PATCH',`/api/boards/${open.id}`],['POST',`/b/${open.id}/ask`]]) {
+  assert.equal((await fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...visitor,'content-type':'application/json'},body:'{}'})).status,404,`${method} ${path}`);
+ }
+ assert.deepEqual(await upgrade(visitor),{status:404},'a visitor has no socket');
+ // A visitor's standing never carries a person, and a person's never lacks one.
+ assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-role':'visitor'}))).status,404);
+ assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
 });
