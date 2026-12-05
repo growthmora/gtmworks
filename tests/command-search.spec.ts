@@ -31,13 +31,14 @@ async function asPerson(page:Page,email:string,id:string) {
 }
 // The box hears Ctrl K only once its effect has put its listener on the page, and a press before that is lost (#1617).
 // The key opens the box at once, in the listener itself, so the key is pressed again only while the box is still shut:
-// a press that was heard is never undone by a second one.
+// a press that was heard is never undone by a second one. It is given up after the configured expect timeout, as the
+// single press's assertion was.
 async function pressSearchKey(page:Page) {
  const box=page.getByRole('dialog',{name:'Search'});
- await expect(async()=>{
+ await expect.poll(async()=>{
   if(!await box.isVisible()) await page.keyboard.press('Control+k');
-  await expect(box).toBeVisible({timeout:500});
- }).toPass();
+  return box.isVisible();
+ },{message:'the Search box opens on Ctrl K'}).toBe(true);
 }
 
 test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and offers them no Administrator setting',async({page})=>{
