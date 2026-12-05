@@ -7,9 +7,11 @@ gtmworks's own way back. But the Engine's callback route, where gtmworks hands t
 tool's sign-in: the tool's flow waits in the gateway's own process, on a loopback receiver of its own. A route of
 gtmworks's plugin that hands the answer to that receiver finishes it, and the Apps screen then reads the App connected.
 Its tools reach that Agent's Runs on the gateway's housekeeping (62 to 123 s later in the runs here, with no
-restart), not in the same session's next turn. With no hosted account, the tool installs
+restart), not in the same session's next turn. On this Engine, with no route out, the tool installs
 nothing new from a Conversation: a hosted connector needs the Nous portal, and a catalogue App it installs itself sends
-the person's browser back to the Engine's own loopback.
+the person's browser back to the Engine's own loopback. **With a route out the portal does not refuse** (section 7): the
+Engine makes a guest Nous identity by itself and a hosted connector starts, so gtmworks's plugin refuses every call that
+reaches the portal, by what the call asks for (#1361).
 
 Measured on 2026-12-01 on `nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002`,
 the image `scripts/engine-template.yml` pins, unmodified, on a throwaway Engine whose network has no route out. Nothing of
@@ -49,7 +51,7 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
 | --- | --- |
 | C1 | **Yes, listed directly.** `manage_connections` is in the Run's own tool list, not behind `tool_search` (a call through `tool_call` is refused: "a directly-listed tool, not a deferred one"). |
 | C2 | **Yes, listed directly**, in a Bot Chat turn too. |
-| C3 | **Refused.** `status` is a hosted action: "Hosted connectors could not be set up. The Nous service couldn't be reached." The tool's gate (`tools/connectors/gateway/config.py`, `connectors_available`) offers it to a profile with no Nous identity because one "may be created", and the first hosted action tries to create a guest identity on the Nous portal. |
+| C3 | **Refused here, for want of a route out; started on an install** (section 7). `status` is a hosted action: "Hosted connectors could not be set up. The Nous service couldn't be reached." The tool's gate (`tools/connectors/gateway/config.py`, `connectors_available`) offers it to a profile with no Nous identity because one "may be created", and the first hosted action tries to create a guest identity on the Nous portal. |
 | C4 | **It answers at once with a link.** An App added as gtmworks adds one (`prepareServer`, OAuth, `oauth.redirect_uri` = gtmworks's way back), `{"action": "authorize", "connectors": [{"name": "probe-rot", "mcp": true}]}`: state `initiated` and a `connect_url` on the vendor's sign-in page whose `redirect_uri` is **gtmworks's way back**, the entry's own. A Run on the Run API has no card (`run_mcp_operation`, no `connection_callback`), so the tool answers with the link rather than waiting. |
 | C5 | **In the tool's answer only.** The link is in the tool's answer in the session, for the Agent to give the person in its reply (the tool's note tells it to). The Run's events are `tool.started`, `tool.completed`, `message.delta`, `run.completed`: no link, no approval and no card. |
 | C6 | **No.** The vendor sends the person to gtmworks's way back with `code` and `state`; gtmworks hands them to the Engine's `GET /api/mcp/oauth/callback/<App>` (`finishAppSignIn`), which answers 404 and gtmworks reads `expired`. That route looks only at the flows the Engine's dashboard started (`hermes_cli/web_routers/mcp.py`, `_mcp_oauth_flows`). The tool's flow is registered elsewhere (`tui_gateway/mcp_oauth_sessions.py`), in the gateway's process: the management listener is a separate process (`hermes dashboard` beside `hermes gateway run`). The App stays `attention`. |
@@ -57,7 +59,7 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
 | C7b | **On the gateway's housekeeping, with no restart.** In the same session's next turn a Run calling `mcp__probe_rot__echo` gets "not a known tool name": on the no-card path the tool returns before the sign-in ends, and only a card's closing leaves a late connection for the session's next turn to adopt (`adopt_late_connections`). In a new session, tried every 15 s, the tool answered 123 s after the sign-in ended in the recorded run (62 s in another): the gateway reconciles each served profile's Apps with its config every housekeeping tick, every 60 s (`gateway/run.py`, `gateway/run_profile_reconcile.py` `_mcp_config_reconciler`). |
 | C8 | **No.** An App put in the profile with no way back (the Engine's own route, no `oauth.redirect_uri`): the link's `redirect_uri` is `http://127.0.0.1:<port>/callback`, the Engine's loopback, and the person's browser gets `ECONNREFUSED`. |
 | C9 | **Nothing here; a catalogue name only.** `install` takes a name of the Engine's catalogue (66 entries; it is what `/api/mcp/catalog` lists) and first reaches the vendor's own server: here `failed: Could not connect to 'klaviyo' ([Errno -3] Temporary failure in name resolution)`, as the probe's Engine has no route out. |
-| C10 | **Refused**, as C3: `connect` of a hosted connector (`gmail`) needs the Nous portal. |
+| C10 | **Refused here**, as C3: `connect` of a hosted connector (`gmail`) needs the Nous portal. With a route out it is carried out (section 7). |
 | C11 | **Yes.** The profile's own keys besides `mcp_servers` were the same before and after every call of the tool (`model`, `model_context_length` and the `platform_toolsets: {}` the Engine's own route writes when gtmworks adds an App); the entry gtmworks wrote was unchanged; the managed file's hash unchanged; the offered toolsets still the managed list (`connections` in it, `browser` not). |
 | C12 | **Like any other.** `probe-rot`, connected by the tool and the relay: `connected`. `probe-bare` (C8): `attention`. |
 | C13 | **Connected, with no link.** Authorize again in the Team chat for an App whose saved sign-in works: `connected` at once, its tools named. |
@@ -72,8 +74,8 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
   link in its reply is the tool's own note to the model ("Show any connect_url to the user") and is checked by hand on RS
   Academy, not here.
 - **What the tool's description steers the model to.** It says a bare name is a hosted connector and `mcp: true` an
-  App; with no hosted account, every hosted action is refused (C3, C10). A model that reads "connect Gmail" calls the
-  hosted side first. Read, not measured.
+  App; on this Engine, with no route out, every hosted action is refused (C3, C10). A model that reads "connect Gmail"
+  calls the hosted side first. Read, not measured here; seen on the install (section 7).
 - **The flow's time limit.** The tool's flow waits up to 300 s for the person (`DashboardOAuthFlow.wait_for_callback`),
   then fails; the tool's own operation deadline is 600 s (`deadline_at` in its answer). Not run.
 
@@ -94,8 +96,8 @@ A row whose rule is "Recorded" is a question the issue asks as "what happens", w
 2. **Authorize only an App gtmworks added.** The tool's link comes back to gtmworks only when the entry carries
    gtmworks's way back (C4, C8). An Agent that lacks an App not yet in its profile cannot install it from the chat with
    this tool; the plugin's section of its prompt tells it to `authorize` (with `mcp: true`) an App in its profile, and
-   for anything else to ask an Administrator to add it on the Apps screen. With no hosted account, hosted connectors are
-   refused (C3, C10); buying one is out of the spec's scope.
+   for anything else to ask an Administrator to add it on the Apps screen. Hosted connectors are not refused by the
+   portal on an install (section 7): the plugin's hook refuses them (#1361).
 3. **The App's tools reach the Agent's Runs within a few minutes** (C7b: 62 to 123 s here), on the gateway's housekeeping, with no
    restart. The plugin's answer to the person's sign-in says so ("ready in a few minutes"), or the plugin asks the gateway to
    reconcile that profile at once, as `servers.py` already does for #1108 (`reconcile_mcp_servers_with_config` inside
@@ -138,4 +140,40 @@ would lean on, all Engine internals a bump may move: the tool's no-card answer a
 (`tools/connectors/mcp.py`, `_no_card_result`); the sign-in's redirect taken from the entry's `oauth.redirect_uri`; the
 flow registry and its loopback receiver (`tui_gateway/mcp_oauth_sessions.py`, `tools/connectors/mcp_oauth.py`
 `choose_callback_receiver`); the `post_tool_call` hook; the tool's gate offering it with no Nous identity
-(`connectors_available`); the gateway's housekeeping reconciling a profile's Apps every 60 s.
+(`connectors_available`); the gateway's housekeeping reconciling a profile's Apps every 60 s. And, for the plugin's
+refusal of section 7, read again in the new Engine's source: the tool's actions (`tools/connectors/targets.py`
+`CONNECTOR_ACTIONS`, `MCP_ACTIONS`), that every hosted action first makes the guest identity (`managed.py`
+`run_managed_action`, `managed_client`), and that an MCP action reaches the connector gateway only for a name neither in
+the catalogue nor in the profile (`mcp.py` `validate_mcp_names`). A new action, or a new way an MCP action reaches the
+gateway, is added to `lib/engine/gtmworks-plugin/connections.py` `refusal` and to
+`tests/plugin-connections-hook.test.mjs`.
+
+# 7. With a route out (#1361)
+
+Sections 2 and 5 were measured on an Engine with no route out, where C3 and C10 read "The Nous service couldn't be
+reached". An install has a route out, and there the hosted side works. Seen on 2026-12-04 on an install of
+`ghcr.io/growthmora/gtmworks:main` with the pinned Engine, in one Run of a main Agent asked by an Administrator to
+connect Canva: `manage_connections` `connect` `["canva_mcp"]` answered `status: initiated` with a `connect_url` on
+`portal.nousresearch.com`; the profile held a Nous sign-in of kind `anonymous`, made by an earlier tool call ("Nous free
+tier ready (identity minted)"). The connection was outside gtmworks: not on the Apps screen, no per-Agent switch, no
+Activity log line, no way to remove it. Not repeated here: each try leaves an account on the Nous side.
+
+Hosted connectors are locked (Omar, 2026-12-04, vault decision 0125). gtmworks's plugin refuses, in its `pre_tool_call`
+hook, whoever asks, an Administrator included, every call the pinned Engine's source shows reaching the Nous portal
+(read in `nousresearch/hermes-agent:v0.23.0`, `/opt/hermes/tools/connectors/`):
+
+| Call | How it reaches the portal |
+| --- | --- |
+| `status`, and a call with no action (status is the default) | `managed.py` `run_managed_action` builds `managed_client(creates_guest=True)`, which calls `gateway/config.py` `ensure_guest_identity` (`ensure_portal_identity(explicit=True)`, a guest identity minted on the portal where the profile has none), then reads the connector gateway. |
+| `display` | The same client, then the connector list. |
+| `connect` | The same client, then `ConnectorClient.connections`: an authorization started on the portal, its `connect_url` on `portal.nousresearch.com`. |
+| `reconnect` | The same as `connect`, with `reinitiate` (and `force`). |
+| `rename` | `_rename_result`: the portal's own accounts (`portal_accounts`) and `PortalConnectorClient.rename_account`. |
+| `install`, `enable`, `authorize` naming a server neither in the catalogue nor in the profile's `mcp_servers` | `mcp.py` `validate_mcp_names` asks `targets.py` `hosted_names`, which lists the connector gateway's connectors with the profile's Nous bearer, to say the name is a hosted one (how `canva_mcp` was named on the install). |
+
+A bare name (no `"mcp": true`) is a hosted target whatever the action. What the hook still lets through is the sign-in of
+an App on the Agent's Apps screen, every target an `"mcp": true` entry of the profile's `mcp_servers`, and only in a
+session an Administrator asked in (#1133). An unknown action is refused too. The refusal's words are ones the Agent
+passes on: Apps are connected on the Apps screen only, by an Administrator
+(`lib/engine/gtmworks-plugin/connections.py` `NOT_HERE`). Held by `tests/plugin-connections-hook.test.mjs`. Hermes's
+tool, its hosted connectors and the portal are not changed.

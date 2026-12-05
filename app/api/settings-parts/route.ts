@@ -20,9 +20,10 @@ import { readAgentAbout } from '@/lib/agent-about.mjs';
 import { readAgentSkills } from '@/lib/company-skills.mjs';
 import { readAgentInstructions } from '@/lib/agent-instructions.mjs';
 import { readAgentVoice } from '@/lib/agent-voice.mjs';
+import { readAgentArchive } from '@/lib/agent-archive.mjs';
 import { readAgentPermissions } from '@/lib/standing-permissions.mjs';
 import { readAgentPresence } from '@/lib/agent-presence.mjs';
-import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { roleAtLeast, type Role } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 
 // One part of Settings that the Engine backs (#791, #898, ADR 0030), read by the browser after its section is drawn, so
@@ -42,9 +43,9 @@ const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'C
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false}});
 type Db=Awaited<ReturnType<typeof supabase>>;
 type Ask={db:Db,company:string,role:string,person:string,agent:string,skill:string,days:7|30};
-// Each part: the section it is drawn in (read only by a Role that section opens for), whether it needs an Agent (or a
-// Skill), and its read.
-const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
+// Each part: the section it is drawn in (read only by a Role that section opens for), the least Role it is read by when
+// that is more than the section's, whether it needs an Agent (or a Skill), and its read.
+const parts:Record<string,{section:string,role?:Role,agent?:boolean,skill?:boolean,read:(ask:Ask)=>Promise<unknown>}>={
  signIns:{section:'models',read:({db,company})=>readCompanySignIns(db,{company})},
  models:{section:'models',read:({db,company,role})=>readCompanyModels(db,{company,owner:roleAtLeast(role,'owner')})},
  keys:{section:'models',read:({db,company})=>readCompanyKeys(db,service(),{company})},
@@ -66,6 +67,8 @@ const parts:Record<string,{section:string,agent?:boolean,skill?:boolean,read:(as
  skills:{section:'agents',agent:true,read:({db,company,agent})=>readAgentSkills(db,{company,agent})},
  how:{section:'agents',agent:true,read:({db,company,agent})=>readAgentInstructions(db,{company,agent})},
  voice:{section:'agents',agent:true,read:({db,company,agent})=>readAgentVoice(db,{company,agent})},
+ // Archiving the Agent's idle Conversations (#1470): drawn for a Manager and up only, so no one else reads it.
+ archive:{section:'agents',role:'manager',agent:true,read:({db,company,agent})=>readAgentArchive(db,{company,agent})},
  permissions:{section:'agents',agent:true,read:({db,company,agent})=>readAgentPermissions(db,{company,agent}).catch(()=>({state:'failed',permissions:null}))},
  agentModel:{section:'agents',agent:true,read:({db,company,agent,role})=>readCompanyModels(db,{company,agent,owner:roleAtLeast(role,'owner')}).catch(()=>({models:null}))},
 };
@@ -80,7 +83,7 @@ export async function GET(request:NextRequest) {
   if(!await routeAllowed(db,file,'GET',company,user.id)) return reply({error:'settingNotAllowed'},403);
   const {data:member}=await db.from('members').select('role').eq('company_id',company).eq('person_id',user.id).is('removed_at',null).maybeSingle();
   const role=String(member?.role??'');
-  if(!visibleSections(role).some(([key])=>key===part.section)) return reply({error:'settingNotAllowed'},403);
+  if(!visibleSections(role).some(([key])=>key===part.section)||(part.role&&!roleAtLeast(role,part.role))) return reply({error:'settingNotAllowed'},403);
   const readAt=Date.now();
   return reply({data:await part.read({db,company,role,person:user.id,agent,skill,days:query.get('period')==='30'?30:7}),readAt});
  } catch { return reply({error:'settingFailed'},502); }

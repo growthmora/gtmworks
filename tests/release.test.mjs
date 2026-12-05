@@ -906,9 +906,15 @@ function provenance(t,{path='.github/workflows/release-tag.yml',branch='v1.2.3',
  for(const [name,content] of Object.entries(files)) if(content!==undefined) writeFileSync(join(directory,name),typeof content==='string'?content:JSON.stringify(content));
  const output=join(directory,'output');
  writeFileSync(output,'');
+ const workspace=join(directory,'workspace'),runnerTemp=join(directory,'runner-temp');
+ mkdirSync(workspace);
+ mkdirSync(runnerTemp);
  const step=workflow.jobs.provenance.steps.find(step=>step.id==='provenance');
  const result=spawnSync('bash',['-c',`set -eo pipefail\n${ghShim}\n${registryShim}\n${step.run}`],{encoding:'utf8',env:{...process.env,STUB:directory,
-  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:event,HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:`ghcr.io/${repository}`}});
+  GITHUB_OUTPUT:output,GITHUB_REPOSITORY:repo,GH_TOKEN:'',WORKFLOW_PATH:path,EVENT:event,HEAD_BRANCH:branch,HEAD_SHA:head,IMAGE:`ghcr.io/${repository}`,
+  RUNNER_TEMP:runnerTemp},cwd:workspace});
+ // The step leaves its working directory as it found it: a file written there would land in the checkout (#1401).
+ assert.deepEqual(readdirSync(workspace),[],'the provenance step writes nothing into its working directory');
  const outputs=Object.fromEntries(readFileSync(output,'utf8').split('\n').filter(Boolean).map(line=>line.split(/=(.*)/s).slice(0,2)));
  const calls=existsSync(join(directory,'calls'))?readFileSync(join(directory,'calls'),'utf8'):'';
  return {result,outputs,calls};

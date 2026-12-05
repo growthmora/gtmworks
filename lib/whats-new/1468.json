@@ -1,0 +1,6 @@
+{
+ "issue": 1468,
+ "date": "2026-12-04",
+ "en": { "title": "The chat box brings back what you sent, undoes, and turns :smile: into 😄", "body": "In a conversation, Up in an empty box brings back the messages you sent there, newest first; Ctrl or Cmd+Z and its redo step through your typing, a paste and a picked name; and a shortcode such as :smile: becomes its emoji once you type its closing colon." },
+ "ar": { "title": "خانة الشات بترجّع اللي بعته، وبتلغي، وبتحوّل ‎:smile:‎ لـ 😄", "body": "في المحادثة، سهم لفوق في خانة فاضية بيرجّع الرسايل اللي بعتها فيها، الأحدث الأول؛ وCtrl أو Cmd+Z واللي بيرجّعها بيمشوا خطوة خطوة في كتابتك واللصق والاسم اللي اخترته؛ والكود زي ‎:smile:‎ بيبقى الإيموجي بتاعه أول ما تكتب النقطتين اللي بتقفله." }
+}

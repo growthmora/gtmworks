@@ -6,6 +6,7 @@ import { ArchiveConfirm } from '@/app/archive-confirm';
 import { archiveConversations } from '@/app/conversation-archive-actions';
 import type { ArchiveStop } from '@/lib/archive-stops';
 import { toast } from '@/app/toast';
+import { counted } from '@/lib/i18n.mjs';
 
 // One Conversation a person archives or restores (#674): its id and the title it is shown by.
 export type ArchivedChat={id:string,title:string};
@@ -54,7 +55,7 @@ export function useConversationArchive(company:string,changed?:(ids:string[],arc
   const titled=new Map(asking.chats.map(chat=>[chat.id,chat]));
   const stops=asking.stops.map((stop):ArchiveStop=>({...stop,title:titled.get(stop.about)?.title??''}));
   confirm=<ArchiveConfirm stops={stops}
-   heading={asking.chats.length>1?t('conversationArchiveConfirmMany',asking.chats.length):t('conversationArchiveConfirmOne')}
+   heading={t(...counted('conversationArchiveConfirm',asking.chats.length))}
    confirm={()=>{ const chosen=asking.chats; setAsking(null); void archiveNow(chosen); }} cancel={()=>setAsking(null)}/>;
  }
  return {archive,restore,confirm};
