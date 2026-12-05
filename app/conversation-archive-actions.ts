@@ -32,8 +32,10 @@ export const archiveConversations=withActionLog('archiveConversations',async fun
  const {error}=await db.rpc('log_conversations_archived',{c:company,chats:written.marked,archived});
  // The session's mark is the archive: one that is written stands even when its log is not.
  if(error) logActionFailure('archiveConversations',error);
- // Archiving a pinned Conversation unpins it (#1479): restoring it brings it back to its day, not to Pinned.
- if(archived) { const {error:unpinned}=await db.rpc('pin_conversations',{c:company,chats:written.marked,pinned:false}); if(unpinned) logActionFailure('archiveConversations',unpinned); }
+ // Archiving a pinned Conversation unpins it (#1479), and restoring one unpins it again, so it comes back to its day,
+ // not to Pinned, also when the unpin at its archive was not written. The archive stands either way: it is the session's.
+ const {error:unpinned}=await db.rpc('pin_conversations',{c:company,chats:written.marked,pinned:false});
+ if(unpinned) logActionFailure('archiveConversations',unpinned);
  return {state:'done',done:written.marked};
 });
 

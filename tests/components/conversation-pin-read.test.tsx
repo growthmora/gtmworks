@@ -71,3 +71,12 @@ test('Pin, Mark as unread and Mark all as read change the list at once, each wit
  expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], false);
  await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
 });
+
+test('Mark all as read reads every unread Conversation the list shows, 500 at a time, and Undo puts back all of them', async () => {
+ const many = Array.from({ length: 501 }, (_, n) => ({ id: `cv-${n}`, title: `Conversation ${n}`, at: at(n + 1), unread: true }));
+ const screen = await render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={many} lead="Lead"/><ToastHost/></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Mark all 501 as read' }).click();
+ await expect.element(screen.getByText('501 marked as read')).toBeVisible();
+ expect(mark.mock.calls.filter(call => call[1] === 'read' && call[3] === true).map(call => call[2].length)).toEqual([500, 1]);
+ await expect.element(screen.getByRole('button', { name: /Mark all/ })).not.toBeInTheDocument();
+});

@@ -47,13 +47,17 @@ export function SidebarLive({company,person,states,children}:{company:string,per
  const ask=useRef<()=>void>(()=>{});
  useEffect(()=>{
   let stopped=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  // Only the newest poll's answer is drawn: one asked before a change the reader just made (a pin, a read mark) would
+  // draw the list from before it, after the refresh the change asked for began.
+  let asked=0;
   const poll=async()=>{
+   const mine=++asked;
    clearTimeout(timer);
    if(document.visibilityState==='visible') {
     try {
      // The poll names the reader it draws for: after another tab signed in as someone else, the route answers nothing.
      const response=await fetch(`/api/sidebar?company=${company}&person=${person}`,{cache:'no-store'});
-     if(response.ok&&!stopped) { const answer=await response.json() as SidebarNow; if(!stopped) setPolled(was=>kept(was,basis,answer)); }
+     if(response.ok&&!stopped&&mine===asked) { const answer=await response.json() as SidebarNow; if(!stopped&&mine===asked) setPolled(was=>kept(was,basis,answer)); }
     } catch {}
    }
    if(!stopped) { clearTimeout(timer); timer=setTimeout(poll,pollEvery); }

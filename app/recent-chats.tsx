@@ -36,6 +36,7 @@ type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
 // never draws a list from shared state, which could be another reader's. Keyed by the reader and the Company: another
 // account signed in from another tab never gets this reader's list.
 const shownLast=new Map<string,Chat[]>();
+const markAtMost=500;
 const inBrowser=typeof window!=='undefined';
 export default function RecentChats({slug,company,person,chats:drawnChats,current:drawn,lead}:{slug:string,company:string,person:string,chats:Chat[]|null,current?:string,lead:string}) {
  const place=useShellPlace(); const current=drawn??place.conversation;
@@ -70,19 +71,27 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
   void markConversations(company,'read',ids,true).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
  },[current,company,mark]);
  // A reply that lands in the open Conversation is read as the poll sees it.
- const openUnread=!!current&&!!read?.find(chat=>chat.id===current)?.unread;
- useEffect(()=>{ if(openUnread&&current&&company) void markConversations(company,'read',[current],true).catch(()=>null); },[openUnread,current,company]);
+ // Keyed by its last activity, so each newer reply the poll sees is read again.
+ const openChat=current?read?.find(chat=>chat.id===current):undefined;
+ const openReply=openChat?.unread?openChat.at:null;
+ useEffect(()=>{ if(openReply&&current&&company) void markConversations(company,'read',[current],true).catch(()=>null); },[openReply,current,company]);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
  const query=useSidebarQuery();
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
  // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
  // back exactly the Conversations that changed.
+ // The action takes 500 at a time (markConversations), so a longer list goes in parts; a part that fails says so, and
+ // the ones that changed stay changed and are what Undo puts back.
  const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
-  const answer=await markConversations(company,kind,ids,on).catch(()=>null);
-  if(answer?.state!=='done') { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
-  mark(answer.done,kind==='pin'?{pinned:on}:{unread:!on}); refresh?.();
-  return answer.done;
+  const done:string[]=[]; let failed=false;
+  for(let from=0;from<ids.length;from+=markAtMost) {
+   const answer=await markConversations(company,kind,ids.slice(from,from+markAtMost),on).catch(()=>null);
+   if(answer?.state==='done') done.push(...answer.done); else failed=true;
+  }
+  if(done.length) { mark(done,kind==='pin'?{pinned:on}:{unread:!on}); refresh?.(); }
+  if(failed) { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
+  return done;
  };
  const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
