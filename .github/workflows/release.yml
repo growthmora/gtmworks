@@ -71,12 +71,14 @@ jobs:
               # Main runs are serialised (concurrency above), so the image read here is the last one a run published. A
               # commit that is not main's head is still published when it is the newest one released (#448): with
               # merges minutes apart, main rarely stands still for a whole CI run.
-              if index=$(docker buildx imagetools inspect --raw "$IMAGE:main" 2> registry-error); then
+              # The registry's error goes under RUNNER_TEMP, never the checkout: tests read every tracked file (#1401).
+              registry_error="$RUNNER_TEMP/registry-error"
+              if index=$(docker buildx imagetools inspect --raw "$IMAGE:main" 2> "$registry_error"); then
                 published=$(jq -r '.annotations["org.opencontainers.image.revision"] // empty' <<< "$index")
-              elif grep -q 'not found' registry-error; then
+              elif grep -q 'not found' "$registry_error"; then
                 published=
               else
-                cat registry-error >&2; fail "the published main image cannot be read"
+                cat "$registry_error" >&2; fail "the published main image cannot be read"
               fi
               if [[ -n "$published" ]]; then
                 [[ "$published" =~ ^[0-9a-f]{40}$ ]] || fail "the published main image records no commit SHA: $published"

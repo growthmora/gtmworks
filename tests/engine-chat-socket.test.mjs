@@ -1,0 +1,399 @@
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fakeHermes } from './fake-hermes.mjs';
+import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
+
+// The Hermes wire fake speaks the Engine's own chat socket as docs/engine-probes/conversation-socket.md recorded it on the
+// pinned Engine (#1462, spec #1460). Each case below drives the fake as the probe drove the real Engine, through
+// gtmworks's own transport (engineSocket), prints its answer as the probe's line, and compares it with the line the
+// probe printed. A change to the fake's answer fails here; so does a probe run again at a pin bump whose answer moved,
+// until the fake learns it.
+
+const PROFILE='chat';
+const KEY='test-only-key';
+// The probe's run, section 4 of the record: one line per answer, `<id> <label>: <value>`.
+const record=readFileSync('docs/engine-probes/conversation-socket.md','utf8').split('# 4. The run')[1];
+const recorded=(id,label)=>{
+ const start=`${id} ${label}: `;
+ const found=record.split('\n').find(line=>line.startsWith(start));
+ assert.ok(found,`the probe recorded no line "${start}"`);
+ return found.slice(start.length);
+};
+const line=(id,label,value)=>assert.equal(value,recorded(id,label),`line ${id} ${label}`);
+// The probe's own shortening of what the Engine said (probe.mjs `short`).
+const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').replace(/"session_id": "[^"]*"/g,'"session_id": "<id>"')
+ .replace(/\s+/g,' ').trim().slice(0,140);
+let markers=0;
+const mark=()=>`m-${(++markers).toString(16).padStart(8,'0')}`;
+// Polled, never a fixed wait: the condition the probe slept for.
+async function until(check,what) {
+ const ends=Date.now()+5000;
+ for(;;) { const got=check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
+}
+
+let fake; let connection;
+before(async()=>{
+ fake=await fakeHermes();
+ // The probe's throwaway profile: the fake model's name and forty Skills (line 5.1).
+ fake.settings.profiles.set(PROFILE,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ fake.settings.skills.set(PROFILE,new Map(Array.from({length:40},(_,at)=>[`skill-${at+1}`,`---\nname: skill-${at+1}\n---\n`])));
+ // The probe's guarded tool (team-tools/plugin's probe_guarded): its hook asks the Engine's approval under a new rule key
+ // for each call, and the tool answers what it was given with the session id the Engine passed it.
+ let guardedCalls=0;
+ fake.settings.chat.tools.set('probe_guarded',{
+  approval:()=>({command:'probe_guarded',description:'the probe asks before this tool runs',pattern_key:`probe_guarded:${++guardedCalls}`}),
+  run:(args,{stored})=>({ran:true,note:args.note,session_id:stored}),
+ });
+ connection={address:fake.address,managementAddress:fake.managementAddress,key:KEY};
+});
+after(()=>fake.close());
+beforeEach(()=>forgetListeners());
+
+// One socket through gtmworks's transport, as the probe opens it: the Engine's gateway.ready first, then calls and their
+// answers by id, the Engine's events and its requests to the client, which `onRequest` answers.
+function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
+ const ws=engineSocket(connection,{path:'/api/ws',search:token===null?{}:{token}});
+ const waiting=new Map(); const events=[]; const requests=[]; let id=0;
+ const ready=new Promise((resolve,reject)=>{
+  // A refused socket errs and may never say it closed: it is done with then.
+  ws.addEventListener('error',()=>{ socket.failed=true; reject(new Error('socket error')); });
+  ws.addEventListener('close',event=>reject(new Error(`socket closed ${event.code}`)));
+  ws.addEventListener('message',message=>{
+   const frame=JSON.parse(message.data);
+   if(frame.method==='event') { events.push(frame.params); if(frame.params?.type==='gateway.ready') resolve(frame.params); return; }
+   if(frame.method&&frame.id!==undefined) { requests.push(frame); onRequest?.(frame,result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:frame.id,result}))); return; }
+   waiting.get(frame.id)?.(frame); waiting.delete(frame.id);
+  });
+ });
+ // A call the fake never answers fails the test within the deadline instead of holding the run.
+ const call=(method,params={})=>new Promise((resolve,reject)=>{
+  const at=++id;
+  const late=setTimeout(()=>{ waiting.delete(at); reject(new Error(`${method}: no answer`)); },5000);
+  waiting.set(at,frame=>{ clearTimeout(late); resolve(frame); });
+  ws.send(JSON.stringify({jsonrpc:'2.0',id:at,method,params}));
+ });
+ const socket={ws,events,requests,call,
+  must:async(method,params)=>{ const got=await call(method,params); assert.equal(got.error,undefined,`${method}: ${JSON.stringify(got.error)}`); return got.result; },
+  failed:false,
+  close:()=>new Promise(resolve=>{ if(ws.readyState===WebSocket.CLOSED||socket.failed) return resolve(); ws.addEventListener('close',()=>resolve(),{once:true}); ws.close(); })};
+ socket.ready=ready.then(async frame=>{ if(capabilities) await socket.must('client.capabilities',{server_requests:true}); return frame; });
+ return socket;
+}
+const completes=(socket,session)=>socket.events.filter(event=>event.session_id===session&&event.type==='message.complete');
+const waitTurn=async(socket,session,before)=>(await until(()=>completes(socket,session)[before],`a turn of ${session} ends`)).payload;
+async function turn(socket,session,text) {
+ const before=completes(socket,session).length;
+ const submitted=await socket.must('prompt.submit',{session_id:session,text});
+ return {submitted,complete:await waitTurn(socket,session,before)};
+}
+const create=socket=>socket.must('session.create',{profile:PROFILE});
+const held=live=>until(()=>fake.settings.chat.held.has(live),'the model call held');
+const manage=async path=>(await fetch(`${fake.managementAddress}${path}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
+const storedRow=session=>manage(`/api/sessions/${encodeURIComponent(session)}?profile=${PROFILE}`);
+const storedMessages=async session=>(await manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=oldest&limit=100`)).messages;
+const runOn=(session,input)=>fetch(`${fake.address}/p/${PROFILE}/v1/runs`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},body:JSON.stringify({input,session_id:session})});
+
+test('a whole Turn through gtmworks\'s socket transport: create, send, its events in order, its end', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const made=await create(socket);
+ const {submitted,complete}=await turn(socket,made.session_id,'Write the launch plan.\nCALL skills_list {"category":"none"}\nREPLY The plan is ready.');
+ assert.equal(submitted.status,'streaming');
+ assert.equal(complete.text,'The plan is ready.');
+ const own=socket.events.filter(event=>event.session_id===made.session_id);
+ assert.deepEqual(own.map(event=>event.seq),own.map((_,at)=>at+1),'numbered one by one from 1');
+ assert.deepEqual(own.map(event=>event.type),['session.info','message.start','thinking.delta','tool.generating','tool.start','tool.complete',
+  'session.usage','message.delta','message.delta','message.delta','message.delta','message.complete','session.title','session.info']);
+ assert.equal(own.filter(event=>event.type==='message.delta').map(event=>event.payload.text).join(''),'The plan is ready.');
+ assert.equal(own.at(-1).payload.running,false,'the session is idle once it ended');
+ // The Turn is stored where a Run's is, and reads back the same way.
+ assert.deepEqual((await storedMessages(made.stored_session_id)).map(row=>row.role),['user','assistant','tool','assistant']);
+ await socket.close();
+});
+
+test('1. a turn, start to end, answers as the pinned Engine did', async()=>{
+ for(const [label,token] of [['no token',null],['a wrong token','probe-wrong']]) {
+  const refused=openSocket({token,capabilities:false});
+  const outcome=await refused.ready.then(()=>'opened',error=>error.message.replace(/ \d+$/,'').replace('socket error','refused'));
+  line('1.1',`a socket with ${label}`,outcome);
+  await refused.close().catch(()=>{});
+ }
+ const socket=openSocket({capabilities:false});
+ const ready=await socket.ready;
+ line('1.2','gtmworks\'s engineSocket with the Engine key (token=) opens',`yes, first frame ${ready.type}`);
+ const capabilities=await socket.must('client.capabilities',{server_requests:true});
+ line('1.3','client.capabilities {server_requests:true} answers the requests the Engine may send',capabilities.server_requests.join(', '));
+ const first=await create(socket);
+ line('1.4','session.create {profile} answers',`${Object.keys(first).join(', ')}; info.profile_name ${first.info.profile_name}, info.model ${first.info.model}`);
+ const one=await turn(socket,first.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY Hi from the socket.`);
+ line('1.5','prompt.submit {session_id, text} answers',JSON.stringify({...one.submitted,user_row_id:typeof one.submitted.user_row_id}));
+ const own=socket.events.filter(event=>event.session_id===first.session_id).map(event=>event.type);
+ line('1.6','the turn\'s own events (session_id set), by name, besides session.usage',[...new Set(own)].filter(type=>type!=='session.usage').sort().join(', '));
+ const end=own.indexOf('message.complete');
+ const afterEnd=own.slice(end+1).filter(type=>/^(message\.delta|tool\.)/.test(type));
+ line('1.6','the order',`${own[0]} first, then message.start; message.complete comes after every message.delta and tool event: ${afterEnd.length===0}`);
+ const global=new Set(socket.events.filter(event=>!event.session_id&&event.type!=='gateway.ready').map(event=>event.type));
+ line('1.7','events with no session arrive on the same socket',global.has('sessions.changed')?'yes, sessions.changed among them':[...global].join(', ')||'none');
+ const toolDone=socket.events.find(event=>event.session_id===first.session_id&&event.type==='tool.complete')?.payload;
+ assert.deepEqual(toolDone?.args,{category:'none'},'the call\'s own arguments');
+ line('1.8','tool.complete carries',`name ${toolDone?.name}, args, result ${toolDone?.result?.success===true?'(the tool\'s own answer, parsed)':JSON.stringify(toolDone?.result)}`);
+ line('1.9','message.complete carries',`text "${one.complete.text}", usage with ${Object.keys(one.complete.usage??{}).length} fields`);
+ line('1.10','every event of the turn carries a seq',socket.events.filter(event=>event.session_id===first.session_id).every(event=>Number.isInteger(event.seq))?'yes':'no');
+ await socket.close();
+});
+
+test('2. stop and steer answer as the pinned Engine did', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const rowsOf=async session=>(await storedMessages(session)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} "${short(row.content).slice(0,60)}"`);
+ // A steer while the model holds a turn that calls a tool.
+ const steered=await create(socket);
+ const steerBefore=completes(socket,steered.session_id).length;
+ await socket.must('prompt.submit',{session_id:steered.session_id,text:`${mark()}\nCALL skills_list {"category":"none"}\nDELAY 4\nREPLY not steered`});
+ await held(steered.session_id);
+ const steer=await socket.must('session.steer',{session_id:steered.session_id,text:'Answer this instead.\nREPLY steered'});
+ line('2.1','session.steer during a turn that calls a tool answers',JSON.stringify({status:steer.status}));
+ fake.settings.chat.release(steered.session_id);
+ const steerEnd=await waitTurn(socket,steered.session_id,steerBefore);
+ line('2.2','the turn ends with',`"${steerEnd.text}"`);
+ line('2.3','the session holds afterwards',(await storedMessages(steered.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`).join(', '));
+ // A steer while the model writes its only answer: the next turn of its own.
+ const late=await create(socket);
+ const lateBefore=completes(socket,late.session_id).length;
+ await socket.must('prompt.submit',{session_id:late.session_id,text:`${mark()}\nDELAY 4\nREPLY answered first`});
+ await held(late.session_id);
+ const lateSteer=await socket.must('session.steer',{session_id:late.session_id,text:'A steer with no tool to follow.\nREPLY steered late'});
+ fake.settings.chat.release(late.session_id);
+ const lateEnd=await waitTurn(socket,late.session_id,lateBefore);
+ await waitTurn(socket,late.session_id,lateBefore+1);
+ line('2.4','session.steer during a turn with no tool call',`${lateSteer.status}; the turn ends "${lateEnd.text}"; the session holds ${(await rowsOf(late.stored_session_id)).join(', ')}`);
+ // Stop.
+ const stopped=await create(socket);
+ const stopBefore=completes(socket,stopped.session_id).length;
+ await socket.must('prompt.submit',{session_id:stopped.session_id,text:`${mark()}\nDELAY 30\nREPLY never seen`});
+ await held(stopped.session_id);
+ const interrupt=await socket.must('session.interrupt',{session_id:stopped.session_id});
+ const stopEnd=await waitTurn(socket,stopped.session_id,stopBefore);
+ line('2.5','session.interrupt during a held turn answers',`${JSON.stringify(interrupt)}; message.complete text "${stopEnd.text}"`);
+ const afterStop=await turn(socket,stopped.session_id,`${mark()}\nREPLY after the stop`);
+ line('2.6','the next turn after a stop',`"${afterStop.complete.text}"; the session holds ${(await rowsOf(stopped.stored_session_id)).join(', ')}`);
+ await socket.close();
+});
+
+test('4. an approval asks, and is answered, as the pinned Engine did', async()=>{
+ const asked=[]; let reply=null;
+ const approving=openSocket({onRequest:(frame,respond)=>{ asked.push(frame); if(frame.method==='approval'&&reply) reply(frame,respond); }});
+ await approving.ready;
+ const guarded=await create(approving);
+ const guardedCall=`CALL tool_call ${JSON.stringify({name:'probe_guarded',arguments:{note:'socket'}})}`;
+ const lastTool=async session=>(await storedMessages(session)).findLast(row=>row.role==='tool');
+ const guardedTurn=async how=>{
+  reply=how; const before=asked.length;
+  await turn(approving,guarded.session_id,`${mark()}\n${guardedCall}\nREPLY ok`);
+  return {request:asked[before],tool:short((await lastTool(guarded.stored_session_id))?.content)};
+ };
+ const once=await guardedTurn((frame,respond)=>respond({choice:'once'}));
+ const params=once.request?.params??{};
+ line('4.1','a turn that needs an approval is announced as',`the Engine's request "${once.request?.method}" to the client, params ${Object.keys(params).sort().join(', ')}; choices ${params.choices?.join(', ')}; timeout_s ${params.timeout_s}`);
+ assert.match(once.request.id,/^srq-[0-9a-f]{12}$/,'a request of the Engine\'s, by its own id');
+ line('4.2','once (the reply to the request)',once.tool);
+ const hookSession=JSON.parse((await lastTool(guarded.stored_session_id))?.content||'{}').session_id;
+ line('4.2','the session id the plugin\'s tool was given is the stored one',String(hookSession===guarded.stored_session_id));
+ let pending=null;
+ const deny=await guardedTurn(async frame=>{
+  pending=await approving.must('approval.pending',{session_id:guarded.session_id});
+  await approving.must('approval.respond',{session_id:guarded.session_id,request_id:frame.params.request_id,choice:'deny'});
+ });
+ // The probe's line reads either shape; the pinned Engine answers {approvals} (methods_prompt.py, _approval_reply).
+ assert.deepEqual(Object.keys(pending),['approvals']);
+ line('4.3','approval.pending while it waits answers',short(JSON.stringify(pending.approvals.map(row=>Object.keys(row).sort().join('/')))));
+ line('4.4','deny (approval.respond {session_id, request_id, choice: deny})',deny.tool);
+ const session=await guardedTurn(async frame=>{ await approving.must('approval.respond',{session_id:guarded.session_id,request_id:frame.params.request_id,choice:'session'}); });
+ line('4.5','allow for the rest of the session (choice: session)',session.tool);
+ const next=await guardedTurn((frame,respond)=>respond({choice:'once'}));
+ line('4.6','the next call in the same session',next.request?'asked again (the probe plugin\'s hook gives each call a new rule key)':'not asked');
+ const silent=openSocket({capabilities:false}); await silent.ready;
+ const unsaid=await create(silent);
+ await turn(silent,unsaid.session_id,`${mark()}\n${guardedCall}\nREPLY ok`);
+ line('4.7','a socket that never sent client.capabilities',`${silent.requests.length} requests reached it; the tool answered ${short((await lastTool(unsaid.stored_session_id))?.content)}`);
+ await silent.close(); await approving.close();
+});
+
+test('an approval with no socket attached waits for one, and a stop ends it unanswered', async()=>{
+ // Read in code, not run by the probe: the request stays open (session.events.since's open_requests) until a socket that
+ // answers comes back; its answer then settles it. A stop withdraws it and the tool does not run.
+ const first=openSocket(); await first.ready;
+ const made=await create(first);
+ await first.must('prompt.submit',{session_id:made.session_id,text:`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"later"}}\nREPLY done`});
+ await until(()=>first.requests.length===1,'the approval asked');
+ await first.close();
+ const back=openSocket({onRequest:(frame,respond)=>respond({choice:'once'})}); await back.ready;
+ await back.must('session.resume',{session_id:made.stored_session_id,profile:PROFILE});
+ const since=await back.must('session.events.since',{session_id:made.session_id,last_seen:0});
+ assert.equal(since.open_requests.length,1); assert.equal(since.open_requests[0].method,'approval');
+ // The client answers the open request by its own id, as Desktop re-delivers it to its handler.
+ back.ws.send(JSON.stringify({jsonrpc:'2.0',id:since.open_requests[0].id,result:{choice:'once'}}));
+ await waitTurn(back,made.session_id,0);
+ assert.equal(JSON.parse((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content).note,'later');
+ // A stop while an approval waits.
+ const asking=openSocket({onRequest:()=>{}}); await asking.ready;
+ await asking.must('session.resume',{session_id:made.stored_session_id,profile:PROFILE});
+ const before=completes(asking,made.session_id).length;
+ await asking.must('prompt.submit',{session_id:made.session_id,text:`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"stopped"}}\nREPLY never`});
+ await until(()=>asking.requests.length===1,'the approval asked');
+ await asking.must('session.interrupt',{session_id:made.session_id});
+ assert.equal((await waitTurn(asking,made.session_id,before)).text,'');
+ assert.ok(asking.events.some(event=>event.type==='request.cancel'&&event.payload.id===asking.requests[0].id),'the request is withdrawn on the wire');
+ assert.equal((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content.includes('stopped'),false,'the tool did not run');
+ await asking.close(); await back.close();
+});
+
+test('5. the commands list answers as the pinned Engine did', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const listed=await create(socket);
+ // The probe recorded the catalogue's size, not its names: the fake holds the commands spec #1460 names, so the count of
+ // pairs and of "/" items is the fake's own list's.
+ const sized=text=>text.replace(/\d+ pairs/,'<n> pairs').replace(/\d+ items by kind \{"command":\d+\}/,'<n> items by kind {"command":<n>}');
+ const catalog=await socket.must('commands.catalog',{session_id:listed.session_id});
+ assert.equal(sized(`${Object.keys(catalog).join(', ')}; ${catalog.pairs.length} pairs, skill_count ${catalog.skill_count}`),sized(recorded('5.1','commands.catalog answers')));
+ assert.equal(catalog.pairs.length,fake.settings.chat.commands.length);
+ const slash=await socket.must('complete.slash',{session_id:listed.session_id,text:'/'});
+ const kinds={}; for(const item of slash.items) kinds[item.kind]=(kinds[item.kind]||0)+1;
+ assert.equal(sized(`${slash.items.length} items by kind ${JSON.stringify(kinds)}`),sized(recorded('5.2','complete.slash {text: "/"} answers')));
+ assert.equal(slash.items.length,fake.settings.chat.commands.length);
+ const help=await socket.must('slash.exec',{session_id:listed.session_id,command:'/help'});
+ line('5.3','slash.exec {command: /help} answers',`${Object.keys(help).join(', ')}; the output ${/Available Commands/.test(help.output)?'lists the commands':short(help.output)}`);
+ const skill='probe-socket-skill';
+ const added=await fetch(`${fake.managementAddress}/api/skills?profile=${PROFILE}`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
+  body:JSON.stringify({name:skill,content:`---\nname: ${skill}\ndescription: A Skill the probe adds while the Engine runs.\n---\n\n# Probe\n`})});
+ assert.equal(added.status,200);
+ const catalogAfter=await socket.must('commands.catalog',{session_id:listed.session_id});
+ const slashAfter=await socket.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
+ line('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
+ const ranSkill=await socket.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
+ line('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
+ // The session's usage, the same seventeen fields message.complete carries (line 6.1).
+ assert.equal(Object.keys(await socket.must('session.usage',{session_id:listed.session_id})).join(', '),recorded('6.1','session.usage answers'));
+ await socket.close();
+});
+
+test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and the socket resumes a Run\'s session', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const first=await create(socket);
+ await turn(socket,first.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY stored`);
+ const row=await storedRow(first.stored_session_id);
+ line('7.1','a socket session\'s stored row',`id is session.create's stored_session_id: ${row.id===first.stored_session_id}; source ${row.source}`);
+ const rows=await storedMessages(first.stored_session_id);
+ line('7.2','GET /api/sessions/<id>/messages?profile= gives its turn as',rows.map(message=>`${message.role}${message.tool_name?` ${message.tool_name}`:''}`).join(', '));
+ const list=await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`);
+ line('7.3','the profile\'s session list holds it',list.sessions.some(one=>one.id===first.stored_session_id)?'yes':'no');
+ const outcome=async response=>`${response.status} ${(await response.json())?.error?.code??''}`.trim();
+ line('7.4','POST /p/<profile>/v1/runs with a socket session\'s id, its socket open',await outcome(await runOn(first.stored_session_id,`${mark()}\nREPLY by a Run`)));
+ await socket.close();
+ line('7.5','the same after the socket closed',await outcome(await runOn(first.stored_session_id,`${mark()}\nREPLY by a Run`)));
+ // A session a Run made, then a turn on the socket, then a Run again.
+ // The fake's Run answers with `settings.reply`: here the probe's fake model's REPLY line, as the probe's Run did.
+ const reply=fake.settings.reply;
+ fake.settings.reply=input=>String(input).split('\n').find(text=>text.startsWith('REPLY '))?.slice(6)??'fake reply';
+ const byRun=`probe-run-${mark()}`;
+ const made=await runOn(byRun,`${mark()}\nREPLY by the Run API`);
+ assert.equal(made.status,202);
+ await until(()=>fake.settings.sessions.get(byRun)?.messages.some(message=>message.role==='assistant'),'the Run\'s turn stored');
+ const lastWords=text=>short(text).split(' ').slice(-3).join(' ');
+ const crossing=openSocket(); await crossing.ready;
+ const takeOver=await crossing.must('session.resume',{session_id:byRun,profile:PROFILE});
+ const socketTurn=await turn(crossing,takeOver.session_id,`${mark()}\nREPLY by the socket`);
+ const both=(await storedMessages(byRun)).filter(message=>message.role!=='tool').map(message=>`${message.role} "${lastWords(typeof message.content==='string'?message.content:'')}"`);
+ line('7.6','session.resume of a session a Run made, then prompt.submit',`"${socketTurn.complete.text}"; the session holds ${both.join(', ')}`);
+ line('7.7','then a Run on it again, the socket open',await outcome(await runOn(byRun,`${mark()}\nREPLY by a Run again`)));
+ // A Run's turn is not the socket's to stop: the live session answers interrupted, and the Run runs on.
+ fake.settings.liveHold=true;
+ const heldRun=await (await runOn(byRun,`${mark()}\nDELAY 20\nREPLY never seen by a Run`)).json();
+ const run=await until(()=>fake.settings.runs.find(each=>each.id===heldRun.run_id&&each.turnStarted),'the Run holds its turn');
+ const stop=await crossing.must('session.interrupt',{session_id:takeOver.session_id});
+ const read=await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${heldRun.run_id}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
+ line('7.9','session.interrupt on the socket while a Run of the same session is held',`${JSON.stringify(stop)}; within 8 s the Run reads ${read.status}`);
+ // Let go, the Run ends as if nobody had stopped it.
+ fake.settings.liveHold=false; run.release?.();
+ const ends=Date.now()+5000; let ended;
+ for(;;) {
+  ended=await (await fetch(`${fake.address}/p/${PROFILE}/v1/runs/${heldRun.run_id}`,{headers:{authorization:`Bearer ${KEY}`}})).json();
+  if(ended.status!=='running'||Date.now()>ends) break;
+  await new Promise(resolve=>setTimeout(resolve,5));
+ }
+ assert.equal(ended.status,'completed'); assert.equal(ended.output,'never seen by a Run');
+ fake.settings.reply=reply;
+ await crossing.close();
+});
+
+test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
+ const dropping=openSocket(); await dropping.ready;
+ const dropped=await create(dropping);
+ await dropping.must('prompt.submit',{session_id:dropped.session_id,text:`${mark()}\nDELAY 6\nREPLY after the drop`});
+ await held(dropped.session_id);
+ const lastSeen=Math.max(0,...dropping.events.filter(event=>event.session_id===dropped.session_id).map(event=>event.seq||0));
+ await dropping.close();
+ const back=openSocket(); await back.ready;
+ const resumed=await back.must('session.resume',{session_id:dropped.stored_session_id,profile:PROFILE});
+ line('8.1','session.resume after the drop, mid-turn',`the same live session id: ${resumed.session_id===dropped.session_id}; info.running ${resumed.info?.running}`);
+ // The turn goes on with no page: it ends while the probe slept, here once the held call is let go.
+ fake.settings.chat.release(dropped.session_id);
+ await until(()=>fake.settings.sessions.get(dropped.stored_session_id).messages.some(message=>message.role==='assistant'),'the turn stored');
+ const since=await back.must('session.events.since',{session_id:dropped.session_id,last_seen:lastSeen});
+ line('8.2','session.events.since {session_id, last_seen} after the turn ended',`${Object.keys(since).join(', ')}; truncated ${since.truncated}; the missed events, by name, ${[...new Set(since.events.map(event=>event.type))].sort().join(', ')}`);
+ const missed=since.events.find(event=>event.type==='message.complete');
+ line('8.3','the missed message.complete holds',`"${missed?.payload?.text}"; the stored reply "${(await storedMessages(dropped.stored_session_id)).findLast(message=>message.role==='assistant')?.content}"`);
+ assert.deepEqual(since.events.map(event=>event.seq),since.events.map((_,at)=>lastSeen+at+1),'every missed event, in its order');
+ const many=[];
+ for(let i=0;i<4;i++) many.push(await create(back));
+ // Each held until all four run at once, as the probe's DELAY 2 held them.
+ const all=Promise.all(many.map((one,i)=>turn(back,one.session_id,`${mark()}\nDELAY 2\nREPLY session ${i}`)));
+ for(const one of many) await held(one.session_id);
+ for(const one of many) fake.settings.chat.release(one.session_id);
+ line('8.4','four sessions on one socket, a turn in each at once',(await all).map(one=>`"${one.complete.text}"`).join(', '));
+ await back.close();
+ const sockets=Array.from({length:16},()=>openSocket());
+ const opened=await Promise.allSettled(sockets.map(one=>one.ready));
+ line('8.5','sixteen sockets opened at once',`${opened.filter(one=>one.status==='fulfilled').length} got gateway.ready`);
+ await Promise.all(sockets.map(one=>one.close()));
+});
+
+test('a send while a Turn runs waits for it, and the pinned Engine\'s missing methods are refused', async()=>{
+ // Read in code, not run by the probe (tui_gateway/methods_prompt.py, the busy queue): the send is answered queued and
+ // runs as the next Turn once the running one ends.
+ const socket=openSocket(); await socket.ready;
+ const made=await create(socket);
+ await socket.must('prompt.submit',{session_id:made.session_id,text:`${mark()}\nDELAY 1\nREPLY first`});
+ await held(made.session_id);
+ assert.equal((await socket.must('prompt.submit',{session_id:made.session_id,text:`${mark()}\nREPLY second`})).status,'queued');
+ fake.settings.chat.release(made.session_id);
+ assert.equal((await waitTurn(socket,made.session_id,0)).text,'first');
+ assert.equal((await waitTurn(socket,made.session_id,1)).text,'second');
+ assert.equal((await socket.must('session.steer',{session_id:made.session_id,text:'too late'})).status,'rejected','no turn to steer');
+ for(const name of ['session.model','session.rewind']) {
+  const got=await socket.call(name,{session_id:made.session_id});
+  line('9.1',name,`error ${got.error.code} ${short(got.error.message)}`);
+ }
+ assert.equal((await socket.call('prompt.submit',{session_id:'00000000',text:'lost'})).error.code,4001,'a live id the Engine does not hold');
+ await socket.close();
+});
+
+test('a clarify is the Engine\'s request answered by its reply, and an approval nobody answers times out', async()=>{
+ // Read in code, not run by the probe (tui_gateway/server.py _clarify_block, tools/approval.py): a clarify asks its
+ // questions as a request of the Engine's and the tool gets the answers; an approval left unanswered past
+ // approvals.timeout is refused, silence not being consent.
+ const socket=openSocket({onRequest:(frame,respond)=>{ if(frame.method==='clarify') respond({answers:{[frame.params.questions[0].qid]:'Cairo'}}); }});
+ await socket.ready;
+ const made=await create(socket);
+ await turn(socket,made.session_id,`${mark()}\nCALL clarify {"question":"Which city?","choices":["Cairo","Giza"]}\nREPLY noted`);
+ const clarify=socket.requests.find(frame=>frame.method==='clarify');
+ assert.deepEqual(clarify.params.questions.map(({question,choices,multi_select})=>({question,choices,multi_select})),[{question:'Which city?',choices:['Cairo','Giza'],multi_select:false}]);
+ const rows=await storedMessages(made.stored_session_id);
+ assert.deepEqual(JSON.parse(rows.findLast(row=>row.role==='tool').content).responses[0],{question:'Which city?',choices_offered:['Cairo','Giza'],status:'answered',user_response:'Cairo'});
+ const limit=fake.settings.chat.approvalTimeout;
+ fake.settings.chat.approvalTimeout=30;
+ try {
+  await turn(socket,made.session_id,`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"silent"}}\nREPLY ok`);
+  assert.match(JSON.parse((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content).error,/^BLOCKED: Action timed out without user response\..* Silence is not consent\.$/);
+ } finally { fake.settings.chat.approvalTimeout=limit; }
+ await socket.close();
+});

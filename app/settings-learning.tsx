@@ -25,9 +25,12 @@ export function LearningSection({t,slug,company,canManage,owner,data,readAt,read
  return <>
   <Head title={t('settingsLearning')} info={t('settingsLearningSub')}/>
   {!canManage&&<p className="ro-note"><SettingsIcon name="shield"/><span>{t('settingsRO')}</span></p>}
-  {/* The Engine stages a note or Skill write in "Asks first", but its management listener has no route that lists
-      them; the section says what the mode does and draws no list this version cannot read. */}
-  <section className="dp-sec ln-sugg" aria-labelledby="ln-h-sug"><Label id="ln-h-sug" info={t('settingsLearnSuggestHint')}>{t('settingsLearnSuggestions')}</Label></section>
+  {/* #1312: in "Asks first" the pinned Engine stages every note or Skill write in the profile's pending folder
+      (v0.23.0 tools/write_approval.py), and a Run through its API is never asked inline. Its management listener has no
+      route that lists or approves a staged write, so the section says the write is held and not saved, and draws no
+      list or approve this version cannot read or send. */}
+  <section className="dp-sec ln-sugg" aria-labelledby="ln-h-sug"><Label id="ln-h-sug" info={t('settingsLearnSuggestHint')}>{t('settingsLearnSuggestions')}</Label>
+   <div className="panel-card"><p className="panel-empty">{t('settingsLearnSuggestNone')}</p></div></section>
   {/* The Company's mode and each Agent's are drawn on the page, so a saved mode is held there with no read (#663). Only
       the fields the modes need cross to the page, not each Agent's learned Skills. */}
   {reading?<div className="panel-card"><p className="panel-empty">{t('settingsPartReading')}</p></div>

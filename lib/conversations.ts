@@ -36,8 +36,8 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
 // An Agent's turn its person stopped (#1330) is `stopped`: its words are those it had written by then, if any.
-// One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), is `cut`, drawn as a
-// stopped one is.
+// One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), or that the Engine
+// closed with its own "did not complete" row (a lost turn discarded, #1407), is `cut`, drawn as a stopped one is.
 // An Agent's reply written in more than one part, its words split by its steps, carries every part in order (`parts`,
 // #1477), the last its `body`.
 export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
