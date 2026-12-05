@@ -111,8 +111,12 @@ export function CommandSearch(who:Who) {
  const asked=here??lead;
  const ask=()=>{
   returnTo.current=null; hide();
-  if(here) { askComposerFocus(location.pathname+location.search,wanted); return; }
-  const href=`/c/${slug}/chat`; askComposerFocus(href,wanted); router.push(href);
+  // Settings opened over the page keep its marks while the page is out of reach (inert, and its Message box takes no
+  // focus): Ask leaves Settings for that Conversation, or that Agent's chat, whose box then takes the words.
+  const covered=!!document.querySelector('[data-workspace][inert]');
+  if(here&&!covered) { askComposerFocus(location.pathname+location.search,wanted); return; }
+  const href=here?(place.conversation?`/c/${slug}/conversations/${place.conversation}`:`/c/${slug}/chat/${here.id}`):`/c/${slug}/chat`;
+  askComposerFocus(href,wanted); router.push(href);
  };
  const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
 

@@ -3,10 +3,14 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CommandSearch, SearchBoxButton } from '@/app/command-search';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { ShellPlace } from '@/app/shell-place';
+import { takeComposerFocus } from '@/lib/composer-focus';
 import '@/app/globals.css';
 
 const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
+// The page's address below the Company layout, which the Shell's place reads: the Company's home unless a test opens another.
+const segments = vi.hoisted(() => ({ now: [] as string[] }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), useSelectedLayoutSegments: () => segments.now }));
 vi.mock('@/components/agent-face', () => ({ AgentFace: ({ agent }: { agent: string }) => <span data-face={agent}/> }));
 const conversations = async () => [
  { id: 'cv-1', title: 'Launch-week report', agent: 'mira', agentName: 'Mira', at: '2026-12-03T10:00:00Z' },
@@ -21,7 +25,7 @@ const drawn = (role: string, writer: boolean) => render(<LanguageProvider langua
 // Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
 const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
 
-beforeEach(() => { push.mockClear(); localStorage.clear(); });
+beforeEach(() => { push.mockClear(); localStorage.clear(); segments.now = []; });
 
 test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter opens the Conversation found by its title', async () => {
  const screen = await drawn('contributor', true);
@@ -96,4 +100,21 @@ test('with nothing found, a writer asks the main Agent in a new Conversation, or
  await screen.getByRole('button', { name: 'Ask Lead about “brunch menu”' }).click();
  expect(push).toHaveBeenCalledWith('/c/rs/chat');
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+// Settings opened over a Conversation keep its marks, but the page under them is out of reach (inert): Ask leaves
+// Settings for that Conversation, whose Message box then takes the words.
+test('over Settings opened on a Conversation, Ask goes back to that Conversation with the words for its Agent', async () => {
+ segments.now = ['conversations', 'cv-1'];
+ const screen = await render(<LanguageProvider language="en"><ShellPlace lead="lead" chatAgents={{ 'cv-1': 'mira' }}>
+  <div data-workspace="" inert><p>Launch-week report</p></div>
+  <button type="button">Before</button>
+  <CommandSearch slug="rs" company="co-1" person="p-owner" role="owner" writer agents={agents} conversations={conversations}/>
+ </ShellPlace></LanguageProvider>);
+ await screen.getByRole('button', { name: 'Before' }).click();
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'brunch menu');
+ await screen.getByRole('button', { name: 'Ask Mira about “brunch menu”' }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/conversations/cv-1');
+ expect(takeComposerFocus('/c/rs/conversations/cv-1')).toBe('brunch menu');
 });
