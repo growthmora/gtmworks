@@ -1,7 +1,6 @@
 /* The one search box (#1476): design-reference-conversation/2-commands-skills-search.html, .pal, as approved. The
    browser's modal dialog: a 640px box 88px from the top over the scrim; on a phone (the product's 767px rule) a full
    sheet with Cancel. Only tokens; motion stops under reduced motion. */
-@keyframes gw-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .gw.pal {
   position: fixed; inset: 88px 24px auto; margin: 0 auto; padding: 0; width: min(640px, calc(100% - 48px)); max-width: none;
   max-height: min(560px, calc(100% - 112px)); overflow: hidden; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane);
@@ -31,6 +30,7 @@
 .gw.pal .pal__ic svg { width: 16px; height: 16px; }
 .gw.pal .pal__t { flex: 1 1 0; min-width: 0; display: grid; }
 .gw.pal .pal__t > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw.pal .pal__end { flex: none; font-size: var(--gw-fs-xs); color: var(--gw-text-3); white-space: nowrap; }
 .gw.pal .pal__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 .gw.pal .pal__go { visibility: hidden; }
 .gw.pal .pal__item[aria-selected="true"] .pal__go { visibility: visible; }

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
+import { localeFor } from '@/lib/i18n.mjs';
+import { recentDay } from '@/lib/sidebar.mjs';
+import { useShellPlace } from './shell-place';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { askComposerFocus } from '@/lib/composer-focus';
@@ -44,7 +47,7 @@ function Marked({name,words}:{name:string,words:string[]}) {
 type Who={slug:string,company:string,person:string,role:string,writer:boolean,agents:{id:string,name:string,main:boolean}[],conversations:(company:string)=>Promise<BoxConversation[]|null>};
 export function CommandSearch(who:Who) {
  const {slug,company,person,role,writer,agents,conversations:readConversations}=who;
- const {t}=useI18n(); const router=useRouter();
+ const {t,language}=useI18n(); const router=useRouter(); const place=useShellPlace();
  const anchor=useRef<HTMLSpanElement>(null); const box=useRef<HTMLDialogElement>(null); const field=useRef<HTMLInputElement>(null); const list=useRef<HTMLDivElement>(null);
  const returnTo=useRef<HTMLElement|null>(null); const pressed=useRef(false);
  const [open,setOpen]=useState(false); const [query,setQuery]=useState(''); const [selected,setSelected]=useState(0);
@@ -82,7 +85,7 @@ export function CommandSearch(who:Who) {
 
  const pool=useMemo(()=>boxEntries({slug,role,writer,agents,t}),[slug,role,writer,agents,t]);
  const entries=useMemo(()=>[
-  ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent})),
+  ...(conversations??[]).map((chat):BoxEntry=>({group:'conversations',id:`conversation:${chat.id}`,name:chat.title,line:chat.agentName,href:`/c/${slug}/conversations/${chat.id}`,face:chat.agent,at:chat.at})),
   ...pool,
  ],[conversations,pool,slug]);
  const wanted=query.trim();
@@ -101,23 +104,38 @@ export function CommandSearch(who:Who) {
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
   router.push(entry.href);
  };
- // No result: "Ask Lead about …" starts a new Conversation with the main Agent, the words in its box, unsent.
+ // No result: "Ask … about …" puts the words, unsent, in the Message box on the page and names its Agent (a
+ // Conversation or a new chat with an Agent); on any other page it starts a new Conversation with the main Agent.
  const lead=agents.find(agent=>agent.main)??agents[0];
- const ask=()=>{ const href=`/c/${slug}/chat`; returnTo.current=null; hide(); askComposerFocus(href,wanted); router.push(href); };
+ const here=place.chat&&place.agent?agents.find(agent=>agent.id===place.agent):undefined;
+ const asked=here??lead;
+ const ask=()=>{
+  returnTo.current=null; hide();
+  if(here) { askComposerFocus(location.pathname+location.search,wanted); return; }
+  const href=`/c/${slug}/chat`; askComposerFocus(href,wanted); router.push(href);
+ };
  const clear=()=>{ setQuery(''); setSelected(0); field.current?.focus(); };
 
+ // A Conversation's row says its Agent and its day, with its time at the end, as the sidebar's list does.
+ const when=(entry:BoxEntry)=>{
+  if(!entry.at||Number.isNaN(Date.parse(entry.at))) return null;
+  const day=recentDay(entry.at);
+  return {day:t(day),time:new Date(entry.at).toLocaleString(localeFor(language),day==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'})};
+ };
+ const lineOf=(entry:BoxEntry)=>{ const at=when(entry); return [entry.line,at?.day].filter(Boolean).join(' · '); };
  const option=(entry:BoxEntry,index:number,line?:string)=><div key={entry.id} id={`pal-o${index}`} role="option" aria-selected={index===current} className="pal__item"
   onMouseDown={event=>event.preventDefault()} onMouseMove={()=>{ if(index!==current) setSelected(index); }} onClick={()=>go(entry)}>
   <span className="pal__ic" aria-hidden="true">{entry.face?<AgentFace agent={entry.face} size={20}/>:<ShellIcon name={(entry.icon??'search') as ShellIconName}/>}</span>
   <span className="pal__t"><bdi dir="auto"><Marked name={entry.name} words={found.words}/></bdi>{line?<span className="pal__d" dir="auto">{line}</span>:null}</span>
+  {entry.at&&when(entry)&&<time className="pal__end" dateTime={entry.at}>{when(entry)?.time}</time>}
   <span className="pal__go wide-only" aria-hidden="true"><kbd className="kbd">↵</kbd></span>
  </div>;
  let body:ReactNode;
  let index=0;
  if(!wanted) body=<>{recent.length>0&&<div role="group" aria-labelledby="pal-recent"><p className="pal__label" id="pal-recent">{t('searchBoxRecent')}</p>
-  {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),entry.line].filter(Boolean).join(' · ')))}</div>}</>;
+  {recent.map(entry=>option(entry,index++,[t(kindLabel[entry.group]),lineOf(entry)].filter(Boolean).join(' · ')))}</div>}</>;
  else body=found.groups.map(({group,items:shown})=><div key={group} role="group" aria-labelledby={`pal-g-${group}`}><p className="pal__label" id={`pal-g-${group}`}>{t(groupLabel[group])}</p>
-  {shown.map(entry=>option(entry,index++,entry.line))}</div>);
+  {shown.map(entry=>option(entry,index++,lineOf(entry)))}</div>);
 
  const keys=(event:React.KeyboardEvent<HTMLInputElement>)=>{
   if(event.nativeEvent.isComposing) return;
@@ -146,7 +164,7 @@ export function CommandSearch(who:Who) {
     <div id="pal-list" role="listbox" aria-label={t('searchBoxResults')} ref={list}>{body}</div>
     {!wanted&&<p className="pal__note">{t('searchBoxNote')}</p>}
     {wanted&&!found.items.length&&<div className="pal__empty"><strong dir="auto">{t('searchNothing',wanted)}</strong><p>{t('searchNothingLine')}</p>
-     <div className="pal__acts">{writer&&lead&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',lead.name,wanted)}</span></button>}
+     <div className="pal__acts">{writer&&asked&&<button type="button" className="pal__ask" onClick={ask}><ShellIcon name="chat"/><span dir="auto">{t('searchAsk',asked.name,wanted)}</span></button>}
       <button type="button" className="link-btn" onClick={clear}>{t('settingsFindClear')}</button></div></div>}
     {conversations===null&&<p className="pal__note">{t('searchConversationsNotRead')}</p>}
     <p className="sr-only" role="status">{wanted?(found.items.length?t('searchBoxCount',found.items.length):t('searchNothing',wanted)):''}</p>

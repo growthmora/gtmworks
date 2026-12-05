@@ -18,7 +18,8 @@ const drawn = (role: string, writer: boolean) => render(<LanguageProvider langua
  <button type="button">Before</button><SearchBoxButton/>
  <CommandSearch slug="rs" company="co-1" person={`p-${role}`} role={role} writer={writer} agents={agents} conversations={conversations}/>
 </LanguageProvider>);
-const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.textContent);
+// Each row's name and line; a Conversation's time at the row's end follows the reader's clock and is left out.
+const names = (screen: Awaited<ReturnType<typeof drawn>>) => screen.getByRole('option').elements().map(option => option.querySelector('.pal__t')?.textContent);
 
 beforeEach(() => { push.mockClear(); localStorage.clear(); });
 
@@ -30,7 +31,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await expect.element(screen.getByRole('dialog', { name: 'Search' })).toBeVisible();
  await expect.element(screen.getByText('Search finds Conversations, views, actions and settings by their names.')).toBeVisible();
  await userEvent.type(field, 'week');
- await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira↵', 'Weekly planLead↵']);
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportMira · Earlier', 'Weekly planLead · Earlier']);
  await expect.element(screen.getByRole('group', { name: 'Conversations' })).toBeVisible();
  await expect.element(field).toHaveAttribute('aria-activedescendant', 'pal-o0');
  await userEvent.keyboard('{ArrowDown}');
@@ -41,7 +42,7 @@ test('Ctrl K opens the box from anywhere; typing narrows, arrows move, Enter ope
  await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument();
  // What was opened is first under Recent the next time, with its kind.
  await userEvent.keyboard('{Control>}k{/Control}');
- await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira↵']);
+ await expect.poll(() => names(screen)).toEqual(['Launch-week reportConversation · Mira · Earlier']);
 });
 
 test('Esc closes it and gives the focus back where it was; the sidebar button opens it too', async () => {
@@ -63,7 +64,7 @@ test('a Contributor is offered no Administrator setting or action', async () => 
  await userEvent.type(contributor.getByRole('combobox'), 'backup');
  await expect.element(contributor.getByRole('status')).toHaveTextContent('Nothing matches “backup”');
  await userEvent.fill(contributor.getByRole('combobox'), 'agent');
- await expect.poll(() => names(contributor)).not.toContain('Make a new agent↵');
+ await expect.poll(() => names(contributor)).not.toContain('Make a new agent');
 });
 
 test('an Administrator is offered the Administrator settings, and Enter opens one in the settings overlay', async () => {
