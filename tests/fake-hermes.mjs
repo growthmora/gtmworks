@@ -701,6 +701,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillWriteFail:/** @type {Set<string>} */(new Set()),
   // Skills whose rewrite the Engine keeps but answers as failed, as a write whose answer is lost on the way back.
   skillWriteLost:/** @type {Set<string>} */(new Set()),
+  // Skills whose text the Engine refuses, by name, with its own sentence: as skill_manager_tool.py's checks of a
+  // SKILL.md answer (its header, its description's length, its security scan), the route answers 400 with that sentence
+  // as its detail and writes nothing (hermes_cli/web_routers/skills.py create_skill, update_skill_content). A body in
+  // place of the sentence is answered as it is, for a 400 that carries no sentence.
+  skillTextRefusals:/** @type {Map<string,string|object>} */(new Map()),
   // The provenance `GET /api/skills` reports for a profile's own Skill (`hub`, `bundled` or `agent`), as `profile:name`;
   // the shared folder's are always external. The Skills a profile learned on its own, whose learning graph node says
   // `createdBy:"agent"` (#180).
@@ -720,7 +725,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (cron/jobs.py create_job). `cronOutcome` is how a run now ends ('ok' or 'error'). `routineAsks` names the Routine a
   // chat Run's input asks for: the Run makes it with the Engine's own cronjob tool, so only on a profile whose Runs are
   // offered that toolset, in that Run's own profile (tools/cronjob_tools.py).
-  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,
+  // `cronRunTakes` (ms) is how long a run now lasts: the pinned release answers the trigger only when the run has ended
+  // (web_routers/cron.py _trigger_cron_job_sync), its session listed as active meanwhile, and a second trigger while it
+  // runs is 409 (#1356). `finishCronRuns()` ends every held run now, so a test holds a long run without waiting it out.
+  // `loseCronTriggers` of them close unanswered once the run has started; `silentCronTriggers` of them start no run and
+  // never answer, as an Engine that does not answer; `cronRunsMalformed` answers the run history in a shape it never has.
+  cron:/** @type {Map<string,any[]>} */(new Map()),cronOutcome:/** @type {'ok'|'error'} */('ok'),loseCronCreates:0,loseCronEdits:0,cronRunTakes:0,loseCronTriggers:0,silentCronTriggers:0,cronRunsMalformed:false,
+  cronHeld:/** @type {Set<()=>void>} */(new Set()),finishCronRuns(){ for(const end of [...this.cronHeld]) end(); },
   // What each run now used (#1258), and the job fields a change leaves as they were, as an Engine that did not keep them.
   cronRunsUsed:/** @type {{id:string,profile:string,prompt:string,model:string|null,provider:string|null,skills:string[]}[]} */([]),cronDrops:/** @type {Set<string>} */(new Set()),
   // The Engine's default Kanban board (spec #831): its tasks, links and comments, served on the management listener's
@@ -2309,6 +2320,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // A switch is the profile's own (skills.disabled), on any name, listed or not. The essential skill answers ok but
     // stays on, as the Engine drops it from the disabled list (#180).
     if(skillsPath[1]==='toggle'&&request.method==='PUT') { if(name!=='hermes-agent') settings.skillsOff[body.enabled?'delete':'add'](`${scoped}:${name}`); return send(response,200,{ok:true,name,enabled:body.enabled}); }
+    if(request.method!=='GET'&&(!skillsPath[1]||skillsPath[1]==='content')&&settings.skillTextRefusals.has(name)) {
+     const refused=settings.skillTextRefusals.get(name);
+     return send(response,400,typeof refused==='string'?{detail:refused}:refused);
+    }
     if(!skillsPath[1]&&request.method==='POST') {
      if(found) return send(response,400,{detail:`A skill named '${name}' already exists.`});
      if(!settings.skills.has(scoped)) settings.skills.set(scoped,new Map());
@@ -2580,6 +2595,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // The job's run history, newest first (_list_cron_job_runs_sync): one row per cron session. A session the test marks
     // `active` is a run still going: no end, listed as active (#699).
     if(cronPath[2]==='runs'&&request.method==='GET') {
+     // A run history answered 200 in a shape it never has (`cronRunsMalformed`, #1356).
+     if(settings.cronRunsMalformed) return send(response,200,{runs:'unreadable'});
      const limit=Math.max(1,Math.min(Number(url.searchParams.get('limit')??20),100));
      const runs=[...settings.sessions].filter(([id,found])=>found.profile===owner&&id.startsWith(`cron_${job.id}_`)).map(([id,found])=>({id,source:'cron',started_at:found.started_at??0,ended_at:found.active?null:found.ended_at??found.started_at??0,is_active:found.active===true,title:job.name,profile:owner}))
       .sort((a,b)=>b.started_at-a.started_at).slice(0,Math.min(limit,settings.cronRunsAtMost));
@@ -2609,13 +2626,27 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='POST'&&cronPath[2]==='resume') { Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,paused_reason:null,next_run_at:nextRun()}); return send(response,200,annotated(job,owner)); }
     // A paused job run now is resumed and claimed at once (_trigger_cron_job_sync's force).
     if(request.method==='POST'&&cronPath[2]==='trigger') {
+     if(settings.silentCronTriggers>0) { settings.silentCronTriggers--; return; }
+     if([...settings.sessions].some(([id,found])=>found.active&&id.startsWith(`cron_${job.id}_`))) return send(response,409,{detail:'Job is already running or was claimed by another scheduler'});
      const started=Date.now()/1000;
      // What the run used (#1258): the job's own model, else its profile's; and the Skills it loaded ahead of the prompt.
      settings.cronRunsUsed.push({id:job.id,profile:owner,prompt:job.prompt,model:job.model||settings.profiles.get(owner)?.model||null,provider:job.model?job.provider:settings.profiles.get(owner)?.provider??null,skills:[...(job.skills??[])]});
-     settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,{profile:owner,started_at:started,ended_at:started+0.01,messages:[{role:'user',content:job.prompt,timestamp:started},...(settings.cronOutcome==='ok'?[{role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005}]:[])]});
-     Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
-     toBotChat(job,owner);
-     return send(response,200,annotated(job,owner));
+     const session={profile:owner,started_at:started,ended_at:started+0.01,active:settings.cronRunTakes>0,messages:[{role:'user',content:job.prompt,timestamp:started}]};
+     settings.sessions.set(`cron_${job.id}_${Math.round(started*1000)}`,session);
+     const lose=settings.loseCronTriggers>0; if(lose) settings.loseCronTriggers--;
+     let ended=false; let timer;
+     const end=()=>{
+      if(ended) return;
+      ended=true; settings.cronHeld.delete(end); clearTimeout(timer);
+      Object.assign(session,{active:false,ended_at:Math.max(Date.now()/1000,started+0.01)});
+      if(settings.cronOutcome==='ok') session.messages.push({role:'assistant',content:typeof settings.cronReply==='function'?settings.cronReply(job):settings.cronReply,timestamp:started+0.005});
+      Object.assign(job,{enabled:true,state:'scheduled',paused_at:null,last_run_at:new Date(started*1000).toISOString(),last_status:settings.cronOutcome,last_error:settings.cronOutcome==='error'?'The model did not answer.':null,next_run_at:job.next_run_at||nextRun()});
+      toBotChat(job,owner);
+      // The run goes on whether or not the caller still waits for its answer (run_in_threadpool).
+      if(lose) request.socket.destroy(); else if(!response.destroyed) send(response,200,annotated(job,owner));
+     };
+     if(settings.cronRunTakes>0) { settings.cronHeld.add(end); timer=setTimeout(end,settings.cronRunTakes); return; }
+     return end();
     }
    }
    // The Kanban board's routes (plugins/kanban/dashboard/plugin_api.py, mounted at /api/plugins/kanban), the default
@@ -2938,5 +2969,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  await new Promise(resolve=>server.listen(port,host,resolve));
  await new Promise(resolve=>management.listen(managementPort,host,resolve));
  const shut=listener=>new Promise(resolve=>{listener.close(resolve);listener.closeAllConnections();});
- return {settings,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
+ // The Engine's own sweep of stale sessions (#1470), as one tick of its housekeeping runs it for every served profile
+ // (gateway/run.py _housekeeping_state_db_maintenance, hermes_state_maintenance.py archive_stale_sessions): on a profile
+ // whose config has sessions.auto_archive on, every session not archived whose last activity is older than
+ // sessions.auto_archive_days (3 when unset) gets the archived mark. A test calls it where the Engine's tick would come.
+ const sweepStaleSessions=(now=Date.now()/1000)=>{
+  for(const [name,home] of settings.profiles) {
+   const sessionsConfig=merge(settings.configDefaults?.sessions??{},home.config?.sessions??{});
+   if(sessionsConfig.auto_archive!==true) continue;
+   const cutoff=now-Number(sessionsConfig.auto_archive_days??3)*86400;
+   for(const [id,session] of settings.sessions) {
+    if(session.profile!==name||settings.archivedSessions.has(`${name}:${id}`)) continue;
+    const times=session.messages.map(message=>Number(message.timestamp)).filter(Number.isFinite);
+    if(Math.max(session.started_at??times[0]??0,...times)<cutoff) settings.archivedSessions.add(`${name}:${id}`);
+   }
+  }
+ };
+ return {settings,sweepStaleSessions,address:`http://${host}:${server.address().port}`,managementAddress:`http://${host}:${management.address().port}`,close:async()=>{ try { await payOwed(); } finally { for(const ws of sockets.clients) ws.terminate(); await Promise.all([shut(server),shut(management)]); } }};
 }

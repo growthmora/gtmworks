@@ -13,6 +13,9 @@ const paths = {
  monitor: <><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></>,
  up: <path d="M7 14l5-5 5 5"/>,
  chevronDown: <path d="M6 9l6 6 6-6"/>,
+ // Scroll to bottom, and the phone's list of a Conversation's prompts (#1480; design-reference-conversation: arrowDown, prompts).
+ arrowDown: <><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></>,
+ prompts: <><path d="M5.5 4v16"/><path d="M9.5 7h10M9.5 12h7M9.5 17h9"/></>,
  // The reference's arrow, pointing to the start side; the left-to-right interface takes the other one (FLIP).
  arrow: <><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></>,
  arrowLtr: <><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></>,

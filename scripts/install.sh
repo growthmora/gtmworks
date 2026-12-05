@@ -2050,6 +2050,9 @@ if [ -z "$release_image" ]; then
   # Tests only (#406): CI's install jobs load the one image the `image` job built, under this compose file's own tag,
   # and set this so no job builds the app image again. GTMWORKS_IMAGE_PREBUILT is read here and in work_sandbox_image
   # only; a source install anywhere else builds its images, as it always has.
+  # The Plan board Add-on's image (#1366, ADR 0045) is built from its own folder on every source install, CI's included:
+  # it has no published image yet (ASK-HERMES on the ticket), and a release leaves it out until it has.
+  compose build plan-board
   if [ "${GTMWORKS_IMAGE_PREBUILT:-}" != true ]; then
     compose build web
   else
@@ -2105,8 +2108,9 @@ engine_files=
 # The per-profile copies the update took out are no longer needed: a rollback cannot follow this point.
 drop_stashed_profile_plugins || echo 'The old per-profile plugin copies could not all be removed: remove .gtmworks-plugin under each profile.' >&2
 if [ "$operation" = update ] && [ -z "$release_image" ]; then
-  # auth is recreated when its settings changed (password rules, session length) and must be healthy.
-  compose up -d --no-deps --wait --wait-timeout 300 auth web worker
+  # auth is recreated when its settings changed (password rules, session length) and must be healthy. The Plan board
+  # Add-on (#1366) is made, or recreated from the image this update built, with the app whose gate reaches it.
+  compose up -d --no-deps --wait --wait-timeout 300 auth web worker plan-board
 else
   # A release pins every service by digest: compose recreates each one the release changed and leaves the rest running.
   compose up -d --wait --wait-timeout 300

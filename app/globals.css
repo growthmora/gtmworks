@@ -155,6 +155,7 @@ button.add-card { justify-content:flex-start; border:0; background:transparent; 
 .agent-create-form select { display:block; margin-top:6px; }
 .agent-webhook-form { display:grid; gap:8px; margin-top:20px; }
 .agent-webhook-form button { justify-self:start; }
+.skill-header-hint { margin:0; font-size:var(--gw-fs-xs); color:var(--muted-foreground); }
 .agent-notice { margin-top:16px; }
 .agent-key-row.section-title { margin:0; }
 .agent-row-main { min-width:0; flex:1; }
