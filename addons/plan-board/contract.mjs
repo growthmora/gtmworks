@@ -49,7 +49,7 @@ export const visitorPath=new RegExp(`^/(?:b/${uuid.source.slice(1,-1)}|api/board
 //   type. The gate lists the file on public.plan_board_file_drops under a new id, stores it in the Company's folder, at
 //   most `largestFile`, then passes the request on with no body and the file's id, size and type in `fileHeaders`. The
 //   Add-on takes the file off that list in the transaction that makes its row (`takeFile` in db.mjs); a file it does not
-//   take is deleted (by the gate at once when the Add-on refuses it, else by gtmworks's worker a minute later).
+//   take is deleted (by the gate at once when the Add-on refuses it, else by gtmworks's worker ten minutes later).
 // - An answer of the Add-on that names a file in `fileHeaders.send` is that file: the gate sends it from the Company's
 //   folder in the answer's place, with the type and disposition the Add-on wrote.
 // - A row that names a file, deleted, lists its file on public.plan_board_file_drops in the same transaction, and

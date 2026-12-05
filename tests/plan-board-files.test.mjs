@@ -87,16 +87,36 @@ function fakeDrops(rows=/** @type {{company_id:string,file:string,upload?:boolea
 }
 const one='0b0a0000-0000-4000-8000-000000000001', two='0b0a0000-0000-4000-8000-000000000002';
 
-test('a file sent is listed under a new id before it is stored, and nothing is stored when it cannot be listed', async () => {
+test('a file sent is listed once its body is read whole, then stored under that id; nothing is stored when it cannot be listed, and one too large is never listed', async () => {
  const drops=fakeDrops();
- const id=await listUpload(company,{db:drops.db});
- assert.match(String(id),/^[0-9a-f-]{36}$/);
- assert.deepEqual(drops.rows,[{company_id:company,file:id,upload:true}]);
- const {calls,fetching}=fakeStorage();
- const kept=await storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,id:/** @type {string} */(id)});
- assert.ok(kept&&'id' in kept&&kept.id===id);
- assert.ok(calls[0].url.endsWith(`/${company}/${id}`));
- assert.equal(await listUpload(company,{db:fakeDrops([],{failInsert:true}).db}),null);
+ /** @type {string[]} */
+ const order=[];
+ // A body that arrives slowly: the list is written only after its last part, so no write to storage follows the worker.
+ let sendLast=()=>{};
+ const slow=new ReadableStream({start(controller){ controller.enqueue(new Uint8Array([1])); sendLast=()=>{ order.push('body read'); controller.enqueue(new Uint8Array([2])); controller.close(); }; }});
+ const {calls,fetching}=fakeStorage(()=>{ order.push('stored'); return new Response('{}'); });
+ const storing=storeFile(company,slow,'image/png',{storage,fetching,listing:async()=>{ order.push('listed'); return listUpload(company,{db:drops.db}); }});
+ await new Promise(resolve=>setTimeout(resolve,20));
+ assert.deepEqual(drops.rows,[]);
+ sendLast();
+ const kept=await storing;
+ assert.deepEqual(order,['body read','listed','stored']);
+ assert.ok(kept&&'id' in kept);
+ assert.deepEqual(drops.rows,[{company_id:company,file:kept.id,upload:true}]);
+ assert.ok(calls[0].url.endsWith(`/${company}/${kept.id}`));
+ // The list out of reach: nothing is stored.
+ const none=fakeStorage();
+ assert.equal(await storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching:none.fetching,listing:()=>listUpload(company,{db:fakeDrops([],{failInsert:true}).db})}),null);
+ assert.equal(none.calls.length,0);
+ // Too large: refused before anything is listed.
+ const big=new Uint8Array(4*1024*1024);
+ const unlisted=fakeDrops();
+ assert.deepEqual(await storeFile(company,streamOf(big,big,big),'image/png',{storage,fetching,listing:()=>listUpload(company,{db:unlisted.db})}),{tooLarge:true});
+ assert.deepEqual(unlisted.rows,[]);
+ // A write the storage refused stays listed for the worker.
+ const refused=fakeDrops();
+ assert.equal(await storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching:fakeStorage(()=>new Response('no',{status:500})).fetching,listing:()=>listUpload(company,{db:refused.db})}),null);
+ assert.equal(refused.rows.length,1);
  assert.equal(await listUpload('../other',{db:drops.db}),null);
  assert.equal(await listUpload(company,{db:null}),null);
 });

@@ -171,7 +171,7 @@ function linkOf(value) {
 /**
  * A file the gate stored for the request, taken off the list of files to delete (public.plan_board_file_drops) in the
  * transaction that makes the row naming it (#1375). The gate listed it before storing it; gtmworks's worker deletes one
- * still listed a minute later, and once the worker has taken it, it is gone: the request is refused, and its row is not
+ * still listed ten minutes later, and once the worker has taken it, it is gone: the request is refused, and its row is not
  * made. @param {any} db @param {string} company @param {Stored} stored
  */
 async function takeFile(db,company,stored) {

@@ -13,8 +13,9 @@ insert into storage.buckets(id,name,public,file_size_limit) values ('plan-board'
 -- a file stored for a request is listed before it is stored and taken off the list by the row the Add-on makes for it,
 -- in that row's transaction. So a file no row names is always listed, and a listed file is never named by a row: no
 -- clock and no listing of the bucket decides what goes. The worker deletes what is listed: a deleted row's file at once,
--- a stored file no row took (its request refused, or its answer lost) after a minute, once it is taken, so the Add-on's
--- transaction can no longer take it. Only the server's own key and the Add-on's role, in the Company it acts for, reach
+-- a stored file no row took (its request refused, or its answer lost) after ten minutes, once it is taken, so the
+-- Add-on's transaction can no longer take it. The gate lists a file once it has read it whole, and gives its write to
+-- storage up after a minute, so no write lands after the worker's delete. Only the server's own key and the Add-on's role, in the Company it acts for, reach
 -- the list: a person who could name a file here could have another person's file deleted.
 create table public.plan_board_file_drops (
  company_id uuid not null references public.companies(id) on delete cascade,
@@ -35,12 +36,12 @@ create policy plan_board_file_drops_plan_board on public.plan_board_file_drops f
  using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
 
--- The worker's next files to delete, taken: a deleted row's file, and a stored file no row took within a minute. One
+-- The worker's next files to delete, taken: a deleted row's file, and a stored file no row took within ten minutes. One
 -- taken before whose delete did not finish is taken again.
 create function public.plan_board_files_to_drop() returns table(company_id uuid, file uuid)
 language sql volatile security definer set search_path='' as $$
  update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
- from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '1 minute'
+ from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '10 minutes'
   order by w.asked_at limit 500 for update skip locked) next
  where d.company_id=next.company_id and d.file=next.file
  returning d.company_id,d.file;

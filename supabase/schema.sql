@@ -8160,7 +8160,7 @@ CREATE FUNCTION public.plan_board_files_to_drop() RETURNS TABLE(company_id uuid,
     SET search_path TO ''
     AS $$
  update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
- from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '1 minute'
+ from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '10 minutes'
   order by w.asked_at limit 500 for update skip locked) next
  where d.company_id=next.company_id and d.file=next.file
  returning d.company_id,d.file;

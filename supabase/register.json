@@ -520,7 +520,7 @@
   },
   "Plan board files": {
    "kind": "checks and corrects",
-   "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within a minute (#1375, #1367)."
+   "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367)."
   },
   "Agent key waits": {
    "kind": "pushes to the Engine",

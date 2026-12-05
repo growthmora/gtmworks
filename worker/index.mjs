@@ -97,5 +97,5 @@ await Promise.all([
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
  loop('Held changes',()=>logHeldAgentChanges(db),60000),
  // Plan board files no row names go from the install's storage: a deleted or erased attachment's or sticker's, and one
- // sent that no row took within a minute (#1375, lib/plan-board-files.mjs).
+ // sent that no row took within ten minutes (#1375, lib/plan-board-files.mjs).
  loop('Plan board files',()=>dropForgottenFiles(db),5000)]);
