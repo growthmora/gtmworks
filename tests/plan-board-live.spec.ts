@@ -407,6 +407,9 @@ test('a Plan card\'s description saved by one person reaches another\'s open car
  const other=await signedIn(browser,'manager@example.com');
  try {
   const {board,card}=await boardWith(one.page.request,'Described together',['Ideas']);
+  // What the board's socket brings the second person, so the test knows when a change has reached their page.
+  const brought:string[]=[];
+  other.page.on('websocket',socket=>socket.on('framereceived',message=>{ brought.push(String(message.payload)); }));
   await other.page.goto(`${frame}/c/${card}`);
   const theirs=inside(other.page);
   await expect(theirs.locator('#live')).toHaveText(en.live);
@@ -426,7 +429,8 @@ test('a Plan card\'s description saved by one person reaches another\'s open car
   await other.page.keyboard.press('Control+End');
   await other.page.keyboard.type('\nMine');
   expect((await call(one.page.request,'PATCH',`cards/${card}`,{description:'## Goal\nTheirs'})).status).toBe(200);
-  await expect.poll(()=>theirs.locator('body').evaluate(()=>document.querySelectorAll('[data-card] .badge-description').length),{timeout:second}).toBe(1);
+  await expect.poll(()=>brought.some(payload=>payload.includes('Theirs')),{timeout:second}).toBe(true);
+  await expect(theirs.locator(`#canvas [data-card="${card}"] .badge-description`)).toHaveCount(1);
   await other.page.keyboard.type(' too');
   await expect(text).toHaveValue('## Goal\nMore **sign-ups**\nMine too');
   await expect(text).toBeFocused();

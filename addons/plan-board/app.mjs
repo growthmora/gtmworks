@@ -132,8 +132,13 @@ const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no
 const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 const largestBody=64*1024;
-/** A write's JSON body, at most 64 KiB, or a Refused. @param {import('node:http').IncomingMessage} request @returns {Promise<Record<string,unknown>>} */
-function bodyOf(request) {
+// A Plan card's change may carry its whole description: 16384 characters, each up to six bytes as JSON writes it (#1373).
+const largestCardBody=128*1024;
+/**
+ * A write's JSON body, at most 64 KiB (or `largest`), or a Refused.
+ * @param {import('node:http').IncomingMessage} request @param {number} [largest] @returns {Promise<Record<string,unknown>>}
+ */
+function bodyOf(request,largest=largestBody) {
  return new Promise((resolve,reject)=>{
   if(!/^application\/json\b/i.test(String(request.headers['content-type']??''))) { request.resume(); reject(new Refused(415,'notJson')); return; }
   /** @type {Buffer[]} */
@@ -142,12 +147,12 @@ function bodyOf(request) {
   // Past the limit nothing more is kept and the 413 is answered at once; the rest of the body is read and dropped (Node
   // closes the connection after the answer if too much of it is left), so the caller gets the answer, not a reset.
   request.on('data',(/** @type {Buffer} */ part)=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    size+=part.length;
-   if(size>largestBody) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
+   if(size>largest) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
   });
   request.on('end',()=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    try { const body=JSON.parse(Buffer.concat(parts).toString('utf8')); if(body&&typeof body==='object'&&!Array.isArray(body)) resolve(body); else reject(new Refused(400,'notJson')); }
    catch { reject(new Refused(400,'notJson')); }
   });
@@ -222,7 +227,7 @@ const routes=[
  ['POST',new RegExp(`^/api/lists/${id}/move-cards$`,'i'),async(store,by,[list],request)=>[200,await store.moveAllCards(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/sort$`,'i'),async(store,by,[list],request)=>[200,await store.sortCards(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/archive-cards$`,'i'),async(store,by,[list],request)=>[200,await store.archiveCards(by,list,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request,largestCardBody))]],
  // The open card (#1372): its members, its labels and the board's, and the reminders that came due.
  ['POST',new RegExp(`^/api/cards/${id}/members$`,'i'),async(store,by,[card],request)=>[200,await store.addCardMember(by,card,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/cards/${id}/members/${id}$`,'i'),async(store,by,[card,person])=>[200,await store.removeCardMember(by,card,person)]],

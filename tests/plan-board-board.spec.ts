@@ -383,12 +383,14 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   // The same again writes nothing; one of nothing but spaces is none; one past 16384 characters, or not text, is refused.
   await call(request,'PATCH',`cards/${card.id}`,{description:kept});
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:'x'.repeat(16385)})).body).toEqual({error:'descriptionTooLong'});
+  // Counted in characters, not bytes: one of emoji only is refused for its length, not its size.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{description:'🎉'.repeat(16385)})).body).toEqual({error:'descriptionTooLong'});
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:7})).body).toEqual({error:'descriptionInvalid'});
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:'A',name:'B'})).body).toEqual({error:'oneChange'});
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:' \n\t '})).body.description).toBe('');
   expect((await call(request,'PATCH',`cards/${card.id}`,{description:kept})).body.description).toBe(kept);
-  // An image is a PNG, JPEG, GIF or WebP read from its bytes, whatever it is called; a script dressed as one, an empty
-  // file or one past 10 MiB is refused.
+  // An image is a PNG, JPEG, GIF or WebP read from its bytes, whatever it is called (each type in plan-board-addon.test.mjs);
+  // a script dressed as one, an empty file or one past 10 MiB is refused.
   const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
   expect(await upload(request,card.id,'x.png',svg)).toEqual({status:415,body:{error:'imageOnly'}});
   expect(await upload(request,card.id,'empty.png',Buffer.alloc(0))).toEqual({status:400,body:{error:'fileEmpty'}});
@@ -405,11 +407,15 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
    ['card.file_added',null,{file:gif.body.id,name:'wave.gif',type:'image/gif',size:14}],
   ]);
   for(const entry of entries) expect([entry.person.id,entry.card]).toEqual([reviewer,card.id]);
-  // A list copied takes each card's description, its images copied as the new card's own files and named so in it.
+  // A list copied takes each card's description, its images copied as the new card's own files and named so in it; the
+  // same id in a link to elsewhere is left as written.
+  const linking=`${kept}\n[elsewhere](https://example.com/${image.body.address})`;
+  await call(request,'PATCH',`cards/${card.id}`,{description:linking});
   const copied=(await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).body;
+  await call(request,'PATCH',`cards/${card.id}`,{description:kept});
   const copy=/!\[cover\.png\]\((files\/[0-9a-f-]{36})\)/.exec(copied.cards[0].description)![1];
   expect(copy).not.toBe(image.body.address);
-  expect(copied.cards[0].description).toBe(kept.replace(image.body.address,copy));
+  expect(copied.cards[0].description).toBe(linking.replace(`](${image.body.address})`,`](${copy})`));
   expect(Buffer.from(await (await request.get(`${addon}/${copy}`)).body()).equals(pixel)).toBe(true);
   // A Viewer reads the description and its images, and changes neither.
   read=(await call(viewer.page.request,'GET',`boards/${board}`)).body;

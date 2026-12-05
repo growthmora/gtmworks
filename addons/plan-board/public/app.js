@@ -267,7 +267,7 @@
           const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card : null;
           if (after.copiedFrom && !source) return false;
           // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
-          if (source?.description.includes('](files/')) return false;
+          if (source?.description?.includes('](files/')) return false;
           if (!cardOf(entry.card)) list.cards.push({ start: null, due: null, complete: false, repeat: null, reminder: null, description: '',
             ...(source && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder, description: source.description }),
             members: [...(source?.members ?? [])], labels: [...(source?.labels ?? [])], id: entry.card, list: list.id, name: after.name, position: after.position });
@@ -712,7 +712,7 @@
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const previous = list.cards[index - 1], next = list.cards[index];
         // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, members: [], labels: [] };
+        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [] };
         list.cards.splice(index, 0, card);
         warnPast(list);
         if (at !== 'end') composer.after = card.id;
@@ -1046,9 +1046,9 @@
         switch (piece.kind) {
           case 'text': return piece.text;
           case 'break': return el('br');
-          case 'strong': return el('strong', {}, inline(piece.inline));
-          case 'em': return el('em', {}, inline(piece.inline));
-          case 'del': return el('del', {}, inline(piece.inline));
+          case 'strong': return el('strong', {}, inline(piece.inline, linked));
+          case 'em': return el('em', {}, inline(piece.inline, linked));
+          case 'del': return el('del', {}, inline(piece.inline, linked));
           case 'code': return el('code', { text: piece.text });
           case 'link': return el('a', { href: piece.href, target: '_blank', rel: 'noopener noreferrer' }, inline(piece.inline, true));
           // An image opens whole from its own link, but inside a link, which it is then part of.
@@ -1262,6 +1262,8 @@
         save.disabled = uploading.get(id) > 0;
         const at = area.value.indexOf(waiting);
         if (at === -1) return;
+        // Written where the person is not, it takes nothing of theirs: not the focus, nor what they are typing elsewhere.
+        if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafts.set(id, area.value); return; }
         const caret = [area.selectionStart, area.selectionEnd];
         put(at, at + waiting.length, now);
         const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;

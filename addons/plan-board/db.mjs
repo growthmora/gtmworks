@@ -160,7 +160,8 @@ async function copyFiles(db,from,to,person) {
   copied.set(id,copy.id);
  }
  const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);
- const renamed=description.replace(/files\/([0-9a-f-]{36})/gi,(/** @type {string} */ whole,/** @type {string} */ id)=>copied.has(id.toLowerCase())?`files/${copied.get(id.toLowerCase())}`:whole);
+ // Only an image's own address names a file of the card; the same id in a link elsewhere, or in text, is left as written.
+ const renamed=description.replace(/\]\(files\/([0-9a-f-]{36})\)/gi,(/** @type {string} */ whole,/** @type {string} */ id)=>copied.has(id.toLowerCase())?`](files/${copied.get(id.toLowerCase())})`:whole);
  if(renamed!==description) await db.query('update plan_board.cards set description=$2 where id=$1',[to,renamed]);
 }
 /** A label's name: trimmed, its lines joined, at most 100 characters; it may be empty. @param {unknown} value */

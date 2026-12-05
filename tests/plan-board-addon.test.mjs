@@ -8,6 +8,7 @@ import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
+import { imageType } from '../addons/plan-board/files.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -441,4 +442,15 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  // A visitor's standing never carries a person, and a person's never lacks one.
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-role':'visitor'}))).status,404);
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
+});
+
+test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whatever it is called, and anything else is not one (#1373)',()=>{
+ const bytes=(/** @type {string} */ hex)=>Buffer.from(hex,'hex');
+ assert.equal(imageType(bytes('89504e470d0a1a0a0000000d49484452')),'image/png');
+ assert.equal(imageType(bytes('ffd8ffe000104a464946')),'image/jpeg');
+ assert.equal(imageType(Buffer.from('GIF87a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.from('GIF89a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.concat([Buffer.from('RIFF'),bytes('24000000'),Buffer.from('WEBPVP8 ')])),'image/webp');
+ for(const other of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ','latin1'),bytes('ffd8'),Buffer.alloc(0)])
+  assert.equal(imageType(other),null,other.toString('latin1'));
 });
