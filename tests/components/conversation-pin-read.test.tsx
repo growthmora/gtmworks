@@ -5,6 +5,7 @@ import RecentChats from '@/app/recent-chats';
 import { LanguageProvider } from '@/lib/i18n-client';
 import { markConversations } from '@/app/conversation-archive-actions';
 import { ToastHost } from '@/app/toast';
+import { UnreadTitle } from '@/app/unread-count';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
@@ -21,7 +22,7 @@ const chats = [
  { id: 'cv-mid', title: 'Launch-week emails', at: at(5), unread: true },
  { id: 'cv-old', title: 'Stockist outreach list', at: at(60 * 24 * 5), pinned: true },
 ];
-const draw = (current?: string) => render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><ToastHost/></LanguageProvider>);
+const draw = (current?: string) => render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><UnreadTitle/><ToastHost/></LanguageProvider>);
 const mark = vi.mocked(markConversations);
 beforeEach(() => { mark.mockClear(); document.title = 'gtmworks'; });
 
@@ -43,7 +44,7 @@ test('the open Conversation is never unread, its own menu cannot mark it unread,
  await screen.getByRole('button', { name: 'More: Ad copy for the March sale' }).click();
  const here = screen.getByRole('menuitem', { name: /Mark as unread/ });
  await expect.element(here).toHaveAttribute('aria-disabled', 'true');
- expect(here.element().textContent).toContain('This is the Conversation you are in');
+ expect(here.element().textContent).toContain('This is the conversation you are in');
 });
 
 test('Pin, Mark as unread and Mark all as read change the list at once, each with Undo', async () => {

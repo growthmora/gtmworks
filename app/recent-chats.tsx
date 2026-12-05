@@ -9,7 +9,7 @@ import { groupRecents, matchChats, recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
-import { publishUnread, UnreadTitle } from './unread-count';
+import { publishUnread } from './unread-count';
 import { useSidebarQuery } from './sidebar-search';
 import { MoreMenu } from './more-menu';
 import { useConversationArchive } from './conversation-archive';
@@ -59,6 +59,8 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; return {...chat,pinned:held?.pinned??!!chat.pinned,unread:chat.id!==current&&(held?.unread??!!chat.unread)}; });
  const unread=chats?chats.filter(chat=>chat.unread):[];
  useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
+ // A list that is no longer drawn (another Company's page) counts nothing.
+ useEffect(()=>()=>publishUnread(0),[]);
  // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read.
  const opened=useRef<string|undefined>(undefined);
  useEffect(()=>{
@@ -101,7 +103,7 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A pinned one is timed by
  // its own day.
  const time=(value:string,day:string)=>{ const shownDay=day==='pinned'?recentDay(value,now):day; return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
- return <>{head}<UnreadTitle/>{groupRecents(shown,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
+ return <>{head}{groupRecents(shown,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
   <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
   <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=>{ const here=chat.id===current; return <li key={chat.id} className="thread-row">
    <Link className={`sb-item thread-item${chat.unread?' is-unread':''}`} href={`/c/${slug}/conversations/${chat.id}`} aria-current={here?'true':undefined} title={chat.title}>

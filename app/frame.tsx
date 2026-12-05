@@ -8,7 +8,7 @@ import { opensPage, pageShown } from '@/lib/page-fade';
 import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { sections } from '@/lib/navigation';
-import { useUnreadCount } from './unread-count';
+import { UnreadTitle, useUnreadCount } from './unread-count';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -82,6 +82,8 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  const opening=target&&late===target?target.slice(company!.length):null;
  const value=useMemo(()=>({open,setOpen,covered,menu,opening}),[open,covered,opening]);
  return <div className={`gw app-layout bg-background${isChat?' is-chat':''}`}>
+  {/* The page's title counts the unread Conversations (#1479, G67), whatever the list shows. */}
+  <UnreadTitle/>
   <aside ref={drawer} id="sidebar" className={`sidebar${open?' is-open':''}`} aria-label={t('mainMenu')} role={covered?'dialog':undefined} aria-modal={covered||undefined}>{sidebar}</aside>
   <div className="scrim" hidden={!open} onClick={()=>setOpen(false)}/>
   <div ref={shell} className="shell"><DrawerContext value={value}>{children}</DrawerContext></div>
