@@ -434,7 +434,8 @@
     const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly'].includes(error?.reason) ? error.reason : 'saveFailed');
     // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
     // choice until it is answered, and a refused one goes back to what the server said.
-    // A members read that set out before a change was saved does not draw the visibility it read (visibilityTurn).
+    // A members read that set out before a change was answered does not draw the visibility it read: a change starts a
+    // new turn when it is sent and another when it is answered (visibilityTurn).
     let visibility = boardPage.dataset.visibility, savingVisibility = false, visibilityTurn = 0;
     /** The Share dialog's read: members, the asker's standing, and for an Admin the link and the requests. */
     let people = null, shareOpen = false, visibilityOpen = false, found = [], foundFor = '', typed = '', inviteRole = 'member', tab = 'members', shareSaid = '';
@@ -466,7 +467,7 @@
       if (one === was) return;
       try { visibility = (await api('PATCH', `boards/${boardId}`, { visibility: one })).visibility ?? one; }
       catch (error) { visibility = was; say(refusal(error)); }
-      finally { savingVisibility = false; drawVisibility(); }
+      finally { savingVisibility = false; visibilityTurn++; drawVisibility(); }
     }
 
     const shareButton = el('button', { type: 'button', class: 'share-button primary', id: 'share-button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'share', text: t('share'),
