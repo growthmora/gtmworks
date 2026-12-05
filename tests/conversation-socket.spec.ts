@@ -109,6 +109,26 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  for(const tab of [again,second,before]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
 
+test('a tab that opens while the first message\'s session is being made reads no message yet, then follows the Turn live',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ // The Engine is slow to make the session: the row names the one gtmworks chose, which the Engine does not hold yet.
+ let made=()=>{}; fake.settings.chat.beforeCreate=new Promise(resolve=>{ made=()=>resolve(undefined); });
+ await send(page,working);
+ await expect.poll(()=>storedOf(conversation),{timeout:20000}).toMatch(/^gtmworks-/);
+ const other=await context.newPage();
+ const first=other.waitForResponse(response=>response.url().includes('intent=read'),{timeout:20000});
+ await open(other,conversation);
+ expect(await (await first).json()).toEqual({state:'none'});
+ made();
+ await expect(other.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ await expect(other.locator('[data-outcome=unread]')).toHaveCount(0);
+ allow(storedOf(conversation));
+ for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
+});
+
 test('a message sent while a Turn runs is queued by the Engine and runs after it',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

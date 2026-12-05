@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -48,6 +48,19 @@ test('a message is a Turn on the socket: its Steps and its reply are the Convers
  assert.deepEqual(fake.settings.sessions.get(opened.session).messages.filter(row=>row.role!=='tool').map(row=>`${row.role} ${row.content}`),
   ['user CALL skills_list {}\nREPLY Hi from the socket.','assistant ','assistant Hi from the socket.']);
  assert.equal(fake.settings.runs.filter(run=>run.session===opened.session).length,0);
+});
+
+test('while the Engine makes a Conversation\'s session it is held as opening, then by the Engine\'s own id',async()=>{
+ const conversation=randomUUID();
+ assert.equal(heldSession(conversation),null,'none before it is opened');
+ let made=()=>{}; fake.settings.chat.beforeCreate=new Promise(resolve=>{ made=()=>resolve(undefined); });
+ const opening=openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ await until(()=>heldSession(conversation),'the open to begin');
+ assert.deepEqual(heldSession(conversation),{opening:true});
+ made();
+ const opened=await opening;
+ assert.equal(opened.state,'open');
+ assert.deepEqual(heldSession(conversation),{session:opened.session});
 });
 
 test('a session a Run made is resumed, not made again, and takes its next Turn on the socket',async()=>{
