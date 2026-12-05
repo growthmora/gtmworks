@@ -304,16 +304,17 @@ test('a Conversation whose last message is the person\'s, with no Run open, says
 
 test('Try again reads past a page of tool calls with no reply, and answers the message once',async({page})=>{
  test.setTimeout(180000);
- // A Turn that failed after more than a page of calls: the newest page has nothing to draw, and Try again's check has to
- // read the page before it to find the person's message (#980).
+ // A Turn that failed after more than a page of calls: the newest page draws it as cut off (#1408), and Try again's check
+ // has to read past it and the pages of calls to find the person's message (#980).
  const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
  const messages:Record<string,unknown>[]=[{role:'user',content:'Plan the quarter',timestamp:1}];
  for(let n=0;n<60;n++) messages.push(
   {role:'assistant',content:'',tool_calls:[call(`call_${n}`)],timestamp:2+n*2},
   {role:'tool',tool_call_id:`call_${n}`,tool_name:'web_search',content:'{"results":[]}',timestamp:3+n*2});
  await openConversation(page,messages);
- const line=page.locator('[data-outcome=no-reply]');
- await expect(line).toHaveText(/No reply/,{timeout:20000});
+ const line=page.locator('[data-outcome=cut]');
+ await expect(line).toHaveText(/Cut off\./,{timeout:20000});
+ await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
  await line.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the quarter/,{timeout:30000});
  expect(runsOf('Plan the quarter')).toBe(1);

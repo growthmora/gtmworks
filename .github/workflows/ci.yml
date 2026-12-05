@@ -1,6 +1,7 @@
 # CI (#76). Which check proves what, and when it runs (on a pull request, in the merge queue, on a push to main, on a
 # manual run), is described in one place: docs/testing.md, "What runs when" (#1222). This file sets it, and sets its
-# numbers (each job's time limit beside the run it was measured on, the shard count), which no document copies.
+# numbers (the shard count, the limit of a job outside the full check), which no document copies. No job of the full
+# check has a time limit of its own (#1558): a slow job is never cancelled.
 name: CI
 
 on:
@@ -30,8 +31,6 @@ concurrency:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    # 0.2 min measured on run 44636876755: 3 min is 1.5 times it, floored at 3 (#410).
-    timeout-minutes: 3
     permissions:
       contents: read
       actions: read
@@ -96,9 +95,6 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # 2.7 min measured on run 44636876755 (#410); 4.4 min on run 45665003628 and cancelled at 5.2 min on run 45626470767
-    # (#755), as the suite grew: 7 min is 1.5 times 4.4, rounded up.
-    timeout-minutes: 7
     permissions:
       contents: read
     env:
@@ -229,8 +225,6 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.database != 'false') }}
     runs-on: ubuntu-latest
-    # 2.1 min measured on run 44636876755: 4 min is 1.5 times it, rounded up (#410).
-    timeout-minutes: 4
     permissions:
       contents: read
     steps:
@@ -354,8 +348,7 @@ jobs:
     runs-on: ubuntu-latest
     # 3.4 min measured on run 44726291691 with a warm work-sandbox layer cache (#392), and 6.5 min on run 44735657345
     # when that cache was cold and the whole sandbox image was exported to it (#393); 9.9 min on run 45664486098, where
-    # spec #710 changed sandbox/ and the work sandbox image was built again (#755): 12 min is 1.5 times it, capped at 12.
-    timeout-minutes: 12
+    # spec #710 changed sandbox/ and the work sandbox image was built again (#755).
     permissions:
       contents: read
     # The work sandbox image's cache key, which every install area restores it under (#608).
@@ -461,13 +454,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    # 10.0 min measured for the slowest of the seven shards on run 45088411177 (#653): 12 min is 1.5 times it, capped at
-    # 12 (#410). Spec #710's Screen tests took three of seven past it (run 45654432600), so the suite runs as eight. Eight
+    # Why ten shards: 10.0 min measured for the slowest of seven on run 45088411177 (#653). Spec #710's Screen tests took
+    # three of seven past 12 min (run 45654432600), so the suite ran as eight. Eight
     # still reached 11.6 min (run 45664486098) and 12.3 min refreshed (run 45673930434): a shard spends about 4 min
     # before its first test, and one file's minutes vary by half between runs (engine-conversation.spec.ts 859 to 1340
     # s), so the suite runs as ten (#755), split from the mean of runs 45664486098, 45668614439, 45673930434 and
     # 45678780051, the first run of ten, whose slowest shard took 10.1 min.
-    timeout-minutes: 12
     permissions:
       contents: read
     steps:
@@ -639,9 +631,6 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
-    # 5 min estimated for one lane's stack, one build and the one test; 8 min is 1.5 times that, and the first run that
-    # starts this job says the real minutes (#421, #410).
-    timeout-minutes: 8
     permissions:
       contents: read
     steps:
@@ -729,9 +718,7 @@ jobs:
     needs: [changes]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.integration != 'false') }}
     runs-on: ubuntu-latest
-    # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches): 6 min is 1.5 times it,
-    # rounded up (#410).
-    timeout-minutes: 6
+    # 3.4 min measured on run 46774449606, its first (warm dependency, browser and image caches).
     permissions:
       contents: read
     steps:
@@ -846,8 +833,7 @@ jobs:
       matrix:
         area: [first-install, companies, agents, agents-sandbox, backup, backup-engines, proxy, rollback, update, previous-archive, release-update, main-mark-update, sandbox-update, staged-update, sandbox-rollback, sizes, engines-update, one-line, updater]
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
-    # 11.3 min for backup, run 44897434186): 12 min is 1.5 times it, capped at 12 (#410).
-    timeout-minutes: 12
+    # 11.3 min for backup, run 44897434186).
     permissions:
       contents: read
     steps:
@@ -931,8 +917,6 @@ jobs:
     needs: [changes, fast, image, database, integration, chat-open, cloud-verify, install]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    # 0.1 min measured on run 44636876755: 3 min is 1.5 times it, floored at 3 (#410).
-    timeout-minutes: 3
     permissions:
       contents: read
     steps:
