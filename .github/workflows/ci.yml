@@ -473,6 +473,8 @@ jobs:
           sudo sysctl -w net.ipv4.ip_local_reserved_ports="$(node scripts/ci-runner.mjs reserved-ports)"
           sysctl net.ipv4.ip_local_reserved_ports
           node scripts/ci-runner.mjs holders
+          # TEMPORARY (#1621 evidence): every socket at the reservation, removed before the pull request is ready.
+          sudo ss -Htanpu || true
       - uses: actions/setup-node@v4
         id: node
         with:
