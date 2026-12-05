@@ -1314,12 +1314,12 @@ case "$*" in
   *'agents shape'*) echo new;; *'new profile agents'*) echo 0;;
   *'moved main agents'*) echo 0;; *'moved main companies'*) echo;;
   *'exec -T plan-board node'*) echo 0.1.0;;
-  *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s' "$WAITING";; *update*) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
+  *' -v addon='*) sql=$(cat); case "$sql" in *"'waiting'"*) printf '%s\n' "$sql" >> "$ADDON_SQL.asked"; printf '%s' "$WAITING";; *update*) printf '%s\n' "$sql" >> "$ADDON_SQL";; esac;;
   *'exec -T db psql'*) cat > /dev/null;;
 esac
 `,{mode:0o755});
  const run=waiting=>{
-  for(const file of ['commands','addon.sql']) rmSync(join(directory,file),{force:true});
+  for(const file of ['commands','addon.sql','addon.sql.asked']) rmSync(join(directory,file),{force:true});
   const result=spawnSync('sh',['scripts/install.sh'],{cwd:directory,encoding:'utf8',env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,
    COMMANDS:join(directory,'commands'),ADDON_SQL:join(directory,'addon.sql'),WAITING:waiting,ENGINE_KEY:'a1'.repeat(32)}});
   assert.equal(result.status,0,result.stderr);
@@ -1333,6 +1333,9 @@ esac
  assert.match(waited.commands,/up -d --no-deps --wait --wait-timeout 300 plan-board/);
  assert.match(waited.sql,/set version=:'version' where[\s\S]*set state='done', changed_at=now\(\) where addon=:'addon' and state in \('requested','failed'\)/,'the request, or a failed one, is marked done with the version that runs');
  assert.match(waited.result.stdout,/The plan-board Add-on runs, version 0\.1\.0\./);
+ // What counts as waiting: a request, or a failed one to try again, for a Company that has the Add-on on; nothing else.
+ const asked=readFileSync(join(directory,'addon.sql.asked'),'utf8').replace(/\s+/g,' ');
+ assert.match(asked,/from public\.install_addons where addon=:'addon' and state in \('requested','failed'\) and exists \(select 1 from public\.company_addons where addon=:'addon' and turned_on\)/);
 });
 
 // #981: an update applies its migrations while the previous release's app and worker keep reading, and a query locking
