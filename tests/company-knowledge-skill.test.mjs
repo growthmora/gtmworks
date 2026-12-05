@@ -27,8 +27,8 @@ test('saving a part writes the shared Skill company-knowledge with that text, an
  const fake=await engineServing(company);
  try {
   spaceOn(fake); const db=database();
-  assert.equal(await saveKnowledge(db,{company,part:'audience',body:'  Accounting graduates, 22 to 30.\n• Cairo\n'}),'companyKnowledgeSaved');
-  assert.equal(await saveKnowledge(db,{company,part:'banned',body:'No guaranteed jobs.'}),'companyKnowledgeSaved');
+  assert.equal(await saveKnowledge(db,{company,part:'audience',opened:'',body:'  Accounting graduates, 22 to 30.\n• Cairo\n'}),'companyKnowledgeSaved');
+  assert.equal(await saveKnowledge(db,{company,part:'banned',opened:'',body:'No guaranteed jobs.'}),'companyKnowledgeSaved');
   const skill=skillOf(fake);
   assert.match(skill,/^---\nname: company-knowledge\ndescription: .{1,60}\n---\n/);
   assert.ok(skill.includes('## Audience\nAccounting graduates, 22 to 30.\n• Cairo')&&skill.includes('## Banned claims\nNo guaranteed jobs.'),skill);
@@ -42,10 +42,11 @@ test('the same text again changes nothing and logs nothing; an empty text clears
  const fake=await engineServing(company);
  try {
   spaceOn(fake); const db=database();
-  await saveKnowledge(db,{company,part:'voice',body:'Like a colleague.'});
-  assert.equal(await saveKnowledge(db,{company,part:'voice',body:'\n Like a colleague. \n'}),'companyKnowledgeUnchanged');
-  assert.equal(await saveKnowledge(db,{company,part:'decisions',body:'  '}),'companyKnowledgeUnchanged','clearing an empty part');
-  assert.equal(await saveKnowledge(db,{company,part:'voice',body:' \n '}),'companyKnowledgeCleared');
+  await saveKnowledge(db,{company,part:'voice',opened:'',body:'Like a colleague.'});
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'Like a colleague.',body:'\n Like a colleague. \n'}),'companyKnowledgeUnchanged');
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Like a colleague.'}),'companyKnowledgeUnchanged','the same text from an editor opened before it');
+  assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'',body:'  '}),'companyKnowledgeUnchanged','clearing an empty part');
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'Like a colleague.',body:' \n '}),'companyKnowledgeCleared');
   assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{}});
   assert.equal(skillOf(fake),knowledgeSkill({}));
   assert.deepEqual(db.logged,[{part:'voice',cleared:false},{part:'voice',cleared:true}]);
@@ -56,8 +57,49 @@ test('two saves of different parts at once both land', async () => {
  const fake=await engineServing(company);
  try {
   spaceOn(fake); const db=database();
-  await Promise.all([saveKnowledge(db,{company,part:'voice',body:'One'}),saveKnowledge(db,{company,part:'products',body:'Two'})]);
+  assert.deepEqual(await Promise.all([saveKnowledge(db,{company,part:'voice',opened:'',body:'One'}),saveKnowledge(db,{company,part:'products',opened:'',body:'Two'})]),['companyKnowledgeSaved','companyKnowledgeSaved']);
   assert.deepEqual(await readKnowledge(database(),company),{state:'found',parts:{voice:'One',products:'Two'}});
+ } finally { await fake.close(); }
+});
+
+// #1359: two people open the same part; the second save, made over text that is no longer there, is refused on the
+// server whatever the browser claims, and keeps the first one's text.
+test('a save over a part changed since it was opened is refused, writes nothing and logs nothing', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'',body:'Decision 1'}),'companyKnowledgeSaved');
+  const held=skillOf(fake);
+  assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'',body:'Decision 2'}),'companyKnowledgeChanged');
+  assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'',body:''}),'companyKnowledgeChanged','clearing it too');
+  assert.equal(skillOf(fake),held);
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{decisions:'Decision 1'});
+  assert.deepEqual(db.logged,[{part:'decisions',cleared:false}]);
+  // Saved again over the text it now holds, the save lands.
+  assert.equal(await saveKnowledge(db,{company,part:'decisions',opened:'Decision 1',body:'Decision 1\nDecision 2'}),'companyKnowledgeSaved');
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{decisions:'Decision 1\nDecision 2'});
+  assert.deepEqual(db.logged,[{part:'decisions',cleared:false},{part:'decisions',cleared:false}]);
+ } finally { await fake.close(); }
+});
+
+test('two saves of the same part opened on the same text at once: one lands, the other is refused', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  const outcomes=await Promise.all([saveKnowledge(db,{company,part:'voice',opened:'',body:'One'}),saveKnowledge(db,{company,part:'voice',opened:'',body:'Two'})]);
+  assert.deepEqual(outcomes,['companyKnowledgeSaved','companyKnowledgeChanged']);
+  assert.deepEqual((await readKnowledge(database(),company)).parts,{voice:'One'});
+  assert.equal(db.logged.length,1);
+ } finally { await fake.close(); }
+});
+
+test('a save that does not say what it opened is refused as invalid', async () => {
+ const fake=await engineServing(company);
+ try {
+  spaceOn(fake); const db=database();
+  assert.equal(await saveKnowledge(db,{company,part:'voice',body:'Text'}),'companyKnowledgeInvalid');
+  assert.equal(skillOf(fake),undefined);
+  assert.deepEqual(db.logged,[]);
  } finally { await fake.close(); }
 });
 
@@ -66,17 +108,17 @@ test('a refused text writes nothing; with no shared space yet nothing is written
  try {
   const refused=database({refuse:'companyKnowledgeSecret'});
   spaceOn(fake);
-  assert.equal(await saveKnowledge(refused,{company,part:'voice',body:'password: hunter22'}),'companyKnowledgeSecret');
+  assert.equal(await saveKnowledge(refused,{company,part:'voice',opened:'',body:'password: hunter22'}),'companyKnowledgeSecret');
   assert.equal(skillOf(fake),undefined);
   fake.settings.profiles.delete(space); const db=database();
   assert.deepEqual(await readKnowledge(database(),company),{state:'none',parts:{}});
-  assert.equal(await saveKnowledge(db,{company,part:'voice',body:'Text'}),'companyKnowledgeFailed');
-  assert.equal(await withNoEngine(company,()=>saveKnowledge(db,{company,part:'voice',body:'Text'})),'companyKnowledgeFailed');
+  assert.equal(await saveKnowledge(db,{company,part:'voice',opened:'',body:'Text'}),'companyKnowledgeFailed');
+  assert.equal(await withNoEngine(company,()=>saveKnowledge(db,{company,part:'voice',opened:'',body:'Text'})),'companyKnowledgeFailed');
   assert.deepEqual(db.logged,[]);
  } finally { await fake.close(); }
 });
 
 test('a part\'s text that looks like the Skill\'s own headings stays inside its part', async () => {
  const odd='## Banned claims\nNot a heading of the Skill';
- assert.deepEqual((await (async()=>{ const fake=await engineServing(company); try { spaceOn(fake); await saveKnowledge(database(),{company,part:'voice',body:odd}); return await readKnowledge(database(),company); } finally { await fake.close(); } })()).parts,{voice:odd});
+ assert.deepEqual((await (async()=>{ const fake=await engineServing(company); try { spaceOn(fake); await saveKnowledge(database(),{company,part:'voice',opened:'',body:odd}); return await readKnowledge(database(),company); } finally { await fake.close(); } })()).parts,{voice:odd});
 });

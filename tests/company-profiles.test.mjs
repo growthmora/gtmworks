@@ -587,7 +587,7 @@ test('the install job proves profiles per company on the pinned release, after t
  assert.match(script,/assert\.deepEqual\(after,\[true,false\]\)/);
  // #122, #344, #929: the Owner writes the first company's knowledge; it reaches the first company's Agents only, locked
  // against their edits.
- assert.match(script,/saveKnowledge\(personOf\(first\),\{company:first\.company,part:'voice',body:lesson\}\)/);
+ assert.match(script,/saveKnowledge\(personOf\(first\),\{company:first\.company,part:'voice',opened:'',body:lesson\}\)/);
  assert.match(script,/assert\.deepEqual\(lessons,\[true,true,false,false\]\)/);
  assert.match(script,/assert\.equal\(await skill\(firstEngine,spaceOf\(first\)\),written,'company-knowledge is unchanged'\)/);
  // #126: four Agents in two Companies, each on its own profile, and the marker reaches only the first Company's main Agent.

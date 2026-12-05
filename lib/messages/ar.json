@@ -779,6 +779,7 @@
   "companyKnowledgeSaved": "«{0}» اتحفظت. كل الوكلاء هيقروا النسخة الجديدة من الشغلانة الجاية.",
   "companyKnowledgeCleared": "«{0}» بقت فاضية. من الشغلانة الجاية، الوكلاء مش هيقروها.",
   "companyKnowledgeUnchanged": "مفيش تغيير.",
+  "companyKnowledgeChanged": "حد غيّر الصفحة دي وانت بتعدّل. كلامك لسه هنا، والصفحة زي ما هي دلوقتي تحتها: بص عليها وبعدين احفظ تاني.",
   "companyKnowledgeNotAllowed": "الأدمن أو المدير بس اللي يقدر يعدّل معرفة الشركة.",
   "companyKnowledgeInvalid": "ملقيناش الصفحة دي. حدّث الصفحة وجرّب تاني.",
   "companyKnowledgeTooLong": "الصفحة دي أطول من اللازم. اختصرها وجرّب تاني.",
