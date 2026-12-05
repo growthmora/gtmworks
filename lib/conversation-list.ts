@@ -111,9 +111,10 @@ async function profileSessions(company:string,profile:string,on:Profile|null,wan
 type RunKept={waiting:boolean,at:number,asked:number,reading:boolean};
 const runMemory=((globalThis as {[key:symbol]:unknown})[Symbol.for('gtmworks.runWaits')]??=new Map<string,RunKept>()) as Map<string,RunKept>;
 const runFreshFor=5000, runForgetAfter=10*60*1000;
+// Forgets the Runs nobody has asked about for a while, once per list read.
+function forgetOldRuns(now:number) { for(const [held,kept] of runMemory) if(now-kept.asked>runForgetAfter) runMemory.delete(held); }
 function runWaits(company:string,run:string,on:Profile|null,now:number):boolean {
  const key=`${company}:${run}`;
- for(const [held,kept] of runMemory) if(now-kept.asked>runForgetAfter) runMemory.delete(held);
  let kept=runMemory.get(key);
  if(!kept) { kept={waiting:false,at:0,asked:now,reading:false}; runMemory.set(key,kept); }
  kept.asked=now;
@@ -202,6 +203,7 @@ export async function personConversations(db:Database,company:string,t:Translate
   return kept.complete&&(kept.wanted.get(row.hermes_session_id)??Infinity)<=kept.began&&(kept.gone||kept.missing.has(row.hermes_session_id)&&now-Date.parse(row.created_at)>=youngFor);
  };
  const shown=rows.filter(row=>!goneOf(row));
+ if(waits) forgetOldRuns(now);
  // A Conversation whose session the Engine has not made yet, or whose Agent's sessions could not be read, is drawn from
  // its row: its Agent's name and its last message's time. The archived mark is the session's alone (#1098): such a
  // Conversation is drawn as not archived until its Engine says otherwise.

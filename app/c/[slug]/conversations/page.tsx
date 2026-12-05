@@ -7,6 +7,7 @@ import { companyReader } from '@/lib/company-reader';
 import Page from '@/app/page-frame';
 import { conversationCounts, conversationPage, type ConversationTab } from '@/lib/all-conversations';
 import AllConversations from './all-conversations';
+import { conversationListPage } from '@/app/all-conversations-actions';
 
 // All conversations (#673; design-reference-card: renderConvos): every Conversation of the signed-in person in this
 // Company, newest message first, Current, Archived (?tab=archived) or both (?tab=both, #1495), a page at a time, filtered
@@ -24,6 +25,6 @@ export default async function AllConversationsPage({params,searchParams}:{params
   conversationCounts(db,company.id,t,language),
  ]);
  return <Page title={t('allConversations')}>
-  <main className="board-view board-view--page all-convos h-full"><AllConversations key={tab} slug={slug} company={company.id} person={user.id} tab={tab} counts={counts} first={first}/></main>
+  <main className="board-view board-view--page all-convos h-full"><AllConversations key={tab} slug={slug} company={company.id} person={user.id} tab={tab} counts={counts} first={first} conversationListPage={conversationListPage}/></main>
  </Page>;
 }

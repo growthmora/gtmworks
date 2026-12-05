@@ -125,10 +125,12 @@
 @media (max-width: 767px) {
   .gw .all-convos .lchips { margin-inline: var(--s4); }
   /* 44px touch targets on a phone, and a panel no wider than the screen. */
-  .gw .all-convos .ltool { height: 36px; }
-  .gw .all-convos .ltool { position: relative; }
+  .gw .all-convos .ltool { position: relative; height: 36px; }
   .gw .all-convos .ltool::before { content: ""; position: absolute; inset: -4px 0; }
   .gw .all-convos .fopt, .gw .all-convos .lpop--sort .menu__item { min-height: 44px; }
   .gw .all-convos .lpop--filter, .gw .all-convos .lpop--sort { position: fixed; top: auto; bottom: 8px; inset-inline: 8px; width: auto; max-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) { .gw .all-convos .lpop--filter { animation: none; } }
+/* Both's archived part (#1495; design-reference-conversation: "Show: Both adds the archived Conversations in their own
+   section, Archived, at the end"): its label as the board's column labels are set. */
+.gw .all-convos .cv-part { margin: var(--s2) 0 0; padding-inline-start: 4px; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1.5; color: var(--gw-text-3); }

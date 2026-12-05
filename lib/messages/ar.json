@@ -2071,7 +2071,7 @@
   "conversationsShownOf": "ظاهر {0} من {1}",
   "conversationsRemoveFilter": "شيل فلتر {0}",
   "conversationsRemoveShowing": "شيل «{0}» · هيظهر {1}",
-  "conversationsFilterNoMatch": "مفيش محادثة على الفلاتر دي",
+  "conversationsFilterNoMatch": "مفيش محادثة على {0}",
   "conversationsSort": "رتّب المحادثات",
   "conversationsSortBy": "رتّب حسب",
   "conversationsSortNamed": "الترتيب: {0}",

@@ -1,20 +1,21 @@
 'use client';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { counted, localeFor } from '@/lib/i18n.mjs';
 import { recentDay } from '@/lib/sidebar.mjs';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
-import { conversationListPage } from '@/app/all-conversations-actions';
 import { toast } from '@/app/toast';
 import { useConversationArchive, type ArchivedChat } from '@/app/conversation-archive';
 import { useConversationDelete } from '@/app/conversation-delete';
 import { MoreMenu } from '@/app/more-menu';
-import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, type ListFilters } from '@/app/conversation-list-tools';
+import { FilterChips, FilterEmpty, ListFilter, ListSort, filtersOn, noFilters, statusWords, useNumber, type ListFilters } from '@/app/conversation-list-tools';
 import { conversationSorts, type ConversationSort } from '@/lib/conversation-filter.mjs';
-import type { ConversationCounts, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
+import type { ConversationAsked, ConversationCounts, ConversationCursor, ConversationPage, ConversationTab, ListedChat } from '@/lib/all-conversations';
+// A page of the list as the server action reads it (app/all-conversations-actions.ts conversationListPage), handed in by the
+// page so this module imports no server code.
+export type ListPageReader=(company:string,tab:ConversationTab,asked:ConversationAsked,after:ConversationCursor|null)=>Promise<ConversationPage|null>;
 
 const subscribe=()=>()=>{};
 // A search asks the database once typing pauses.
@@ -26,7 +27,9 @@ const storedSort=(person:string):ConversationSort|null=>{
  try { const kept=window.localStorage.getItem(sortKey(person)); return conversationSorts.includes(kept as ConversationSort)?kept as ConversationSort:null; } catch { return null; }
 };
 const keepSort=(person:string,sort:ConversationSort)=>{ try { window.localStorage.setItem(sortKey(person),sort); } catch {} };
-type Asked={filters:ListFilters,sort:ConversationSort,q:string};
+// What the person asks the list for: which Conversations (Show), the filters, the order and the search.
+type Asked={show:ConversationTab,filters:ListFilters,sort:ConversationSort,q:string};
+const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
 
 // design-reference-card: renderConvos. The toolbar's Current, Archived and Both lists with their counts, the search behind
 // its icon, Filter and the order (#1495; design-reference-conversation/7-conversations-list.html), and the rows: the
@@ -35,11 +38,10 @@ type Asked={filters:ListFilters,sort:ConversationSort,q:string};
 // order ask the server, so they read every Conversation, not only the rows shown. A Conversation of the reader's own is
 // archived from its row, or several at once by selecting them, with Undo, and restored from the Archived list (#674);
 // its row's menu exports it and deletes it (#1261). Every row is a Conversation: Channels left (#923).
-export default function AllConversations({slug,company,person,tab,counts,first}:{slug:string,company:string,person:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null}) {
+export default function AllConversations({slug,company,person,tab,counts,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null,conversationListPage:ListPageReader}) {
  const {t,language}=useI18n();
- const router=useRouter();
  const [page,setPage]=useState<ConversationPage|null>(first);
- const [asked,setAsked]=useState<Asked>({filters:noFilters,sort:'updated',q:''});
+ const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
  const [shownFor,setShownFor]=useState<Asked>(asked);
@@ -48,29 +50,28 @@ export default function AllConversations({slug,company,person,tab,counts,first}:
  const ask=useRef(0);
  const field=useRef<HTMLInputElement>(null);
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
- const archived=tab==='archived', both=tab==='both';
  useEffect(()=>{ if(searching) field.current?.focus(); },[searching]);
  // An empty search closes when it loses the keyboard; while a press is down it closes once the press ends, so the
  // toolbar does not move under it (on a phone it wraps) and the chip or button pressed gets its click.
- const pressing=useRef(false);
+ const pressing=useRef(false), leaving=useRef(false);
  useEffect(()=>{
-  const down=()=>{ pressing.current=true; }, up=()=>{ pressing.current=false; };
+  const down=()=>{ pressing.current=true; };
+  const up=()=>{ pressing.current=false; if(!leaving.current) return; leaving.current=false;
+   window.setTimeout(()=>{ if(document.activeElement!==field.current) setSearching(false); },0); };
   document.addEventListener('pointerdown',down,true); document.addEventListener('pointerup',up,true); document.addEventListener('pointercancel',up,true);
   return ()=>{ document.removeEventListener('pointerdown',down,true); document.removeEventListener('pointerup',up,true); document.removeEventListener('pointercancel',up,true); };
  },[]);
  const leaveSearch=()=>{
   if(asked.q) return;
-  if(!pressing.current) { setSearching(false); return; }
-  window.addEventListener('pointerup',()=>window.setTimeout(()=>{ if(document.activeElement!==field.current) setSearching(false); },0),{once:true});
+  if(pressing.current) leaving.current=true; else setSearching(false);
  };
- const choicesOf=(next:Asked)=>({...next.filters,sort:next.sort,q:next.q});
  // Each read answers only while it is the newest one asked.
  const load=(next:Asked,pause=0)=>{
   setAsked(next);
   const mine=++ask.current;
   window.setTimeout(async()=>{
    if(mine!==ask.current) return;
-   const found=await conversationListPage(company,tab,choicesOf(next),null).catch(()=>null);
+   const found=await conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null);
    if(mine===ask.current) { setPage(found); setShownFor(next); }
   },pause);
  };
@@ -81,19 +82,22 @@ export default function AllConversations({slug,company,person,tab,counts,first}:
  // person asked for something else meanwhile.
  useEffect(()=>{
   const kept=storedSort(person); if(!kept||kept==='updated') return;
-  const mine=++ask.current; const next:Asked={filters:noFilters,sort:kept,q:''};
-  void conversationListPage(company,tab,{...next.filters,sort:kept,q:''},null).catch(()=>null).then(found=>{ if(mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
- },[person,company,tab]);
+  const mine=++ask.current; const next:Asked={show:tab,filters:noFilters,sort:kept,q:''};
+  // A read that failed leaves the server's page as it is, in Updated.
+  void conversationListPage(company,next.show,choicesOf(next),null).catch(()=>null).then(found=>{ if(found&&mine===ask.current) { setAsked(next); setPage(found); setShownFor(next); } });
+ },[person,company,tab,conversationListPage]);
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
  const [reread,setReread]=useState<Asked|null>(null);
- const plain=(value:Asked)=>!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
+ const plain=(value:Asked)=>value.show===tab&&!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
  if(served!==first) { setServed(first); if(plain(asked)) { setPage(first); setShownFor(asked); } else setReread(asked); }
  useEffect(()=>{ if(!reread) return; const mine=++ask.current;
-  void conversationListPage(company,tab,{...reread.filters,sort:reread.sort,q:reread.q},null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
- },[reread,company,tab]);
+  void conversationListPage(company,reread.show,choicesOf(reread),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
+ },[reread,company,conversationListPage]);
  const [selected,setSelected]=useState<Set<string>|null>(null);
+ // The list the rows shown are of.
+ const archived=shownFor.show==='archived', both=shownFor.show==='both';
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
@@ -106,21 +110,29 @@ export default function AllConversations({slug,company,person,tab,counts,first}:
  // replaced meanwhile (a new search, filter or order, the server's page read again) is left as it is.
  const more=async()=>{
   const after=page?.next;
+  // The rows shown answer what is asked now: every change sets both to the same choices.
   if(!after||loading||shownFor!==asked) return;
   const mine=ask.current; setLoading(true);
-  const next=await conversationListPage(company,tab,choicesOf(asked),after).catch(()=>null);
+  const next=await conversationListPage(company,asked.show,choicesOf(asked),after).catch(()=>null);
   setLoading(false);
   if(mine!==ask.current) return;
   if(!next) { toast(t('allConversationsFailed'),{icon:'x'}); return; }
   setPage(shown=>shown&&shown.next===after?{...next,items:[...shown.items,...next.items]}:shown);
  };
- const open=(to:ConversationTab)=>{ if(to!==tab) router.push(`/c/${slug}/conversations${to==='current'?'':`?tab=${to}`}`); };
- const count=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
+ // Show is one more choice: it keeps the filters, the order and the search, and the address says which list is open, so a
+ // reload or a link opens it again.
+ const open=(to:ConversationTab)=>{
+  if(to===asked.show) return;
+  setSelected(null);
+  window.history.replaceState(null,'',`/c/${slug}/conversations${to==='current'?'':`?tab=${to}`}`);
+  load({...asked,show:to});
+ };
+ const count=useNumber();
  const tokens=(value:number)=>t(...counted('conversationsTokens',value,new Intl.NumberFormat(localeFor(language),{notation:'compact',maximumFractionDigits:1}).format(value)));
  const now=new Date();
  const time=(value:string)=>new Date(value).toLocaleString(localeFor(language),recentDay(value,now)==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
  // A count that could not be read is left out, never shown as a zero.
- const segment=(key:ConversationTab,icon:'chat'|'archive'|'history',label:string,n:number|null)=>{ const on=key===tab;
+ const segment=(key:ConversationTab,icon:'chat'|'archive'|'history',label:string,n:number|null)=>{ const on=key===asked.show;
   return <button type="button" aria-pressed={on} aria-label={n==null?label:`${label} ${count(n)}`} title={on?undefined:label} onClick={()=>open(key)}><ShellIcon name={icon}/>{on&&<span>{label}</span>}{n!=null&&<span className="num chip__n" aria-hidden="true">{count(n)}</span>}</button>; };
  const chatOf=(chat:ListedChat):ArchivedChat=>({id:chat.id,title:chat.title});
  const act=(chats:ListedChat[])=>void (archived?restore:archive)(chats.map(chatOf));
@@ -152,7 +164,9 @@ export default function AllConversations({slug,company,person,tab,counts,first}:
  const wanted=shownFor.q.trim();
  const filtered=filtersOn(shownFor.filters)>0;
  const chosen=items.filter(chat=>selected?.has(chat.id));
- const lists=t(both?'allConversationsBoth':archived?'allConversationsArchived':'allConversationsCurrent');
+ const lists=t(archived?'allConversationsArchived':'allConversationsCurrent');
+ // Both shows the archived ones as a part of their own at the end (the server orders them last), under "Archived".
+ const current=both?items.filter(chat=>!chat.archived):items, shelved=both?items.filter(chat=>chat.archived):[];
  return <div className="cvp">
   <h1 className="sr-only">{t('allConversations')}</h1>
   <div className="board-tools bt2 cv-tools">
@@ -174,7 +188,8 @@ export default function AllConversations({slug,company,person,tab,counts,first}:
   </div>}
   <div className="cv-body">
    {!page?<p className="col-empty arch-empty" role="alert"><b>{t('allConversationsFailed')}</b></p>
-    :items.length?<ul className="panel-card cv-list" aria-label={lists}>{items.map(row)}</ul>
+    :items.length?<>{current.length>0&&<ul className="panel-card cv-list" aria-label={lists}>{current.map(row)}</ul>}
+     {shelved.length>0&&<><h2 className="cv-part" id="cv-archived">{t('allConversationsArchived')}</h2><ul className="panel-card cv-list" aria-labelledby="cv-archived">{shelved.map(row)}</ul></>}</>
     :filtered?<FilterEmpty filters={shownFor.filters} counts={page} onChange={filter}/>
     :<div className="col-empty arch-empty"><b>{wanted?t('allConversationsNoMatch',wanted):t(archived?'allConversationsArchivedEmpty':'allConversationsEmpty')}</b></div>}
    {page?.next&&<button type="button" className="btn btn--secondary btn--sm cv-more" aria-busy={loading||undefined} disabled={loading||shownFor!==asked} onClick={more}>{t('allConversationsMore')}</button>}

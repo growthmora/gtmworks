@@ -1,9 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { ComponentProps } from 'react';
-import AllConversations from '@/app/c/[slug]/conversations/all-conversations';
+import AllConversations, { type ListPageReader } from '@/app/c/[slug]/conversations/all-conversations';
 import { LanguageProvider } from '@/lib/i18n-client';
-import { conversationListPage } from '@/app/all-conversations-actions';
 import { conversationViewPage } from '@/lib/conversation-filter.mjs';
 import type { ConversationPage } from '@/lib/all-conversations';
 import '@/app/globals.css';
@@ -13,7 +12,6 @@ import '@/app/all-conversations.css';
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations' }));
 vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), markConversations: vi.fn() }));
-vi.mock('@/app/all-conversations-actions', () => ({ conversationListPage: vi.fn() }));
 
 // The Conversations list's filters and order (#1495; design-reference-conversation/7-conversations-list.html, group
 // "Filter and sort"): the server action is stood in for by the same view the server pages (lib/conversation-filter.mjs),
@@ -34,10 +32,11 @@ const pageOf = (asked: object): ConversationPage => {
  const { items, ...view } = conversationViewPage(list, { ...asked }, null, 50);
  return { ...view, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
 };
-const listPage = vi.mocked(conversationListPage);
+// The server action the page hands in, stood in for.
+const listPage = vi.fn<ListPageReader>();
 beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
 // Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
-const tree = (person = 'p-nour', key = 'first') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab="current" counts={{ current: 4, archived: 0 }} first={pageOf({})}/></main></div></LanguageProvider>;
+const tree = (person = 'p-nour', key = 'first') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab="current" counts={{ current: 4, archived: 0 }} first={pageOf({})} conversationListPage={listPage}/></main></div></LanguageProvider>;
 const draw = (person?: string) => render(tree(person));
 const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
 
@@ -75,7 +74,7 @@ test('a filter that shows nothing says so, and offers each way out that shows so
  const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
  await panel.getByRole('checkbox', { name: /Running/ }).click();
  await panel.getByRole('checkbox', { name: /Juno/ }).click();
- await expect.element(screen.getByText('No conversation matches these filters')).toBeVisible();
+ await expect.element(screen.getByText('No conversation matches Running and Juno')).toBeVisible();
  await screen.getByRole('button', { name: 'Remove “Running” · 2 shown' }).click();
  await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
 });

@@ -5,7 +5,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { actionAllowed } from '@/lib/route-permissions.mjs';
 import { personConversations } from '@/lib/conversation-list';
 import { conversationPage, type ConversationAsked, type ConversationCursor, type ConversationPage, type ConversationTab } from '@/lib/all-conversations';
-import { conversationChoices } from '@/lib/conversation-filter.mjs';
+import { conversationChoices, cursorTokens } from '@/lib/conversation-filter.mjs';
 
 // A page of All conversations (#673): the next one after `after`, or the first of a search, a filter or an order (#1495).
 // Any Member reads their own; conversation_list keeps it to them in the database. A failed read is null.
@@ -16,7 +16,7 @@ export const conversationListPage=withActionLog('conversationListPage',async fun
  const given=asked&&typeof asked==='object'?asked:{};
  const {show,...choices}=conversationChoices({...given,show:tab});
  const cursor=after&&typeof after.at==='string'&&typeof after.id==='string'&&typeof after.created==='string'
-  ?{id:after.id,at:after.at,created:after.created,tokens:typeof after.tokens==='number'&&Number.isFinite(after.tokens)?after.tokens:null}:null;
+  ?{id:after.id,at:after.at,created:after.created,tokens:cursorTokens(after.tokens),archived:after.archived===true}:null;
  return conversationPage(db,company,{...choices,tab:show,after:cursor},t,language);
 });
 

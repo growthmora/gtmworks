@@ -44,17 +44,19 @@ test('choices of one kind add up, kinds narrow each other and the title search, 
 
 test('the order is the last activity, the start, or the tokens used most first, with the uncounted last',()=>{
  assert.deepEqual(ids(conversationView(list,{show:'both',sort:'created'})),['b','c','a','d']);
- assert.deepEqual(ids(conversationView(list,{show:'both',sort:'tokens'})),['d','a','b','c']);
+ // Both keeps the archived ones apart, after the current ones, each part in the order chosen.
+ assert.deepEqual(ids(conversationView(list,{show:'both',sort:'tokens'})),['a','b','c','d']);
+ assert.deepEqual(ids(conversationView([...list,chat('e',{archived:true,tokens:99000})],{show:'both',sort:'tokens'})),['a','b','c','e','d']);
  assert.deepEqual(ids(conversationView(list,{show:'both',sort:'nonsense'})),['a','b','c','d'],'an unknown order is the last activity');
 });
 
 test('a page is the next after the last one shown, in the order chosen',()=>{
  const first=conversationViewPage(list,{show:'both',sort:'tokens'},null,2);
- assert.deepEqual(ids(first),['d','a']);
- assert.deepEqual(first.next,{id:'a',at:'2026-12-05T09:00:00.000Z',created:'2026-11-02T09:00:00.000Z',tokens:48200});
+ assert.deepEqual(ids(first),['a','b']);
+ assert.deepEqual(first.next,{id:'b',at:'2026-12-04T09:00:00.000Z',created:'2026-12-03T09:00:00.000Z',tokens:1200,archived:false});
  const second=conversationViewPage(list,{show:'both',sort:'tokens'},first.next,2);
- assert.deepEqual(ids(second),['b','c']); assert.equal(second.next,null);
+ assert.deepEqual(ids(second),['c','d']); assert.equal(second.next,null);
  // A row that left meanwhile does not lose the page's place: the next page starts after where it stood.
- const left=conversationViewPage(list.filter(item=>item.id!=='a'),{show:'both',sort:'tokens'},first.next,2);
- assert.deepEqual(ids(left),['b','c']);
+ const left=conversationViewPage(list.filter(item=>item.id!=='b'),{show:'both',sort:'tokens'},first.next,2);
+ assert.deepEqual(ids(left),['c','d']);
 });

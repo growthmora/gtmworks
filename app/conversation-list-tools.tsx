@@ -23,6 +23,8 @@ const sortWords={updated:['conversationsSortUpdated','conversationsSortUpdatedNo
 const moves:Record<string,(index:number,count:number)=>number>={ArrowDown:(i,n)=>(i+1)%n,ArrowUp:(i,n)=>(i-1+n)%n,Home:()=>0,End:(_,n)=>n-1};
 
 export const filtersOn=(filters:ListFilters)=>filters.statuses.length+filters.agents.length;
+// A number in the reader's own figures.
+export function useNumber() { const {language}=useI18n(); return (value:number)=>new Intl.NumberFormat(localeFor(language)).format(value); }
 
 // A pop-up under its button: open with the keyboard on its first choice (or the one chosen), closed by Escape back to the
 // button, by a press outside both, and a menu by Tab (a panel keeps Tab for its own choices and its foot).
@@ -50,10 +52,9 @@ function usePopup(items:string,menu:boolean) {
 }
 
 export function ListFilter({filters,counts,onChange}:{filters:ListFilters,counts:Counts|null,onChange:(next:ListFilters)=>void}) {
- const {t,language}=useI18n();
+ const {t}=useI18n(); const number=useNumber();
  const pop=usePopup('[role="checkbox"]',false); const {button,box}=pop;
  const n=filtersOn(filters);
- const number=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
  const toggle=<K extends keyof ListFilters>(kind:K,value:ListFilters[K][number])=>{
   const was=filters[kind] as string[];
   onChange({...filters,[kind]:was.includes(value)?was.filter(each=>each!==value):[...was,value]});
@@ -108,9 +109,8 @@ const each=(filters:ListFilters)=>[...filters.statuses.map(value=>['statuses',va
 const without=(filters:ListFilters,kind:keyof ListFilters,value:string):ListFilters=>({...filters,[kind]:(filters[kind] as string[]).filter(each=>each!==value)});
 
 export function FilterChips({filters,counts,onChange}:{filters:ListFilters,counts:Counts|null,onChange:(next:ListFilters)=>void}) {
- const {t,language}=useI18n(); const named=useFilterName(counts);
+ const {t}=useI18n(); const named=useFilterName(counts); const number=useNumber();
  if(!filtersOn(filters)) return null;
- const number=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
  return <div className="lchips">
   {each(filters).map(([kind,value])=>{ const name=named(kind,value); return <button key={`${kind}-${value}`} type="button" className="lchip" aria-label={t('conversationsRemoveFilter',name)} title={t('conversationsRemoveFilter',name)} onClick={()=>onChange(without(filters,kind,value))}>
    {kind==='agents'&&<AgentFace agent={value} name={name} size={16}/>}<bdi>{name}</bdi><ShellIcon name="x"/></button>; })}
@@ -119,14 +119,18 @@ export function FilterChips({filters,counts,onChange}:{filters:ListFilters,count
  </div>;
 }
 
-// The empty result of a filter: what was looked for, and one way out per filter that would show something.
+// The empty result of a filter: what was looked for ("Running or Waiting on you and Juno": the choices of one kind add up,
+// the kinds narrow each other), and one way out per filter that would show something.
 export function FilterEmpty({filters,counts,onChange}:{filters:ListFilters,counts:Counts|null,onChange:(next:ListFilters)=>void}) {
- const {t,language}=useI18n(); const named=useFilterName(counts);
- const number=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
+ const {t,language}=useI18n(); const named=useFilterName(counts); const number=useNumber();
+ const locale=localeFor(language);
+ const kinds=(['statuses','agents'] as const).filter(kind=>filters[kind].length)
+  .map(kind=>new Intl.ListFormat(locale,{type:'disjunction'}).format(filters[kind].map(value=>named(kind,value))));
+ const lookedFor=new Intl.ListFormat(locale,{type:'conjunction'}).format(kinds);
  const shownWithout=(kind:keyof ListFilters,value:string)=>(kind==='statuses'?counts?.without.status[value as ConversationStatus]:counts?.without.agents[value])??0;
  return <div className="lempty" role="status">
   <span className="lempty__ic" aria-hidden="true"><ShellIcon name="filter"/></span>
-  <p className="lempty__t">{t('conversationsFilterNoMatch')}</p>
+  <p className="lempty__t">{t('conversationsFilterNoMatch',lookedFor)}</p>
   <div className="lempty__acts">
    {each(filters).filter(([kind,value])=>shownWithout(kind,value)>0).map(([kind,value])=><button key={`${kind}-${value}`} type="button" className="btn btn--secondary btn--sm" onClick={()=>onChange(without(filters,kind,value))}>
     {t('conversationsRemoveShowing',named(kind,value),number(shownWithout(kind,value)))}</button>)}
