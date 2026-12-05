@@ -231,6 +231,21 @@ test('Stop ends the running Turn and the ones queued behind it, which the Engine
  assert.ok(!fake.settings.sessions.get(session).messages.some(row=>row.content==='never run'));
 });
 
+test('a message sent while Stop is on its way is not let go with the queued ones: it runs as its own Turn',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'REPLY never run'});
+ // Stop goes out, and another tab sends before its answer comes back: the Engine takes that send after the stop.
+ const stopping=stopTurn({conversation});
+ const third=await sendTurn({conversation,text:'REPLY after the stop'});
+ assert.equal(await stopping,'stopped');
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===third.turn&&event.outcome==='done'),'the third Turn to end done');
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]),
+  [[second.turn,'stopped'],[first.turn,'stopped'],[third.turn,'done']]);
+});
+
 test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
