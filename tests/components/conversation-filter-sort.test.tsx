@@ -1,0 +1,110 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import type { ComponentProps } from 'react';
+import AllConversations, { type ListPageReader } from '@/app/c/[slug]/conversations/all-conversations';
+import { LanguageProvider } from '@/lib/i18n-client';
+import { conversationViewPage } from '@/lib/conversation-filter.mjs';
+import type { ConversationPage } from '@/lib/all-conversations';
+import '@/app/globals.css';
+import '@/app/board.css';
+import '@/app/all-conversations.css';
+
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/saltmarsh/conversations' }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), deleteConversation: vi.fn(), markConversations: vi.fn() }));
+
+// The Conversations list's filters and order (#1495; design-reference-conversation/7-conversations-list.html, group
+// "Filter and sort"): the server action is stood in for by the same view the server pages (lib/conversation-filter.mjs),
+// over a list of four of Nour's Conversations.
+const company = '10000000-0000-0000-0000-000000000001';
+const now = Date.now();
+const at = (minutes: number) => new Date(now - minutes * 60000).toISOString();
+const chat = (id: string, title: string, agent: [string, string], minutes: number, created: number, tokens: number | null, status: 'running' | 'waiting' | 'idle') =>
+ ({ id, title, line: '', at: at(minutes), created: at(created), tokens, status, archived: false, agent: agent[0], agentName: agent[1] });
+const mira: [string, string] = ['a-mira', 'Mira'], juno: [string, string] = ['a-juno', 'Juno'];
+const list = [
+ chat('cv-emails', 'Launch-week emails', mira, 2, 60 * 24 * 9, 48200, 'running'),
+ chat('cv-stock', 'Stockist outreach list', juno, 30, 60, 1200, 'waiting'),
+ chat('cv-shelf', 'Shelf photos', juno, 60 * 3, 60 * 24 * 2, null, 'idle'),
+ chat('cv-reel', 'The brewing reel', mira, 60 * 5, 60 * 24 * 3, 9000, 'idle'),
+];
+const pageOf = (asked: object): ConversationPage => {
+ const { items, ...view } = conversationViewPage(list, { ...asked }, null, 50);
+ return { ...view, items: items.map(({ agent, agentName, ...item }) => ({ ...item, face: { id: agent, name: agentName } })) };
+};
+// The server action the page hands in, stood in for.
+const listPage = vi.fn<ListPageReader>();
+beforeEach(() => { listPage.mockReset(); listPage.mockImplementation(async (_company, tab, asked) => pageOf({ ...asked, show: tab })); });
+// Drawn as the page draws it (app/c/[slug]/conversations/page.tsx), its toolbar a row.
+const tree = (person = 'p-nour', key = 'first', tab: 'current' | 'archived' = 'current') => <LanguageProvider language="en"><div className="gw"><main className="board-view board-view--page all-convos"><AllConversations key={key} slug="saltmarsh" company={company} person={person} tab={tab} counts={{ current: 4, archived: 0 }} first={pageOf({ show: tab })} conversationListPage={listPage}/></main></div></LanguageProvider>;
+const draw = (person?: string) => render(tree(person));
+const titles = () => [...document.querySelectorAll('.cv-list .cv-t')].map(title => title.textContent);
+
+test('a running or waiting Conversation says so where its time is; Filter narrows by Status and Agent, together and with the title search', async () => {
+ const screen = await draw();
+ await expect.element(screen.getByText('Running', { exact: true })).toBeVisible();
+ await expect.element(screen.getByText('Waiting on you', { exact: true })).toBeVisible();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ expect(panel.getByRole('checkbox', { name: /Waiting on you/ }).element().textContent).toMatch(/1$/);
+ await panel.getByRole('checkbox', { name: /Waiting on you/ }).click();
+ await panel.getByRole('checkbox', { name: /Idle/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel']));
+ await panel.getByRole('checkbox', { name: /Juno/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+ await expect.element(panel.getByText('2 of 4 shown')).toBeVisible();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ // The filters on are chips under the toolbar, each taken off with its ×, and Filter carries their number.
+ await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
+ await expect.element(screen.getByText('Filters on: 3')).toBeInTheDocument();
+ await screen.getByRole('button', { name: 'Search conversations' }).click();
+ await screen.getByRole('searchbox', { name: 'Search conversations' }).fill('shelf');
+ await vi.waitFor(() => expect(titles()).toEqual(['Shelf photos']));
+ expect(listPage).toHaveBeenLastCalledWith(company, 'current', expect.objectContaining({ q: 'shelf', statuses: ['waiting', 'idle'], agents: ['a-juno'] }), null);
+ await screen.getByRole('searchbox', { name: 'Search conversations' }).fill('');
+ await screen.getByRole('button', { name: 'Remove the filter Juno' }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel']));
+ await screen.getByRole('button', { name: 'Clear filters' }).click();
+ await vi.waitFor(() => expect(titles()).toHaveLength(4));
+});
+
+test('a filter that shows nothing says so, and offers each way out that shows something', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ const panel = screen.getByRole('dialog', { name: 'Filter conversations' });
+ await panel.getByRole('checkbox', { name: /Running/ }).click();
+ await panel.getByRole('checkbox', { name: /Juno/ }).click();
+ await expect.element(screen.getByText('No conversation matches Running and Juno')).toBeVisible();
+ await screen.getByRole('button', { name: 'Remove “Running” · 2 shown' }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+});
+
+test('the order is chosen from its menu, shows tokens by tokens used, and is remembered for that person in their browser', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Sort: Updated' }).click();
+ await screen.getByRole('menuitemradio', { name: /Tokens used/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Launch-week emails', 'The brewing reel', 'Stockist outreach list', 'Shelf photos']));
+ await expect.element(screen.getByText('48.2K tokens')).toBeVisible();
+ await screen.getByRole('button', { name: 'Sort: Tokens used' }).click();
+ await screen.getByRole('menuitemradio', { name: /Created/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel', 'Launch-week emails']));
+ // The page opened again for the same person starts in their order; another person's starts in Updated.
+ await screen.rerender(tree('p-nour', 'again'));
+ await expect.element(screen.getByRole('button', { name: 'Sort: Created' })).toBeVisible();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos', 'The brewing reel', 'Launch-week emails']));
+ await screen.rerender(tree('p-other', 'someone else'));
+ await expect.element(screen.getByRole('button', { name: 'Sort: Updated' })).toBeVisible();
+ expect(titles()).toEqual(['Launch-week emails', 'Stockist outreach list', 'Shelf photos', 'The brewing reel']);
+});
+
+test('the page read again for another list (the address Show wrote, or a link) opens that Show and keeps the filters', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ await screen.getByRole('dialog', { name: 'Filter conversations' }).getByRole('checkbox', { name: /Juno/ }).click();
+ await vi.waitFor(() => expect(titles()).toEqual(['Stockist outreach list', 'Shelf photos']));
+ await screen.getByRole('button', { name: 'Filter conversations' }).click();
+ // An archive or a restore refreshes the server's page; the page now reads ?tab=archived.
+ await screen.rerender(tree('p-nour', 'first', 'archived'));
+ await vi.waitFor(() => expect(listPage).toHaveBeenLastCalledWith(company, 'archived', expect.objectContaining({ agents: ['a-juno'] }), null));
+ await expect.element(screen.getByRole('button', { name: 'Remove the filter Juno' })).toBeVisible();
+});

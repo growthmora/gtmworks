@@ -91,6 +91,9 @@ const paths = {
  unread: <><path d="M13.5 5.5H4v14.5l5-4h11v-5"/><circle cx="18.5" cy="6" r="2.5"/></>,
  markRead: <><path d="M4 5.5h16v10.5H9l-5 4z"/><path d="M9 10.5l2 2 4-4"/></>,
  readAll: <><path d="M3 12.5l4 4 8.5-8.5"/><path d="M12.5 15.5l1 1 8-8.5"/></>,
+ // design-reference-conversation/7-conversations-list.html: the Conversations list's Filter and its order (#1495).
+ filter: <path d="M4 5.5h16l-6.5 7.5v5.5l-3 1.5v-7z"/>,
+ sort: <><path d="M7.5 4.5v15"/><path d="M4.5 16.5l3 3 3-3"/><path d="M13.5 6.5h6.5M13.5 11.5h4.5M13.5 16.5h2.5"/></>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {
