@@ -195,3 +195,16 @@ test('Ask for a new chat hands its words on to the Conversation the new chat sen
  expect(push).toHaveBeenCalledWith('/c/rs/chat');
  expect(takeComposerFocus('/c/rs/conversations/cv-opening?first=1')).toBe('brunch menu');
 });
+
+// An action that opens Settings (Invite member) remembers the page under it as a Settings page does.
+test('Invite member, chosen on a Conversation, opens Settings with the way back to that Conversation', async () => {
+ const start = location.href;
+ onTestFinished(() => history.replaceState(history.state, '', start));
+ history.replaceState(history.state, '', '/c/rs/conversations/cv-1');
+ const screen = await drawn('owner', true);
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await userEvent.type(screen.getByRole('combobox'), 'invite');
+ await screen.getByRole('option', { name: /^Invite/ }).click();
+ expect(push).toHaveBeenCalledWith('/c/rs/settings?section=members');
+ expect(leaveOverlay('rs')).toBe('/c/rs/conversations/cv-1');
+});

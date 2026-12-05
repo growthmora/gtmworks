@@ -112,8 +112,9 @@ export function CommandSearch(who:Who) {
   try { localStorage.setItem(recentKey,JSON.stringify(next)); } catch { /* storage off: Recent stays as it was */ }
   // Opening something goes there; the focus is the page's, not the button's that opened the box.
   returnTo.current=null; hide();
-  // Settings remember the page they open over; from one Settings page to another, that page stays the way back.
-  if(entry.group==='settings'&&!overSettings()) rememberOpener();
+  // Settings remember the page they open over (a setting, or an action such as Invite a Member that opens them); from
+  // one Settings page to another, that page stays the way back.
+  if(entry.href.split(/[?#]/)[0]===`/c/${slug}/settings`&&!overSettings()) rememberOpener();
   if(entry.id==='action:new-chat') askComposerFocus(entry.href);
   router.push(entry.href);
  };
