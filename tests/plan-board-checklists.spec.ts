@@ -343,6 +343,41 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+test('a copied checklist\'s items wait for their saved ids before they can be changed, then a tick reaches the item ticked (#1663)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Held copy'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
+  const template=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Template'})).body.id as string;
+  const steps=(await call(request,'POST',`cards/${template}/checklists`,{name:'Steps'})).body.made.id as string;
+  for(const name of ['Draft','Review']) await call(request,'POST',`checklists/${steps}/items`,{name});
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Launch'});
+  await expect(open).toBeVisible();
+  // The copy's answer is held at the network: meanwhile its items are shown, and none of them can be ticked.
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/cards/${card}/checklists`,async route=>{ await held; await route.continue(); });
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  const adding=open.getByRole('dialog',{name:en.addChecklist});
+  await adding.getByRole('textbox',{name:en.checklistTitle}).fill('Shoot');
+  await adding.getByRole('combobox',{name:en.copyItemsFrom}).selectOption({label:'Steps'});
+  await adding.getByRole('button',{name:en.addChecklistButton}).click();
+  const shoot=open.locator('.checklist',{has:inside(page).locator('.checklist-title',{hasText:'Shoot'})});
+  await expect(shoot.getByRole('checkbox',{name:'Review'})).toBeDisabled();
+  release();
+  await expect(shoot.getByRole('checkbox',{name:'Review'})).toBeEnabled();
+  const ticked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes('/api/items/'));
+  await shoot.getByRole('checkbox',{name:'Review'}).check();
+  expect((await ticked).status()).toBe(200);
+  const copied=(await cardOf(request,board,card)).checklists[0].items;
+  expect(copied.map(item=>[item.name,item.checked])).toEqual([['Draft',false],['Review',true]]);
+ } finally { await context.close(); }
+});
+
 test('through the gate, an item\'s member taken off its private board is not reminded and does not go on the card it is turned into (#1663)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
