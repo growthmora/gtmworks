@@ -47,7 +47,7 @@ engine_address="http://127.0.0.$((110 + lane)):8642"
 engine_sql=$(ENGINE_ADDRESS="$engine_address" ENGINE_KEY=test-only-key \
   WEBHOOK_ENCRYPTION_KEY="${WEBHOOK_ENCRYPTION_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}" node scripts/local-engine-sql.mjs)
 docker exec "supabase_db_$project" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -c "$engine_sql"
-# The Plan board Add-on's own database role (#1368, supabase/migrations/20270611000000_plan_board_schema.sql) logs in
+# The Plan board Add-on's own database role (#1368, supabase/migrations/20270612000000_plan_board_schema.sql) logs in
 # with the local stack's password for it, as the install gives it its own (scripts/install.sh); scripts/web.sh hands the
 # Add-on the same.
 docker exec "supabase_db_$project" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q \

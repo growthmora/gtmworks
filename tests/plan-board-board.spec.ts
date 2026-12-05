@@ -335,8 +335,10 @@ test('moves made while an earlier write is still on its way are each saved where
   await page.goto(`${frame}/b/${board}`);
   const inner=inside(page);
   await expect.poll(()=>listNames(inner)).toEqual(['A','B','C','D','E','F']);
-  // Every list change takes a while to reach the Add-on, so the moves below wait behind the rename.
-  await context.route('**/plan/addon/api/lists/**',async route=>{ if(route.request().method()==='PATCH') await new Promise(resolve=>setTimeout(resolve,2000)); await route.continue(); });
+  // Every list change is held back until both moves are made, so the moves below wait behind the rename.
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route('**/plan/addon/api/lists/**',async route=>{ if(route.request().method()==='PATCH') await held; await route.continue(); });
   await inner.getByRole('button',{name:fill(en.renameList,'D')}).click();
   await inner.getByRole('textbox',{name:en.listName}).fill('D2');
   await inner.getByRole('textbox',{name:en.listName}).press('Enter');
@@ -348,6 +350,7 @@ test('moves made while an earlier write is still on its way are each saved where
   const e=await head('E');
   await drag(page,await head('B'),{x:e.box.x+e.box.width-10,y:e.y});
   await expect.poll(()=>listNames(inner)).toEqual(['A','F','C','D2','E','B']);
+  release();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists.map((list:{name:string})=>list.name),{timeout:20000})
    .toEqual(['A','F','C','D2','E','B']);
   await context.unroute('**/plan/addon/api/lists/**');
