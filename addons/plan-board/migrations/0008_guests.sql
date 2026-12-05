@@ -29,4 +29,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'board.visibility','member.added','member.role','member.removed','member.left','member.joined','link.made','link.deleted','join.asked','join.declined',
  'card.member_added','card.member_removed','card.label_added',
  'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.completed',
- 'card.repeat_changed','card.reminder_changed','card.repeated','guest.invited'));
+ 'card.repeat_changed','card.reminder_changed','card.repeated',
+ 'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
+ 'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
+ 'guest.invited'));
