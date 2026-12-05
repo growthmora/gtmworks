@@ -13,7 +13,9 @@
 
 // `key` is the send key the words go with: a message refused and kept is sent again unchanged under the key it was first
 // sent with, so a Run the Engine did start is the one replayed (Codex on #1575).
-export type KeptDraft={text:string,files:string[],key?:string};
+// `after` holds words typed after an early Enter whose message was refused: they wait aside, as in the open box, and come
+// into the box once that message is sent (Codex on #1575).
+export type KeptDraft={text:string,files:string[],key?:string,after?:string};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -59,13 +61,13 @@ export function readDraft(person:string,place:string):KeptDraft|null {
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
  if(!kept.text&&!kept.files.length) return null;
  const files=kept.files.filter(name=>typeof name==='string');
- return typeof kept.key==='string'&&kept.key?{text:kept.text,files,key:kept.key}:{text:kept.text,files};
+ return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{})};
 }
 // The words, the attachments' names and their send key; an empty box keeps nothing.
-export function keepDraft(person:string,place:string,text:string,files:string[],key?:string) {
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
- if(text||files.length) entry.drafts[place]=key?{text,files,key}:{text,files}; else delete entry.drafts[place];
+ if(text||files.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{})}; else delete entry.drafts[place];
  writeEntry(entry);
 }
 

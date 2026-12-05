@@ -32,9 +32,9 @@ afterEach(async () => {
  vi.restoreAllMocks();
  await new Promise(done => { const gone = indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess = gone.onerror = gone.onblocked = () => done(null); });
 });
-const box = async ({ place, person = 'p1', send = async () => null, attach = true, language = 'en' }: { place?: string, person?: string, send?: Send, attach?: boolean, language?: Language }) => {
+const box = async ({ place, person = 'p1', send = async () => null, attach = true, language = 'en', draws = false }: { place?: string, person?: string, send?: Send, attach?: boolean, language?: Language, draws?: boolean }) => {
  const screen = await render(<div className="gw"><LanguageProvider language={language}><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person }}>
-  <MessageBox placeholder="Write" draft={place} attach={attach} send={send}/>
+  <MessageBox placeholder="Write" draft={place} attach={attach} drawn={draws} send={send}/>
  </ComposerPlaceProvider></LanguageProvider></div>);
  drawn.push(screen);
  return screen;
@@ -283,6 +283,32 @@ test('words typed after an early Enter in a box that draws its message are kept 
  await again.getByRole('button', { name: 'Send' }).click();
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1][1]).not.toBe(first);
+});
+
+test('an early message refused with words typed after it keeps both: the message with its key, the words for after it', async () => {
+ const send = vi.fn<Send>(async () => 'conversationHermesFailed');
+ const page = <div className="gw"><LanguageProvider language="en"><ComposerPlaceProvider place={{ company: 'co-1', owner: false, person: 'p1' }}>
+  <MessageBox placeholder="Write" draft="c1" drawn send={send}/>
+ </ComposerPlaceProvider></LanguageProvider></div>;
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(page);
+ const field = host.querySelector('textarea')!;
+ field.value = 'First and then the second'; field.setAttribute('data-early-send', 'First');
+ const root = await act(async () => hydrateRoot(host, page));
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ const first = send.mock.calls[0][1];
+ await expect.poll(() => drafts().c1).toMatchObject({ text: 'First', key: first, after: ' and then the second' });
+ act(() => root.unmount()); host.remove();
+ // Back again: the refused message with its key; once it goes, the words typed after it are in the box.
+ send.mockImplementation(async () => null);
+ const again = await box({ place: 'c1', send, draws: true });
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('First');
+ await again.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][1]).toBe(first);
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue(' and then the second');
+ await expect.poll(() => drafts().c1).toMatchObject({ text: ' and then the second' });
+ expect(drafts().c1?.key).not.toBe(first);
 });
 
 test('a send refused after its box was left keeps its words and files for the next open', async () => {

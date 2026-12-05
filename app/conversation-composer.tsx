@@ -179,6 +179,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // read are kept with the words (`pendingNames`), so an edit made meanwhile keeps them (Codex on #1575).
  const [keeping,setKeeping]=useState(false); const [keepingFiles,setKeepingFiles]=useState(false);
  const pendingNames=useRef<string[]>([]);
+ // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417). A refused
+ // message holds them aside, and the kept draft keeps them so (Codex on #1575).
+ const heldAfter=useRef('');
  const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
  const restoring=useRef(0);
  // While the kept files are being read the draft is not whole yet, so it is not sent (Codex on #1575): a send then
@@ -189,7 +192,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  setText(kept.text); if(kept.key) setKey(kept.key); setRestored(true); setKeeping(true);
+  setText(kept.text); if(kept.key) setKey(kept.key); heldAfter.current=kept.after??''; setRestored(true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -210,14 +213,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
  const sending=busy&&!drawn;
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],key); },[keeping,keepPerson,keepPlace,text,files,sending,lost,key]);
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],key,sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,key]);
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undo() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
@@ -228,9 +231,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(shown.current||!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
   const now=readDraft(keepPerson,keepPlace);
   if(now&&(now.text!==rest||now.files.length)) return;
-  const text=rest?`${said}\n${rest}`:said;
-  // With words typed after an early Enter beside it, it is no longer the message that was sent, and gets a new key.
-  keepDraft(keepPerson,keepPlace,text,carried.map(file=>file.name),rest?undefined:sentWith);
+  // The message keeps its key; words typed after an early Enter wait aside for after it, as in the open box.
+  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined);
   void keepDraftFiles(keepPerson,keepPlace,carried);
  }
  const taken=useRef(false);
@@ -310,8 +312,6 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  useEffect(()=>{ const take=()=>{ if(field.current&&!field.current.closest('[inert]')&&takeComposerFocus(search?`${pathname}?${search}`:pathname)) field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
- // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
- const heldAfter=useRef('');
  async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
