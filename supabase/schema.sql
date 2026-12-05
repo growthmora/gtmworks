@@ -118,6 +118,20 @@ end $$;
 ALTER FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) OWNER TO postgres;
 
 --
+-- Name: addons_on(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.addons_on(c uuid) RETURNS text[]
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select coalesce(array_agg(a.addon order by a.addon),'{}') from public.company_addons a join public.install_addons i on i.addon=a.addon
+  where a.company_id=c and a.turned_on and i.version is not null and public.is_member(c);
+$$;
+
+ALTER FUNCTION public.addons_on(c uuid) OWNER TO postgres;
+
+--
 -- Name: adopt_engine(text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -3494,6 +3508,25 @@ $$;
 ALTER FUNCTION public.company_addable_people(c uuid) OWNER TO postgres;
 
 --
+-- Name: company_addons(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.company_addons(c uuid) RETURNS json
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select case when public.is_company_owner(c) then
+  (select json_agg(json_build_object('addon',k.addon,'on',coalesce(a.turned_on,false),'removed',a.turned_on is false,'version',i.version,
+    'state',coalesce(i.state,'idle'),'changedAt',i.changed_at) order by k.addon)
+   from (values ('plan-board')) k(addon)
+   left join public.company_addons a on a.company_id=c and a.addon=k.addon
+   left join public.install_addons i on i.addon=k.addon)
+ end;
+$$;
+
+ALTER FUNCTION public.company_addons(c uuid) OWNER TO postgres;
+
+--
 -- Name: company_agent_models(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -4428,6 +4461,27 @@ begin
 end $$;
 
 ALTER FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) OWNER TO postgres;
+
+--
+-- Name: delete_addon_data(uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.delete_addon_data(c uuid, a text, typed text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare gone integer:=0;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
+ if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
+ if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
+ if to_regprocedure('plan_board.erase_company(uuid)') is not null then execute 'select plan_board.erase_company($1)' into gone using c; end if;
+ perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('boards',coalesce(gone,0),'private','owners'));
+ return coalesce(gone,0);
+end $_$;
+
+ALTER FUNCTION public.delete_addon_data(c uuid, a text, typed text) OWNER TO postgres;
 
 --
 -- Name: delete_conversation(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -5582,6 +5636,32 @@ $$;
 ALTER FUNCTION public.in_channel(ch uuid) OWNER TO postgres;
 
 --
+-- Name: install_addon(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.install_addon(c uuid, a text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare installed public.install_addons; turned boolean;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
+ insert into public.install_addons(addon) values(a) on conflict do nothing;
+ select * into installed from public.install_addons where addon=a for update;
+ insert into public.company_addons(company_id,addon,turned_on,changed_by) values(c,a,true,auth.uid())
+  on conflict (company_id,addon) do update set turned_on=true,changed_by=auth.uid(),changed_at=now() where not public.company_addons.turned_on
+  returning true into turned;
+ if installed.version is null and installed.state not in ('requested','working') then
+  update public.install_addons set state='requested',requested_by=auth.uid(),changed_at=now() where addon=a returning * into installed;
+ end if;
+ if turned then perform public.log_addon(c,a,'addon_installed',jsonb_build_object('pulled',installed.version is null)); end if;
+ return case when installed.version is not null then 'on' else installed.state end;
+end $$;
+
+ALTER FUNCTION public.install_addon(c uuid, a text) OWNER TO postgres;
+
+--
 -- Name: install_update(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -6226,6 +6306,21 @@ CREATE FUNCTION public.log_actor_kind(c uuid, actor uuid) RETURNS text
 $$;
 
 ALTER FUNCTION public.log_actor_kind(c uuid, actor uuid) OWNER TO postgres;
+
+--
+-- Name: log_addon(uuid, text, text, jsonb); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_addon(c uuid, addon text, act text, extra jsonb) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,action,details,source,source_id,created_at)
+  values(c,auth.uid(),public.log_actor_kind(c,auth.uid()),(select p.name from public.people p where p.id=auth.uid()),'company',act,
+   jsonb_build_object('addon',addon)||coalesce(extra,'{}'::jsonb),'company_addons',nextval('public.addon_log_ids'),now());
+$$;
+
+ALTER FUNCTION public.log_addon(c uuid, addon text, act text, extra jsonb) OWNER TO postgres;
 
 --
 -- Name: log_agent_action(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -9293,6 +9388,24 @@ end $$;
 ALTER FUNCTION public.release_queued_start(conversation uuid, message_key uuid, attempt integer) OWNER TO postgres;
 
 --
+-- Name: remove_addon(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.remove_addon(c uuid, a text) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare turned boolean;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ update public.company_addons set turned_on=false,changed_by=auth.uid(),changed_at=now() where company_id=c and addon=a and turned_on returning true into turned;
+ if turned then perform public.log_addon(c,a,'addon_removed',null); end if;
+ return coalesce(turned,false);
+end $$;
+
+ALTER FUNCTION public.remove_addon(c uuid, a text) OWNER TO postgres;
+
+--
 -- Name: remove_agent_for_good(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11323,6 +11436,28 @@ $$;
 ALTER FUNCTION public.unshared_profile_work() OWNER TO postgres;
 
 --
+-- Name: update_addon(uuid, text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.update_addon(c uuid, a text) RETURNS text
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+declare installed public.install_addons;
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if not exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonNotOn' using errcode='55000'; end if;
+ select * into installed from public.install_addons where addon=a for update;
+ if installed.version is null then raise exception 'addonNotInstalled' using errcode='55000'; end if;
+ if installed.state not in ('requested','working') then
+  update public.install_addons set state='requested',requested_by=auth.uid(),changed_at=now() where addon=a returning * into installed;
+ end if;
+ return installed.state;
+end $$;
+
+ALTER FUNCTION public.update_addon(c uuid, a text) OWNER TO postgres;
+
+--
 -- Name: waiting_list(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -11474,6 +11609,19 @@ CREATE FUNCTION public.written_message(m public.conversation_messages) RETURNS b
 $$;
 
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
+
+--
+-- Name: addon_log_ids; Type: SEQUENCE; Schema: public; Owner: postgres
+--
+
+CREATE SEQUENCE public.addon_log_ids
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+ALTER SEQUENCE public.addon_log_ids OWNER TO postgres;
 
 --
 -- Name: agent_access_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: postgres
@@ -12058,6 +12206,27 @@ CREATE TABLE public.companies (
 ALTER TABLE public.companies OWNER TO postgres;
 
 --
+-- Name: company_addons; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.company_addons (
+    company_id uuid NOT NULL,
+    addon text NOT NULL,
+    turned_on boolean NOT NULL,
+    changed_by uuid,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT company_addons_addon_check CHECK ((addon = 'plan-board'::text))
+);
+
+ALTER TABLE public.company_addons OWNER TO postgres;
+
+--
+-- Name: TABLE company_addons; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.company_addons IS 'Whether an Add-on is on for a Company, and who turned it on or off (#1367, ADR 0045).';
+
+--
 -- Name: company_app_sign_ins; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12276,7 +12445,7 @@ CREATE TABLE public.company_log (
     CONSTRAINT company_log_actor_kind_check CHECK ((actor_kind = ANY (ARRAY['person'::text, 'agent'::text, 'system'::text]))),
     CONSTRAINT company_log_check CHECK (((subject = 'card'::text) = (card_id IS NOT NULL))),
     CONSTRAINT company_log_check1 CHECK (((actor_kind = 'system'::text) = (actor_id IS NULL))),
-    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text]))),
+    CONSTRAINT company_log_source_check CHECK ((source = ANY (ARRAY['work_activity'::text, 'work_comments'::text, 'member_audit'::text, 'hermes_agent_audit'::text, 'company_audit'::text, 'note_runs'::text, 'reply_cards'::text, 'member_invitations'::text, 'reply_card_answers'::text, 'channel_permissions'::text, 'agent_handovers'::text, 'channel_handover_replies'::text, 'channel_cards'::text, 'channel_replies'::text, 'conversation_archives'::text, 'channel_archives'::text, 'engine_dashboard'::text, 'company_links'::text, 'conversation_deletes'::text, 'company_addons'::text]))),
     CONSTRAINT company_log_subject_check CHECK ((subject = ANY (ARRAY['card'::text, 'member'::text, 'agent'::text, 'company'::text])))
 );
 
@@ -12690,6 +12859,29 @@ ALTER TABLE public.good_mornings ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTIT
     NO MAXVALUE
     CACHE 1
 );
+
+--
+-- Name: install_addons; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.install_addons (
+    addon text NOT NULL,
+    version text,
+    state text DEFAULT 'idle'::text NOT NULL,
+    requested_by uuid,
+    changed_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT install_addons_addon_check CHECK ((addon = 'plan-board'::text)),
+    CONSTRAINT install_addons_state_check CHECK ((state = ANY (ARRAY['idle'::text, 'requested'::text, 'working'::text, 'done'::text, 'current'::text, 'failed'::text]))),
+    CONSTRAINT install_addons_version_check CHECK ((version ~ '^[0-9]+\.[0-9]+\.[0-9]+$'::text))
+);
+
+ALTER TABLE public.install_addons OWNER TO postgres;
+
+--
+-- Name: TABLE install_addons; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON TABLE public.install_addons IS 'Each Add-on of the official catalogue on this install: its version running and the updater''s last outcome (#1367, ADR 0045).';
 
 --
 -- Name: install_owner; Type: TABLE; Schema: public; Owner: postgres
@@ -13603,6 +13795,13 @@ ALTER TABLE ONLY public.companies
     ADD CONSTRAINT companies_slug_key UNIQUE (slug);
 
 --
+-- Name: company_addons company_addons_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_addons
+    ADD CONSTRAINT company_addons_pkey PRIMARY KEY (company_id, addon);
+
+--
 -- Name: company_app_sign_ins company_app_sign_ins_flow_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -13916,6 +14115,13 @@ ALTER TABLE ONLY public.hermes_agents
 
 ALTER TABLE ONLY public.hermes_agents
     ADD CONSTRAINT hermes_agents_pkey PRIMARY KEY (id);
+
+--
+-- Name: install_addons install_addons_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.install_addons
+    ADD CONSTRAINT install_addons_pkey PRIMARY KEY (addon);
 
 --
 -- Name: install_owner install_owner_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
@@ -15294,6 +15500,20 @@ ALTER TABLE ONLY public.companies
     ADD CONSTRAINT companies_engine_id_fkey FOREIGN KEY (engine_id) REFERENCES public.company_engines(id);
 
 --
+-- Name: company_addons company_addons_changed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_addons
+    ADD CONSTRAINT company_addons_changed_by_fkey FOREIGN KEY (changed_by) REFERENCES public.people(id) ON DELETE SET NULL;
+
+--
+-- Name: company_addons company_addons_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.company_addons
+    ADD CONSTRAINT company_addons_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: company_app_sign_ins company_app_sign_ins_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15719,6 +15939,13 @@ ALTER TABLE ONLY public.hermes_agents
 
 ALTER TABLE ONLY public.hermes_agents
     ADD CONSTRAINT hermes_agents_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.people(id);
+
+--
+-- Name: install_addons install_addons_requested_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.install_addons
+    ADD CONSTRAINT install_addons_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES public.people(id) ON DELETE SET NULL;
 
 --
 -- Name: install_owner install_owner_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
@@ -16405,6 +16632,12 @@ CREATE POLICY channels_read ON public.channels FOR SELECT TO authenticated USING
 ALTER TABLE public.companies ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: company_addons; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.company_addons ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: company_app_sign_ins; Type: ROW SECURITY; Schema: public; Owner: postgres
 --
 
@@ -16697,6 +16930,12 @@ ALTER TABLE public.hermes_agents ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY hermes_agents_read ON public.hermes_agents FOR SELECT TO authenticated USING ((public.is_member(company_id) AND public.can_see_agent(company_id, id)));
+
+--
+-- Name: install_addons; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.install_addons ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: install_owner; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -17042,6 +17281,7 @@ GRANT USAGE ON SCHEMA public TO postgres;
 GRANT USAGE ON SCHEMA public TO anon;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO service_role;
+GRANT USAGE ON SCHEMA public TO plan_board;
 
 --
 -- Name: FUNCTION abandon_conversation_reservations(); Type: ACL; Schema: public; Owner: postgres
@@ -17056,6 +17296,13 @@ GRANT ALL ON FUNCTION public.abandon_conversation_reservations() TO service_role
 
 REVOKE ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.add_company_member(c uuid, person uuid, member_role text, agents uuid[]) TO authenticated;
+
+--
+-- Name: FUNCTION addons_on(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.addons_on(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.addons_on(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION adopt_engine(address text, key_encrypted text); Type: ACL; Schema: public; Owner: postgres
@@ -18033,6 +18280,13 @@ REVOKE ALL ON FUNCTION public.company_addable_people(c uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.company_addable_people(c uuid) TO authenticated;
 
 --
+-- Name: FUNCTION company_addons(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.company_addons(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.company_addons(c uuid) TO authenticated;
+
+--
 -- Name: FUNCTION company_agent_models(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -18341,6 +18595,13 @@ GRANT ALL ON FUNCTION public.decide_channel_permission(c uuid, request bigint, c
 
 REVOKE ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.decide_permission(c uuid, conversation uuid, card bigint, choice text) TO authenticated;
+
+--
+-- Name: FUNCTION delete_addon_data(c uuid, a text, typed text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.delete_addon_data(c uuid, a text, typed text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.delete_addon_data(c uuid, a text, typed text) TO authenticated;
 
 --
 -- Name: FUNCTION delete_conversation(c uuid, chat uuid, title text, session text); Type: ACL; Schema: public; Owner: postgres
@@ -18800,6 +19061,13 @@ REVOKE ALL ON FUNCTION public.in_channel(ch uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.in_channel(ch uuid) TO authenticated;
 
 --
+-- Name: FUNCTION install_addon(c uuid, a text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.install_addon(c uuid, a text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.install_addon(c uuid, a text) TO authenticated;
+
+--
 -- Name: FUNCTION install_update(); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19035,6 +19303,12 @@ REVOKE ALL ON FUNCTION public.link_conversation_files() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION public.log_actor_kind(c uuid, actor uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION log_addon(c uuid, addon text, act text, extra jsonb); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_addon(c uuid, addon text, act text, extra jsonb) FROM PUBLIC;
 
 --
 -- Name: FUNCTION log_agent_action(action text); Type: ACL; Schema: public; Owner: postgres
@@ -19995,6 +20269,13 @@ REVOKE ALL ON FUNCTION public.release_queued_start(conversation uuid, message_ke
 GRANT ALL ON FUNCTION public.release_queued_start(conversation uuid, message_key uuid, attempt integer) TO service_role;
 
 --
+-- Name: FUNCTION remove_addon(c uuid, a text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.remove_addon(c uuid, a text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.remove_addon(c uuid, a text) TO authenticated;
+
+--
 -- Name: FUNCTION remove_agent_for_good(c uuid, a uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20558,6 +20839,13 @@ REVOKE ALL ON FUNCTION public.unshared_profile_work() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.unshared_profile_work() TO service_role;
 
 --
+-- Name: FUNCTION update_addon(c uuid, a text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.update_addon(c uuid, a text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.update_addon(c uuid, a text) TO authenticated;
+
+--
 -- Name: FUNCTION waiting_list(c uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20932,6 +21220,12 @@ GRANT SELECT ON TABLE public.channels TO authenticated;
 GRANT ALL ON TABLE public.companies TO anon;
 GRANT ALL ON TABLE public.companies TO authenticated;
 GRANT ALL ON TABLE public.companies TO service_role;
+
+--
+-- Name: COLUMN companies.id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT REFERENCES(id) ON TABLE public.companies TO plan_board;
 
 --
 -- Name: TABLE company_app_sign_ins; Type: ACL; Schema: public; Owner: postgres

@@ -1,0 +1,104 @@
+'use client';
+import { useEffect, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { useI18n } from '@/lib/i18n-client';
+import { addonCatalogue, addonStanding } from '@/lib/addons.mjs';
+import { SettingsIcon } from './settings-icons';
+import { deleteAddonData, installAddon, readAddons, removeAddon, updateAddon, type AddonRow } from './addons-actions';
+
+// Settings → Add-ons (#1367, spec #1365, ADR 0045 item 3), an Administrator's alone: gtmworks's official catalogue
+// (lib/addons.mjs), each Add-on with what it does and its version, and whether it is on for this Company. Install turns
+// it on for the Company: on an install that already runs it that is all, and it is ready at once; on one that does not,
+// the request waits for the updater on the host, which pulls and starts it within about a minute, and the page reads its
+// progress again every few seconds until the updater says how it ended. Remove turns it off for the Company and keeps its
+// data; deleting that data is its own act, confirmed with the Company's name typed again. Update asks the updater for
+// the newest version of the Add-on's channel.
+const poll=4000;
+const recent=10*60*1000;
+
+export function AddonsSection({company,companyName,initial,available}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean}) {
+ const {t}=useI18n();
+ const router=useRouter();
+ const [rows,setRows]=useState<AddonRow[]|null>(initial);
+ // When the rows were last read: how recently the updater ended a request is judged against it.
+ const [readAt,setReadAt]=useState(()=>Date.now());
+ const take=(next:AddonRow[])=>{ setRows(next); setReadAt(Date.now()); };
+ const working=!!rows?.some(row=>addonStanding(row).working);
+ // While the updater has a request, the page reads it again; once it ends, the Company's navigation is drawn again too.
+ useEffect(()=>{
+  if(!working) return;
+  let live=true;
+  const timer=setInterval(()=>void readAddons(company).then(answer=>{
+   if(!live||!answer.rows) return;
+   take(answer.rows);
+   if(!answer.rows.some(row=>addonStanding(row).working)) router.refresh();
+  }).catch(()=>{}),poll);
+  return ()=>{ live=false; clearInterval(timer); };
+ },[working,company,router]);
+ if(!rows) return <div className="panel-card"><p className="panel-empty" id="addons-unread">{t('addonActionFailed')}</p></div>;
+ return <section className="dp-sec" aria-label={t('settingsAddons')}>
+  {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
+  <ul className="panel-card addons" id="addons-list">
+   {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available}
+    row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); router.refresh(); }}/>)}
+  </ul>
+ </section>;
+}
+
+type CatalogueAddon = typeof addonCatalogue[number];
+function AddonItem({company,companyName,addon,row,available,readAt,onRows}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,readAt:number,onRows:(rows:AddonRow[])=>void}) {
+ const {t}=useI18n();
+ const [pending,startTransition]=useTransition();
+ const [error,setError]=useState('');
+ const [deleting,setDeleting]=useState(false);
+ const [typed,setTyped]=useState('');
+ const [deleted,setDeleted]=useState(false);
+ const standing=addonStanding(row);
+ const name=t(addon.name);
+ const id=`addon-${addon.key}`;
+ const act=(run:()=>Promise<{rows?:AddonRow[],outcome?:string}>,after?:()=>void)=>startTransition(async()=>{
+  setError(''); setDeleted(false);
+  const answer:{rows?:AddonRow[],outcome?:string}=await run().catch(()=>({outcome:'addonActionFailed'}));
+  if(answer.rows) { onRows(answer.rows); after?.(); }
+  else setError('addonActionFailed');
+ });
+ // What the updater is doing or last did: an install when the install has no version yet. How an update ended is said
+ // for a few minutes after it, a failure until the next request.
+ const installing=!standing.installed;
+ const lately=!!row?.changedAt&&readAt-Date.parse(row.changedAt)<recent;
+ const progress=standing.state==='requested'?(installing?'addonRequested':'addonUpdateRequested')
+  :standing.state==='working'?(installing?'addonInstalling':'addonUpdating')
+  :standing.state==='failed'?'addonFailed'
+  :standing.on&&lately&&standing.state==='current'?'addonIsNewest'
+  :standing.on&&lately&&standing.state==='done'?'addonUpdated':null;
+ const version=row?.version??addon.version;
+ return <><li className="panel-row addon" id={id} aria-labelledby={`${id}-name`}>
+  <span className="panel-row__icon"><SettingsIcon name="box"/></span>
+  <span className="panel-row__text">
+   <span className="panel-row__t" id={`${id}-name`}>{name}</span>
+   <span className="panel-row__d">{t(addon.about)}</span>
+   <span className="panel-row__d" id={`${id}-version`}>{t('addonVersion',version)} · {standing.on?t('addonOnHere'):t('addonOffHere')}</span>
+   {progress&&<span className={`panel-row__d${standing.state==='failed'?' set-err':''}`} role="status" id={`${id}-progress`}>{t(progress,row?.version??'')}</span>}
+   {error&&<span className="set-err" role="alert">{t(error)}</span>}
+   {deleted&&<span className="panel-row__d" role="status" id={`${id}-deleted`}>{t('addonDataDeleted')}</span>}
+   {row?.removed&&<span className="panel-row__d" id={`${id}-kept`}>{t('addonRemovedKept')}</span>}
+  </span>
+  <span className="addon__acts">
+   {!standing.on&&!standing.waiting&&available&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} disabled={pending} onClick={()=>act(()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
+   {standing.waiting&&standing.state==='failed'&&available&&<button type="button" className="btn btn--primary btn--sm" id={`${id}-install`} disabled={pending} onClick={()=>act(()=>installAddon(company,addon.key))}>{t('addonInstall')}</button>}
+   {standing.on&&available&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-update`} disabled={pending||standing.working} onClick={()=>act(()=>updateAddon(company,addon.key))}>{t('addonUpdate')}</button>}
+   {(standing.on||standing.waiting)&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-remove`} disabled={pending} onClick={()=>act(()=>removeAddon(company,addon.key))}>{t('addonRemove')}</button>}
+   {row?.removed&&<button type="button" className="btn btn--secondary btn--sm" id={`${id}-delete`} aria-expanded={deleting} onClick={()=>{ setDeleting(value=>!value); setTyped(''); setError(''); }}>{t('addonDeleteData')}</button>}
+  </span></li>
+  {deleting&&row?.removed&&<li className="danger-confirm addon__delete" role="group" aria-label={`${t('addonDeleteData')}: ${name}`}>
+   <p>{t('addonDeleteDataHint')}</p>
+   <label className="set-label" htmlFor={`${id}-confirm`}>{t('addonDeleteType',companyName)}</label>
+   <input className="set-input" id={`${id}-confirm`} type="text" dir="auto" autoComplete="off" value={typed} onChange={event=>setTyped(event.target.value)}/>
+   <div className="panel-form__row panel-form__row--end">
+    <button type="button" className="btn btn--secondary btn--sm" onClick={()=>setDeleting(false)}>{t('cancel')}</button>
+    <button type="button" className="btn btn--primary btn--sm" id={`${id}-delete-go`} disabled={pending||typed.trim()!==companyName.trim()}
+     onClick={()=>act(()=>deleteAddonData(company,addon.key,typed),()=>{ setDeleting(false); setTyped(''); setDeleted(true); })}>{t('addonDeleteGo')}</button>
+   </div>
+  </li>}
+ </>;
+}

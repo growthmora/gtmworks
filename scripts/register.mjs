@@ -5,7 +5,7 @@
 // against the tracked tree; docs/register.md is `registerPage` of the register, with the counts "done" is read from.
 //
 // Usage: node scripts/register.mjs write|--print
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const REGISTER = 'supabase/register.json';
@@ -40,6 +40,19 @@ export const readRegister = (path = REGISTER) => JSON.parse(readFileSync(path, '
 /** The worker loops ADR 0036's exceptions record, by the name each bullet gives in that section alone (#1100). @param {string} text */
 export const adrExceptionLoops = text => [...((text.split('## Exceptions to item 3')[1] || '').split(/\n## /)[0]).matchAll(/\*\*The worker's "([^"]+)" loop\*\*/gi)].map(match => match[1]);
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
+// An Add-on's tables (#1367, ADR 0045 item 2) are made by its own migrations in its own schema when its container starts,
+// not by gtmworks's: they are read from addons/<add-on>/migrations, each `create table [if not exists] <schema>.<name>`.
+export const addonMigrationTables = sql => [...sql.matchAll(/^create table (?:if not exists )?(\w+)\.(\w+)\s*\(/gim)].map(match => match[2]);
+/** Every Add-on's tables, by its folder under addons/. @returns {Map<string,string[]>} */
+export function addonTables(root = 'addons') {
+ const found = new Map();
+ for (const addon of readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()) {
+  let files = [];
+  try { files = readdirSync(`${root}/${addon}/migrations`).filter(name => name.endsWith('.sql')).sort(); } catch { continue; }
+  found.set(addon, files.flatMap(name => addonMigrationTables(readFileSync(`${root}/${addon}/migrations/${name}`, 'utf8'))));
+ }
+ return found;
+}
 export const snapshotTables = schema => [...schema.matchAll(/^CREATE TABLE public\.(\w+) \(/gm)].map(match => match[1]);
 /** Every column the schema snapshot makes for each table. @param {string} schema @returns {Map<string,string[]>} */
 export const snapshotColumns = schema => new Map([...schema.matchAll(/^CREATE TABLE public\.(\w+) \(([\s\S]*?)^\);/gm)]
@@ -89,8 +102,14 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
  * `offColumns` each column a switch-off check lists with that check's file, `columns` every table's columns in the snapshot,
  * `agentKeys` every foreign key of the snapshot onto the Agents table with its action, `adr` the loops ADR 0036's exceptions record.
  */
-export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [] }) {
+export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [], addons = new Map() }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
+ const listedAddons = register.addons || {};
+ for (const [addon, made] of addons) for (const name of made) if (!(name in (listedAddons[addon]?.tables || {}))) faults.push(`${addon}'s migrations make ${name}, which the register lacks under the Add-on`);
+ for (const [addon, entry] of Object.entries(listedAddons)) for (const [name, table] of Object.entries(entry.tables || {})) {
+  if (!(addons.get(addon) || []).includes(name)) faults.push(`${name} is on the register under ${addon}, whose migrations do not make it`);
+  if (!said(table.why)) faults.push(`${addon}'s ${name} has no reason`);
+ }
  const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
  for (const [name, entry] of Object.entries(entries)) {
@@ -210,6 +229,12 @@ export function registerPage(register) {
    const cells = [`\`${name}\``, cell(entry.why), ...(columns ? [cell(off)] : []), ...(extra ? [cell(more || '')] : [])];
    lines.push(`| ${cells.join(' | ')} |`);
   }
+  lines.push('');
+ }
+ for (const [addon, entry] of Object.entries(register.addons || {})) {
+  const rows = Object.entries(entry.tables || {});
+  lines.push(`## Tables of the ${addon} Add-on (${rows.length})`, '', 'Made by the Add-on\'s own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.', '', '| Table | Why it exists |', '|---|---|');
+  for (const [name, table] of rows) lines.push(`| \`${name}\` | ${cell(table.why)} |`);
   lines.push('');
  }
  lines.push(`## Worker loops (${Object.values(register.loops).length})`, '', '| Loop | Kind | What it does | Why it copies |', '|---|---|---|---|');

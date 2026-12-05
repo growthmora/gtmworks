@@ -146,6 +146,9 @@
 .gw :is(.sov, .modal.team-dlg) .switch[aria-disabled="true"] { opacity: .55; }
 .gw .sov .danger-confirm { display: grid; gap: var(--s2); padding: var(--s2); }
 .gw .sov .danger-confirm p { font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); }
+/* The Add-ons page (#1367): an Add-on's acts stay together beside it, and wrap under it on a narrow screen. */
+.gw .sov .addon { flex-wrap: wrap; }
+.gw .sov .addon__acts { display: inline-flex; flex-wrap: wrap; gap: var(--s2); margin-inline-start: auto; }
 .gw :is(.sov, .apps-sheet) .panel-form__row { display: flex; gap: var(--s2); }
 .gw :is(.sov, .apps-sheet) .panel-form__row--end { justify-content: flex-end; }
 

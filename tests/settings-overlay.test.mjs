@@ -8,9 +8,9 @@ import { messages } from '../lib/i18n.mjs';
 // knowledge and Business lines (#1157); Agents holds Agents, Learning, Recurring tasks and Apps; Engine holds Providers and Usage; Backups, Your
 // account and About stand on their own at the end.
 test('the overlay lists its sections in groups, Backups, Your account and About on their own at the end', () => {
-  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
+  assert.deepEqual(overlaySections.map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'addons', 'agents', 'learning', 'routines', 'apps', 'models', 'voice', 'tools', 'usage', 'hermes', 'backup', 'account', 'about']);
   assert.deepEqual(overlayGroups('owner', true).map(({ group, sections }) => [group, sections.map(([key]) => key)]), [
-    ['company', ['company', 'members', 'knowledge', 'lines']],
+    ['company', ['company', 'members', 'knowledge', 'lines', 'addons']],
     ['agents', ['agents', 'learning', 'routines', 'apps']],
     ['engine', ['models', 'voice', 'tools', 'usage', 'hermes']],
     [null, ['backup', 'account', 'about']],
@@ -26,7 +26,7 @@ test('a Viewer sees only the Business lines, the Agents, their account and About
   assert.equal(pickSection(undefined, 'viewer'), 'agents');
   assert.equal(pickSection('lines', 'viewer'), 'lines');
   assert.deepEqual(visibleSections('contributor').map(([key]) => key), ['company', 'members', 'knowledge', 'lines', 'agents', 'learning', 'routines', 'apps', 'models', 'account', 'about']);
-  assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools'));
+  assert.deepEqual(visibleSections('manager').map(([key]) => key), overlaySections.map(([key]) => key).filter(key => key !== 'backup' && key !== 'hermes' && key !== 'tools' && key !== 'addons'));
   assert.deepEqual(visibleSections('owner', true).map(([key]) => key), overlaySections.map(([key]) => key));
   // A group none of whose pages the person may open is not drawn at all.
   assert.deepEqual(overlayGroups('viewer').map(({ group, sections }) => [group, sections.map(([key]) => key)]), [['company', ['lines']], ['agents', ['agents']], [null, ['account', 'about']]]);
@@ -41,11 +41,13 @@ test('the breadcrumb names the group of the open page, and nothing for a page on
 });
 
 test('the Owner alone sees Backup (#33)', () => {
-  assert.equal(visibleSections('owner', true).length, 16);
-  assert.equal(visibleSections('owner').length, 15);
+  assert.equal(visibleSections('owner', true).length, 17);
+  assert.equal(visibleSections('owner').length, 16);
   for (const role of ['manager', 'contributor', 'viewer']) {
     assert.ok(!visibleSections(role).some(([key]) => key === 'backup'), `Backup is the Owner's: ${role}`);
     assert.notEqual(pickSection('backup', role), 'backup', `a request for Backup falls back: ${role}`);
+    // So are the Add-ons (#1367): only an Administrator installs, removes or updates one.
+    assert.notEqual(pickSection('addons', role), 'addons', `a request for Add-ons falls back: ${role}`);
   }
   assert.equal(pickSection('backup', 'owner'), 'backup');
 });

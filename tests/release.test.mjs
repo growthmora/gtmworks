@@ -183,6 +183,8 @@ case "$*" in
  # The migrations a database applied, read before an update that drops tables backs up (#1295): none recorded, so these
  # cases take no backup; tests/install.test.mjs proves the backup itself.
  *"to_regclass('gtmworks_install.schema_migrations')"*) echo f;;
+ # The Add-ons the install has (#1367): none, so none starts again.
+ *'installed addons'*) ;;
  *'exec -T db psql'*)
   # The cutover's own transaction is kept apart from the migrations before it (ADR 0023).
   cat > "$MIGRATION_SQL.in"

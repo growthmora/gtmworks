@@ -37,6 +37,9 @@ import { BusinessLines } from './settings-business-lines';
 import { AgentTabs } from './settings-agent-tabs';
 import { AdvancedSettingsPart } from './settings-agent-advanced';
 import { BackupSection } from './settings-backup';
+import { AddonsSection } from './settings-addons';
+import type { AddonRow } from './addons-actions';
+import { planBoardRuns } from '@/lib/plan-board-gate.mjs';
 import { AboutSection } from './settings-about';
 import { shippedWhatsNew } from '@/lib/whats-new.mjs';
 import { addablePeople } from '@/lib/addable-people.mjs';
@@ -99,6 +102,8 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
  const storedLearning=section==='learning'?await readStoredLearning(db,{company:company.id}).catch(()=>({state:'failed' as const,agents:null})):null;
  // Company knowledge's chosen part as gtmworks stores it: its last edit and the Agents that read it (#27).
  const knowledge=section==='knowledge'?await readKnowledgeStored(db,company.id,query.part):null;
+ // The Add-ons page (#1367): the catalogue as the database reads it for this Company, an Administrator's alone.
+ const addons=section==='addons'&&owner?await db.rpc('company_addons',{c:company.id}).then(({data,error})=>error||!Array.isArray(data)?null:data as AddonRow[]):null;
  // Every read this page awaits is the database's (ADR 0030), and all of them are done here.
  markSettingsOpen('reads',section);
  const roleNames:Record<string,string>={owner:t('owner'),manager:t('manager'),contributor:t('contributor'),viewer:t('viewer')};
@@ -122,6 +127,8 @@ export default async function SettingsOverlay({slug,company,userId,role,personNa
   // The tools' keys are an Administrator's alone (#1132): pickSection opens them for no other Role.
   :section==='tools'&&owner?<><Head title={t('settingsToolKeys')} info={t('settingsToolKeysSub')}/><ToolKeys company={company.id} asked={readAt}/></>
   // Backup is the Owner's alone (#33): pickSection never opens it for another Role, and the server renders it only here.
+  // The Add-ons are an Administrator's alone (#1367): pickSection opens them for no other Role.
+  :section==='addons'&&owner?<><Head title={t('settingsAddons')} info={t('settingsAddonsSub')}/><AddonsSection company={company.id} companyName={company.name} initial={addons} available={planBoardRuns()}/></>
   :section==='backup'&&owner?<BackupSection t={t}/>
   // About (#616) is every Role's: the version this image was built as, and the notes and licenses it ships.
   :section==='about'?<AboutSection t={t} language={language} locale={locale} version={process.env.GTMWORKS_VERSION} entries={shippedWhatsNew()}/>

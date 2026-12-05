@@ -26,6 +26,10 @@ insert into public.people (id,name) values ('20000000-0000-0000-0000-00000000000
 insert into public.members (company_id,person_id,role,grant_publishing,grant_money_figures,grant_customer_data) select id,'20000000-0000-0000-0000-000000000001','owner',true,true,true from public.companies;
 -- Omar made the install at first-run, so he is its install owner (#915); multi@example.com is never one.
 insert into public.install_owner (person_id) values ('20000000-0000-0000-0000-000000000001');
+-- The Plan board Add-on (#1367): installed on the local install, as scripts/web.sh runs it beside the app, and on for RS
+-- Learning only, so its pages open there and another Company shows how an Administrator installs it.
+insert into public.install_addons (addon,version,state) values ('plan-board','0.1.0','idle');
+insert into public.company_addons (company_id,addon,turned_on,changed_by) values ('10000000-0000-0000-0000-000000000001','plan-board',true,'20000000-0000-0000-0000-000000000001');
 insert into public.members (company_id,person_id,role) values
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','manager'),
 ('10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000003','contributor'),

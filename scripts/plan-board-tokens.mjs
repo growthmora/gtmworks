@@ -12,7 +12,7 @@ export function planBoardTokens() {
  /** @type {[string,string][]} */
  const values=[
   ['pane',colour('gw-bg-pane')],['surface',colour('surface')],['hover',colour('gw-bg-hover')],['hairline',colour('hairline')],
-  ['text-1',colour('gw-text-1')],['text-2',colour('gw-text-2')],['focus-ring',colour('focus-ring')],
+  ['text-1',colour('gw-text-1')],['text-2',colour('gw-text-2')],['focus-ring',colour('focus-ring')],['danger',colour('gw-danger-text')],
   ['fs-sm',fontSize('gw-fs-sm')],['fs-msg',fontSize('gw-fs-msg')],['fs-xl',fontSize('gw-fs-xl')],
   ['fw-regular',fontWeight('gw-fw-regular')],['fw-medium',fontWeight('gw-fw-medium')],['fw-semibold',fontWeight('gw-fw-semibold')],
   ['space-sm',space('sm')],['space-md',space('md')],['space-lg',space('lg')],['list-width',space('board-column')],

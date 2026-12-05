@@ -17,6 +17,10 @@
    "group": "people",
    "why": "Each Company: its name, its address and its work mode, the root every other row hangs from."
   },
+  "company_addons": {
+   "group": "people",
+   "why": "Whether an Add-on is on for a Company, and which Administrator turned it on or off (#1367, ADR 0045)."
+  },
   "company_audit": {
    "group": "people",
    "why": "Each rename of a Company, with who renamed it, copied into the Activity log."
@@ -114,6 +118,10 @@
   "install_updates": {
    "group": "install",
    "why": "Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443)."
+  },
+  "install_addons": {
+   "group": "install",
+   "why": "Each Add-on of the official catalogue on this install: its version running, and the Administrator's last install or update request and how the host's updater ended it (#1367, ADR 0045)."
   },
   "setup_claim": {
    "group": "install",
@@ -511,6 +519,18 @@
   "Conversation archive marks": {
    "does": "Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark.",
    "gone": "#1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md)."
+  }
+ },
+ "addons": {
+  "plan-board": {
+   "tables": {
+    "migrations": {
+     "why": "Which of the Add-on's own migrations its database already holds, so its container applies each once when it starts."
+    },
+    "boards": {
+     "why": "Each Plan board of a Company: its name, who made it and when (#1367; the board's lists and cards come with spec #1365's board core)."
+    }
+   }
   }
  }
 }
