@@ -61,13 +61,28 @@ test('the language the profile listens in is read from its config, and an empty 
  const fake=await fakeHermes(); settings(fake);
  try {
   const engine=engineFor(connection(fake));
-  assert.deepEqual(await engine.dictation(),{state:'found',language:'ar-EG'});
+  assert.deepEqual(await engine.dictation(),{state:'found',language:'ar-EG',limit:120});
   fake.settings.profiles.get(profile).config={stt:{language:''}};
-  assert.deepEqual(await engine.dictation(),{state:'found',language:null});
+  assert.deepEqual(await engine.dictation(),{state:'found',language:null,limit:120});
   // No language set is the Engine's default, English.
   fake.settings.profiles.get(profile).config={};
-  assert.deepEqual(await engine.dictation(),{state:'found',language:'en'});
+  assert.deepEqual(await engine.dictation(),{state:'found',language:'en',limit:120});
  } finally { await fake.close(); }
+});
+
+test('the longest recording is the profile\'s own voice.max_recording_seconds, held to 1 to 600, else the Engine\'s 120 (#1481)',async()=>{
+ const fake=await fakeHermes(); settings(fake);
+ try {
+  const engine=engineFor(connection(fake));
+  const limitOf=async value=>{ fake.settings.profiles.get(profile).config={voice:{max_recording_seconds:value}}; return (await engine.dictation()).limit; };
+  assert.equal(await limitOf(30),30);
+  assert.equal(await limitOf(300.7),300);
+  assert.equal(await limitOf(0.5),1);
+  assert.equal(await limitOf(3600),600);
+  // Hermes's own default stands for a value its Desktop would not take either: none, zero, negative, a word or a boolean.
+  for(const value of [undefined,0,-5,'60',true,null]) assert.equal(await limitOf(value),120,String(value));
+ } finally { await fake.close(); }
+ assert.deepEqual(await engineFor(connection(fake)).dictation(),{state:'unreachable',language:null,limit:120});
 });
 
 test('the recording never reaches a log line',async()=>{
