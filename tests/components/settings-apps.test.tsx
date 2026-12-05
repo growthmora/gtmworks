@@ -43,7 +43,9 @@ function answers(...bodies: [number, object][]) {
 
 test('the list groups connected and attention apps apart from the rest, and searches in either language', async () => {
   const screen = await render(<AppsList place={settings} owner items={items} text={text}/>);
-  await expect.element(screen.getByText('2 connected')).toBeVisible();
+  // #1362: the count is the connected apps only; the one needing attention is told beside it.
+  await expect.element(screen.getByText('1 connected')).toBeVisible();
+  await expect.element(screen.getByText('1 needing attention')).toBeVisible();
   const on = screen.getByRole('region', { name: /^Connected/ });
   expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Klaviyo', 'Notion']);
   await expect.element(screen.getByRole('link', { name: 'Manage Klaviyo' })).toHaveAttribute('href', '/c/rs-learning/settings?section=apps&app=klaviyo');
@@ -161,6 +163,46 @@ test('an Agent whose sign-in needs attention gets its own Reconnect', async () =
   await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
   expect(sent).toEqual([{ company: 'c-1', agent: lead, app: 'notion', action: 'connect' }]);
   expect(opened.close).toHaveBeenCalledTimes(1);
+});
+
+// #1362: an App on its Agents that nobody signed in to yet waits for its sign-in: it is not counted connected, and it is
+// never said to have stopped working.
+const waitingMeta = (): AppItem => { const meta = item('meta-ads'); const agents = meta.agents.map(each => ({ ...each, state: each.own ? 'waiting' as const : each.state })); return { ...meta, agents, state: mergedState(agents) }; };
+test('an App nobody signed in to yet reads Waits for a sign-in with Sign in, and is not counted connected', async () => {
+  const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'klaviyo' || entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
+  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  await expect.element(screen.getByText('0 connected')).toBeVisible();
+  await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
+  const on = screen.getByRole('region', { name: /^Connected/ });
+  expect(on.getByRole('heading', { level: 5 }).elements().map(element => element.textContent)).toEqual(['Meta Ads']);
+  expect(on.element().querySelector('.app__state')?.textContent).toBe('Waits for a sign-in');
+  await expect.element(screen.getByRole('link', { name: 'Sign in to Meta Ads' })).toHaveTextContent('Sign in');
+  expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect/);
+});
+test('a server the Owner added that nobody signed in to asks for its sign-in, not Manage', async () => {
+  const custom: AppItem = { ...waitingMeta(), key: 'my-crm', name: 'My CRM', source: 'custom', use: '', can: '', words: 'My CRM' };
+  const screen = await render(<AppsList place={settings} owner items={[custom]} text={text}/>);
+  await expect.element(screen.getByRole('link', { name: 'Sign in to My CRM' })).toHaveTextContent('Sign in');
+});
+test('with one App connected and one waiting, the count says 1 connected', async () => {
+  const list = items.map(entry => entry.key === 'meta-ads' ? waitingMeta() : entry.key === 'notion' ? { ...entry, state: 'off' as const, agents: entry.agents.map(each => ({ ...each, state: 'off' as const })) } : entry);
+  const screen = await render(<AppsList place={settings} owner items={list} text={text}/>);
+  await expect.element(screen.getByText('1 connected')).toBeVisible();
+  await expect.element(screen.getByText('1 waiting for a sign-in')).toBeVisible();
+});
+test('the page of an App nobody signed in to says it waits, with Sign in for each Agent and for all, and no Engine command', async () => {
+  const opened = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+  vi.stubGlobal('open', vi.fn(() => opened));
+  const sent = answers([409, { error: 'appsAgentNotOwn' }]);
+  const screen = await render(<AppDetail place={settings} company="c-1" owner rtl={false} item={waitingMeta()} text={text} failed={false}/>);
+  expect(screen.container.querySelector('.sheet__meta .badge')?.textContent).toBe('Waits for a sign-in');
+  await expect.element(screen.getByText(text.waitingNote)).toBeVisible();
+  expect(screen.getByRole('listitem').elements()[0].querySelector('.panel-row__d')?.textContent).toBe('Waits for a sign-in');
+  await expect.element(screen.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  expect(screen.container.textContent).not.toMatch(/Needs attention|Reconnect|stopped working|hermes/);
+  await screen.getByRole('button', { name: 'Sign in for Writer' }).click();
+  await expect.element(screen.getByRole('alert')).toHaveTextContent(text['error.appsAgentNotOwn']);
+  expect(sent).toEqual([{ company: 'c-1', agent: writer, app: 'meta-ads', action: 'connect' }]);
 });
 
 // #947, #1025: the Engine's own short reason a server refused a test stands beside the Agent it refused.

@@ -194,3 +194,17 @@ test('the Agent\'s settings set its model, and the Conversation\'s next Run name
  expect(runsOf(conversation).at(-1)).toEqual({input:'Write the first post'});
  expect(fake.settings.profiles.get(profile)).toMatchObject({provider:'openrouter',model:'openai/gpt-5.5'});
 });
+
+// #1362: an App on the Agent that nobody signed in to yet is not counted connected; the "+" menu tells it beside the
+// count, as Settings, Apps does, and the sidebar counts only the connected one.
+test('an App waiting for its first sign-in is told beside the count, never inside it',async({page})=>{
+ const config=(fake.settings.profiles.get(profile) as unknown as {config:{mcp_servers:Record<string,unknown>}}).config;
+ const before=config.mcp_servers;
+ config.mcp_servers={...before,notion:{url:'https://mcp.notion.example/mcp',auth:'oauth',enabled:true}};
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
+  await expect(page.locator('#btn-apps .sb-apps__n')).toHaveText('1 connected · 1 waiting');
+  await plus(page).click();
+  await expect(menu(page).getByRole('menuitem',{name:/^Connect apps/}).locator('.menu__d')).toHaveText('Connect a new tool to an agent · 1 connected · 1 waiting for a sign-in');
+ } finally { config.mcp_servers=before; }
+});

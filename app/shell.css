@@ -197,7 +197,10 @@
 .gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
 .gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
 .gw .sb-apps { flex: 1 0 100%; }
-.gw .sb-apps__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
+/* The label keeps its one line; the count, which tells the apps waiting for a sign-in after the connected ones (#1362),
+   gives way first. */
+.gw .sb-apps > .od-fill { white-space: nowrap; flex: none; }
+.gw .sb-apps__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-inline-start: auto; }
 .gw .sb-foot::before { content: ""; position: absolute; inset-inline: 0; top: -40px; height: 40px; pointer-events: none; background: linear-gradient(180deg, transparent, var(--gw-bg-sidebar)); }
 .gw .me {
   display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; min-height: 44px;

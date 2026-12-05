@@ -57,7 +57,7 @@ test('connecting installs the catalogue entry, writes it on with its way back an
   assert.equal(fake.settings.managementRequests[1].body.enable,false,'installed off, and turned on only with its config');
   assert.deepEqual(servers().klaviyo,{url:'https://mcp.klaviyo.example/mcp',auth:'oauth',enabled:true,oauth:{redirect_uri:back('klaviyo')}});
   assert.equal('tools' in servers().klaviyo,false,'no tool filter is written');
-  assert.equal((await states(target)).klaviyo,'attention','on, but not signed in yet');
+  assert.equal((await states(target)).klaviyo,'waiting','on, but not signed in yet (#1362)');
   assert.deepEqual(await pollAppSignIn(target,started.flow),{state:'waiting'});
 
   const finished=await finishAppSignIn(target,{key:'klaviyo',flow:started.flow,answer:{code:'vendor-code',state:signInState(started.url),iss:'https://auth.klaviyo.example',scope:'everything',redirect:'https://evil.example'}});
@@ -177,6 +177,33 @@ test('a test that never reached the Engine reads unchecked, while a server that 
   // The management listener never answered within the test's deadline: still unchecked, never attention (#1025).
   fake.settings.managedDelay=(method,path)=>method==='POST'&&path.startsWith('/api/mcp/servers/klaviyo/test')?10500:null;
   assert.deepEqual(await testApp(target,'klaviyo'),{state:'unchecked'});
+ } finally { await fake.close(); }
+});
+
+// #1362: Hermes v0.23.0 says an OAuth server has no token only in the words of its test (hermes_cli/web_routers/mcp.py
+// test_mcp_server, tools/mcp_oauth.py build_oauth_auth): no field or route tells it. Either sentence is an App never
+// signed in to, which waits for its first sign-in; a token refused after it worked is attention.
+test('an App never signed in to waits for its sign-in, and one whose token was refused needs attention', async () => {
+ const {fake,target}=await companyEngine();
+ try {
+  await prepareApp(target,'meta-ads',back('meta-ads'));
+  // The probe answered and no token is on disk.
+  assert.deepEqual(await testServer(target,'meta-ads'),{state:'waiting',tools:[]});
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'waiting'});
+  assert.equal((await states(target))['meta-ads'],'waiting');
+  // The probe itself refused to start a sign-in with no cached token, as the issue saw it.
+  fake.settings.appErrors['meta-ads']="MCP OAuth for 'meta-ads': non-interactive environment and no cached tokens found. The OAuth flow requires browser authorization. Run `hermes mcp login meta-ads` interactively first to complete initial authorization, then cached tokens will be reused.";
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'waiting'},'no command line reaches the person');
+  // A token that worked and was then refused.
+  fake.settings.appTokens.add(`${target.profile}:meta-ads`);
+  fake.settings.appErrors['meta-ads']='HTTP 401 Unauthorized: invalid_token';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention',reason:'HTTP 401 Unauthorized: invalid_token'});
+  // Any other reason that tells the person to run a command is left out; the state stays.
+  fake.settings.appErrors['meta-ads']='Token refresh failed. Run `hermes mcp login meta-ads` again.';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention'});
+  // A reason that only quotes a word is shown as before.
+  fake.settings.appErrors['meta-ads']='Use the `Bearer` scheme for this server.';
+  assert.deepEqual(await testApp(target,'meta-ads'),{state:'attention',reason:'Use the `Bearer` scheme for this server.'});
  } finally { await fake.close(); }
 });
 
@@ -805,8 +832,8 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the next test waits while the first is with the Engine');
   release();
-  assert.equal((await first).state,'attention');
-  assert.equal((await second).state,'connected','the working app answers once the failing one has');
+  assert.equal((await first).state,'waiting','no token yet: it waits for its first sign-in (#1362)');
+  assert.equal((await second).state,'connected','the working app answers once the first has');
   assert.equal((await third).state,'connected');
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`,`alltrails@${target.profile}`,`alltrails@${agent.profile}`],'in the order they were asked');
  } finally { release(); await fake.close(); await other.fake.close(); }
