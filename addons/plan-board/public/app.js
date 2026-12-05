@@ -1,6 +1,429 @@
-// The Plan board's page script (#1366): its live socket, behind gtmworks's gate like every request of the Add-on, and its
-// one keyboard shortcut. A socket the gate closes stays closed: it is never opened again by this page.
+// The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
+// write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
+// its keyboard shortcut. A socket the gate closes stays closed: it is never opened again by this page.
+//
+// The board, as a person uses it (spec #1365, lines 25, 26, 30, 31): a list is added at the end, renamed in place,
+// dragged by its head into a new order, archived from its menu and restored from Archived items; a Plan card is added at
+// the end of a list or, from the list's menu, at its top, Enter adding it and keeping the composer open for the next;
+// a card is dragged within its list or to another, and lands at the position between its new neighbours; the board
+// scrolls sideways with Shift and the wheel, and by dragging its background.
 (() => {
+  const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
+  const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
+  const canChange = document.body.dataset.canChange === 'true';
+  const rtl = document.documentElement.dir === 'rtl';
+  // Where a list or a Plan card stands, as the Add-on's store puts it (store.mjs): the first at 2^47, one at the end 16384 on.
+  const origin = 2 ** 47, step = 16384;
+  const status = document.getElementById('status');
+  const say = text => { if (status) status.textContent = text; };
+
+  /** The Add-on's API, under the gate's address (the page's base). */
+  async function api(method, path, body) {
+    const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
+      method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+    });
+    const read = await answer.json().catch(() => ({}));
+    if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
+    return read;
+  }
+  /** An element with its attributes and children; text is always set as text. */
+  function el(tag, attributes = {}, ...children) {
+    const made = document.createElement(tag);
+    for (const [name, value] of Object.entries(attributes)) {
+      if (value === undefined || value === null || value === false) continue;
+      if (name === 'text') made.textContent = value;
+      else if (name.startsWith('on')) made.addEventListener(name.slice(2), value);
+      else made.setAttribute(name, value === true ? '' : value);
+    }
+    for (const child of children.flat()) if (child) made.append(child);
+    return made;
+  }
+  /** The position between two neighbours' positions (either may be missing). */
+  const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
+    : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
+  const failedWith = error => t(error?.reason === 'nameTooLong' ? 'nameTooLong' : error?.reason === 'nameMissing' ? 'nameMissing' : 'saveFailed');
+
+  // ---------- one board ----------
+  const boardPage = document.getElementById('board');
+  const canvas = document.getElementById('canvas');
+  if (boardPage && canvas) {
+    const boardId = boardPage.dataset.board;
+    /** @type {{id:string,name:string,lists:any[],archivedLists:any[]}|null} */
+    let board = null;
+    // What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
+    // name is being changed, the list whose menu is open, and Archived items.
+    let composer = null, draft = '', addingList = false, listDraft = '', renaming = null, menu = null, archivedOpen = false;
+    let dragged = false;
+    const listOf = id => board.lists.find(list => list.id === id);
+
+    const load = () => api('GET', `boards/${boardId}`).then(read => { board = read; draw(); }, error => {
+      board = null;
+      canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+    });
+    /**
+     * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
+     * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
+     * when its turn comes). When the store spread a list's neighbours out again, their new positions come with the answer
+     * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
+     * on the page meanwhile is dropped from it.
+     */
+    let writes = Promise.resolve(), waiting = 0, stale = false;
+    /** The lists whose move is still waiting, and how many of their moves wait. */
+    const moving = new Map();
+    const write = (method, path, body) => {
+      waiting++;
+      const run = writes.then(async () => {
+        try {
+          const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body);
+          if (made?.spreadOut) placed(made.spreadOut);
+          return made;
+        }
+        catch (error) { say(failedWith(error)); stale = true; return null; }
+        finally { if (--waiting === 0 && stale) { stale = false; await load(); } }
+      });
+      writes = run.then(() => {}, () => {});
+      return run;
+    };
+    /** Where the store put each list or Plan card it spread out. */
+    const placed = moved => {
+      const at = new Map(moved.map(one => [one.id, one.position]));
+      for (const list of [...board.lists, ...board.archivedLists]) {
+        if (at.has(list.id)) list.position = at.get(list.id);
+        for (const card of list.cards ?? []) if (at.has(card.id)) card.position = at.get(card.id);
+      }
+    };
+    let pending = 0;
+    /**
+     * A list or a Plan card added on the page gets its id and its position once saved, here and on the page. Nothing
+     * else: a change made to it meanwhile (a rename, an archive) is already on the page and queued after this, so the
+     * answer must not undo it.
+     *
+     * The page keeps the order of lists and Plan cards by where they stand in its arrays; `position` is only ever what
+     * the store saved. A write works out the number it sends from its neighbours' saved positions when its turn comes,
+     * so a move made later on the page never shifts one queued before it.
+     */
+    const saved = (item, made, attribute) => {
+      const was = item.id;
+      item.id = made.id;
+      item.position = made.position;
+      for (const name of attribute === 'card' ? ['data-card'] : ['data-list', 'data-cards']) {
+        for (const element of canvas.querySelectorAll(`[${name}="${was}"]`)) element.setAttribute(name, made.id);
+      }
+      if (composer?.after === was) composer.after = made.id;
+      if (composer?.list === was) composer.list = made.id;
+    };
+
+    function draw(focus) {
+      // Typing in a composer goes on in the one drawn in its place.
+      focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
+      const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
+      const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, board.lists.map(drawList));
+      if (canChange) lists.append(drawAddList());
+      canvas.replaceChildren(lists);
+      for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
+      drawArchived();
+      if (focus) canvas.querySelector(focus)?.focus();
+    }
+
+    function drawList(list) {
+      const head = el('div', { class: 'list-head' });
+      if (renaming === list.id) {
+        const input = el('input', { type: 'text', class: 'list-name-input', value: list.name, maxlength: '512', 'aria-label': t('listName') });
+        let done = false;
+        const finish = keep => {
+          if (done) return;
+          done = true;
+          renaming = null;
+          const name = input.value.trim();
+          if (keep && name && name !== list.name) {
+            const before = list.name;
+            list.name = name;
+            write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) list.name = before; });
+          }
+        };
+        input.addEventListener('keydown', event => {
+          if (event.key === 'Enter') { event.preventDefault(); finish(true); draw(`[data-list="${list.id}"] .list-name`); }
+          else if (event.key === 'Escape') { event.preventDefault(); finish(false); draw(`[data-list="${list.id}"] .list-name`); }
+        });
+        // Leaving the name for another control puts the name back in place there and nothing else: the control pressed
+        // stays, so its press still does what it does.
+        input.addEventListener('blur', () => {
+          if (done) return;
+          finish(true);
+          head.replaceChildren(...headOf(list));
+          item.setAttribute('aria-label', list.name);
+          cards.setAttribute('aria-label', t('cardsIn', list.name));
+        });
+        head.append(input);
+        queueMicrotask(() => { input.focus(); input.select(); });
+      } else head.append(...headOf(list));
+      const item = el('li', { class: 'list', 'data-list': list.id, 'aria-label': list.name }, head);
+      if (menu === list.id) {
+        item.append(el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown: event => { if (event.key === 'Escape') { menu = null; draw(`[data-list="${list.id}"] .list-menu-button`); } } },
+          el('button', { type: 'button', role: 'menuitem', text: t('menuAddCard'), onclick: () => { menu = null; openComposer(list.id, null); } }),
+          el('button', { type: 'button', role: 'menuitem', text: t('archiveList'), onclick: () => archiveList(list, true) })));
+      }
+      // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
+      const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
+      if (composer?.list === list.id && composer.after === null) cards.append(drawComposer(list));
+      for (const card of list.cards) {
+        cards.append(el('li', { class: 'card', 'data-card': card.id, dir: 'auto', text: card.name }));
+        if (composer?.list === list.id && composer.after === card.id) cards.append(drawComposer(list));
+      }
+      item.append(cards);
+      if (composer?.list === list.id && composer.after === 'end') item.append(drawComposer(list));
+      else if (canChange) item.append(el('button', { type: 'button', class: 'add-card', text: `+ ${t('addCard')}`, onclick: () => openComposer(list.id, 'end') }));
+      if (canChange) head.addEventListener('pointerdown', event => startDrag(event, item, 'list'));
+      if (canChange) for (const card of cards.querySelectorAll('.card')) card.addEventListener('pointerdown', event => startDrag(event, card, 'card'));
+      return item;
+    }
+
+    /** A list's head: its name, which a Member presses to rename it, and its menu's button. */
+    function headOf(list) {
+      const name = el('h2', { dir: 'auto' }, canChange
+        ? el('button', { type: 'button', class: 'list-name', text: list.name, 'aria-label': t('renameList', list.name), onclick: () => { if (dragged) return; renaming = list.id; menu = null; draw(); } })
+        : el('span', { class: 'list-name', text: list.name }));
+      if (!canChange) return [name];
+      return [name, el('button', { type: 'button', class: 'list-menu-button', 'aria-label': t('listActions', list.name), 'aria-expanded': menu === list.id ? 'true' : 'false', text: '⋯',
+        onclick: () => { menu = menu === list.id ? null : list.id; draw(menu ? `[data-list="${list.id}"] .list-menu button` : `[data-list="${list.id}"] .list-menu-button`); } })];
+    }
+
+    function openComposer(listId, after) {
+      composer = { list: listId, after };
+      draft = '';
+      addingList = false;
+      draw('.composer textarea');
+    }
+    function drawComposer(list) {
+      const text = el('textarea', { rows: '2', maxlength: '16384', 'aria-label': t('cardName'), placeholder: t('enterCardName') });
+      text.value = draft;
+      text.addEventListener('input', () => { draft = text.value; });
+      // The card is on the board at once, where the API will put it, and the composer stays open below it for the next.
+      const add = () => {
+        const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+        if (!name) return text.focus();
+        const at = composer.after;
+        const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
+        const previous = list.cards[index - 1], next = list.cards[index];
+        const card = { id: `pending-${++pending}`, list: list.id, name };
+        list.cards.splice(index, 0, card);
+        if (at !== 'end') composer.after = card.id;
+        draft = '';
+        draw('.composer textarea');
+        write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: between(previous?.position, next?.position) })
+          .then(made => { if (made) saved(card, made, 'card'); });
+      };
+      const close = () => { composer = null; draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
+      text.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); add(); }
+        else if (event.key === 'Escape') { event.preventDefault(); close(); }
+      });
+      return el(composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: add }),
+          el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
+    }
+
+    function drawAddList() {
+      if (!addingList) return el('li', { class: 'add-list' }, el('button', { type: 'button', class: 'add-list-button', text: `+ ${t(board.lists.length ? 'addAnotherList' : 'addList')}`,
+        onclick: () => { addingList = true; composer = null; draw('.add-list input'); } }));
+      const input = el('input', { type: 'text', maxlength: '512', 'aria-label': t('listName'), placeholder: t('enterListName'), value: listDraft });
+      input.addEventListener('input', () => { listDraft = input.value; });
+      const add = () => {
+        const name = input.value.trim();
+        if (!name) return input.focus();
+        listDraft = '';
+        // The store puts it after every list of the board, and says where.
+        const list = { id: `pending-${++pending}`, name, archivedAt: null, cards: [] };
+        board.lists.push(list);
+        draw('.add-list input');
+        write('POST', `boards/${board.id}/lists`, { name }).then(made => { if (made) saved(list, { ...made, cards: list.cards }, 'list'); });
+      };
+      const close = () => { addingList = false; listDraft = ''; draw('.add-list-button'); };
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); add(); }
+        else if (event.key === 'Escape') { event.preventDefault(); close(); }
+      });
+      return el('li', { class: 'add-list composer' }, input,
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addListButton'), onclick: add }),
+          el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
+    }
+
+    async function archiveList(list, archived) {
+      menu = null;
+      const from = archived ? board.lists : board.archivedLists, to = archived ? board.archivedLists : board.lists;
+      from.splice(from.indexOf(list), 1);
+      // The same object moves, so a list still being saved gets its id in Archived items too.
+      list.archivedAt = archived ? new Date().toISOString() : null;
+      if (!archived) list.cards ??= [];
+      to.push(list);
+      // A restored list goes back where its saved position puts it among the lists whose own place is saved; a list
+      // whose move still waits is left out, as its saved position is not yet where the page shows it. Its turn places it
+      // again, once every move before it is saved.
+      const restore = () => {
+        const was = board.lists.indexOf(list);
+        board.lists.splice(was, 1);
+        const index = board.lists.findIndex(one => !moving.has(one) && one.position != null && one.position > list.position);
+        board.lists.splice(index === -1 ? board.lists.length : index, 0, list);
+        return board.lists.indexOf(list) !== was;
+      };
+      if (!archived) restore();
+      draw();
+      const changed = await write('PATCH', () => {
+        if (!archived && board.lists.includes(list) && restore()) draw();
+        return `lists/${list.id}`;
+      }, { archived });
+      // A restored list comes back with its Plan cards, read again once no write waits.
+      if (changed && !archived) { if (waiting === 0) await load(); else stale = true; }
+    }
+
+    // Archived items: the board's archived lists, each restored to its place.
+    const archivedButton = el('button', { type: 'button', class: 'archived-button', 'aria-expanded': 'false', 'aria-controls': 'archived', text: t('archivedItems'),
+      onclick: () => { archivedOpen = !archivedOpen; drawArchived(); if (archivedOpen) document.querySelector('#archived button, #archived h2')?.focus(); } });
+    const archived = el('aside', { class: 'archived', id: 'archived', 'aria-labelledby': 'archived-title', hidden: true });
+    boardPage.querySelector('.board-head').append(archivedButton);
+    boardPage.append(archived);
+    function drawArchived() {
+      archivedButton.setAttribute('aria-expanded', String(archivedOpen));
+      archived.hidden = !archivedOpen;
+      if (!archivedOpen || !board) return;
+      const items = board.archivedLists.map(list => el('li', {}, el('span', { dir: 'auto', text: list.name }),
+        canChange && el('button', { type: 'button', text: t('restore'), 'aria-label': t('restoreList', list.name), onclick: () => archiveList(list, false) })));
+      archived.replaceChildren(el('h2', { id: 'archived-title', tabindex: '-1', text: t('archivedLists') }),
+        items.length ? el('ul', {}, items) : el('p', { class: 'empty', text: t('noArchivedLists') }),
+        el('button', { type: 'button', text: t('close'), onclick: () => { archivedOpen = false; drawArchived(); archivedButton.focus(); } }));
+    }
+
+    // ---------- dragging a list or a Plan card ----------
+    function startDrag(event, source, kind) {
+      if (event.button !== 0 || event.pointerType === 'touch') return;
+      if (kind === 'list' && event.target.closest('input, .list-menu-button')) return;
+      const startX = event.clientX, startY = event.clientY;
+      let ghost = null, offsetX = 0, offsetY = 0;
+      const begin = () => {
+        const box = source.getBoundingClientRect();
+        offsetX = startX - box.left; offsetY = startY - box.top;
+        ghost = source.cloneNode(true);
+        ghost.classList.add('ghost');
+        ghost.removeAttribute('data-list'); ghost.removeAttribute('data-card');
+        ghost.style.width = `${box.width}px`;
+        if (kind === 'list') ghost.style.height = `${box.height}px`;
+        document.body.append(ghost);
+        source.classList.add('is-drag-src');
+        document.body.classList.add('dragging');
+      };
+      const move = moved => {
+        if (!ghost) {
+          if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+          begin();
+        }
+        ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
+        if (kind === 'card') placeCard(moved.clientX, moved.clientY); else placeList(moved.clientX);
+      };
+      const placeCard = (x, y) => {
+        const target = [...canvas.querySelectorAll('.list')].find(list => { const box = list.getBoundingClientRect(); return x >= box.left && x <= box.right; });
+        const cards = target?.querySelector('[data-cards]');
+        if (!cards) return;
+        const next = [...cards.querySelectorAll('.card')].find(card => card !== source && card.getBoundingClientRect().top + card.offsetHeight / 2 > y);
+        if (next) cards.insertBefore(source, next); else cards.append(source);
+      };
+      const placeList = x => {
+        const lists = source.parentElement;
+        const next = [...lists.querySelectorAll(':scope > .list')].find(list => {
+          if (list === source) return false;
+          const box = list.getBoundingClientRect(), middle = box.left + box.width / 2;
+          return rtl ? x > middle : x < middle;
+        });
+        lists.insertBefore(source, next ?? lists.querySelector(':scope > .add-list'));
+      };
+      // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
+      const end = ended => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        if (!ghost) return;
+        ghost.remove();
+        document.body.classList.remove('dragging');
+        // The click that ends a drag on a list's name does not also start renaming it.
+        dragged = true;
+        setTimeout(() => { dragged = false; }, 0);
+        if (ended.type === 'pointercancel') return draw();
+        if (kind === 'card') dropCard(source); else dropList(source);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    }
+    function dropCard(source) {
+      const id = source.dataset.card, to = source.closest('[data-cards]').dataset.cards;
+      const from = board.lists.find(list => list.cards.some(card => card.id === id));
+      const card = from.cards.find(one => one.id === id);
+      const order = [...source.parentElement.querySelectorAll('.card')].map(one => one.dataset.card);
+      const index = order.indexOf(id);
+      const target = listOf(to);
+      const others = target.cards.filter(one => one.id !== id);
+      const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
+      const unmoved = from.id === to && from.cards.indexOf(card) === index;
+      if (unmoved) return draw();
+      from.cards.splice(from.cards.indexOf(card), 1);
+      card.list = to;
+      target.cards.splice(index, 0, card);
+      draw();
+      // The position is worked out when the write's turn comes, from the neighbours' saved positions.
+      write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
+        .then(made => { if (made) card.position = made.position; });
+    }
+    function dropList(source) {
+      const id = source.dataset.list;
+      const order = [...source.parentElement.querySelectorAll(':scope > .list')].map(one => one.dataset.list);
+      const list = listOf(id);
+      const index = order.indexOf(id);
+      if (board.lists.indexOf(list) === index) return draw();
+      const others = board.lists.filter(one => one !== list);
+      const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
+      board.lists.splice(board.lists.indexOf(list), 1);
+      board.lists.splice(index, 0, list);
+      draw();
+      moving.set(list, (moving.get(list) ?? 0) + 1);
+      write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
+        .then(made => { if (made) list.position = made.position; })
+        .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
+    }
+
+    // ---------- moving through a wide board ----------
+    // Shift and the wheel move it sideways, the wheel's forward toward the board's end, whichever way the page reads.
+    canvas.addEventListener('wheel', event => {
+      if (!event.shiftKey) return;
+      const amount = event.deltaY || event.deltaX;
+      if (!amount) return;
+      event.preventDefault();
+      canvas.scrollBy({ left: rtl ? -amount : amount });
+    }, { passive: false });
+    // Dragging the board's background (not a list or a card) moves it the way the pointer goes.
+    canvas.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || event.pointerType === 'touch') return;
+      if (event.target !== canvas && !event.target.matches('.lists')) return;
+      event.preventDefault();
+      const startX = event.clientX, startLeft = canvas.scrollLeft;
+      canvas.classList.add('panning');
+      const move = moved => { canvas.scrollLeft = startLeft - (moved.clientX - startX); };
+      const end = () => { canvas.classList.remove('panning'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
+    // A press outside an open list menu closes it, and only it: the control pressed stays, so its press still works.
+    document.addEventListener('pointerdown', event => {
+      if (!menu || event.target.closest('.list-menu, .list-menu-button')) return;
+      menu = null;
+      canvas.querySelector('.list-menu')?.remove();
+      for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
+    });
+
+    if (!canChange) say(t('readOnly'));
+    load();
+  }
+
+  // ---------- the live socket ----------
   const live = document.getElementById('live');
   if (live) {
     const url = new URL('live', document.baseURI);
@@ -10,6 +433,8 @@
     socket.addEventListener('message', () => show('open'));
     socket.addEventListener('close', () => show('closed'));
   }
+
+  // ---------- keyboard shortcuts ----------
   const shortcuts = document.getElementById('shortcuts');
   const toggle = open => { shortcuts.hidden = !open; if (open) document.getElementById('shortcuts-close').focus(); };
   document.getElementById('shortcuts-close').addEventListener('click', () => toggle(false));

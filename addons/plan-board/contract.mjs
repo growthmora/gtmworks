@@ -22,7 +22,8 @@ export const gateHeaders=Object.freeze({
 /** A Member's Role in the Company, from the weakest (lib/member-roles.mjs). */
 const roles=Object.freeze(['viewer','contributor','manager','owner']);
 const themes=new Set(['light','dark','device']);
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** An id as Postgres writes a uuid. */
+export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 

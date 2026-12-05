@@ -148,14 +148,17 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (2)
+## Tables of the plan-board Add-on (5)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
 | Table | Why it exists |
 |---|---|
 | `migrations` | Which of the Add-on's own migrations its database already holds, so its container applies each once when it starts. |
-| `boards` | Each Plan board of a Company: its name, who made it and when (#1367; the board's lists and cards come with spec #1365's board core). |
+| `boards` | Each Plan board of a Company: its name, who made it and when (#1367). People's own organisation of their work (ADR 0045). |
+| `lists` | The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368). |
+| `cards` | The Plan cards of a list: their name and their place in it, made and moved by people (#1368). |
+| `activity` | Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it. |
 
 ## Worker loops (9)
 
