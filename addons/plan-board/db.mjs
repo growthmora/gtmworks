@@ -947,6 +947,10 @@ export function boardStore(url) {
     const [gone]=await db.query('delete from plan_board.members where board_id=$1 and person_id=$2 and added_at<$3 returning role',[board,by.person,standing.since]);
     if(gone) await recordActivity(db,by,{board,kind:'member.removed',before:{person:by.person,role:gone.role,guest:true}});
    }
+   // So is an invitation claimed in an earlier standing of theirs and never settled (they became a Member before they
+   // arrived): it goes, and only those claimed in this standing put them on a board.
+   await db.query(`delete from plan_board.guest_invitations i using plan_board.guest_links l
+    where l.id=i.link_id and l.used_by=$1 and i.company_id=$2 and l.used_at<$3`,[by.person,by.company,standing.since]);
    const waiting=await db.query(`select i.link_id as link,i.board_id as board,i.role from plan_board.guest_invitations i join plan_board.guest_links l on l.id=i.link_id
     where l.used_by=$1 and i.company_id=$2 order by i.board_id,i.made_at`,[by.person,by.company]);
    const joined=[];
@@ -999,8 +1003,14 @@ export function boardStore(url) {
    // links with the standing, and a later Guest link puts them on its own board alone.
    await db.query(`delete from plan_board.guest_invitations where company_id=$1
     and (email=$2 or link_id in (select id from plan_board.guest_links where used_by=$3))`,[by.company,found.email,found.id]);
+   // Made a Member while this ran, they are no Guest to remove: the refusal rolls back every board taken from them here.
    try { await db.query('select public.plan_board_end_guest($1,$2,$3)',[by.company,found.id,by.person]); }
-   catch(error) { if(/** @type {{code?:string}} */(error).code==='42501') throw new Refused(403,'adminOnly'); throw error; }
+   catch(error) {
+    const code=/** @type {{code?:string}} */(error).code;
+    if(code==='42501') throw new Refused(403,'adminOnly');
+    if(code==='P0002') throw notFound();
+    throw error;
+   }
    return {id:found.id};
   }),
 

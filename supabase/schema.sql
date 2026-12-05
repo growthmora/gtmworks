@@ -8211,11 +8211,13 @@ declare named text;
 begin
  if c is null or administrator is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=administrator and m.removed_at is null and m.role='owner') then
   raise exception 'guestRemoveNotAllowed' using errcode='42501'; end if;
- update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
- if not found then return false; end if;
+ -- The links first, then the standing: the order a claim takes them in (claim_invite_link), so the two never wait on
+ -- each other in turn.
  update public.company_links l set cancelled_at=now()
   where l.company_id=c and l.kind='guest' and l.used_at is null and l.cancelled_at is null
    and lower(l.label)=(select lower(u.email) from auth.users u where u.id=guest);
+ update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
+ if not found then raise exception 'notAGuest' using errcode='P0002'; end if;
  select p.name into named from public.people p where p.id=guest;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(c,administrator,'person',(select name from public.people where id=administrator),'member',guest,'guest_removed',

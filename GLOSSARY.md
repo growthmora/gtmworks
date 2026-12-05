@@ -189,7 +189,7 @@ A package that a gtmworks user installs or not, with its own version, adding a w
 _Avoid_: plugin, Power-Up, extension, app, module
 
 **Guest / ضيف**:
-A person outside the Company invited to one or more Plan boards. A board Admin invites them by an email that belongs to nobody in the Company; that makes a Guest link, one of gtmworks's invite links, which makes them a Guest of the Company once they claim it. A Guest has a gtmworks account, no Role in the Company and a Guest standing there; they are a Member or an Observer of the boards they are on, never an Admin, and they make no board. They see only those boards: every other board, and the rest of gtmworks (Agents, Conversations, the Agents' board, settings), is the missing page to them. A Company Administrator sees every Guest with their boards and removes one, which takes them off every board.
+A person outside the Company invited to one or more Plan boards: a gtmworks account with no Role in the Company and a Guest standing there. A Guest is a Member or an Observer of the boards they are on, never an Admin, and reaches nothing of the Company but those boards. A Company Administrator ends a Guest's standing; becoming a Member ends it too.
 _Avoid_: external member, client account, Viewer
 
 **Board role / دور في البورد**:

@@ -96,18 +96,21 @@ grant execute on function public.plan_board_guest_link(uuid,uuid,text,text) to p
 
 -- A Guest's standing ended by a Company Administrator, from the Plan board's Guests page. The Add-on takes them off its
 -- boards in the same transaction; here the Administrator is checked again. Every Guest link still open for their email is
--- cancelled with it, so a link sent before the removal brings no one back. Whether it ended anything is answered.
+-- cancelled with it, so a link sent before the removal brings no one back. Someone no longer a Guest (made a Member
+-- meanwhile) is refused, so the Add-on's transaction, and what it took them off, is rolled back.
 create function public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare named text;
 begin
  if c is null or administrator is null or not exists(select 1 from public.members m where m.company_id=c and m.person_id=administrator and m.removed_at is null and m.role='owner') then
   raise exception 'guestRemoveNotAllowed' using errcode='42501'; end if;
- update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
- if not found then return false; end if;
+ -- The links first, then the standing: the order a claim takes them in (claim_invite_link), so the two never wait on
+ -- each other in turn.
  update public.company_links l set cancelled_at=now()
   where l.company_id=c and l.kind='guest' and l.used_at is null and l.cancelled_at is null
    and lower(l.label)=(select lower(u.email) from auth.users u where u.id=guest);
+ update public.company_guests set removed_at=now(),removed_by=administrator where company_id=c and person_id=guest and removed_at is null;
+ if not found then raise exception 'notAGuest' using errcode='P0002'; end if;
  select p.name into named from public.people p where p.id=guest;
  insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,person_id,action,details,source,source_id,created_at)
   values(c,administrator,'person',(select name from public.people where id=administrator),'member',guest,'guest_removed',
@@ -225,7 +228,7 @@ grant select on plan_board.people to plan_board;
 -- Which Guest link of the Company was claimed and by whom: the Add-on puts whoever claimed one on the boards it was made
 -- for (addons/plan-board/db.mjs, arrived). Nothing of the link's secret or label.
 create view plan_board.guest_links with (security_barrier) as
- select l.id, l.company_id, l.used_by
+ select l.id, l.company_id, l.used_by, l.used_at
  from public.company_links l
  where l.kind='guest' and l.company_id=nullif(current_setting('plan_board.company',true),'')::uuid;
 revoke all on plan_board.guest_links from public;

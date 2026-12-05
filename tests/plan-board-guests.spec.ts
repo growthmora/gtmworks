@@ -245,6 +245,16 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(Date.now()-asked).toBeGreaterThan(1000);
   await held;
 
+  // Made a Member while their removal runs, they are no Guest to remove: the removal is refused and takes them off nothing.
+  const promoting=holding(`insert into public.members(company_id,person_id,role) values('${company}','${guestId}','contributor')`,2);
+  await expect.poll(sleeping).toBe(true);
+  expect(await call(owner.request,'DELETE',`guests/${guestId}`)).toEqual({status:404,body:{error:'notFound'}});
+  await promoting;
+  expect(laneRows(`select board_id from plan_board.members where person_id='${guestId}' order by board_id`)).toEqual([board,companyBoard].sort().map(one=>({board_id:one})));
+  expect(laneRows(`select count(*)::int as n from public.company_log where action='guest_removed'`)[0].n).toBe(0);
+  query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
+  query(`update public.company_guests set removed_at=null where person_id='${guestId}'`);
+
   // Removed, every socket the Guest holds closes within five seconds; they are on no board, and the gate lets them in nowhere.
   const sockets=[await openSocket(guestContext,'live'),await openSocket(guestContext,`live?board=${board}`),await openSocket(guestContext,`live?board=${companyBoard}`)];
   const removedAt=Date.now();
@@ -269,7 +279,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // Someone who was a Guest and becomes a Member is a Guest no longer, so a later removal leaves them with no standing.
   query(`update public.company_guests set removed_at=null,removed_by=null where person_id='${guestId}'`);
   expect(guestStanding(email)?.active).toBe(true);
-  query(`insert into public.members(company_id,person_id,role) values('${company}','${guestId}','contributor')`);
+  query(`update public.members set removed_at=null where company_id='${company}' and person_id='${guestId}'`);
   expect(guestStanding(email)?.active).toBe(false);
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${guestId}'`);
   expect(await call(owner.request,'GET','guests')).toEqual({status:200,body:[]});

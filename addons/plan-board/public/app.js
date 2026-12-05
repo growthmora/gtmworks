@@ -1025,7 +1025,7 @@
           parts.push(el('section', { class: 'guest-link', id: 'guest-link', 'aria-labelledby': 'guest-link-said' },
             el('p', { id: 'guest-link-said', text: t('guestLinkSaid', isolated(guestLink.email)) }),
             el('div', { class: 'row' }, el('input', { type: 'text', id: 'guest-link-address', readonly: true, dir: 'ltr', value: address, 'aria-label': t('guestLink', isolated(guestLink.email)) }),
-              el('button', { type: 'button', id: 'copy-guest-link', text: t('copyLink'), onclick: async () => { try { await navigator.clipboard.writeText(address); shareSaid = t('linkCopied'); } catch { document.getElementById('guest-link-address')?.select(); } drawShare(); } }))));
+              el('button', { type: 'button', id: 'copy-guest-link', text: t('copyLink'), onclick: async () => { const copied = await navigator.clipboard.writeText(address).then(() => true, () => false); if (copied) shareSaid = t('linkCopied'); drawShare(); if (!copied) document.getElementById('guest-link-address')?.select(); } }))));
         }
         // The invite link: made with the role it gives, copied, deleted.
         const link = people?.link;
@@ -1035,7 +1035,7 @@
         parts.push(el('section', { class: 'link', 'aria-labelledby': 'link-title' }, el('h3', { id: 'link-title', text: t('inviteLink') }),
           el('div', { class: 'row' }, el('label', { for: 'link-role', text: t('inviteLinkSaid') }), linkRole),
           link ? el('div', { class: 'row' }, el('input', { type: 'text', id: 'link-address', readonly: true, dir: 'ltr', value: address, 'aria-label': t('inviteLink') }),
-            el('button', { type: 'button', id: 'copy-link', text: t('copyLink'), onclick: async () => { try { await navigator.clipboard.writeText(address); shareSaid = t('linkCopied'); } catch { document.getElementById('link-address')?.select(); } drawShare(); } }),
+            el('button', { type: 'button', id: 'copy-link', text: t('copyLink'), onclick: async () => { const copied = await navigator.clipboard.writeText(address).then(() => true, () => false); if (copied) shareSaid = t('linkCopied'); drawShare(); if (!copied) document.getElementById('link-address')?.select(); } }),
             el('button', { type: 'button', id: 'delete-link', text: t('deleteLink'), onclick: () => shareWrite('DELETE', `boards/${boardId}/link`) }))
             : el('button', { type: 'button', id: 'make-link', text: t('makeLink'), onclick: () => shareWrite('PUT', `boards/${boardId}/link`, { role: linkRole.value }) })));
       }
