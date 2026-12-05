@@ -1,5 +1,6 @@
-import { test, expect, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
+import { hydrated } from './hydrated';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -10,10 +11,10 @@ const lead='a1476000-0000-0000-0000-000000000001';
 const conversation='c1476000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
 let fake:Awaited<ReturnType<typeof laneHermes>>;
-test.afterAll(async()=>{ await fake?.close(); });
-
-// The Contributor's one Conversation with Lead, an Engine session on Lead's profile whose title is its first message.
-async function oneConversation() {
+// The Contributor's one Conversation with Lead, an Engine session on Lead's profile whose title is its first message. It
+// is made in beforeAll, so a retry in a new worker starts from the seed again rather than inserting the rows twice (#1617).
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.sessions.set(`session-${conversation}`,{profile,messages:[{role:'user',content:'Launch-week report',timestamp:Math.floor(Date.now()/1000)-60}]});
@@ -23,14 +24,16 @@ async function oneConversation() {
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${contributor}','${lead}','Lead','session-${conversation}')`);
-}
+});
+test.afterAll(async()=>{ await fake?.close(); });
+// Ctrl K is heard once the Shell is hydrated: a press before that is lost (#1617).
 async function asPerson(page:Page,email:string,id:string) {
  query(`update public.people set language='en' where id='${id}'`);
  await signIn(page,email,'/c/rs-learning/home');
+ await hydrated(page.locator('#btn-search'));
 }
 
 test('Ctrl K finds a Contributor\'s Conversation by its title and opens it, and offers them no Administrator setting',async({page})=>{
- await oneConversation();
  await asPerson(page,'reviewer@example.com',contributor);
  await page.keyboard.press('Control+k');
  const field=page.getByRole('combobox',{name:'Search'});
