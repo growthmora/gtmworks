@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 
 // #179: the Agent's "Thinks with" gets the Engine's eight thinking levels under its model rows. The Owner picks one and
 // saves it with the page's bar; the Agent's own profile holds it and the log has one row with the old and the new level.
@@ -42,18 +43,13 @@ test.beforeAll(async({browser},testInfo)=>{
 test.afterAll(async()=>{ await fake?.close(); });
 
 const agentPage=(email:string,page:Page)=>signIn(page,email,`/c/rs-learning/settings?agent=${lead}`);
-// A click before React hydrated the control does nothing: wait until the level's radios have their handlers.
-const hydrated=(page:Page)=>page.waitForFunction(()=>{
- const radio=document.querySelector('#set-effort-medium');
- return !!radio&&Object.getOwnPropertyNames(radio).some(name=>name.startsWith('__reactFiber$')||name.startsWith('__reactProps$'));
-});
 const modelsPage=(email:string,page:Page)=>signIn(page,email,'/c/rs-learning/settings?section=models');
 const english=(...ids:string[])=>query(`update public.people set language='en' where id in (${ids.map(id=>`'${id}'`).join(',')})`);
 
 test('the Owner picks a level, saves it with the bar, and the Engine and the log hold it with the old and the new',async({page})=>{
  english('20000000-0000-0000-0000-000000000001');
  await agentPage('omar@example.com',page);
- await hydrated(page);
+ await hydrated(page.locator('#set-effort-medium'));
  const overlay=page.getByRole('dialog',{name:'Settings'});
  const bar=overlay.locator('#dp-savebar');
  // No level saved reads as the reference's Medium, with its line; all eight of the Engine's levels are offered, and the

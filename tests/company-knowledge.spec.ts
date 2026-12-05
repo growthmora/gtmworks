@@ -50,6 +50,8 @@ const openEditor=(part:Locator)=>expect(async()=>{
  if(!await part.locator('#know-edit').count()) await part.locator('#know-edit-btn').click();
  await expect(part.locator('#know-edit')).toBeVisible({timeout:2000});
 }).toPass({timeout:30000});
+// The knowledge box keeps its own 300px over the shared multi-line box's floor, whichever stylesheet loads first (#1454).
+const tallEditor=async(part:Locator)=>expect((await part.locator('#know-edit').boundingBox())?.height??0).toBeGreaterThanOrEqual(300);
 
 test('a Manager fills an empty part, cancels and saves with the keyboard, then clears it back to its empty state; each change is logged',async({page})=>{
 
@@ -69,6 +71,7 @@ test('a Manager fills an empty part, cancels and saves with the keyboard, then c
  const edit=part.getByRole('button',{name:'Edit',exact:true});
  const field=part.getByLabel('Edit “Audience”');
  await openEditor(part);
+ await tallEditor(part);
  await expect(field).toBeFocused();
  await expect(field).toHaveValue('');
  await field.fill('  Accounting graduates aged 22 to 30.\n• Cairo, Giza and Alexandria\n- Riyadh and Jeddah\n');
