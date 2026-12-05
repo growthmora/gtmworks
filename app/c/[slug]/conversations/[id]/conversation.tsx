@@ -762,6 +762,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A read of the session that already holds the reply the live read is writing draws it once: the stored one (#876).
  const last=shown.messages.findLast(message=>!isAsked(message));
  const stored=!!run.reply&&last?.author==='agent'&&last.body.trim()===run.reply.trim();
+ // A Turn that ended before its live read told anything (#1473: a Turn on the Engine's socket can end in a moment, before
+ // a slow page's live read opens): the session's read already ends on the Agent's reply, after every message sent here,
+ // so that reply is drawn alone. A live read opens with its Run's view whenever one works, and draws it from then.
+ const answered=!run.view&&!run.reply&&!run.asking&&last?.author==='agent';
  // The session's last message is the person's and no Run of the row works (#877): the Agent gave no reply (its Run was
  // lost, or failed with the Engine). Try again asks it again with those words, as a new Run of their own.
  // A question the Agent asked (#1328) is neither: the person's message before it is still the one left with no reply.
@@ -850,7 +854,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
+  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined}}/>}

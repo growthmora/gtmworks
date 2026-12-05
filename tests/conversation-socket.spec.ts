@@ -146,6 +146,28 @@ test('a message sent while a Turn runs is queued by the Engine and runs after it
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(2);
 });
 
+test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
+ const conversation=fresh();
+ // The session's read the page opens with answers only once the Turn ended, and the live read is held back until that
+ // read draws the reply: the Turn ended before the live read told anything, as on a slow device.
+ const ended=()=>{
+  const stored=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id;
+  const chat=stored?liveOf(String(stored)) as LiveChat&{seq:number}|undefined:undefined;
+  return !!chat&&!chat.running&&chat.seq>0;
+ };
+ let release=()=>{}; const held=new Promise<void>(resolve=>{ release=resolve; });
+ await page.route('**/api/conversation-live?**',async route=>{ await held; await route.continue(); });
+ await page.route('**/api/conversations?**intent=read**',async route=>{ await expect.poll(ended,{timeout:30000}).toBe(true); await route.continue(); });
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY Done at once.');
+ try {
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/Done at once\./,{timeout:20000});
+  await expect(page.locator('li[data-live]')).toHaveCount(0);
+ } finally { release(); }
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Done at once\./,{timeout:20000});
+});
+
 test('a page names a Conversation and an act, and another Member\'s request for that Conversation is refused',async({page,browser})=>{
  test.setTimeout(120000);
  const conversation=fresh();
