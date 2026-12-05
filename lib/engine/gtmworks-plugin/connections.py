@@ -16,11 +16,16 @@ Measured on the pinned Engine (docs/engine-probes/connections-tool.md, C7): the 
 the Apps screen read ``connected``, and a wrong ``state`` is refused by the receiver. The App's tools reach the Agent's
 Runs on the gateway's housekeeping, 62 to 123 s later, with no restart (C7b).
 
-What the tool may start is gtmworks's, not its own: an App already on the Agent's Apps screen — one gtmworks wrote with
-its way back — since a catalogue App the tool installs itself sends the person's browser to the Engine's loopback (C8),
-and a hosted connector needs a Nous account (C3, C10). The plugin's prompt section says so (``__init__.py`` ``RULE``),
-and ``__init__.py``'s ``pre_tool_call`` hook refuses the tool in a session an Administrator did not ask in, with the words
-the Apps screen uses.
+What the tool may start is gtmworks's, not its own: the sign-in of an App already on the Agent's Apps screen — one
+gtmworks wrote with its way back — since a catalogue App the tool installs itself sends the person's browser to the
+Engine's loopback (C8). Hosted connectors through the Nous portal are locked (Omar, vault decision 0125, #1361): an
+Engine with a route out makes a guest Nous identity by itself on the first hosted action, so the portal does not refuse
+them (C3, C10 "With a route out"). ``refusal`` refuses by what a call asks for, whoever asks, every call the pinned
+Engine's source shows reaching the portal: each hosted action (``display``, ``status`` and the default, ``connect``,
+``reconnect``, ``rename``), and an MCP action naming a server the profile does not have, which the tool looks up among
+the hosted connectors. What is left, the sign-in of the profile's own Apps, ``__init__.py``'s ``pre_tool_call`` hook lets
+only in a session an Administrator asked in, with the words the Apps screen uses. The plugin's prompt section says the
+same (``__init__.py`` ``RULE``), so the Agent does not try.
 """
 from __future__ import annotations
 
@@ -31,19 +36,41 @@ import urllib.request
 
 NAME = "gtmworks"
 TOOL = "manage_connections"
-# The actions that start something in an account; `status` reads and `display` only shows the list in Hermes's own app.
-STARTING = ("connect", "reconnect", "install", "enable", "authorize", "rename")
+# The tool's actions on a local MCP server (tools/connectors/targets.py MCP_ACTIONS); every other action is a hosted
+# connector's, through the Nous portal.
+MCP_ACTIONS = ("install", "enable", "authorize")
 # The words the Apps screen's own refusal uses (lib/messages/apps.en.json, error.appsNotAllowed), said in full.
 NOT_OWNER = ("Only an Administrator of this Company can connect an App. Ask an Administrator to connect it on the Apps "
              "screen.")
+# A hosted connector, or an App not on the Agent's Apps screen: the words the Agent passes on.
+NOT_HERE = ("Apps are connected on the Apps screen only, by an Administrator of this Company: this tool does not start a "
+            "hosted connector or an App that is not on your Apps screen. If the App is missing, ask an Administrator to "
+            "add it there; once it is on your Apps screen, its sign-in starts with action \"authorize\" and \"mcp\": true.")
 # How long a kept receiver is used: the Engine's own flow gives the person 300 s, so an entry older than this is one a
 # later process may hold, and is never tried.
 KEPT_SECONDS = 3600
 
 
-def starting(args: dict | None) -> bool:
-    """Whether this call of the tool starts a sign-in or an install, rather than reading what is connected."""
-    return str((args or {}).get("action") or "status").strip().lower() in STARTING
+def refusal(args: dict | None, home: str) -> str | None:
+    """Why this call of the tool is refused whoever asks, or None for the sign-in of Apps on the profile's own Apps
+    screen: every target an ``"mcp": true`` App of its ``mcp_servers``, switched on or off. Read as the Engine reads the
+    call (tools/connectors/tool.py, targets.py normalize_targets). A profile whose Apps cannot be read raises, and the hook
+    refuses (``__init__.py`` ``_pre_tool_call``)."""
+    args = args if isinstance(args, dict) else {}
+    if str(args.get("action") or "status").strip().lower() not in MCP_ACTIONS:
+        return NOT_HERE
+    targets = args.get("connectors")
+    targets = [targets] if isinstance(targets, (str, dict)) else targets if targets is not None else []
+    if not isinstance(targets, list):
+        return NOT_HERE
+    # Imported here: the dashboard's route loads this file on its own, outside the plugin's package
+    # (dashboard/plugin_api.py _beside), where a relative import at the top would fail and take the route down.
+    from . import apps
+    own = set(apps.named(home))
+    for target in targets:
+        if not (isinstance(target, dict) and target.get("mcp") and str(target.get("name") or "").strip().lower() in own):
+            return NOT_HERE
+    return None
 
 
 def _db():
