@@ -4,6 +4,7 @@ import { engineRecord, engineServing, withDriver, withNoEngine } from './engine-
 import { readFileSync } from 'node:fs';
 import { profileConfig, companyProfile } from '../lib/agent-toolsets.mjs';
 import { provideProfile, readToolsets } from '../lib/engine/agents.mjs';
+import { readConfig } from '../lib/engine/config.mjs';
 import { readSignIns, startSignIn, pollSignIn, cancelSignIn, disconnectSignIn, readSubscriptionAccounts, removeSubscriptionAccount, removeProviderKey } from '../lib/engine/providers.mjs';
 import { prepareApp } from '../lib/engine/apps.mjs';
 import { keepCompanyProfiles, keepLeadSouls, leadSoul, baselineSoul } from '../lib/company-profiles.mjs';
@@ -613,9 +614,10 @@ test('a new Agent profile starts with the main Agent\'s Fallback model, and wait
  } finally { await fake.close(); }
 });
 
-// #938: a new Agent's profile starts with the main Agent's default model and learning mode too, read from its profile;
-// nothing stored gives them, and the main Agent's profile is only read.
-test('a new Agent profile starts with the main Agent\'s model and learning mode', async () => {
+// #938: a new Agent's profile starts with the main Agent's default model, read from its profile; nothing stored gives it,
+// and the main Agent's profile is only read. #1483: every Agent learns by itself, so a main Agent whose profile still
+// holds both write approvals on gives neither, and the new Agent's Engine reads both off (the managed configuration).
+test('a new Agent profile starts with the main Agent\'s model, and learns by itself whatever the main Agent\'s profile holds', async () => {
  const fake=await bothServing();
  try {
   const main=companyProfile(two); const name=`ag-${'c'.repeat(32)}`;
@@ -623,12 +625,10 @@ test('a new Agent profile starts with the main Agent\'s model and learning mode'
   assert.equal((await provideProfile(install(fake),{name,soul:'',config:profileConfig(name),mainAgent:main})).state,'configured');
   const made=fake.settings.profiles.get(name);
   assert.deepEqual([made.provider,made.model],['anthropic','claude-sonnet-4-6']);
-  assert.deepEqual([made.config.memory?.write_approval,made.config.skills?.write_approval],[true,true]);
+  assert.deepEqual([made.config.memory,made.config.skills?.write_approval],[undefined,undefined],'no write approval is written into the new profile');
+  const read=await readConfig({...install(fake),profile:name});
+  assert.equal(read.state,'found');
+  assert.deepEqual([read.config.memory?.write_approval,read.config.skills?.write_approval],[false,false],'the Engine reads both approvals off for it');
   assert.deepEqual(fake.settings.profiles.get(main).config,{memory:{write_approval:true},skills:{write_approval:true}},'the main Agent\'s profile is only read');
-  // A main Agent that learns by itself (both approvals off) gives that mode as it holds it.
-  fake.settings.profiles.get(main).config={memory:{write_approval:false},skills:{write_approval:false}};
-  const other=`ag-${'d'.repeat(32)}`;
-  assert.equal((await provideProfile(install(fake),{name:other,soul:'',config:profileConfig(other),mainAgent:main})).state,'configured');
-  assert.deepEqual([fake.settings.profiles.get(other).config.memory?.write_approval,fake.settings.profiles.get(other).config.skills?.write_approval],[false,false]);
  } finally { await fake.close(); }
 });

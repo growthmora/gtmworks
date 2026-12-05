@@ -2,8 +2,7 @@
 import { lazy, Suspense, type ComponentProps } from 'react';
 import type { CompanyProviders as Providers } from './settings-providers';
 import type Knowledge from './company-knowledge-client';
-import type { LearningModes as Modes } from './settings-learning-client';
-import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, ImagesMadeWith as Images, SideJobs as Jobs, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback, AgentLearningFact as AgentLearning } from './settings-models';
+import type { SpeechToText as Speech, DefaultModel as Default, FallbackModel as Fallback, ImagesMadeWith as Images, SideJobs as Jobs, EachAgent as Each, AgentModel as Model, AgentFallbackModel as AgentFallback } from './settings-models';
 
 // Parts of the settings overlay that only one of its sections shows, loaded on demand so they stay out of the page chunk
 // every company route loads (page weight, #55): the Company's Providers (#617), the member's
@@ -31,11 +30,9 @@ const LazyFallback=lazy(()=>import('./settings-models').then(module=>({default:m
 const LazyImages=lazy(()=>import('./settings-models').then(module=>({default:module.ImagesMadeWith})));
 const LazyJobs=lazy(()=>import('./settings-models').then(module=>({default:module.SideJobs})));
 const LazyAgentFallback=lazy(()=>import('./settings-models').then(module=>({default:module.AgentFallbackModel})));
-const LazyAgentLearning=lazy(()=>import('./settings-models').then(module=>({default:module.AgentLearningFact})));
 const LazyEach=lazy(()=>import('./settings-models').then(module=>({default:module.EachAgent})));
 const LazyModel=lazy(()=>import('./settings-models').then(module=>({default:module.AgentModel})));
 const LazyDefaultEffort=lazy(()=>import('./settings-models').then(module=>({default:module.DefaultEffort})));
-const LazyModes=lazy(()=>import('./settings-learning-client').then(module=>({default:module.LearningModes})));
 export function CompanyProviders(props:ComponentProps<typeof Providers>) { return <Suspense fallback={null}><LazyProviders {...props}/></Suspense>; }
 export function MemberNote(props:{company:string,note:string}) { return <Suspense fallback={null}><LazyNote {...props}/></Suspense>; }
 export function KnowledgeEditor(props:ComponentProps<typeof Knowledge>) { return <Suspense fallback={null}><LazyKnowledge {...props}/></Suspense>; }
@@ -64,11 +61,8 @@ export function FallbackModel(props:ComponentProps<typeof Fallback>) { return <S
 export function ImagesMadeWith(props:ComponentProps<typeof Images>) { return <Suspense fallback={null}><LazyImages {...props}/></Suspense>; }
 export function SideJobs(props:ComponentProps<typeof Jobs>) { return <Suspense fallback={null}><LazyJobs {...props}/></Suspense>; }
 export function AgentFallbackModel(props:ComponentProps<typeof AgentFallback>) { return <Suspense fallback={null}><LazyAgentFallback {...props}/></Suspense>; }
-export function AgentLearningFact(props:ComponentProps<typeof AgentLearning>) { return <Suspense fallback={null}><LazyAgentLearning {...props}/></Suspense>; }
 export function EachAgent(props:ComponentProps<typeof Each>) { return <Suspense fallback={null}><LazyEach {...props}/></Suspense>; }
 export function AgentModel(props:ComponentProps<typeof Model>) { return <Suspense fallback={null}><LazyModel {...props}/></Suspense>; }
 export function DefaultEffort() { return <Suspense fallback={null}><LazyDefaultEffort/></Suspense>; }
-// The Learning section's controls (#28): the Company's mode with each Agent's, and a rule's Forget this and Bring it back.
-export function LearningModes(props:ComponentProps<typeof Modes>) { return <Suspense fallback={null}><LazyModes {...props}/></Suspense>; }
 export function VoiceSettings(props:{company:string,slug:string,owner:boolean}) { return <Suspense fallback={null}><LazyVoiceSettings {...props}/></Suspense>; }
 export function ToolKeys(props:{company:string,asked:number}) { return <Suspense fallback={null}><LazyToolKeys {...props}/></Suspense>; }

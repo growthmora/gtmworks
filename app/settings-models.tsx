@@ -20,7 +20,7 @@ export type ModelOption={provider:string,providerName:string,model:string};
 // own `openai_codex` marker for the backend that runs on a ChatGPT sign-in, and the only row gtmworks names in words.
 export type ImageOption={name:string,chatgpt:boolean};
 type ModelSetting={key:string,type:'string'|'number'|'boolean'|'select',choices:string[]|null,default:unknown,value:unknown,limits:{min?:number,max?:number,integer?:boolean}|null,label:string};
-export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,learning?:'auto'|'ask'|'mixed'|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
+export type AgentModels={id:string,name:string,own:boolean,choosable:boolean,model:string|null,options:ModelOption[],effort:string|null,settings:ModelSetting[],fallback?:{model:string|null}|null,image?:{name:string|null}|null,sideJobs?:Record<string,string|null>|null};
 // One of Hermes's side jobs (#1262), as the Engine's description names it: its key and its name in the Engine's words.
 export type SideJob={job:string,name:string};
 export type ModelsData={default:{options:ModelOption[]},agents:AgentModels[],images?:{options:ImageOption[]}|null,sideJobs?:{jobs:SideJob[]}|null};
@@ -290,19 +290,6 @@ export function AgentFallbackModel({company,agent,fallback,readAt}:{company:stri
  return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsFallback')}</span>
   <span className="panel-row__d ro-val" id="set-fallback-val">{held?held.model?<bdi dir="ltr">{held.model}</bdi>:t('settingsFallbackNone'):t('settingsAgentFallbackUnread')}</span>
   <span className="panel-row__d">{t('settingsAgentFallbackHint')}</span></span></li></ul>;
-}
-
-// One Agent's learning mode, as its profile holds it (#938): a fact on its page, for every Role, held under the key the
-// Learning section's saves and applies use, so a mode saved there since the page was read is shown. It is changed in
-// Learning, for this Agent or applied to every Agent.
-type HeldLearning={mode:'auto'|'ask'|'mixed'|null};
-const learningKeys={auto:'settingsLearnOnItsOwn',ask:'settingsLearnAsks',mixed:'settingsLearnMixedName'} as const;
-export function AgentLearningFact({company,agent,mode,readAt}:{company:string,agent:string,mode:HeldLearning['mode'],readAt:number}) {
- const {t}=useI18n();
- const held=useSaved<HeldLearning>(`learning:${company}:${agent}`,{mode},readAt).mode;
- return <ul className="panel-card"><li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">{t('settingsAgentLearning')}</span>
-  <span className="panel-row__d ro-val" id="set-learning-val">{held?t(learningKeys[held]):t('settingsAgentFallbackUnread')}</span>
-  <span className="panel-row__d">{t('settingsAgentLearningHint')}</span></span></li></ul>;
 }
 
 // The thinking level every new Agent starts with (#179): the Engine has no setting that gives a new profile a level, so a

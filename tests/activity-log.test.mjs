@@ -124,6 +124,13 @@ test('Card, Member and Agent rows say who changed what', () => {
  assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'learning_mode', old: 'mixed', new: 'auto' } }).from, { key: 'settingsLearnMixedName' });
  assert.deepEqual(['en', 'ar'].map(language => i18n(language).t('logActSettingChanged', i18n(language).t('settingsLearning'), 'Ads')),
   ['changed Learning in the settings of Ads', 'غيّر التعلّم في إعدادات Ads']);
+ // Every Agent learns by itself since #1483, and a line written before it still draws in its own words: a learning mode,
+ // and either write approval changed alone, each with words in both catalogues.
+ const approval = describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'memory.write_approval', old: false, new: true } });
+ assert.deepEqual([approval.act, approval.from, approval.to], [['logActSettingChanged', { key: 'settingMemoryApproval' }, { text: 'Ads' }], { key: 'logOff' }, { key: 'logOn' }]);
+ assert.deepEqual(describeEntry({ subject: 'agent', action: 'agent_setting_changed', agent_id: lead, details: { agent_name: 'Ads', setting: 'skills.write_approval', old: true, new: false } }).act[1], { key: 'settingSkillsApproval' });
+ for (const language of ['en', 'ar']) for (const key of ['settingsLearning', 'settingsLearnOnItsOwn', 'settingsLearnAsks', 'settingsLearnMixedName', 'settingMemoryApproval', 'settingSkillsApproval'])
+  assert.notEqual(i18n(language).t(key), key, `${language} ${key}`);
  // An Agent's memory cleared by the Owner (#350): the Agent is named, and no note text is ever in the row.
  const cleared = describeEntry({ subject: 'agent', action: 'memory_reset', agent_id: lead, details: { agent_name: 'Ads' } });
  assert.deepEqual([cleared.act, cleared.obj], [['logActMemoryReset', { text: 'Ads' }], undefined]);

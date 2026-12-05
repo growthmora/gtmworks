@@ -6,7 +6,8 @@ import { markSession, readSessionList, titleSession } from '../lib/engine/sessio
 // #881 on the fake Engine server, which serves a profile's sessions as the pinned release lists them
 // (hermes_cli/web_routers/sessions.py get_sessions) and takes a session's title and archived mark on the API listener
 // (gateway/platforms/api_server.py _handle_patch_session): the list is one read per profile, newest activity first,
-// archived ones beside the rest, each with its title, its preview and its last activity.
+// archived ones beside the rest, each with its title, its preview and its last activity, and the tokens the Engine counted
+// on it (#1495: its own input and output tokens; none when it does not count them).
 const profile='co-list';
 const connection=(/** @type {Awaited<ReturnType<typeof fakeHermes>>} */ fake)=>({address:fake.address,managementAddress:fake.managementAddress,profile,key:fake.settings.key});
 const user=(/** @type {number} */ timestamp,/** @type {string} */ content)=>({role:'user',content,timestamp});
@@ -16,16 +17,16 @@ test('a profile\'s sessions are listed newest activity first, archived ones besi
  const fake=await fakeHermes();
  try {
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
-  fake.settings.sessions.set('older',{profile,messages:[user(1000,'Plan the spring ads\nwith a long second line'),replied(1001,'Done.')]});
-  fake.settings.sessions.set('newer',{profile,messages:[user(2000,'Write the newsletter'),replied(2002,'Here it is.')]});
+  fake.settings.sessions.set('older',{profile,messages:[user(1000,'Plan the spring ads\nwith a long second line'),replied(1001,'Done.')],input_tokens:'many',output_tokens:3});
+  fake.settings.sessions.set('newer',{profile,messages:[user(2000,'Write the newsletter'),replied(2002,'Here it is.')],input_tokens:48000,output_tokens:210});
   fake.settings.sessions.set('elsewhere',{profile:'co-other',messages:[user(3000,'Not this profile')]});
   fake.settings.sessionTitles.set(`${profile}:newer`,'Newsletter');
   fake.settings.archivedSessions.add(`${profile}:older`);
   const read=await readSessionList(connection(fake));
   assert.equal(read.state,'found');
   assert.deepEqual(read.state==='found'&&read.sessions,[
-   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false,messages:2},
-   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true,messages:2}]);
+   {id:'newer',title:'Newsletter',preview:'Write the newsletter',at:new Date(2002000).toISOString(),archived:false,messages:2,tokens:48210},
+   {id:'older',title:null,preview:'Plan the spring ads with a long second line',at:new Date(1001000).toISOString(),archived:true,messages:2,tokens:null}]);
   assert.equal(read.state==='found'&&read.total,2);
   assert.ok(fake.settings.managementRequests.some(request=>request.path===`/api/sessions?profile=${profile}&order=recent&archived=include&limit=100&offset=0`),'one read of the profile, archived ones included');
  } finally { await fake.close(); }

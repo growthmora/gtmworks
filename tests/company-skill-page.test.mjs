@@ -11,7 +11,7 @@ import { companyProfile } from '../lib/agent-toolsets.mjs';
 const DRIVER={'read':'skills.readOwn','config':'config.read','saved':'config.readSaved','schema':'config.schema','defaults':'config.defaults','profileModels':'models.ofProfiles'};
 
 // #181: one learned Skill's page in Settings › Learning. Its text is read from GET /api/skills/content for that Agent's
-// own Engine profile, beside the Agent's name and that profile's learning mode (#28). A Viewer has no Learning section,
+// own Engine profile, beside the Agent's name; no learning mode is read, since every Agent learns by itself (#1483). A Viewer has no Learning section,
 // so the server refuses the page for them; a person who is not a member, or a Skill name that is not a Skill's, never
 // reaches the Engine.
 const fixture = JSON.parse(readFileSync(new URL('./engine-schema.json', import.meta.url), 'utf8'));
@@ -57,12 +57,13 @@ async function engine(fake, config = {}) {
  if (Object.keys(config).length) fake.settings.profiles.get(profile).config = config;
 }
 
-test('a Contributor reads the Skill\'s text from its Agent\'s own profile, with that Agent and its learning mode', async () => {
+test('a Contributor reads the Skill\'s text from its Agent\'s own profile, with that Agent and no learning mode', async () => {
  const fake = await engineServing(company);
  try {
   await engine(fake, { memory: { write_approval: true }, skills: { write_approval: true } });
   const page = await withDriver(DRIVER,drivers(fake),()=>readCompanySkillPage(database(), {company,agent: lead,name: 'weekly-recap',person: omar}));
-  assert.deepEqual(page, { state: 'found', agent: { id: lead, name: 'Lead', own: true }, skill: 'weekly-recap', mode: 'ask', content });
+  assert.deepEqual(page, { state: 'found', agent: { id: lead, name: 'Lead', own: true }, skill: 'weekly-recap', content });
+  assert.ok(!fake.settings.managementRequests.some(entry => entry.path.startsWith('/api/config')), 'no profile setting is read for the page');
   const request = fake.settings.managementRequests.find(entry => entry.path.startsWith('/api/skills/content'));
   assert.equal(request.path, `/api/skills/content?profile=${profile}&name=weekly-recap`, 'the read names the Agent\'s own profile, never another');
  } finally { await fake.close(); }
@@ -87,7 +88,7 @@ test('a Skill the profile does not have is absent, and a name that is not a Skil
   await engine(fake);
   const request = { company, agent: lead, name: 'gone-skill', person: omar, hermes: { address: fake.address, key: fake.settings.key }, driver: drivers(fake) };
   const page = await readCompanySkillPage(database(), request);
-  assert.deepEqual(page, { state: 'absent', agent: { id: lead, name: 'Lead', own: true }, skill: 'gone-skill', mode: 'auto', content: null });
+  assert.deepEqual(page, { state: 'absent', agent: { id: lead, name: 'Lead', own: true }, skill: 'gone-skill', content: null });
   const before = fake.settings.managementRequests.length;
   assert.equal(await readCompanySkillPage(database(), { ...request, name: '../SKILL.md' }), null);
   assert.equal(await readCompanySkillPage(database(), { ...request, name: 'hermes-agent' }), null, 'the Engine\'s essential skill has no page, and its name is never drawn');

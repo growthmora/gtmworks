@@ -123,13 +123,12 @@ test('a Manager, a malformed value, a model no Provider offers, no Engine and an
  } finally { await fake.close(); }
 });
 
-// #938: the default model and the learning mode are applied through the same module, and no Agent follows the Company.
+// #938: the default model is applied through the same module, and no Agent follows the Company. The learning mode was
+// too until every Agent learned by itself (#1483): its refusal is in tests/company-learning.test.mjs.
 // The Company's shared space is never written: an Agent's value is its own profile's alone.
 const space=`cs-${hex}`;
 const modelAt=(fake,profile)=>{ const found=fake.settings.profiles.get(profile); return found?`${found.provider}/${found.model}`:null; };
-const approvalsAt=(fake,profile)=>{ const config=fake.settings.profiles.get(profile)?.config??{}; return [config.memory?.write_approval??false,config.skills?.write_approval??false]; };
 const touched=(fake,profile)=>fake.settings.managementRequests.filter(request=>['PUT','POST'].includes(request.method)&&(String(request.path).includes(`profile=${profile}`)||String(request.path).includes(`/${profile}/`)||request.body?.profile===profile));
-const learningProfile=(memory,skills)=>({soul:'',provider:'openai-codex',model:'gpt-5.5',key:null,config:{memory:{write_approval:memory},skills:{write_approval:skills}},credentials:{}});
 
 test('the default model is written into every Agent profile, never the shared space, and each Agent written is one model row', async () => {
  const fake=await serving({[co]:[],[writer]:[],[ads]:[],[notes]:[]});
@@ -158,33 +157,6 @@ test('the default model is written into every Agent profile, never the shared sp
    assert.deepEqual(logged(refused),[]);
   }
   assert.deepEqual(await applyCompanySetting(session({owner:false}),{company,setting:'defaultModel',value:'anthropic/claude-sonnet-4-6',access:offered}),{state:'notAllowed'});
- } finally { await fake.close(); }
-});
-
-test('the learning mode is both write approvals in every Agent profile, never the shared space, and a mixed profile is written whole', async () => {
- const fake=await engineServing(company);
- for(const [profile,memory,skills] of [[co,false,false],[writer,true,true],[ads,true,false],[notes,false,false],[space,false,false]]) fake.settings.profiles.set(profile,learningProfile(memory,skills));
- try {
-  const db=session();
-  const answer=await applyCompanySetting(db,{company,setting:'learningMode',value:'ask'});
-  assert.deepEqual(answer,{state:'applied',value:'ask',agents:[
-   {agent:'a0',name:'Lead',outcome:'written'},{agent:'a1',name:'Writer',outcome:'unchanged'},{agent:'a2',name:'Ads',outcome:'written'},{agent:'a3',name:'Notes',outcome:'written'}]});
-  for(const profile of [co,writer,ads,notes]) assert.deepEqual(approvalsAt(fake,profile),[true,true],profile);
-  assert.deepEqual(approvalsAt(fake,space),[false,false],'the shared space is not written');
-  assert.deepEqual(touched(fake,space),[]);
-  // One row for each approval that changed, as one Agent's own change is logged.
-  assert.deepEqual(logged(db).map(row=>[row.agent,row.setting,row.old_value,row.new_value]),[
-   ['a0','memory.write_approval',false,true],['a0','skills.write_approval',false,true],
-   ['a2','skills.write_approval',false,true],
-   ['a3','memory.write_approval',false,true],['a3','skills.write_approval',false,true]]);
-  assert.deepEqual(writes(db),[]);
-  const back=await applyCompanySetting(session(),{company,setting:'learningMode',value:'auto'});
-  assert.deepEqual(back.agents.map(row=>row.outcome),['written','written','written','written']);
-  for(const profile of [co,writer,ads,notes]) assert.deepEqual(approvalsAt(fake,profile),[false,false],profile);
-  for(const value of ['follow','mixed',null,true]) assert.deepEqual(await applyCompanySetting(session(),{company,setting:'learningMode',value}),{state:'invalid'},String(value));
-  fake.settings.configWriteFail.add(writer);
-  const partly=await applyCompanySetting(session(),{company,setting:'learningMode',value:'ask'});
-  assert.deepEqual(partly.agents.map(row=>row.outcome),['written','unreachable','written','written']);
  } finally { await fake.close(); }
 });
 

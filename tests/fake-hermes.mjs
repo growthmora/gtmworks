@@ -674,7 +674,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines']}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines'],write_approval:false},memory:{write_approval:false}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -997,11 +997,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else {
    const profile=`ag-${randomUUID().replaceAll('-','')}`; const main=profileOf(run.profile)??{};
    const listed=main.config?.platform_toolsets?.api_server;
-   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937),
-   // its two write approvals (#938) and its side jobs' models (#1262).
+   // As the plugin's _same_tools: the main Agent's tools, its model (provider and model below), its Fallback model (#937)
+   // and its side jobs' models (#1262); never its two write approvals (#1483).
    const config={...(Array.isArray(listed)?{platform_toolsets:{api_server:listed.filter(each=>each!=='gtmworks')}}:{}),...(main.config?.agent?{agent:{...main.config.agent}}:{}),terminal:{cwd:`/work/${profile}`},
     ...Object.fromEntries(['fallback_providers','fallback_model'].filter(key=>main.config?.[key]&&typeof main.config[key]==='object').map(key=>[key,structuredClone(main.config[key])])),
-    ...Object.fromEntries(['memory','skills'].filter(key=>typeof main.config?.[key]?.write_approval==='boolean').map(key=>[key,{write_approval:main.config[key].write_approval}])),
     // Each side job's provider and model (#1262), never its address or key.
     ...(main.config?.auxiliary&&typeof main.config.auxiliary==='object'?{auxiliary:Object.fromEntries(Object.entries(main.config.auxiliary)
      .map(([job,block])=>[job,Object.fromEntries(['provider','model'].filter(key=>typeof block?.[key]==='string').map(key=>[key,block[key]]))]).filter(([,route])=>Object.keys(route).length))}:{})};
@@ -1076,12 +1075,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The plugin's settings tool, called inside a Run's turn (#1134, `settingAsks`): one setting of one Agent, found by the
  // name people call it, written into its own profile as the plugin writes it, and the act recorded as its route answers.
  const NOT_ADMIN='Only an Administrator of this Company can change an Agent\'s settings. An Administrator asks for this in a private Conversation with the main Agent.';
- const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','skills.inline_shell','agent.disabled_toolsets','plugins','terminal'];
- const KNOWN=['model','fallback_model','agent.reasoning_effort','learning_mode','instructions'];
- const modeOf=config=>{
-  const values=['memory','skills'].map(part=>config?.[part]?.write_approval);
-  return values.every(value=>value===true)?'ask':values.every(value=>value===false||value===undefined)?'auto':'mixed';
- };
+ const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','skills.inline_shell','agent.disabled_toolsets','plugins','terminal','memory.write_approval','skills.write_approval'];
+ const KNOWN=['model','fallback_model','agent.reasoning_effort','instructions'];
  const changedSetting=(run,turn)=>{
   const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_change_agent_setting',tool_call_id:call,preview:`${asked.agent} ${asked.setting}`});
@@ -1095,7 +1090,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   let answer;
   if(!mark||mark.until<=Date.now()/1000) answer={success:false,error:NOT_ADMIN};
   else if(MANAGED.some(key=>asked.setting===key||String(asked.setting).startsWith(`${key}.`))) answer={success:false,error:'The Company\'s Engine holds this setting for every Agent, so it cannot be changed for one Agent.'};
-  else if(!KNOWN.includes(asked.setting)) answer={success:false,error:'I can change an Agent\'s model, Fallback model, thinking effort, learning mode or instructions.'};
+  else if(!KNOWN.includes(asked.setting)) answer={success:false,error:'I can change an Agent\'s model, Fallback model, thinking effort or instructions.'};
   else if(!found2) answer={success:false,error:main?'The main Agent\'s own settings are not changed this way. An Administrator changes them on its own page.':`No Agent named ${asked.agent} is on the team.`};
   else if(settings.agentSettingFails) answer={success:false,error:`The Engine could not change the setting: ${settings.agentSettingFails}.`};
   else {
@@ -1113,10 +1108,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     after=now;
    } else if(asked.setting==='agent.reasoning_effort') {
     before=held.config?.agent?.reasoning_effort??'medium'; held.config={...(held.config??{}),agent:{...(held.config?.agent??{}),reasoning_effort:value}}; after=value;
-   } else if(asked.setting==='learning_mode') {
-    before=modeOf(held.config); const want=value==='ask';
-    held.config={...(held.config??{}),memory:{...(held.config?.memory??{}),write_approval:want},skills:{...(held.config?.skills??{}),write_approval:want}};
-    after=modeOf(held.config);
    } else {
     before=String(held.soul??''); held.soul=value; after=value; oldChars=before.length; newChars=after.length; before=null; after=null;
    }
@@ -2016,7 +2007,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      const first=session.messages.find(message=>message.role==='user'&&message.display_kind!=='hidden');
      const words=typeof first?.content==='string'?first.content.replace(/\s+/g,' ').trim():'';
      return {id,title:settings.sessionTitles.get(`${profile}:${id}`)??null,preview:words.length>63?`${words.slice(0,63)}...`:words,started_at:started,
-      last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false};
+      last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false,
+      // The pinned release's list rows carry every column of the session (hermes_state_portability.py _compact_session_cols),
+      // its token counts among them (#1495).
+      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
     if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
@@ -2219,9 +2213,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method==='GET') {
      // The n-th read of a profile's config answers 200 with a body that is no JSON, once (#1037).
      if(settings.configGarbleAt.has(scoped)) { const left=settings.configGarbleAt.get(scoped)-1; if(left>0) settings.configGarbleAt.set(scoped,left); else { settings.configGarbleAt.delete(scoped); response.writeHead(200,{'content-type':'application/json'}); return response.end('{not json'); } }
-     // As get_config answers: saved values over the Engine's defaults, or the saved values alone with
+     // As get_config answers: saved values over the Engine's defaults, the managed configuration over both, per leaf
+     // (hermes_cli/config.py load_config, docs/engine-probes/settings-schema.md W3), or the saved values alone with
      // include_defaults=false; a dict-form model is flattened and its context length surfaced (web_server_config.py 587-599).
-     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(settings.configDefaults,merge(settings.managedConfig,home.config));
+     const merged=url.searchParams.get('include_defaults')==='false'?structuredClone(home.config):merge(merge(settings.configDefaults,home.config),settings.managedConfig);
      const model=merged?.model;
      if(model&&typeof model==='object') merged.model=model.default??model.name??'';
      merged.model_context_length=model&&typeof model==='object'&&Number.isInteger(model.context_length)?model.context_length:0;
