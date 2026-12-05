@@ -1141,11 +1141,14 @@ export function boardStore(url) {
    const position=last===null?origin:last+step;
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,due_at,created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
     [by.company,card.board,card.list,item.name,position,item.due,by.person]);
-   if(item.member) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
+   // The item's member goes on the card while they still read its board (#1370): one taken off a private board is not.
+   const [reads]=item.member?await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,item.member]):[];
+   const members=reads?[item.member]:[];
+   if(reads) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
    await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'item.converted',before:{item:item.id,checklist:item.checklist,name:item.name},after:{card:made.id}});
    const change=await recordActivity(db,by,{board:card.board,list:card.list,card:made.id,kind:'card.created',
-    after:{name:item.name,list:card.list,position,fromItem:item.id,members:item.member?[item.member]:[],due:iso(item.due)}});
+    after:{name:item.name,list:card.list,position,fromItem:item.id,members,due:iso(item.due)}});
    await spreadAfter(db,change,'cards',card.list);
    return cardWith(db,card.id,await cardRead(db,made.id));
   }),
@@ -1168,10 +1171,13 @@ export function boardStore(url) {
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length
-     // A checklist item's due date (#1374), not ticked, a day before: for its own member, or the card's when it has none.
-     +(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
-     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when i.person_id is null then ${cardMembers} else array[i.person_id] end
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+    catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
+    // A checklist item's due date (#1374), not ticked, a day before: for its own member while they read the board, or
+    // else the card's. Its own transaction, so a card's reminders are recorded whatever happens to its items'.
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
+     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when exists(select 1 from plan_board.people p where p.company_id=i.company_id
+       and p.person_id=i.person_id and ${readsBoard.replaceAll('$2','i.board_id')}) then array[i.person_id] else ${cardMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
@@ -1180,7 +1186,10 @@ export function boardStore(url) {
    }
    return recorded;
   },
-  /** A card's recorded reminders, its own and its checklist items' (`item`), newest first. @param {Asker} by @param {string} cardId */
+  /**
+   * A card's recorded reminders, its own and its checklist items' (`item`), newest first: the card, who reads its board
+   * and its reminders from one view of the database. @param {Asker} by @param {string} cardId
+   */
   reminders:(by,cardId)=>inCompany(by.company,async db=>{
    const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
@@ -1189,7 +1198,7 @@ export function boardStore(url) {
    return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
     union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
     order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
-  }),
+  },{snapshot:true}),
 
   /**
    * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it

@@ -1400,7 +1400,12 @@
         name.addEventListener('blur', () => finish(true));
       } else if (canChange) {
         name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
-          onclick: () => { if (item.id.startsWith('pending-')) return; editingItem = { id: item.id, text: item.name }; drawCard(); } });
+          onclick: () => {
+            if (item.id.startsWith('pending-')) return;
+            editingItem = { id: item.id, text: item.name };
+            drawCard();
+            cardWindow.querySelector(`[data-focus="edit-${item.id}"]`)?.focus();
+          } });
       } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
       const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !canChange, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
         onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
@@ -1481,10 +1486,9 @@
       if (from === index) return drawCard();
       card.checklists.splice(from, 1);
       card.checklists.splice(index, 0, checklist);
-      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => {
-        const at = card.checklists.indexOf(checklist);
-        return { position: between(card.checklists[at - 1]?.position, card.checklists[at + 1]?.position) };
-      });
+      // Its neighbours as it was put, their saved positions when the write's turn comes (as a card's drop).
+      const before = card.checklists[index - 1], after = card.checklists[index + 1];
+      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
       say(t('checklistMoved', checklist.name, String(index + 1)));
     }
     /** An item moved to stand at `index` in a checklist of its card (its own or another). */
@@ -1495,10 +1499,8 @@
       if (from === target && from.items.indexOf(item) === index) return drawCard();
       from.items.splice(from.items.indexOf(item), 1);
       target.items.splice(index, 0, item);
-      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => {
-        const at = target.items.indexOf(item);
-        return { checklist: target.id, position: between(target.items[at - 1]?.position, target.items[at + 1]?.position) };
-      });
+      const before = target.items[index - 1], after = target.items[index + 1];
+      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: between(before?.position, after?.position) }));
       say(t('itemMoved', item.name, target.name, String(index + 1)));
     }
 
@@ -1515,23 +1517,31 @@
         const add = () => {
           const named = name.value.replace(/\s+/g, ' ').trim();
           if (!named) return name.focus();
+          // The card as the page has it now: a board read again while the form was open has a new one in its place.
+          const current = cardOf(card.id)?.card;
+          if (!current) return close();
           const source = copy.value ? board.lists.flatMap(one => one.cards).flatMap(one => one.checklists).find(one => one.id === copy.value) : null;
           const made = { id: `pending-${++pending}`, name: named, position: undefined,
             // Its saved items only, as the server copies; the answer gives them their ids.
             items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
           const copies = made.items.length;
-          card.checklists.push(made);
+          current.checklists.push(made);
           popover = null; popoverFor = null;
           // The item composer opens in it, for its first item.
           addingItem = { checklist: made.id, text: '' };
-          checklistsSave(card, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
+          checklistsSave(current, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
             if (addingItem?.checklist === made.id) addingItem.checklist = answer.made.id;
             savedAs.set(made.id, answer.made.id);
             made.id = answer.made.id;
-            // The copied items as the server made them, in its order: a pending one of the page is not matched by its place.
             const copied = answer.checklists.find(one => one.id === answer.made.id)?.items ?? [];
-            made.items.slice(0, copies).forEach((one, index) => { if (copied[index]) savedAs.set(one.id, copied[index].id); });
-            made.items.splice(0, copies, ...copied.map(one => ({ ...one })));
+            // The page's copies are the source's saved items in order, as the server's: each takes its id and position in
+            // place, so a write already queued for one (a tick) finds its saved id.
+            made.items.slice(0, copies).forEach((one, index) => {
+              if (!copied[index]) return;
+              savedAs.set(one.id, copied[index].id);
+              one.id = copied[index].id;
+              one.position = copied[index].position;
+            });
           } });
           cardWindow.querySelector(`[data-focus="new-${made.id}"]`)?.focus();
         };
@@ -1573,9 +1583,12 @@
         const dueTime = el('input', { type: 'time', value: localTime(shownAt), 'aria-label': t('dueDateTime') });
         const shown = { day: dueDay.value, time: dueTime.value };
         const set = due => {
-          item.due = due;
+          // The card and item as the page has them now, as the card's Dates form does.
+          const current = cardOf(card.id)?.card, now = current?.checklists.flatMap(one => one.items).find(one => one.id === item.id);
+          if (!now) return close();
+          now.due = due;
           popover = null; popoverFor = null;
-          checklistsSave(card, () => `items/${item.id}`, 'PATCH', { due });
+          checklistsSave(current, () => `items/${now.id}`, 'PATCH', { due });
           cardWindow.querySelector(`[data-focus="due-${item.id}"]`)?.focus();
         };
         // A date left as it was keeps the instant it has (as the card's Dates form does).

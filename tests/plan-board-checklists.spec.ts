@@ -11,7 +11,7 @@ import { signIn } from './sign-in';
 // deleted, and turned into a card in the same list; each change an activity entry; an item's due date reminded; a list's
 // copy carrying its cards' checklists. Then as a person sees it in the browser, in English and in Arabic, and live on a
 // second person's open card.
-const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewerId='20000000-0000-0000-0000-000000000004';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
@@ -101,14 +101,17 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   expect(made).toMatchObject({name:'Write the brief',list:ideas,members:[manager],due,checklists:[]});
   expect(converted.body.checklists.find((one:{id:string})=>one.id===launch).items).toEqual([]);
   expect((await cardsOf(request,board)).map(card=>card.name)).toEqual(['Brief','Other','Write the brief']);
+  // A checklist deleted while it still has an item takes the item with it.
+  const left=await item(launch,'Left behind');
   expect((await call(request,'DELETE',`checklists/${launch}`)).status).toBe(200);
   expect((await cardOf(request,board,brief.id)).checklists.map(one=>one.name)).toEqual(['Sign-off']);
-  expect((await call(request,'PATCH',`items/${a}`,{checked:true})).status).toBe(404);
+  expect((await call(request,'PATCH',`items/${left}`,{checked:true})).status).toBe(404);
 
   // Every change, newest first, by the person who made it, with its values before and after, on its card.
   const entries=(await activity(request,board)).filter(entry=>entry.id>since);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
    ['checklist.deleted',{checklist:launch,name:'Launch steps'},null],
+   ['item.added',null,{checklist:launch,item:left,name:'Left behind',position:origin}],
    ['card.created',null,{name:'Write the brief',list:ideas,position:origin+2*step,fromItem:a,members:[manager],due}],
    ['item.converted',{item:a,checklist:launch,name:'Write the brief'},{card:made.id}],
    ['item.deleted',{item:c,checklist:launch,name:'Publish'},null],
@@ -131,7 +134,7 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
    ['checklist.added',null,{checklist:launch,name:'Launch steps',position:origin,items:[]}],
   ]);
   for(const entry of entries) expect(entry.person.id).toBe(reviewer);
-  expect(entries.map(entry=>entry.card)).toEqual([brief.id,made.id,brief.id,brief.id,other,...Array(15).fill(brief.id)]);
+  expect(entries.map(entry=>entry.card)).toEqual([brief.id,brief.id,made.id,brief.id,brief.id,other,...Array(15).fill(brief.id)]);
 
   // An item's due date is a dated thing of the board: its reminder is recorded a day before, once for that due date, for
   // its member, or for the card's members when it has none.
@@ -323,15 +326,18 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     'checklist.added','item.added','item.added']);
 
    // A shared link opens the card for the Company's Viewer: the checklist reads, and nothing changes it.
+   // In this run's language, so the controls looked for are the ones it would show.
+   query(`update public.people set language='${language}' where id='${viewerId}'`);
    const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${launch}`);
    try {
+    await expect(inside(viewer.page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
     const seen=inside(viewer.page).getByRole('dialog',{name:'Launch'});
     await expect(seen.getByRole('checkbox',{name:'Post'})).toBeDisabled();
     await expect(seen.getByRole('button',{name:t.addItem})).toHaveCount(0);
     await expect(seen.getByRole('button',{name:t.checklist,exact:true})).toHaveCount(0);
    } finally { await viewer.context.close(); }
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   query(`update public.people set language='en' where id in ('${reviewer}','${viewerId}')`);
    await context.close();
   }
  });
