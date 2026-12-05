@@ -58,8 +58,10 @@
     // What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
     // name is being changed, the list whose menu is open, and Archived items.
     let composer = null, draft = '', addingList = false, listDraft = '', renaming = null, menu = null, archivedOpen = false;
-    // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
+    // Which panel of the open list menu shows (#1380): its acts, or one act's own panel; and the collapsed lists a Viewer
+    // opened on this page for themselves.
     let panel = 'menu';
+    const openedHere = new Set();
     let dragged = false;
     const listOf = id => board.lists.find(list => list.id === id);
 
@@ -128,20 +130,32 @@
       if (canChange) lists.append(drawAddList());
       canvas.replaceChildren(lists);
       for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
+      holdPinned();
       drawArchived();
       if (focus) canvas.querySelector(focus)?.focus();
+    }
+
+    /** A pinned list stays in view at the board's start while the board scrolls (#1380): each after the pinned before it, as wide as they are drawn. */
+    function holdPinned() {
+      const lists = canvas.querySelector('.lists');
+      if (!lists) return;
+      const gap = parseFloat(getComputedStyle(lists).columnGap) || 0;
+      let offset = 0;
+      for (const pinned of lists.querySelectorAll(':scope > .list.pinned')) {
+        pinned.style.insetInlineStart = `${offset}px`;
+        offset += pinned.getBoundingClientRect().width + gap;
+      }
     }
 
     function drawList(list) {
       const over = list.cardLimit != null && list.cards.length > list.cardLimit;
       const look = { class: `list${list.pinned ? ' pinned' : ''}${list.collapsed ? ' collapsed' : ''}${over ? ' over-limit' : ''}`, 'data-list': list.id, 'data-colour': list.colour ?? undefined, 'aria-label': list.name };
-      // A pinned list stays in view at the board's start while the board scrolls (#1380): each after the pinned before it.
-      const pinnedAt = list.pinned ? board.lists.filter(one => one.pinned).indexOf(list) : -1;
-      // A collapsed list is a narrow strip with its name and how many cards it holds; pressing it opens it again.
-      if (list.collapsed) {
-        const strip = el('li', { ...look, style: pinnedAt >= 0 ? `--pin-index:${pinnedAt}` : undefined },
-          el(canChange ? 'button' : 'div', { type: canChange ? 'button' : undefined, class: 'expand', 'aria-label': canChange ? t('expandList', list.name) : undefined,
-            onclick: canChange ? () => { if (!dragged) setList(list, 'collapsed', false); } : undefined },
+      // A collapsed list is a narrow strip with its name and how many cards it holds; pressing it opens it again. A
+      // Viewer, who changes nothing on the board, opens it for themselves alone.
+      if (list.collapsed && !openedHere.has(list.id)) {
+        const strip = el('li', look,
+          el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
+            onclick: () => { if (dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
           el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)));
         if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
         return strip;
@@ -177,7 +191,7 @@
         head.append(input);
         queueMicrotask(() => { input.focus(); input.select(); });
       } else head.append(...headOf(list));
-      const item = el('li', { ...look, style: pinnedAt >= 0 ? `--pin-index:${pinnedAt}` : undefined }, head);
+      const item = el('li', look, head);
       if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
       if (menu === list.id) item.append(drawMenu(list));
       // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
@@ -324,23 +338,30 @@
       api('GET', 'boards').then(boards => {
         for (const one of boards) if (one.id !== board.id) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
       }, () => {});
+      // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
       boardSelect.addEventListener('change', async () => {
         const chosen = boardSelect.value;
+        target = null;
+        move.disabled = true;
+        positionSelect.replaceChildren();
         if (chosen === board.id) target = { id: board.id, lists: board.lists };
         else {
           try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) target = { id: chosen, lists: read.lists }; }
-          catch { say(t('loadFailed')); return; }
+          catch { if (boardSelect.value === chosen) say(t('loadFailed')); return; }
         }
+        if (target?.id !== boardSelect.value) return;
         fillPositions();
+        move.disabled = false;
       });
       const go = () => {
+        if (target?.id !== boardSelect.value) return;
         const index = Number(positionSelect.value);
         menu = null;
         if (target.id === board.id) placeListAt(list, index);
         else moveListAway(list, target, index);
       };
-      return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect,
-        el('button', { type: 'button', class: 'primary', text: t('moveListButton'), onclick: go })];
+      const move = el('button', { type: 'button', class: 'primary', text: t('moveListButton'), onclick: go });
+      return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move];
     }
 
     /** A list moved on its board to a place among the lists of its group (pinned or not), saved between its new neighbours. */
@@ -387,20 +408,30 @@
       warnPast(target);
       write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id })).then(made => {
         if (!made) return;
-        const at = new Map(made.cards.map(one => [one.id, one.position]));
-        for (const card of target.cards) if (at.has(card.id)) card.position = at.get(card.id);
+        inSavedOrder(target, made.cards);
       });
+    }
+    /**
+     * The cards a write answered with, given their saved positions and put in that order among the places they hold on
+     * the page; a card added or moved there meanwhile keeps its own place. The answered cards may be in another list by
+     * now: each is put in order where it is.
+     */
+    function inSavedOrder(list, answered) {
+      const at = new Map(answered.map(one => [one.id, one.position]));
+      for (const one of board.lists) {
+        const slots = one.cards.flatMap((card, index) => at.has(card.id) ? [index] : []);
+        if (!slots.length) continue;
+        for (const index of slots) one.cards[index].position = at.get(one.cards[index].id);
+        const sorted = slots.map(index => one.cards[index]).sort((a, b) => a.position - b.position);
+        slots.forEach((index, n) => { one.cards[index] = sorted[n]; });
+      }
+      draw();
     }
     /** A list's cards sorted by the store, then put on the page in its order. */
     function sortCards(list, by) {
       draw(`[data-list="${list.id}"] .list-menu-button`);
       write('POST', () => `lists/${list.id}/sort`, { by }).then(made => {
-        if (!made?.cards.length) return;
-        const at = new Map(made.cards.map(one => [one.id, one.position]));
-        for (const card of list.cards) if (at.has(card.id)) card.position = at.get(card.id);
-        const sorted = list.cards.filter(card => at.has(card.id)).sort((a, b) => a.position - b.position);
-        list.cards.splice(0, list.cards.length, ...sorted, ...list.cards.filter(card => !at.has(card.id)));
-        draw();
+        if (made?.cards.length) inSavedOrder(list, made.cards);
       });
     }
     /** A list's cards archived: all of them, or the complete ones. */

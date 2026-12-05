@@ -132,6 +132,8 @@ export function boardStore(url) {
   await lockedBoard(db,by,found.board);
   // Read once the board is locked, so a change that waited for another starts from what that one left.
   const [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(id)]);
+  // Moved to another board before the lock was taken: the lock held is not its board's, and the page reads it again.
+  if(list.board!==found.board) throw new Refused(409,'changed');
   return list;
  };
  return {
@@ -404,6 +406,8 @@ export function boardStore(url) {
    const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.position from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.id=$1 and c.archived_at is null and l.archived_at is null`,[idOf(cardId)]);
    if(!card) throw notFound();
+   // Its list moved to another board before the lock was taken.
+   if(card.board!==found.board) throw new Refused(409,'changed');
    const position=positionOf(body.position);
    const target=body.list===undefined?card.list:typeof body.list==='string'?idOf(body.list):(()=>{ throw new Refused(400,'listInvalid'); })();
    const [list]=await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[target,card.board]);

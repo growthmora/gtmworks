@@ -358,3 +358,29 @@ test('a list dragged toward the board\'s start stays after the pinned ones, and 
   await expect.poll(()=>listNames(inside(page))).toEqual(['D','C','B','A']);
  } finally { await context.close(); }
 });
+
+test('a Viewer opens a collapsed list for themselves alone, and pinned lists stand side by side as wide as they are drawn',async({browser})=>{
+ const maker=await signedIn(browser,'reviewer@example.com');
+ const boardId=(await call(maker.page.request,'POST','boards',{name:'Collapsed for a Viewer'})).body.id;
+ const lists:Record<string,string>={};
+ for(const name of ['Shut','Open','Rest']) lists[name]=(await call(maker.page.request,'POST',`boards/${boardId}/lists`,{name})).body.id;
+ await call(maker.page.request,'POST',`lists/${lists.Shut}/cards`,{name:'Hidden card'});
+ for(const body of [{collapsed:true},{pinned:true}]) await call(maker.page.request,'PATCH',`lists/${lists.Shut}`,body);
+ await call(maker.page.request,'PATCH',`lists/${lists.Open}`,{pinned:true});
+ // The second pinned list starts right after the collapsed strip, not a whole list's width on.
+ await maker.page.goto(`${frame}/b/${boardId}`);
+ const mine=inside(maker.page);
+ await expect.poll(()=>listNames(mine)).toEqual(['Shut','Open','Rest']);
+ const [shut,open,rest]=await Promise.all(['Shut','Open','Rest'].map(name=>listOf(mine,name).boundingBox()));
+ expect(open!.x-(shut!.x+shut!.width)).toBeLessThan(20);
+ expect(rest!.x).toBeGreaterThanOrEqual(open!.x+open!.width);
+ await maker.context.close();
+ const {context,page}=await signedIn(browser,'viewer@example.com',`${frame}/b/${boardId}`);
+ try {
+  const board=inside(page);
+  await board.getByRole('button',{name:fill(en.expandList,'Shut')}).click();
+  await expect(listOf(board,'Shut').locator('.card',{hasText:'Hidden card'})).toBeVisible();
+  // Nothing was written: the list is still collapsed on the board.
+  expect((await contents(page.request,boardId)).lists.find(list=>list.name==='Shut')!.collapsed).toBe(true);
+ } finally { await context.close(); }
+});
