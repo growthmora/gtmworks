@@ -175,3 +175,26 @@ test('a chosen step keeps the discovery gate before it', () => {
   assert.deepEqual(names(['lint']), ['discovery', 'lint']);
   assert.deepEqual(names(undefined), steps.map(step => step.name));
 });
+
+// #1635: on 2026-12-05 the node step of a push to main hung for six hours, and its log named no test file, since a step's
+// output is printed when it ends. A step that outlives its limit is stopped and red, and its log shows what still ran.
+test('a step past its limit is stopped and red, naming the processes still running under it, and the others finish', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-fast-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { written, write } = quiet();
+  const started = Date.now();
+  const results = await run([
+    // A child in a session of its own that ignores SIGTERM and keeps the step's output open, as a stray test process can.
+    { name: 'node', command: `echo "tests/stuck.test.mjs started"; setsid bash -c 'trap "" TERM; while :; do sleep 0.2; done; # stuck-child' & exec bash -c 'trap "" TERM; while :; do sleep 0.2; done; # stuck-step'` },
+    { name: 'lint', command: 'echo linted' },
+  ], { write, env: {}, limit: 1000 });
+  assert.ok(Date.now() - started < 15000, 'the run returns soon after the limit');
+  assert.deepEqual(results, [{ name: 'node', result: 'failure' }, { name: 'lint', result: 'success' }]);
+  const text = written.join('');
+  assert.match(text, /^fast node: still running after 1 s, its limit: stopped\. What ran under it:$/m);
+  assert.match(text, /# stuck-step/);
+  assert.match(text, /tests\/stuck\.test\.mjs started/);
+  // The stray child kept the step's output open; it is left to the runner's own cleanup, not waited for.
+  const { execFileSync } = await import('node:child_process');
+  try { execFileSync('pkill', ['-KILL', '-f', '# stuck-child']); } catch {}
+});

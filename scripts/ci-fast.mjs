@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, createWriteStream, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -28,14 +28,24 @@ export const steps = [
   { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions}', yields: true },
 ];
 
+// A step still running after this long is stopped and red, and its log lists what still ran under it (#1635). Every
+// step ends in about two minutes on CI's runner; a node step of a push to main once hung for six hours, and its log
+// named nothing, since a step's output is printed when it ends. Under the fast job's own limit, so the listing is seen.
+export const stepLimit = 15 * 60 * 1000;
+
+// What still runs in a step's session (each step leads one of its own), with how long each process has run.
+const under = pid => {
+  try { return execFileSync('ps', ['-o', 'pid,ppid,etime,args', '--forest', '--sid', String(pid)], { encoding: 'utf8' }); } catch (error) { return `(ps could not list them: ${error.message})\n`; }
+};
+
 const fatal = rules.filter(rule => rule.scope === 'fatal');
 const infrastructure = output => output.split('\n').some(line => fatal.some(rule => rule.pattern.test(line)));
 const seconds = started => ((Date.now() - started) / 1000).toFixed(1);
 
 /**
- * Runs the `gate` steps, then, when they passed, every other step at once; when one failed the others are skipped. Prints each step's output when it ends. Resolves to [{ name, result }] in step order.
+ * Runs the `gate` steps, then, when they passed, every other step at once; when one failed the others are skipped. Prints each step's output when it ends. A step still running after `limit` ms is stopped and red. Resolves to [{ name, result }] in step order.
  */
-export async function run(list, { skip = [], env = process.env, write = text => process.stdout.write(text) } = {}) {
+export async function run(list, { skip = [], env = process.env, write = text => process.stdout.write(text), limit = stepLimit } = {}) {
   const github = env.GITHUB_ACTIONS === 'true';
   const running = new Set();
   const failed = [];
@@ -64,13 +74,30 @@ export async function run(list, { skip = [], env = process.env, write = text => 
     const keep = chunk => { chunks.push(chunk); log?.write(chunk); };
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
-    return new Promise(resolve => child.on('close', (code, signal) => {
-      running.delete(child);
-      const result = code === 0 ? 'success' : signal ? 'cancelled' : 'failure';
-      const settle = () => { show(name, result, Buffer.concat(chunks).toString(), started, code ?? signal); resolve({ name, result }); };
-      // A step is settled once its log file is closed, so nothing writes into the ledger folder after the run returns.
-      if (log) { log.once('close', settle); log.end(); } else settle();
-    }));
+    return new Promise(resolve => {
+      let late = '';
+      let ended = false;
+      const end = (code, signal) => {
+        if (ended) return;
+        ended = true;
+        clearTimeout(timer);
+        running.delete(child);
+        const result = late ? 'failure' : code === 0 ? 'success' : signal ? 'cancelled' : 'failure';
+        const output = late + Buffer.concat(chunks).toString();
+        const settle = () => { show(name, result, output, started, late ? 'its limit' : code ?? signal); resolve({ name, result }); };
+        // A step is settled once its log file is closed, so nothing writes into the ledger folder after the run returns.
+        if (log) { log.once('close', settle); log.end(); } else settle();
+      };
+      child.on('close', end);
+      // Past its limit the step's whole session is killed. A process that left the session can still hold the step's
+      // output open, so the step ends a moment later whether or not its output has closed.
+      const timer = setTimeout(() => {
+        late = `fast ${name}: still running after ${Math.round(limit / 1000)} s, its limit: stopped. What ran under it:\n${under(child.pid)}Its output until then:\n`;
+        log?.write(late);
+        try { process.kill(-child.pid, 'SIGKILL'); } catch {}
+        setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); end(null, 'SIGKILL'); }, 2000);
+      }, limit);
+    });
   };
   const gates = new Map(list.filter(step => step.gate).map(step => [step.name, start(step)]));
   const open = Promise.all(gates.values()).then(done => done.every(({ result }) => result === 'success' || result === 'skipped'));

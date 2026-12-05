@@ -240,7 +240,10 @@ limit at all GitHub's own, six hours, applied: on 2026-12-05 a hung `fast` job o
 push to `main` behind it in its concurrency group, each cancelled before a job started, and a hung job in a group of
 the merge queue would hold every pull request behind it as long (#1635). A job that reaches its ceiling ends as
 cancelled, and `check` is red. `tests/ci-budgets.test.mjs` fails when a job has no limit, or a job of the full check
-has one under the ceiling. Each limit is written in `.github/workflows/ci.yml` and nowhere else.
+has one under the ceiling. Each limit is written in `.github/workflows/ci.yml` and nowhere else. Inside `fast`, each step of `scripts/ci-fast.mjs` has a
+limit of its own under the job's: a step still running then is stopped and red, and the job's log lists the processes
+still running under it, so a hung test file is named, which the six-hour run's log could not do, since a step's output
+is printed when it ends.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'
