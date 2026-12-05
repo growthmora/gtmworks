@@ -1,0 +1,6 @@
+{
+ "issue": 1470,
+ "date": "2026-12-04",
+ "en": { "title": "Idle conversations of an agent archive themselves", "body": "On an agent’s settings page, a Manager or Administrator can have its conversations with no new message for a number of days move to Archived on their own, where anyone can restore them." },
+ "ar": { "title": "المحادثات الواقفة مع الوكيل بتتأرشف لوحدها", "body": "في صفحة إعدادات الوكيل، المدير أو الأدمن يقدر يخلّي المحادثات اللي مفيهاش رسالة جديدة عدد من الأيام تروح الأرشيف لوحدها، وأي حد يقدر يرجّعها." }
+}
