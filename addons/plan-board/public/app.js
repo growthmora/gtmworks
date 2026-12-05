@@ -169,8 +169,13 @@
       if (!(message.id > lastChange)) return;
       // Waiting to read the board again after a read failed: that read will hold this change.
       if (behind && !loading) return;
-      // Too many waiting behind a slow read: the board is read once more after it, and that read holds them all.
-      if (loading && inbox.length >= largestInbox) { inbox.length = 0; loadAgain = true; return; }
+      // Too many waiting (behind a slow read, a drag, a rename or this page's own writes): they are let go, and the
+      // board read again once nothing holds it, a read that holds them all.
+      if (inbox.length >= largestInbox) {
+        inbox.length = 0;
+        if (loading) loadAgain = true; else if (busy() || waiting > 0) stale = true; else load();
+        return;
+      }
       inbox.push(message);
       drain();
     };
