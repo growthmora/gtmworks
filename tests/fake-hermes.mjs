@@ -6,6 +6,7 @@ import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { chatSocket } from './fake-hermes-socket.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 // The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
@@ -533,6 +534,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // With `keptDelay` (ms), always keeps the request's keys after the route answered, one write per key that many ms apart,
   // as the pinned release does once the waiting Run wakes (tools/approval.py _persist_choice); 0 keeps them at once.
   keptDelay:0,
+  // The Engine's chat on its JSON-RPC socket (#1462): fake-hermes-socket.mjs's state, set once the listeners are made.
+  chat:/** @type {ReturnType<typeof chatSocket>['state']} */(/** @type {any} */(null)),
   // An approval held open at the Engine (#1125): the next one waits for the promise this gives, called with its Run.
   holdPermit:/** @type {((run:string)=>Promise<void>)|null} */(null),
   expireApproval(run) { const waiting=settings.runs.find(found=>found.id===run)?.approvals.find(asking=>!asking.settled); if(waiting) waiting.settled='expired'; return !!waiting; },
@@ -1393,6 +1396,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      response.setHeader('Retry-After','1');
      return send(response,429,{error:{message:`Too many concurrent runs (max ${settings.runsAtOnce})`,type:'rate_limit_error',param:null,code:'rate_limit_exceeded'}});
     }
+    // A session the Engine's socket made belongs to the socket's host: the Run API refuses a turn on it, with the socket
+    // open or closed (docs/engine-probes/conversation-socket.md, lines 7.4 and 7.5; #1462).
+    if(onSession&&settings.chat.made.has(onSession)) return send(response,409,{error:{message:'permission_denied',type:'invalid_request_error',param:null,code:'permission_denied'}});
     let run=settings.runs.find(run=>key&&run.key===key);
     if(!run&&onSession&&settings.runs.filter(each=>each.sessionId===onSession&&!each.turnStarted).length>=settings.sessionQueueLimit)
      return send(response,409,{error:{message:'queue_full',type:'invalid_request_error',param:null,code:'queue_full'}});
@@ -1996,7 +2002,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const ran=settings.runs.find(run=>run.session===id&&(run.profile||'default')===asked);
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0});
+    // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
@@ -2743,6 +2750,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // methods the Screen uses, each naming its profile. A profile the Engine does not have is refused with 4064 before
  // the method runs; a display failure is 5300 with the Engine's English reason.
  const sockets=new WebSocketServer({noServer:true});
+ // The chat on the same socket (#1462): a private Conversation's sessions, Turns and the Engine's requests.
+ const chat=chatSocket(settings,{
+  skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
+  modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
+  hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+ });
+ settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{
   const url=new URL(request.url||'/','http://management');
   // The dashboard's sockets (#869, #870), each opened with a ticket POST /api/auth/ws-ticket minted, used once. The
@@ -2767,16 +2781,21 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(url.pathname==='/api/plugins/kanban/events') { boardEvents(request,socket,head,url,viaGate?dashboardSocket:null); return; }
   if(url.pathname!=='/api/ws'||url.searchParams.get('token')!==settings.key) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
   sockets.handleUpgrade(request,socket,head,ws=>{
+   chat.opened(ws);
    // The viewer ids display.observe minted on this connection: acquire and release take only those (methods_display.py
    // _foreign_viewer_id), so an id read off the wire or minted for another connection is refused.
    const minted=new Set();
    ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true}}}));
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
+    // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
+    if(chat.answered(call)) return;
     const params=call?.params&&typeof call.params==='object'?call.params:{};
     settings.screenCalls.push({method:call.method,params,token:url.searchParams.get('token')});
     const ok=result=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,result}));
     const fail=(code,message)=>ws.send(JSON.stringify({jsonrpc:'2.0',id:call.id,error:{code,message}}));
+    // The Engine's own chat (#1462, docs/engine-probes/conversation-socket.md): fake-hermes-socket.mjs.
+    if(await chat.call(ws,call.method,params,ok,fail)) return;
     // The Desktop's Bots editor calls (#1027; tui_gateway/methods_profiles.py): profiles.configure merges the marking
     // into the profile's ui_meta, and profiles.list names the profile's one Bot Chat as its canonical session.
     if(call.method==='profiles.list') {
