@@ -311,6 +311,19 @@ test('an early message refused with words typed after it keeps both: the message
  expect(drafts().c1?.key).not.toBe(first);
 });
 
+test('the words waiting after a refused message are kept once, as the box’s words, while that message is sent again', async () => {
+ keepDraft('p1', 'c1', 'First', [], 'k-first', ' and then the second');
+ const send = vi.fn<Send>(() => new Promise(() => {}));
+ const screen = await box({ place: 'c1', send, draws: true });
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('First');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][1]).toBe('k-first');
+ await expect.element(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(' and then the second');
+ await expect.poll(() => drafts().c1?.text).toBe(' and then the second');
+ expect(drafts().c1?.after).toBeUndefined();
+});
+
 test('a send refused after its box was left keeps its words and files for the next open', async () => {
  let refuse: (failure: string | null) => void = () => {};
  const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));

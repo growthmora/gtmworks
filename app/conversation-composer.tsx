@@ -322,7 +322,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true;
   setBusy(true); setError(''); setList(null); touched();
   flights.fly(sendButton.current);
-  const rest=after||heldAfter.current; const sentWith=key;
+  // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
+  const rest=after||heldAfter.current; const sentWith=key; heldAfter.current='';
   // What stays in a box that draws its message is another message, with a key of its own: kept as a draft, it never
   // goes under the key of the one sent (Codex on #1575).
   if(drawn) { setText(rest); setFiles([]); setKey(newId()); } else setText(said);
