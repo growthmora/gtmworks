@@ -822,7 +822,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
-test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a save that fails keeps the draft; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
+test('an image still on its way when a Plan card closes lands in the description kept for it, and the card waits for it before saving; a save that fails keeps the draft, the later of two; a mention of someone not on the board reads as the Markdown it is (#1373)',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  try {
@@ -890,8 +890,26 @@ test('an image still on its way when a Plan card closes lands in the description
   await expect(again).toHaveValue(`Ask [@Ghost](mention:${ghost}) soon`);
   await expect(reopened.getByText(en.draftKept)).toBeVisible();
   await context.unroute(`**/plan/addon/api/cards/${card}`);
+  // Two saves sent one after the other that both fail: what comes back is the later text, not the earlier.
+  let releaseSaves=()=>{};
+  const savesHeld=new Promise<void>(resolve=>{ releaseSaves=resolve; });
+  await context.route(`**/plan/addon/api/cards/${card}`,async route=>{
+   if(route.request().method()!=='PATCH') { await route.continue(); return; }
+   await savesHeld;
+   await route.fulfill({status:500,contentType:'application/json',body:'{"error":"unavailable"}'});
+  });
   await reopened.getByRole('button',{name:en.save}).click();
-  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toBe(`Ask [@Ghost](mention:${ghost}) soon`);
+  await expect(again).toHaveCount(0);
+  await reopened.getByRole('button',{name:en.edit,exact:true}).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' and later');
+  await reopened.getByRole('button',{name:en.save}).click();
+  await expect(again).toHaveCount(0);
+  releaseSaves();
+  await expect(again).toHaveValue(`Ask [@Ghost](mention:${ghost}) soon and later`);
+  await context.unroute(`**/plan/addon/api/cards/${card}`);
+  await reopened.getByRole('button',{name:en.save}).click();
+  await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toBe(`Ask [@Ghost](mention:${ghost}) soon and later`);
  } finally {
   await context.unroute('**/plan/addon/api/cards/*/files?*');
   await context.close();

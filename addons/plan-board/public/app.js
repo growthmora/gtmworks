@@ -1034,6 +1034,8 @@
     const drafts = new Map();
     // The images on their way to each card, so a card closed and opened again still waits for them before it saves.
     const uploading = new Map();
+    // Each card's latest description sent, so a save that fails after a later one was sent brings back nothing.
+    const sent = new Map();
     let uploaded = 0;
     /** The open card's description editor while it is open: kept whole across the card being drawn again. */
     let describing = null;
@@ -1112,9 +1114,12 @@
           found.card.description = description;
           // The card front's badge follows at once.
           draw();
-          // Not saved, the text written is kept as the card's draft again, unless a new one was started meanwhile.
+          // Not saved, the text written is kept as the card's draft again, unless it was sent again or a new draft was
+          // started meanwhile.
+          const mine = (sent.get(id) ?? 0) + 1;
+          sent.set(id, mine);
           saveCard(found.card, '', 'PATCH', { description }, { draw: false }).then(made => {
-            if (made || drafts.has(id)) return;
+            if (made || sent.get(id) !== mine || drafts.has(id)) return;
             if (found.card.description === description) found.card.description = before;
             drafts.set(id, area.value);
             draw();
