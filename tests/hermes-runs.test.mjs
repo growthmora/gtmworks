@@ -60,6 +60,28 @@ test('a lost start answer is unknown, and the same key with another body is refu
  } finally { await fake.close(); }
 });
 
+// A start the Engine answers late is answered when the Engine closes, not cut off (#1272): every browser spec file of a
+// lane starts its own fake Engine at one address, and a start whose answer a close cut was asked again by the app, under
+// the same key, of the next file's Engine, which ran the earlier file's message on its own accounts.
+test('a start answered late is answered with its Run when the Engine closes, and nothing is asked again',async()=>{
+ const fake=await fakeHermes(); fake.settings.startDelay=60000;
+ let closed=false;
+ try {
+  const started=startRun({...connection(fake),input:'Plan the December campaign',sessionKey:'s',idempotencyKey:'k'});
+  for(const until=Date.now()+5000;!fake.settings.runs.length;) { assert.ok(Date.now()<until,'the start reached the Engine'); await new Promise(resolve=>setTimeout(resolve,5)); }
+  // A second start has reached the Engine and is still being read when the close begins: it is answered too.
+  fake.settings.answerDelay=300;
+  const during=startRun({...connection(fake),input:'And the newsletter',sessionKey:'s2',idempotencyKey:'k2'});
+  for(const until=Date.now()+5000;fake.settings.openNow<2;) { assert.ok(Date.now()<until,'the second start reached the Engine'); await new Promise(resolve=>setTimeout(resolve,5)); }
+  const began=Date.now();
+  await fake.close(); closed=true;
+  assert.equal(await started,fake.settings.runs[0].id);
+  assert.equal(await during,fake.settings.runs[1].id);
+  assert.ok(Date.now()-began<5000,'the close does not wait out the delay');
+  assert.equal(fake.settings.runs.length,fake.settings.requests.filter(request=>request.method==='POST').length);
+ } finally { if(!closed) await fake.close(); }
+});
+
 // Only the first attempt can prove a run did not start. Once an answer was lost, a later refusal or a closed
 // connection proves nothing about the run the first attempt may have started; a gateway's 502, 503 or 504 never does.
 test('after a lost answer every failure is unknown, and a gateway error is never a refusal',async()=>{
