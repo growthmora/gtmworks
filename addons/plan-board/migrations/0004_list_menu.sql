@@ -40,4 +40,4 @@ alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in (
  'board.created','list.created','list.renamed','list.moved','list.archived','list.restored','card.created','card.moved',
  'list.copied','list.sorted','list.colourChanged','list.collapsed','list.expanded','list.pinned','list.unpinned',
- 'list.watched','list.unwatched','list.limitChanged','card.archived'));
+ 'list.watched','list.unwatched','list.limitChanged','card.archived','card.renamed'));

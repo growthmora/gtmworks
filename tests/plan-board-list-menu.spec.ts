@@ -419,3 +419,25 @@ test('a Viewer opens a collapsed list for themselves alone, and pinned lists sta
   expect((await contents(page.request,boardId)).lists.find(list=>list.name==='Shut')!.collapsed).toBe(true);
  } finally { await context.close(); }
 });
+
+test('a list menu act made by someone else reaches an open board: a pinned list stays first, and a list moved away leaves',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const boardId=(await call(page.request,'POST','boards',{name:'Menu live'})).body.id;
+  const away=(await call(page.request,'POST','boards',{name:'Menu live away'})).body.id;
+  const lists:Record<string,string>={};
+  for(const name of ['First','Second','Third']) lists[name]=(await call(page.request,'POST',`boards/${boardId}/lists`,{name})).body.id;
+  await page.goto(`${frame}/b/${boardId}`);
+  const board=inside(page);
+  await expect.poll(()=>listNames(board)).toEqual(['First','Second','Third']);
+  // Pinned by another person, the list is first here at once; another list's later change does not put it back.
+  await call(other.page.request,'PATCH',`lists/${lists.Third}`,{pinned:true});
+  await expect.poll(()=>listNames(board),{timeout:2000}).toEqual(['Third','First','Second']);
+  await call(other.page.request,'PATCH',`lists/${lists.First}`,{name:'First renamed'});
+  await expect.poll(()=>listNames(board),{timeout:2000}).toEqual(['Third','First renamed','Second']);
+  // Moved to another board by another person, the list leaves this one.
+  await call(other.page.request,'PATCH',`lists/${lists.Second}`,{board:away,position:1});
+  await expect.poll(()=>listNames(board),{timeout:2000}).toEqual(['Third','First renamed']);
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});

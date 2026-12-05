@@ -32,6 +32,7 @@ export function fakeEngine() {
   // listens in; `transcription` replaces the answer with an unavailable, refused or failed one.
   transcript:'The words the engine heard',
   dictationLanguage:/** @type {string|null} */('en'),
+  dictationLimit:120,
   transcription:/** @type {import('../lib/engine.mjs').Transcription['state']|null} */(null),
   // How marking a session archived or not ends (#674).
   marking:/** @type {import('../lib/engine.mjs').SessionMark} */('marked')};
@@ -88,7 +89,7 @@ export function fakeEngine() {
    if(settings.transcription) return settings.transcription==='transcribed'?{state:'transcribed',text:settings.transcript}:{state:settings.transcription};
    return dataUrl.startsWith('data:audio/')?{state:'transcribed',text:settings.transcript}:{state:'refused'};
   },
-  async dictation() { return {state:'found',language:settings.dictationLanguage}; },
+  async dictation() { return {state:'found',language:settings.dictationLanguage,limit:settings.dictationLimit}; },
   async markSession(session,archived) { marks.push({session,archived}); return settings.marking; },
   async session(id) { const turns=settings.sessions.get(id); return turns?{state:'found',turns:structuredClone(turns),usage:settings.sessionUsage.get(id)??null}:{state:'missing',turns:null,usage:null}; },
   // A question still waited for takes the first answer; one answered already says so again; any other is gone.

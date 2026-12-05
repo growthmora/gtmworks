@@ -117,8 +117,11 @@ test('a Member of another Company, a signed-out person and a request that skips 
    expect([answer.status(),await answer.text()],path).toEqual([404,'Not found']);
   }
   expect(await upgrade(`${origin}${elsewhere}/addon/live`,cookie)).toBe(404);
-  // Through the gate, the same person is answered.
+  expect(await upgrade(`${origin}${elsewhere}/addon/live?board=${board}`,cookie)).toBe(404);
+  // Through the gate, the same person is answered: the board's socket opens for a board of their Company alone (#1369).
   expect(await upgrade(`${origin}${addon}/live`,cookie)).toBe(101);
+  expect(await upgrade(`${origin}${addon}/live?board=${board}`,cookie)).toBe(101);
+  for(const other of ['70000000-0000-4000-8000-00000000dead','not-a-board']) expect(await upgrade(`${origin}${addon}/live?board=${other}`,cookie),other).toBe(404);
   expect((await (await context.request.get(`${addon}/api/me`)).json()).role).toBe('viewer');
  } finally { await context.close(); }
  // Signed out: the frame sends them to sign in; the Add-on's page, API and socket are the missing page.
@@ -152,7 +155,7 @@ test('an open socket closes within five seconds of the person\'s Role changing, 
   await expect(inside(page).locator('#live')).toHaveText('Disconnected',{timeout:line+2000});
   expect(Date.now()-changed).toBeLessThan(line+500);
   // Nothing reopens it: for three seconds after it closed the page asks for no other socket, and shows it closed.
-  const reopened=await page.waitForEvent('websocket',{predicate:socket=>socket.url().endsWith(`${addon}/live`),timeout:3000}).then(()=>true,()=>false);
+  const reopened=await page.waitForEvent('websocket',{predicate:socket=>socket.url().includes(`${addon}/live`),timeout:3000}).then(()=>true,()=>false);
   expect(reopened).toBe(false);
   await expect(inside(page).locator('#live')).toHaveText('Disconnected');
   // Loaded again, the page is told the new Role.
@@ -164,10 +167,10 @@ test('an open socket closes within five seconds of the person\'s Role changing, 
  }
 });
 
-// A socket of the Add-on's opened as its page opens it, with the person's cookies.
-async function openSocket(context:BrowserContext) {
+// A socket of the Add-on's opened as its page opens it, with the person's cookies: /live, or a board's (#1369).
+async function openSocket(context:BrowserContext,path='live') {
  const origin=new URL(test.info().project.use.baseURL!).origin;
- const url=new URL(`${addon}/live`,origin); url.protocol='ws:';
+ const url=new URL(`${addon}/${path}`,origin); url.protocol='ws:';
  const socket=new WebSocket(url.href,{headers:{cookie:await cookieOf(context),origin}});
  const live={closedAt:null as number|null};
  socket.on('close',()=>{ live.closedAt??=Date.now(); });
@@ -175,16 +178,20 @@ async function openSocket(context:BrowserContext) {
  await new Promise<void>((resolve,reject)=>{ socket.on('message',()=>resolve()); socket.on('unexpected-response',(_request,answer)=>reject(new Error(`refused with ${answer.statusCode}`))); });
  return live;
 }
-async function closedWithin(context:BrowserContext,live:{closedAt:number|null},changed:number) {
- await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
- expect(live.closedAt!-changed).toBeLessThan(line);
- expect(await upgrade(`${new URL(test.info().project.use.baseURL!).origin}${addon}/live`,await cookieOf(context))).toBe(404);
+/** Both sockets, /live and the board's, open as the page opens them. */
+const openSockets=async(context:BrowserContext)=>[await openSocket(context),await openSocket(context,`live?board=${board}`)];
+async function closedWithin(context:BrowserContext,lives:Array<{closedAt:number|null}>,changed:number) {
+ for(const live of lives) {
+  await expect.poll(()=>live.closedAt,{timeout:line+2000}).not.toBeNull();
+  expect(live.closedAt!-changed).toBeLessThan(line);
+ }
+ for(const path of ['live',`live?board=${board}`]) expect(await upgrade(`${new URL(test.info().project.use.baseURL!).origin}${addon}/${path}`,await cookieOf(context)),path).toBe(404);
 }
 
 test('an open socket closes within five seconds of the person\'s membership ending, and no new one opens',async({browser})=>{
  const {context}=await signedIn(browser,'viewer@example.com');
  try {
-  const live=await openSocket(context);
+  const live=await openSockets(context);
   const changed=Date.now();
   query(`update public.members set removed_at=now() where company_id='${company}' and person_id='${viewer}'`);
   await closedWithin(context,live,changed);
@@ -197,7 +204,7 @@ test('an open socket closes within five seconds of the person\'s membership endi
 test('an open socket closes within five seconds of the person\'s session ending, and no new one opens',async({browser})=>{
  const {context,page}=await signedIn(browser,'viewer@example.com');
  try {
-  const live=await openSocket(context);
+  const live=await openSockets(context);
   const config=await (await page.request.get('/api/config')).json();
   const cookies=await context.cookies();
   const db=createServerClient(config.url,config.anonKey,{cookieOptions:config.cookieOptions,cookies:{getAll:()=>cookies,setAll:()=>{}}});
