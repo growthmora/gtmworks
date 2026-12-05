@@ -216,7 +216,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; box.focus(); box.setSelectionRange(caret.current,caret.current); caret.current=null; },[text]);
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),onStart:()=>{ setList(null); setPlusOpen(false); }});
+ const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!box.current?.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.

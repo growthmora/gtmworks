@@ -869,6 +869,20 @@ test('the shortcut pressed outside the one box starts it, and pressed in another
  expect(FakeRecorder.made).toHaveLength(2);
 });
 
+// #1481 (review): Settings drawn over the Conversation marks it inert; its box is then no box the shortcut starts from outside.
+test('the shortcut pressed in a dialog never starts the box the dialog covers (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ text: 'never inserted' });
+ const screen = await render(<LanguageProvider language="en"><div data-workspace="" inert><MessageBox placeholder="Write" voice={voice} send={async () => null} /></div><div role="dialog"><button type="button">In Settings</button></div></LanguageProvider>);
+ screen.container.querySelector<HTMLButtonElement>('[role="dialog"] button')!.focus();
+ await shortcut(); await flush();
+ expect(FakeRecorder.made, 'the box behind the dialog does not record').toHaveLength(0);
+ expect(screen.container.querySelector('.composer.is-rec')).toBeNull();
+ // The dialog closed: the Conversation is no longer inert, and the one box starts again.
+ screen.container.querySelector('[data-workspace]')!.removeAttribute('inert');
+ await shortcut(); await flush();
+ expect(FakeRecorder.made).toHaveLength(1);
+});
+
 // #1481 (review): each recording keeps the longest its own read answered; an older read that answers late changes nothing.
 test('an older read that answers late never shortens a newer recording (#1481)', async () => {
  vi.useFakeTimers(); mic();

@@ -27,7 +27,7 @@ const keysFor=(mac:boolean)=>[mac?'⌘':'Ctrl','Shift','Space'];
 const isShortcut=(event:KeyboardEvent)=>event.code==='Space'&&event.shiftKey&&!event.altKey&&(isMac()?event.metaKey&&!event.ctrlKey:event.ctrlKey&&!event.metaKey);
 // Each box that can dictate: whether it holds a node, and whether it records. The shortcut pressed outside every box starts
 // the one box on the page, and while any box records it only finishes that one.
-type Box={holds:(node:Node|null)=>boolean,recording:()=>boolean};
+type Box={holds:(node:Node|null)=>boolean,recording:()=>boolean,usable:()=>boolean};
 const boxes=new Set<Box>();
 const TICK_MS=140;
 // With reduced motion the bars stand still, at the reference's own heights (design-reference: waveTick).
@@ -49,7 +49,7 @@ type Session={mode:Mode,started:number};
 // The microphone's own state and its four parts in the composer: the cross, the waveform with its hint, the dot and
 // clock, and the button. `insert` puts the words in at the caret; `field` gives the field the focus again.
 // `holds` says whether a node is inside this box, for the shortcut.
-export function useComposerDictation({target,insert,field,holds,onStart}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,onStart?:()=>void}) {
+export function useComposerDictation({target,insert,field,holds,usable,onStart}:{target?:DictationTarget,insert:(text:string)=>void,field:()=>void,holds?:(node:Node|null)=>boolean,usable?:()=>boolean,onStart?:()=>void}) {
  // The clock's own count, so reaching the longest recording stops it once, outside React's state updater.
  const counted=useRef(0);
  const {t,language:interfaceLanguage}=useI18n();
@@ -309,17 +309,20 @@ export function useComposerDictation({target,insert,field,holds,onStart}:{target
  // anywhere while this box records, it finishes the recording and keeps the words. A held key's repeats do nothing.
  const startNow=useRef(start); startNow.current=start;
  const holdsNow=useRef(holds); holdsNow.current=holds;
+ const usableNow=useRef(usable); usableNow.current=usable;
  const able=!!target;
  useEffect(()=>{
   if(!able) return;
-  const me:Box={holds:node=>!!holdsNow.current?.(node),recording:()=>!!live.current}; boxes.add(me);
+  const me:Box={holds:node=>!!holdsNow.current?.(node),recording:()=>!!live.current,usable:()=>usableNow.current?.()??true}; boxes.add(me);
   const keys=(event:KeyboardEvent)=>{
    if(!isShortcut(event)||event.defaultPrevented) return;
    if(live.current) { event.preventDefault(); if(!event.repeat&&!press.current) finishNow.current(true); return; }
    if([...boxes].some(box=>box.recording())) return;
    const focused=document.activeElement;
    const mine=me.holds(focused);
-   const nowhere=boxes.size===1&&![...boxes].some(box=>box.holds(focused));
+   // A box behind a dialog (Settings over the Conversation marks it inert) is no box to start: it cannot be seen or used.
+   const open=[...boxes].filter(box=>box.usable());
+   const nowhere=open.length===1&&open[0]===me&&![...boxes].some(box=>box.holds(focused));
    if(!mine&&!nowhere) return;
    event.preventDefault();
    if(!event.repeat) void startNow.current('key');
