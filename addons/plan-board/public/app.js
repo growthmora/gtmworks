@@ -1030,11 +1030,14 @@
         const label = editing.id && board.labels.find(one => one.id === editing.id);
         if (label) changeLabel(label, fields);
         else if (!editing.id) made(makeLabel(fields));
+        // Deleted by someone else while it was being edited: nothing is saved, and the person is told.
+        else say(t('labelGone'));
         back();
       };
       const remove = () => {
         const label = board.labels.find(one => one.id === editing.id);
         if (label) deleteLabel(label);
+        else say(t('labelGone'));
         back();
       };
       return [el('div', { class: 'preview' }, preview),
@@ -1747,7 +1750,8 @@
       const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
       if (menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
       const head = el('div', { class: 'panel-head' },
-        menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => showPanel('menu') }) : null,
+        menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`,
+          onclick: () => { if (menuPanel === 'labels' && labelEditing) labelsList(); else showPanel('menu'); } }) : null,
         el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[menuPanel]).replace(/…$/, '') }),
         el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeBoardMenu }));
       const body = el('div', { class: 'panel-body' });
@@ -1776,11 +1780,17 @@
     }
     // Labels (#1646): the board's labels with their colours and names, searched; its Members and Admins make, edit and
     // delete them here as on an open card (labelForm), each change an activity entry that reaches everyone on the board.
+    /** Back from a label being made or edited to the board's labels, the focus on the label's own edit button. */
+    function labelsList() {
+      const was = labelEditing?.id;
+      labelEditing = null;
+      drawBoardMenu();
+      (was && document.getElementById(`edit-label-${was}`) || document.getElementById('board-labels-search'))?.focus();
+    }
     function drawLabels(body) {
       body.classList.add('board-labels');
       if (labelEditing && canChange) {
-        const back = () => { labelEditing = null; drawBoardMenu(); document.getElementById('board-labels-search')?.focus(); };
-        body.append(...labelForm(labelEditing, { redraw: drawBoardMenu, root: () => drawer, back }));
+        body.append(...labelForm(labelEditing, { redraw: drawBoardMenu, root: () => drawer, back: labelsList }));
         return;
       }
       const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
@@ -2035,7 +2045,7 @@
       else if (menuOpen && drawer.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') {
         event.preventDefault();
         if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }
-        else if (menuPanel === 'labels' && labelEditing) { labelEditing = null; drawBoardMenu(); document.getElementById('board-labels-search')?.focus(); }
+        else if (menuPanel === 'labels' && labelEditing) labelsList();
         else if (menuPanel !== 'menu') { showPanel('menu'); }
         else closeBoardMenu();
       }

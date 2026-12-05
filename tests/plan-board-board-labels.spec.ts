@@ -51,6 +51,18 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const theirs=admin.page.frameLocator('iframe').getByRole('dialog',{name:'Reel'});
    await expect(theirs.locator('.card-field .chip.label')).toHaveAttribute('title',t.hueGreen);
 
+   // An Observer has Labels open: they read the board's labels, have nothing to change them with, and see each change
+   // as it is made.
+   await observer.page.goto(`${frame}/b/${board}`);
+   const read=observer.page.frameLocator('iframe');
+   await read.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await read.locator('#menu-labels').click();
+   const theirMenu=read.getByRole('dialog',{name:t.labels});
+   await expect(theirMenu.locator('.picks .chip')).toHaveCount(6);
+   await expect(theirMenu.getByRole('button',{name:t.createLabel})).toHaveCount(0);
+   await expect(theirMenu.locator('.edit')).toHaveCount(0);
+   await expect(theirMenu.locator('.panel-body')).not.toContainText('null');
+
    // The Member opens Labels from the board menu: the board's six labels, each with its colour's name.
    await member.page.goto(`${frame}/b/${board}`);
    const inner=member.page.frameLocator('iframe');
@@ -66,7 +78,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    if(language==='ar') expect(Math.abs(box.x-page.x)).toBeLessThan(2); else expect(Math.abs(box.x+box.width-page.x-page.width)).toBeLessThan(2);
    await expect(menu.getByRole('checkbox',{name:t.colourBlind})).toBeVisible();
 
-   // Made: from what was searched, a name and a colour.
+   // Made: from what was searched, a name and a colour; the Observer's Labels show it at once.
    await menu.getByRole('searchbox',{name:t.searchLabels}).fill('Launch');
    await expect(menu.getByText(t.noMatches)).toBeVisible();
    await menu.getByRole('button',{name:t.createLabel}).click();
@@ -78,6 +90,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(menu.locator('.picks .chip')).toHaveText('Launch');
    await menu.getByRole('searchbox',{name:t.searchLabels}).fill('');
    await expect(menu.locator('.picks .chip')).toHaveCount(7);
+   await expect(theirMenu.locator('.picks .chip')).toHaveCount(7);
+   await expect(theirMenu.locator('.picks .chip').last()).toHaveText('Launch');
 
    // Edited: the green label named and turned red; the card open in the Admin's browser shows it at once.
    await menu.getByRole('button',{name:fill(t.editLabel,t.hueGreen)}).click();
@@ -87,36 +101,41 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await edited.getByRole('button',{name:t.save}).click();
    await expect(menu.locator('.picks .chip').first()).toHaveText('Approved');
    await expect(theirs.locator('.card-field .chip.label')).toHaveText('Approved');
+   await expect(theirMenu.locator('.picks .chip').first()).toHaveText('Approved');
 
-   // Escape leaves a label being edited for the list, then the list for the menu.
-   await menu.getByRole('button',{name:fill(t.editLabel,'Launch')}).click();
-   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('textbox',{name:t.labelTitle,exact:true}).press('Escape');
-   await expect(menu.locator('.picks .chip')).toHaveCount(7);
+   // Escape, and the drawer's own Back, leave a label being edited for the list, the focus on its edit button.
+   const editLaunch=menu.getByRole('button',{name:fill(t.editLabel,'Launch')});
+   await editLaunch.click();
+   await edited.getByRole('textbox',{name:t.labelTitle,exact:true}).press('Escape');
+   await expect(editLaunch).toBeFocused();
+   await editLaunch.click();
+   await inner.locator('#board-menu-back').click();
+   await expect(editLaunch).toBeFocused();
 
-   // Deleted: gone from the menu; the Approved one deleted too leaves the open card without it.
-   await menu.getByRole('button',{name:fill(t.editLabel,'Launch')}).click();
-   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('button',{name:t.deleteLabel}).click();
+   // A label deleted by someone else while it is being edited: the save changes nothing, and the Member is told.
+   const purple=((await call(admin.request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(label=>label.colour==='purple')!.id;
+   await menu.getByRole('button',{name:fill(t.editLabel,t.huePurple)}).click();
+   expect((await call(admin.request,'DELETE',`labels/${purple}`)).status).toBe(200);
+   await edited.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Too late');
+   await edited.getByRole('button',{name:t.save}).click();
+   await expect(inner.locator('#status')).toHaveText(t.labelGone);
    await expect(menu.locator('.picks .chip')).toHaveCount(6);
-   await menu.getByRole('button',{name:fill(t.editLabel,'Approved')}).click();
-   await inner.getByRole('dialog',{name:t.editLabelTitle}).getByRole('button',{name:t.deleteLabel}).click();
-   await expect(menu.locator('.picks .chip')).toHaveCount(5);
-   await expect(theirs.locator('.card-field .chip.label')).toHaveCount(0);
+   expect(((await call(admin.request,'GET',`boards/${board}`)).body.labels as Array<{name:string}>).some(label=>label.name==='Too late')).toBe(false);
 
-   // Each change an activity entry, by the Member.
+   // Deleted: gone from the menu and the Observer's; the Approved one deleted too leaves the open card without it.
+   await editLaunch.click();
+   await edited.getByRole('button',{name:t.deleteLabel}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(5);
+   await menu.getByRole('button',{name:fill(t.editLabel,'Approved')}).click();
+   await edited.getByRole('button',{name:t.deleteLabel}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(4);
+   await expect(theirs.locator('.card-field .chip.label')).toHaveCount(0);
+   await expect(theirMenu.locator('.picks .chip')).toHaveCount(4);
+
+   // Each change an activity entry, by whoever made it.
    await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/activity`)).body as Array<{kind:string,person:{id:string}}>)
     .filter(entry=>entry.kind.startsWith('label.')).map(entry=>[entry.kind,entry.person.id]))
-    .toEqual([['label.deleted',people.manager],['label.deleted',people.manager],['label.changed',people.manager],['label.created',people.manager]]);
-
-   // An Observer reads the board's labels and has nothing to change them with.
-   await observer.page.goto(`${frame}/b/${board}`);
-   const read=observer.page.frameLocator('iframe');
-   await read.getByRole('button',{name:t.boardMenu,exact:true}).click();
-   await read.locator('#menu-labels').click();
-   const theirMenu=read.getByRole('dialog',{name:t.labels});
-   await expect(theirMenu.locator('.picks .chip')).toHaveCount(5);
-   await expect(theirMenu.getByRole('button',{name:t.createLabel})).toHaveCount(0);
-   await expect(theirMenu.locator('.edit')).toHaveCount(0);
-   await expect(theirMenu.locator('.panel-body')).not.toContainText('null');
+    .toEqual([['label.deleted',people.manager],['label.deleted',people.manager],['label.deleted',people.reviewer],['label.changed',people.manager],['label.created',people.manager]]);
    await read.locator('#board-menu').screenshot({path:test.info().outputPath(`labels-${language}.png`)});
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);

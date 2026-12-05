@@ -56,6 +56,7 @@
   "addToCard": "Add to card",
   "noMatches": "Nothing matches that.",
   "noLabels": "This board has no labels yet.",
+  "labelGone": "That label was deleted meanwhile, so nothing was saved.",
   "labels": "Labels",
   "addLabels": "Add labels",
   "searchLabels": "Search labels…",
