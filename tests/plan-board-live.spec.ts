@@ -364,3 +364,46 @@ test('an edit saved before others\' earlier changes reach the page stays on it, 
   expect(await stayed(other.page)).toBe(true);
  } finally { await Promise.all([one.context.close(),other.context.close()]); }
 });
+
+test('the open card\'s changes by one person, its members, labels, dates and a mark of done, appear on another\'s open card within a second, without a reload (#1372)',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,card}=await boardWith(one.page.request,'Open together',['Ideas']);
+  const people=(await call(one.page.request,'GET',`boards/${board}`)).body.people as {id:string,name:string}[];
+  const managerName=people.find(person=>person.id===manager)!.name;
+  await other.page.goto(`${frame}/c/${card}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  const open=theirs.getByRole('dialog',{name:'One'});
+  await expect(open.getByText(en.noDates)).toBeVisible();
+  await mark(other.page);
+  // Each change is put on the page as it came, not by reading the board again.
+  let reads=0;
+  other.page.on('request',asked=>{ if(asked.method()==='GET'&&new URL(asked.url()).pathname===`${addon}/api/boards/${board}`) reads++; });
+  // A member, then a label made on the board and put on the card.
+  expect((await call(one.page.request,'POST',`cards/${card}/members`,{person:manager})).status).toBe(200);
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,managerName)})).toBeVisible({timeout:second});
+  const label=(await call(one.page.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  expect((await call(one.page.request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
+  await expect(open.locator('.chips .chip.label')).toHaveText(['Video'],{timeout:second});
+  // The label renamed on the board, then its colour and name read on the card.
+  expect((await call(one.page.request,'PATCH',`labels/${label}`,{name:'Reels',colour:'pink_subtle'})).status).toBe(200);
+  await expect(open.locator('.chips .chip.label')).toHaveText(['Reels'],{timeout:second});
+  // Its dates, then the due date marked done.
+  const due='2027-01-15T09:00:00.000Z';
+  expect((await call(one.page.request,'PATCH',`cards/${card}`,{dates:{start:null,due,repeat:null,reminder:60,zone:'UTC'}})).status).toBe(200);
+  await expect(open.getByRole('checkbox',{name:en.markDueComplete})).not.toBeChecked({timeout:second});
+  await expect(open.getByText(en.noDates)).toBeHidden();
+  expect((await call(one.page.request,'PATCH',`cards/${card}`,{complete:true,due})).status).toBe(200);
+  await expect(open.getByRole('checkbox',{name:en.markDueComplete})).toBeChecked({timeout:second});
+  // The member taken off, and the label deleted from the board, off the card too.
+  expect((await call(one.page.request,'DELETE',`cards/${card}/members/${manager}`)).status).toBe(200);
+  await expect(open.getByRole('button',{name:fill(en.removeCardMember,managerName)})).toBeHidden({timeout:second});
+  expect((await call(one.page.request,'DELETE',`labels/${label}`)).status).toBe(200);
+  await expect(open.locator('.chips .chip.label')).toHaveCount(0,{timeout:second});
+  // All of it came on the socket: the page was never read again from scratch.
+  expect(await stayed(other.page)).toBe(true);
+  expect(reads).toBe(0);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});

@@ -1,5 +1,5 @@
 -- The board menu (#1381, spec #1365 stories 17, 18, 20, 21 and 22): what a board says about itself, whether it is closed,
--- its settings, and who stars and watches it. Made by the Add-on's own role in its own schema, as 0005 was; the new
+-- its settings, and who stars and watches it. Made by the Add-on's own role in its own schema, as 0005 and 0006 were; the new
 -- tables are on supabase/register.json under the Add-on.
 --
 -- A board's settings are its own, seen alike by everyone on it, and only its Admins change them (db.mjs):
@@ -62,5 +62,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
  'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
  'member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added','card.label_removed','label.created','label.changed','label.deleted',
+ 'card.start_changed','card.due_changed','card.completed','card.repeat_changed','card.reminder_changed','card.repeated',
  'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'card.restored','card.deleted'));

@@ -31,7 +31,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const text=await answer.text();
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
-type Entry={kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string}};
+type Entry={id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string}};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
 test('through the gate, every write of a board, a list and a Plan card is made and is an activity entry with its author, time and before and after',async({browser})=>{
@@ -215,6 +215,135 @@ test('through the gate, a write that cannot be made is refused, and refused writ
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
 });
 
+test('through the gate, a Plan card\'s title, members, labels and dates are set, changed and removed, each an activity entry, and its reminder is recorded for its members (#1372)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const request=page.request;
+ const manager='20000000-0000-0000-0000-000000000002';
+ try {
+  const board=(await call(request,'POST','boards',{name:'Open cards'})).body.id;
+  // A board starts with six unnamed labels, as recorded.
+  let read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.labels.map((label:{name:string,colour:string})=>[label.name,label.colour]))
+   .toEqual([['','green'],['','yellow'],['','orange'],['','red'],['','purple'],['','blue']]);
+  // The people a card's members are picked from: the Company's Members.
+  expect(read.people.map((one:{id:string})=>one.id)).toEqual(expect.arrayContaining([reviewer,manager]));
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body;
+  expect(card).toMatchObject({name:'Brief',start:null,due:null,complete:false,repeat:null,reminder:null,members:[],labels:[]});
+  const since=(await activity(request,board))[0].id;
+  // The title, edited in place.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{name:'  Launch\nbrief '})).body.name).toBe('Launch brief');
+  // Members: added, joined, removed; adding one already on it writes nothing.
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:manager})).body.members).toEqual([manager]);
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:reviewer})).body.members).toEqual([manager,reviewer]);
+  expect((await call(request,'POST',`cards/${card.id}/members`,{person:reviewer})).body.members).toEqual([manager,reviewer]);
+  expect((await call(request,'DELETE',`cards/${card.id}/members/${manager}`)).body.members).toEqual([reviewer]);
+  // Labels: one of the board's put on, a new one made with an empty name, one changed, one taken off, one deleted.
+  const green=read.labels[0].id, red=read.labels[3].id;
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:green})).body.labels).toEqual([green]);
+  const made=await call(request,'POST',`boards/${board}/labels`,{name:'',colour:'sky_bold'});
+  expect(made).toMatchObject({status:201,body:{name:'',colour:'sky_bold'}});
+  const sky=made.body.id;
+  expect((await call(request,'PATCH',`labels/${sky}`,{name:'Video',colour:'pink_subtle'})).body).toEqual({id:sky,name:'Video',colour:'pink_subtle'});
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:sky})).body.labels).toEqual([green,sky]);
+  expect((await call(request,'POST',`cards/${card.id}/labels`,{label:red})).body.labels).toEqual([green,red,sky]);
+  expect((await call(request,'DELETE',`cards/${card.id}/labels/${green}`)).body.labels).toEqual([red,sky]);
+  expect((await call(request,'DELETE',`labels/${red}`)).status).toBe(200);
+  read=(await call(request,'GET',`boards/${board}`)).body;
+  expect(read.lists[0].cards[0].labels).toEqual([sky]);
+  expect(read.labels).toHaveLength(6);
+  // Dates: a start, a due date and time with a reminder and a weekly repeat, then changed, then taken off.
+  const dates=(over:Record<string,unknown>)=>({dates:{start:null,due:null,repeat:null,reminder:null,...over}});
+  let changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'Africa/Cairo'}))).body;
+  expect(changed).toMatchObject({start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:60,complete:false});
+  // Marked done, a repeating card's dates move on a week, on Cairo's clock.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-07T08:30:00.000Z'})).body;
+  expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',complete:false});
+  // The same mark again (a second Member who saw that due date, or a retry) names a due date the card no longer has: no
+  // occurrence is skipped.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-07T08:30:00.000Z'})).body;
+  expect(changed).toMatchObject({due:'2027-01-14T08:30:00.000Z',complete:false});
+  // Saved again from a browser in another zone with its repeat unchanged, the repeat keeps Cairo's clock.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'America/New_York'}))).body;
+  expect(laneRows(`select repeat_zone from plan_board.cards where id='${card.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
+  changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
+  expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
+  // Not repeating, done stays done.
+  expect((await call(request,'PATCH',`cards/${card.id}`,{complete:true,due:'2027-01-14T08:30:00.000Z'})).body.complete).toBe(true);
+  expect((await call(request,'PATCH',`cards/${card.id}`,dates({}))).body).toMatchObject({due:null,reminder:null,complete:false});
+  // Each change, newest first, by the Contributor, with its values before and after.
+  const entries=(await activity(request,board)).filter(entry=>entry.id>since);
+  expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
+   ['card.reminder_changed',{reminder:1440},null],
+   ['card.due_changed',{due:'2027-01-14T08:30:00.000Z'},null],
+   ['card.completed',{complete:false},{complete:true}],
+   ['card.reminder_changed',{reminder:60},{reminder:1440}],
+   ['card.repeat_changed',{repeat:'weekly'},null],
+   ['card.start_changed',{start:'2027-01-11T07:00:00.000Z'},null],
+   ['card.repeated',{start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z'},{start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly'}],
+   ['card.reminder_changed',null,{reminder:60}],
+   ['card.repeat_changed',null,{repeat:'weekly'}],
+   ['card.due_changed',null,{due:'2027-01-07T08:30:00.000Z'}],
+   ['card.start_changed',null,{start:'2027-01-04T07:00:00.000Z'}],
+   ['label.deleted',{label:red,name:'',colour:'red'},null],
+   ['card.label_removed',{label:green,name:'',colour:'green'},null],
+   ['card.label_added',null,{label:red,name:'',colour:'red'}],
+   ['card.label_added',null,{label:sky,name:'Video',colour:'pink_subtle'}],
+   ['label.changed',{label:sky,name:'',colour:'sky_bold'},{label:sky,name:'Video',colour:'pink_subtle'}],
+   ['label.created',null,{label:sky,name:'',colour:'sky_bold'}],
+   ['card.label_added',null,{label:green,name:'',colour:'green'}],
+   ['card.member_removed',{person:manager},null],
+   ['card.member_added',null,{person:reviewer}],
+   ['card.member_added',null,{person:manager}],
+   ['card.renamed',{name:'Brief'},{name:'Launch brief'}],
+  ]);
+  for(const entry of entries) expect(entry.person.id).toBe(reviewer);
+  expect(entries.filter(entry=>entry.kind.startsWith('card.')).every(entry=>entry.card===card.id)).toBe(true);
+  // A reminder whose time has come is recorded once for that due date, for the card's members.
+  const soon=new Date(Date.now()+3*60_000).toISOString();
+  await call(request,'POST',`cards/${card.id}/members`,{person:manager});
+  await call(request,'PATCH',`cards/${card.id}`,dates({due:soon,reminder:5}));
+  await expect.poll(async()=>(await call(request,'GET',`cards/${card.id}/reminders`)).body,{timeout:15000})
+   .toEqual([expect.objectContaining({due:soon,reminder:5,people:[reviewer,manager]})]);
+  // A new due date gets its own reminder, while the one before stays one, however often the loop looked meanwhile.
+  const later=new Date(Date.now()+4*60_000).toISOString();
+  await call(request,'PATCH',`cards/${card.id}`,dates({due:later,reminder:5}));
+  await expect.poll(async()=>(await call(request,'GET',`cards/${card.id}/reminders`)).body,{timeout:15000})
+   .toEqual([expect.objectContaining({due:later}),expect.objectContaining({due:soon})]);
+  // Refused: a reminder or a repeat without a due date, a start after the due, a repeat without its zone, a date without
+  // its offset, a mark of done that names no due date, a colour not of the thirty, a label of another board, a person not of the Company, two changes at once.
+  const other=(await call(request,'POST','boards',{name:'Other labels'})).body.id;
+  const theirs=(await call(request,'GET',`boards/${other}`)).body.labels[0].id;
+  for(const [method,path,body,reason] of [
+   ['PATCH',`cards/${card.id}`,dates({reminder:5}),'dueMissing'],['PATCH',`cards/${card.id}`,dates({repeat:'daily'}),'dueMissing'],
+   ['PATCH',`cards/${card.id}`,dates({start:'2027-02-02T00:00:00Z',due:'2027-02-01T00:00:00Z'}),'startAfterDue'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',repeat:'daily'}),'zoneInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T00:00:00Z',reminder:7}),'reminderInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'tomorrow'}),'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,dates({due:'2027-02-01T09:00:00'}),'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,{complete:true},'dueInvalid'],
+   ['PATCH',`cards/${card.id}`,{name:'A',complete:true},'oneChange'],
+   ['POST',`boards/${board}/labels`,{name:'A',colour:'gold'},'colourInvalid'],
+   ['POST',`cards/${card.id}/labels`,{label:theirs},'labelInvalid'],
+   ['POST',`cards/${card.id}/members`,{person:'20000000-0000-0000-0000-00000000dead'},'personInvalid'],
+  ] as const) expect(await call(request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:reason}});
+  // A Viewer changes nothing of a card, and sets their own colour-blind mode.
+  for(const [method,path] of [['POST',`cards/${card.id}/members`],['DELETE',`cards/${card.id}/members/${reviewer}`],['POST',`cards/${card.id}/labels`],
+   ['POST',`boards/${board}/labels`],['PATCH',`labels/${sky}`],['DELETE',`labels/${sky}`]]) {
+   expect(await call(viewer.page.request,method,path,method==='DELETE'?undefined:{person:reviewer}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
+  }
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:true})).body).toEqual({colourBlind:true});
+  expect((await call(viewer.page.request,'PUT','me/settings',{colourBlind:'yes'})).body).toEqual({error:'colourBlindInvalid'});
+  // A card opens at its own address, and none that is not one.
+  expect((await page.request.get(`${addon}/c/${card.id}`)).status()).toBe(200);
+  expect((await page.request.get(`${addon}/c/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);
+ } finally {
+  query(`delete from plan_board.person_settings where person_id='20000000-0000-0000-0000-000000000004'`);
+  await Promise.all([context.close(),viewer.context.close()]);
+ }
+});
+
 // ---------- in the browser ----------
 const inside=(page:Page)=>page.frameLocator('iframe');
 /** A drag with the mouse from the middle of one element to a point, in steps, as a person drags. */
@@ -330,6 +459,231 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member opens a Plan card at its own address and sets its title, list, members, labels and dates, in ${language==='en'?'English':'Arabic'} (#1372)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${reviewer}'`);
+  const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+  const page=await context.newPage();
+  await signIn(page,'reviewer@example.com',frame);
+  const request=page.request;
+  try {
+   const board=(await call(request,'POST','boards',{name:`Open card ${language}`})).body.id;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
+   const cards:Record<string,string>={};
+   for(const name of ['One','Two','Three']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   // A card front opens the card at its own address.
+   await inner.locator(`[data-card="${cards.Two}"]`).click();
+   const card=inner.getByRole('dialog',{name:'Two'});
+   await expect(card).toBeVisible();
+   await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
+   // The title, edited in place: Enter saves it, and the card front shows it.
+   await card.getByRole('textbox',{name:t.cardTitle}).fill('Two drafts');
+   await card.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(inner.locator(`[data-card="${cards.Two}"]`)).toHaveText('Two drafts');
+   // The arrow keys go to the next and the previous card of its list.
+   await page.keyboard.press('ArrowDown');
+   await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
+   await expect(inner.getByRole('dialog',{name:'Three'})).toBeVisible();
+   await page.keyboard.press('ArrowUp');
+   await page.keyboard.press('ArrowUp');
+   await expect(page).toHaveURL(`${frame}/c/${cards.One}`);
+   await page.keyboard.press('ArrowDown');
+   // Sideways, the arrow toward the end of the line is next: right in English, left in Arabic.
+   const [next,previous]=language==='ar'?['ArrowLeft','ArrowRight']:['ArrowRight','ArrowLeft'];
+   await page.keyboard.press(next);
+   await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
+   await page.keyboard.press(previous);
+   await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
+   const open=inner.getByRole('dialog',{name:'Two drafts'});
+   await expect(open).toBeVisible();
+   // The arrows walk in place of the card's address: the browser's back closes the card, and forward opens it again.
+   await page.goBack();
+   await expect(open).toHaveCount(0);
+   await expect(page).toHaveURL(`${frame}/b/${board}`);
+   await page.goForward();
+   await expect(open).toBeVisible();
+   // While it is open the board behind is inert, and Tab and Shift+Tab go round the card's own controls.
+   await expect(inner.locator('#canvas')).toHaveJSProperty('inert',true);
+   await page.keyboard.press('Shift+Tab');
+   await expect(open.locator(':focus')).toHaveCount(1);
+   await page.keyboard.press('Tab');
+   await expect(open.getByRole('button',{name:fill(t.moveFromList,'Ideas')})).toBeFocused();
+   await open.focus();
+   // Space joins the card; the Members popover adds another and the face removes them.
+   await page.keyboard.press(' ');
+   await expect(open.getByRole('button',{name:t.leave})).toBeVisible();
+   await open.getByRole('button',{name:t.addMembers}).click();
+   await open.getByRole('searchbox',{name:t.searchMembers}).fill('مدير');
+   await open.getByRole('button',{name:'مدير'}).click();
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toBeVisible();
+   await open.getByRole('button',{name:fill(t.removeCardMember,'مدير')}).click();
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مدير')})).toHaveCount(0);
+   await expect(open.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
+   // Labels: the board's six unnamed ones, one picked; a new one made with a name and a colour, then changed.
+   await open.getByRole('button',{name:t.addLabels}).click();
+   const labels=open.getByRole('dialog',{name:t.labels});
+   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(6);
+   await labels.getByRole('checkbox',{name:t.hueGreen}).check();
+   await labels.getByRole('button',{name:t.createLabel}).click();
+   await open.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Video');
+   await open.getByRole('radio',{name:fill(t.shadeBold,t.hueSky)}).click();
+   await open.getByRole('button',{name:t.create}).click();
+   await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
+   await labels.getByRole('searchbox',{name:t.searchLabels}).fill('vid');
+   await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
+   await labels.getByRole('button',{name:fill(t.editLabel,'Video')}).click();
+   await open.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Videos');
+   await open.getByRole('radio',{name:fill(t.shadeSubtle,t.huePink)}).click();
+   await open.getByRole('button',{name:t.save}).click();
+   await expect(labels.getByRole('checkbox',{name:'Videos'})).toBeChecked();
+   // Colour-blind mode: every label carries its hue's pattern, and it stays the person's after a reload.
+   await labels.getByRole('checkbox',{name:t.colourBlind}).check();
+   await expect(inner.locator('#board')).toHaveClass(/colour-blind/);
+   await labels.getByRole('button',{name:t.close}).click();
+   const chips=open.locator('.chip.label');
+   await expect(chips).toHaveCount(2);
+   expect(await chips.first().evaluate(chip=>getComputedStyle(chip).backgroundImage)).toMatch(/gradient/);
+   // Dates: a start, a due date and time, a weekly repeat and a reminder a day before.
+   await open.getByRole('button',{name:t.dates,exact:true}).click();
+   const dates=open.getByRole('dialog',{name:t.dates});
+   await dates.getByRole('checkbox',{name:t.startDate,exact:true}).check();
+   await dates.getByLabel(t.startDateDay).fill('2027-01-04');
+   await dates.getByRole('checkbox',{name:t.dueDate,exact:true}).check();
+   await dates.getByLabel(t.dueDateDay).fill('2027-01-07');
+   await dates.getByLabel(t.dueDateTime).fill('10:30');
+   await dates.getByRole('combobox',{name:t.repeat}).selectOption({label:t.repeatWeekly});
+   await dates.getByRole('combobox',{name:t.setReminder}).selectOption({label:t.reminderDay});
+   await dates.getByRole('button',{name:t.save}).click();
+   await expect(open.getByText(t.repeatWeekly)).toBeVisible();
+   await expect(open.getByText(t.reminderDay)).toBeVisible();
+   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1]).toMatchObject({
+    start:'2027-01-03T22:00:00.000Z',due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:1440,members:[reviewer]});
+   // Marked done, the weekly card's due date moves on a week. Clicked once, as a person does: the mark does not stay, as
+   // the card is not left done (its next due date is not), so `check()` would click again until it saw it checked.
+   const marked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().endsWith(`/cards/${cards.Two}`));
+   await open.getByRole('checkbox',{name:t.markDueComplete}).click();
+   await marked;
+   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[1].due).toBe('2027-01-14T08:30:00.000Z');
+   // Moved by pressing its list's name: to Doing.
+   await open.getByRole('button',{name:fill(t.moveFromList,'Ideas')}).click();
+   await open.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
+   await open.getByRole('button',{name:t.move,exact:true}).click();
+   await expect(open.getByRole('button',{name:fill(t.moveFromList,'Doing')})).toBeVisible();
+   await expect.poll(()=>cardNames(inner,'Doing')).toEqual(['Two drafts']);
+   await page.screenshot({path:test.info().outputPath(`plan-board-open-card-${language}.png`)});
+   // Escape closes it, back to the board's address; the browser's back opens it again.
+   await page.keyboard.press('Escape');
+   await expect(open).toHaveCount(0);
+   await expect(page).toHaveURL(`${frame}/b/${board}`);
+   await expect(inner.locator(`[data-card="${cards.Two}"]`)).toBeFocused();
+   await page.goBack();
+   await expect(inner.getByRole('dialog',{name:'Two drafts'})).toBeVisible();
+   // A shared link opens the card for anyone who may see its board: here the Company's Viewer, who changes nothing.
+   const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${cards.Two}`);
+   try {
+    const seen=inside(viewer.page).getByRole('dialog',{name:'Two drafts'});
+    await expect(seen).toBeVisible();
+    await expect(seen.locator('.chip.label')).toHaveCount(2);
+    await expect(seen.getByRole('button',{name:t.join})).toHaveCount(0);
+    await expect(seen.getByRole('textbox')).toHaveCount(0);
+   } finally { await viewer.context.close(); }
+   // After a reload, everything is where it was put, and colour-blind mode stays on.
+   await page.reload();
+   const again=inside(page).getByRole('dialog',{name:'Two drafts'});
+   await expect(again.locator('.chip.label')).toHaveCount(2);
+   await expect(inside(page).locator('#board')).toHaveClass(/colour-blind/);
+   // A title changed and left by pressing Close is saved, and the press closes the card.
+   await again.getByRole('textbox',{name:t.cardTitle}).fill('Two final');
+   const renamed=inside(page).getByRole('dialog',{name:'Two final'});
+   await renamed.getByRole('button',{name:t.closeCard}).click();
+   await expect(renamed).toHaveCount(0);
+   await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"]`)).toHaveText('Two final');
+   await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
+   const kinds=(await activity(request,board)).map(entry=>entry.kind);
+   expect(kinds.slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',
+    'label.changed','card.label_added','label.created','card.label_added','card.member_removed','card.member_added','card.member_added','card.renamed',
+    'card.created','card.created']);
+  } finally {
+   query(`update public.people set language='en' where id='${reviewer}'`);
+   query(`delete from plan_board.person_settings where person_id='${reviewer}'`);
+   await context.close();
+  }
+ });
+}
+
+test('through the gate, a Plan card keeps its members, labels and dates when its list is copied or moved to another board, a label taking the one of its name and colour there (#1372, #1380)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const from=(await call(request,'POST','boards',{name:'Carried from'})).body.id as string;
+  const to=(await call(request,'POST','boards',{name:'Carried to'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${from}/lists`,{name:'Carried'})).body.id as string;
+  await call(request,'POST',`boards/${to}/lists`,{name:'There'});
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const labelsOf=async(board:string)=>(await call(request,'GET',`boards/${board}`)).body.labels as {id:string,name:string,colour:string}[];
+  // A green label without a name (each board has one), and one named Video that only the first board has.
+  const green=(await labelsOf(from)).find(label=>label.colour==='green')!;
+  const video=(await call(request,'POST',`boards/${from}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  for(const label of [green.id,video]) expect((await call(request,'POST',`cards/${card}/labels`,{label})).status).toBe(200);
+  expect((await call(request,'POST',`cards/${card}/members`,{person:reviewer})).status).toBe(200);
+  const due='2027-03-01T10:00:00.000Z';
+  expect((await call(request,'PATCH',`cards/${card}`,{dates:{start:'2027-02-27T10:00:00.000Z',due,repeat:'weekly',reminder:60,zone:'Africa/Cairo'}})).status).toBe(200);
+  const kept={start:'2027-02-27T10:00:00.000Z',due,repeat:'weekly',reminder:60,members:[reviewer]};
+
+  // Copied on its board: the copy is the card again, with the same labels.
+  const copy=(await call(request,'POST',`lists/${list}/copy`,{name:'Carried again'})).body;
+  expect(copy.cards).toHaveLength(1);
+  expect(copy.cards[0]).toMatchObject({...kept,labels:[green.id,video]});
+
+  // Moved to the other board: its members and dates come with it; its labels are the other board's of the same name and
+  // colour, the green one it has and a Video made there.
+  expect((await call(request,'PATCH',`lists/${list}`,{board:to,position:2**47})).status).toBe(200);
+  const there=await labelsOf(to);
+  const theirGreen=there.find(label=>label.colour==='green'&&label.name==='')!, theirVideo=there.find(label=>label.name==='Video')!;
+  expect(theirVideo).toMatchObject({colour:'sky_bold'});
+  const read=(await call(request,'GET',`boards/${to}`)).body.lists.find((one:{id:string})=>one.id===list).cards[0];
+  expect(read).toMatchObject({...kept,id:card,labels:[theirGreen.id,theirVideo.id]});
+  expect((await activity(request,to)).filter(entry=>entry.kind==='label.created').map(entry=>entry.after)).toEqual([{label:theirVideo.id,name:'Video',colour:'sky_bold'}]);
+  // The labels of the board it left are that board's still, and on no card of the other.
+  expect((await labelsOf(from)).map(label=>label.id)).toContain(video);
+  // Changed there as any card of that board.
+  expect((await call(request,'DELETE',`cards/${card}/labels/${theirVideo.id}`)).status).toBe(200);
+  expect((await call(request,'DELETE',`cards/${card}/members/${reviewer}`)).status).toBe(200);
+ } finally { await context.close(); }
+});
+
+test('through the gate, a private board\'s Plan cards take as members only people who read the board, and only its Members and Admins change them (#1370, #1372)',async({browser})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const manager='20000000-0000-0000-0000-000000000002';
+ try {
+  const board=(await call(admin.page.request,'POST','boards',{name:'Ours alone',visibility:'private'})).body.id as string;
+  const list=(await call(admin.page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.page.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
+  const people=async()=>((await call(admin.page.request,'GET',`boards/${board}`)).body.people as {id:string}[]).map(person=>person.id);
+  // Not on the private board: not offered, refused as a member of its card, and the board and the card's reminders are
+  // the missing page to them.
+  expect(await people()).toContain(reviewer);
+  expect(await people()).not.toContain(manager);
+  expect(await call(admin.page.request,'POST',`cards/${card}/members`,{person:manager})).toEqual({status:400,body:{error:'personInvalid'}});
+  expect((await call(other.page.request,'GET',`cards/${card}/reminders`)).status).toBe(404);
+  expect((await call(other.page.request,'POST',`cards/${card}/members`,{person:manager})).status).toBe(404);
+  // An Observer of it reads it and may be on its cards, but changes none of them.
+  expect((await call(admin.page.request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
+  expect(await people()).toContain(manager);
+  expect((await call(admin.page.request,'POST',`cards/${card}/members`,{person:manager})).body.members).toEqual([manager]);
+  expect((await call(other.page.request,'GET',`cards/${card}/reminders`)).status).toBe(200);
+  for(const [method,path,body] of [['DELETE',`cards/${card}/members/${manager}`,undefined],['POST',`cards/${card}/labels`,{label:board}],
+   ['PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}],['POST',`boards/${board}/labels`,{name:'X',colour:'green'}]] as const) {
+   expect(await call(other.page.request,method,path,body),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
+  }
+ } finally { await Promise.all([admin.context.close(),other.context.close()]); }
+});
+
 test('moves made while an earlier write is still on its way are each saved where they were dropped',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
@@ -360,6 +714,127 @@ test('moves made while an earlier write is still on its way are each saved where
   await context.unroute('**/plan/addon/api/lists/**');
   await page.reload();
   await expect.poll(()=>listNames(inside(page))).toEqual(['A','F','C','D2','E','B']);
+ } finally { await context.close(); }
+});
+
+test('a label made on an open card while a member change is still on its way stays on the card, and taking it off then is saved (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Queued label'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id;
+  // The member change and the new label's putting on are each held back until let go.
+  const gate=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open:()=>open()}; };
+  const members=gate(), labels=gate();
+  await context.route('**/plan/addon/api/cards/*/members',async route=>{ if(route.request().method()==='POST') await members.held; await route.continue(); });
+  await context.route('**/plan/addon/api/cards/*/labels',async route=>{ if(route.request().method()==='POST') await labels.held; await route.continue(); });
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Brief'});
+  await open.getByRole('button',{name:en.join}).click();
+  await open.getByRole('button',{name:en.labels,exact:true}).click();
+  await open.getByRole('button',{name:en.createLabel}).click();
+  await open.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
+  await open.getByRole('button',{name:en.create,exact:true}).click();
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
+  // The member change's answer comes first; it knows nothing of the label, and does not take it off the page.
+  const answered=page.waitForResponse(response=>response.url().endsWith('/members')&&response.request().method()==='POST');
+  members.open();
+  await answered;
+  await expect(open.getByRole('button',{name:en.leave})).toBeVisible();
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).toBeChecked();
+  // Taken off before its putting on is saved, the label ends off the card: both writes are answered, in order, and the
+  // board as saved has it off.
+  const putOn=page.waitForResponse(response=>/\/cards\/[^/]+\/labels$/.test(response.url())&&response.request().method()==='POST');
+  const takenOff=page.waitForResponse(response=>/\/cards\/[^/]+\/labels\/[^/]+$/.test(response.url())&&response.request().method()==='DELETE');
+  await open.getByRole('checkbox',{name:'Urgent'}).uncheck();
+  labels.open();
+  expect((await putOn).ok()).toBe(true);
+  expect((await takenOff).ok()).toBe(true);
+  expect((await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].labels).toEqual([]);
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].members).toEqual([reviewer]);
+  await expect(open.getByRole('checkbox',{name:'Urgent'})).not.toBeChecked();
+ } finally { await context.close(); }
+});
+
+test('a Dates or Move form being filled in on an open card is kept when an earlier change is refused and the board read again (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Kept forms'})).body.id;
+  const ideas=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const doing=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id;
+  // Each member change is held until let go, then refused; the page reads the board again once no write waits.
+  let open=()=>{};
+  await context.route('**/plan/addon/api/cards/*/members',async route=>{
+   await new Promise<void>(resolve=>{ open=resolve; });
+   await route.fulfill({status:500,json:{error:'failed'}});
+  });
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  // The refusal is given and the board drawn again from its new read: the lists drawn before are gone from the page.
+  const refusedAndReadAgain=async()=>{
+   const before=await inside(page).locator('#canvas .lists').elementHandle();
+   open();
+   await expect.poll(()=>before!.evaluate(element=>element.isConnected)).toBe(false);
+   await expect(inside(page).locator('#status')).toHaveText(en.saveFailed);
+  };
+  // The Dates form: a due date typed while Join waits stays typed after the refusal, and Save saves it.
+  await dialog.getByRole('button',{name:en.join}).click();
+  await dialog.getByRole('button',{name:en.dates,exact:true}).click();
+  await dialog.getByRole('checkbox',{name:en.dueDate,exact:true}).check();
+  await dialog.getByLabel(en.dueDateDay).fill('2027-03-10');
+  await dialog.getByLabel(en.dueDateTime).fill('15:45');
+  await refusedAndReadAgain();
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-03-10');
+  await expect(dialog.getByLabel(en.dueDateTime)).toHaveValue('15:45');
+  await dialog.getByRole('button',{name:en.save,exact:true}).click();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe(new Date('2027-03-10T15:45:00').toISOString());
+  // The Move form: a list chosen while Join waits stays chosen after the refusal, and Move moves the card there.
+  await dialog.getByRole('button',{name:en.join}).click();
+  await dialog.getByRole('button',{name:fill(en.moveFromList,'Ideas')}).click();
+  await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
+  await refusedAndReadAgain();
+  await expect(dialog.getByLabel(en.list,{exact:true})).toHaveValue(doing);
+  await dialog.getByRole('button',{name:en.move,exact:true}).click();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards.map((one:{id:string})=>one.id)).toEqual([card]);
+  await expect(dialog.getByRole('button',{name:fill(en.moveFromList,'Doing')})).toBeVisible();
+  expect((await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards[0].members).toEqual([]);
+ } finally { await context.close(); }
+});
+
+test('the Dates form open on a repeating card shows the dates a mark of done saved meanwhile moved it to (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const context=await browser.newContext({viewport:{width:1280,height:900},timezoneId:'Africa/Cairo'});
+ const page=await context.newPage();
+ await signIn(page,'reviewer@example.com',frame);
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Moved on'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  const card=(await call(page.request,'POST',`lists/${list}/cards`,{name:'Weekly'})).body.id;
+  // Due Thursday 7 January 2027 at 10:30 in Cairo, every week.
+  await call(page.request,'PATCH',`cards/${card}`,{dates:{start:null,due:'2027-01-07T08:30:00.000Z',repeat:'weekly',reminder:null,zone:'Africa/Cairo'}});
+  // The mark of done is held until the Dates form is open.
+  let open=()=>{}, held=false;
+  await context.route('**/plan/addon/api/cards/*',async route=>{
+   if(route.request().method()==='PATCH'&&!held) { held=true; await new Promise<void>(resolve=>{ open=resolve; }); }
+   await route.continue();
+  });
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=inside(page).getByRole('dialog',{name:'Weekly'});
+  // Clicked once: a repeating card is not left marked done.
+  await dialog.getByRole('checkbox',{name:en.markDueComplete}).click();
+  await dialog.getByRole('button',{name:en.dates,exact:true}).click();
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-07');
+  const answered=page.waitForResponse(response=>response.url().endsWith(`/cards/${card}`)&&response.request().method()==='PATCH');
+  open();
+  await answered;
+  // The form shows the week on, as the card has it, and saving a new time keeps that day.
+  await expect(dialog.getByLabel(en.dueDateDay)).toHaveValue('2027-01-14');
+  await dialog.getByLabel(en.dueDateTime).fill('09:00');
+  await dialog.getByRole('button',{name:en.save,exact:true}).click();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].due).toBe('2027-01-14T07:00:00.000Z');
  } finally { await context.close(); }
 });
 

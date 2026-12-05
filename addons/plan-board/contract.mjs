@@ -33,7 +33,7 @@ export const visitor='visitor';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined']);
 /**
- * Every kind of a board's activity entry, as its database checks them (migrations/0006_board_menu.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (migrations/0007_board_menu.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -41,6 +41,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
  'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
  'member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added','card.label_removed','label.created','label.changed','label.deleted',
+ 'card.start_changed','card.due_changed','card.completed','card.repeat_changed','card.reminder_changed','card.repeated',
  'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'card.restored','card.deleted']);
 /**
