@@ -60,3 +60,11 @@ test('a page is the next after the last one shown, in the order chosen',()=>{
  const left=conversationViewPage(list.filter(item=>item.id!=='b'),{show:'both',sort:'tokens'},first.next,2);
  assert.deepEqual(ids(left),['c','d']);
 });
+
+test('by tokens used, a page taken before the counts were in continues to the last row once they are (#1601)',()=>{
+ const uncounted=[chat('x',{at:'2026-12-05T09:00:00.000Z'}),chat('y',{at:'2026-12-04T09:00:00.000Z'}),chat('z',{at:'2026-12-03T09:00:00.000Z'})];
+ const first=conversationViewPage(uncounted,{sort:'tokens'},null,1);
+ assert.deepEqual(ids(first),['x']); assert.equal(first.next?.tokens,null);
+ const counted=[chat('x',{at:'2026-12-05T09:00:00.000Z',tokens:500}),chat('y',{at:'2026-12-04T09:00:00.000Z',tokens:100}),chat('z',{at:'2026-12-03T09:00:00.000Z',tokens:50})];
+ assert.deepEqual(ids(conversationViewPage(counted,{sort:'tokens'},first.next,5)),['y','z']);
+});

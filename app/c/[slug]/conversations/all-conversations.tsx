@@ -20,6 +20,8 @@ export type ListPageReader=(company:string,tab:ConversationTab,asked:Conversatio
 const subscribe=()=>()=>{};
 // A search asks the database once typing pauses.
 const searchPause=250;
+// How long a page whose Runs are not read yet waits before it is read again (#1601).
+const settlePause=1000;
 // The order chosen is the person's own, kept in their browser only (#1495): keyed by them, so another account signed in
 // in the same browser keeps its own. A browser that keeps nothing (a private window) starts from Updated each time.
 const sortKey=(person:string)=>`gtmworks:conversations-sort:${person}`;
@@ -101,16 +103,39 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
   if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread(asking);
  }
+ // A read asked before the server's page was taken in answers nothing now (#1601).
+ const adopted=useRef(first);
+ useEffect(()=>{ if(adopted.current===served) return; adopted.current=served; ++ask.current; },[served]);
  useEffect(()=>{ if(!reread) return; const mine=++ask.current;
   void conversationListPage(company,reread.show,choicesOf(reread),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
  },[reread,company,conversationListPage]);
+ // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
+ // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
+ // page extended or replaced meanwhile.
+ const settles=useRef(0);
+ useEffect(()=>{
+  if(!page?.settling) { settles.current=0; return; }
+  if(settles.current>=3) return;
+  settles.current++;
+  const seen=page, asking=shownFor, mine=ask.current;
+  const timer=window.setTimeout(()=>{
+   if(mine!==ask.current) return;
+   void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null)
+    .then(found=>{ if(found&&mine===ask.current) setPage(shown=>shown===seen?found:shown); });
+  },settlePause);
+  return ()=>window.clearTimeout(timer);
+ },[page,shownFor,company,conversationListPage]);
  // The list the rows shown are of.
  const archived=shownFor.show==='archived', both=shownFor.show==='both';
+ // What is on screen when an archive, a restore or an Undo is answered, not when it began (#1601).
+ const latest=useRef({asked,shownFor});
+ useEffect(()=>{ latest.current={asked,shownFor}; });
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
-  if(!both&&nowArchived!==archived) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
-  else load(asked);
+  const now=latest.current, list=now.shownFor.show;
+  if(list!=='both'&&nowArchived!==(list==='archived')) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
+  else load(now.asked);
  });
  // A deleted row leaves this list at once.
  const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
