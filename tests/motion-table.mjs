@@ -181,6 +181,16 @@ export const motionTable = [
   // The conversation (#132): a message or a line that arrives while the chat is open rises in, so does the card for an
   // Agent Lead just made; the working line's words breathe; on send the arrow's copy flies off, and the button's new
   // icon pops in when it turns between send and stop.
+  // Moving inside a long Conversation (#1480): the kept prompt and Scroll to bottom rise in and give under a press, the
+  // rail's card fades in and its marks grow, the phone's sheet of prompts rises with its rows giving under a press, and
+  // the prompt a jump lands on rings once.
+  { built: '.gw .kept', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane"><div class="kept-wrap"><button type="button" class="kept">You</button></div></div></div>', held: 0.96 },
+  { built: '.gw .tobot', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane" style="height: 200px"><button type="button" class="tobot" aria-label="Scroll to bottom"></button></div></div>', held: 0.96 },
+  { built: '.gw .rail__card', file: 'app/conversation.css', html: '<div class="gw"><div class="transcript-pane"><nav class="rail"><span class="rail__card"></span></nav></div></div>' },
+  { built: '.gw .rail__m.is-cur .rail__tick', file: 'app/conversation.css', html: '<div class="gw"><nav class="rail"><ol class="rail__list"><li class="rail__i"><button type="button" class="rail__m is-cur"><span class="rail__tick"></span></button></li></ol></nav></div>' },
+  { built: '.gw .psheet[open]', file: 'app/conversation.css', html: '<div class="gw"><dialog class="psheet" open></dialog></div>' },
+  { built: '.gw .plist__b', file: 'app/conversation.css', html: '<div class="gw"><ol class="plist"><li><button type="button" class="plist__b">Prompt 1</button></li></ol></div>', held: 0.985 },
+  { built: '.gw .turn[data-flash] .bubble', file: 'app/conversation.css', html: '<div class="gw"><ol class="turns"><li class="turn turn--user" data-flash=""><div class="bubble bubble--user">Prompt</div></li></ol></div>' },
   { built: '.gw .msg-in', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><ol class="turns"><li class="turn turn--user msg msg-in"></li></ol></div></div>' },
   { built: '.gw .ac-card.card-in', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="ac-card card-in" role="group"></div></div></div>' },
   { built: '.gw.send-fly', file: 'app/shell.css', html: '<span class="gw send-fly" aria-hidden="true"><svg class="gw-icon"></svg></span>' },

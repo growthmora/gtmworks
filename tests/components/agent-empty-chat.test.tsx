@@ -195,6 +195,16 @@ for (const [agent, empty] of viewed) test(`a Viewer reads the ${empty.state === 
  await expect.element(screen.getByRole('note').filter({ hasText: 'view-only' })).toBeVisible();
 });
 
+// #1455: an Agent some of the team sees, not all of it, says so in both languages.
+test('a new Agent shown to part of the team says so, in English and in Arabic', async () => {
+ const part: EmptyChat = { state: 'new', works: 'part', line: null, handoff: null, made: null, example: 'Tell me how you’ll help me, and which tools you need' };
+ const english = await chat({ agent: metaAds, empty: part });
+ await expect.element(english.getByText('Runs the Meta ads · Works with part of the team', { exact: true })).toBeVisible();
+ english.unmount();
+ const arabic = await chat({ agent: metaAds, empty: part, language: 'ar' });
+ await expect.element(arabic.getByText('Runs the Meta ads · شغال مع جزء من الفريق', { exact: true })).toBeVisible();
+});
+
 test('in Arabic the main Agent speaks Egyptian Arabic, its suggestions read right to left, and a new Agent works with the whole team', async () => {
  const main = await chat({ empty: { state: 'main', reader: 'member', owners: ['عمر'] }, language: 'ar' });
  await expect.element(main.getByText('نقطة التواصل الأساسية للفريق. ولو محتاج وكيل جديد، قول لـعمر.', { exact: true })).toBeVisible();

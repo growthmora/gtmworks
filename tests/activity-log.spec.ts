@@ -1,7 +1,7 @@
 import { test, expect, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { signIn } from './sign-in';
-import { i18n } from '../lib/i18n.mjs';
+import { i18n, counted } from '../lib/i18n.mjs';
 import { logPageSize } from '../lib/activity-log.mjs';
 
 // One log for the Company (#11): the Activity log page filters by person or Agent, and a Member reads only their own
@@ -33,7 +33,7 @@ test('the Activity log filters by who, and a filter no row matches offers everyt
  expect(names.length).toBeGreaterThan(0);
  expect(names.length).toBeLessThan(everyone);
  expect(new Set(names).size).toBe(1);
- await expect(page.locator('.lgp-count')).toHaveText(tr(names.length===1?'logEntry':'logEntries',names.length));
+ await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',names.length)));
 
  // A filter no row matches, on a log that has rows: the page reads the Company's whole log, so it says nothing
  // matches and its own link offers everything back (review of #279: the page, not the component, picks the note).
@@ -61,15 +61,15 @@ test('older rows are reached page by page in a stable order, each row once',asyn
   await signIn(page,'viewer@example.com',`/c/${slug}/log?who=p:${viewer}`);
   const tr=await t(page);
   const entries=page.locator('.lgp-body .lg-row');
-  await expect(page.locator('.lgp-count')).toHaveText(tr('logEntries',total));
+  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',total)));
   await expect(entries).toHaveCount(logPageSize);
   await expect(page.locator('.lg-pages .lg-more')).toHaveText(tr('logShowing',logPageSize));
   const first=await entries.evaluateAll(list=>list.map(row=>row.getAttribute('data-entry')));
   await page.getByRole('link',{name:tr('logOlder')}).click();
   await expect(page).toHaveURL(new RegExp(`/c/${slug}/log\\?who=p%3A${viewer}&before=`));
   await expect(entries).toHaveCount(total-logPageSize);
-  await expect(page.locator('.lgp-count')).toHaveText(tr('logEntries',total));
-  await expect(page.locator('.lg-pages .lg-more')).toHaveText(tr('logShowingOlder',total-logPageSize));
+  await expect(page.locator('.lgp-count')).toHaveText(tr(...counted('logEntries',total)));
+  await expect(page.locator('.lg-pages .lg-more')).toHaveText(tr(...counted('logShowingOlder',total-logPageSize)));
   await expect(page.getByRole('link',{name:tr('logOlder')})).toHaveCount(0);
   const second=await entries.evaluateAll(list=>list.map(row=>row.getAttribute('data-entry')));
   // Both pages together are the Viewer's log in its order (time, then id, newest first), each row once.
