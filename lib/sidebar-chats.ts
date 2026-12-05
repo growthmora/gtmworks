@@ -2,14 +2,17 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { getI18n } from './i18n-server';
 import { personConversations } from './conversation-list';
+import { sidebarChats } from './sidebar.mjs';
 import { openTurn } from './engine/handle.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
-// One of the sidebar's recent chats: its address, its newest activity, its title and the Agent it is with, and the Turn
-// it has open on the Engine's socket (#1473), which a page of it already open follows.
-export type SidebarChat={id:string,at:string,title:string,agent?:string,turn?:string};
+// One of the sidebar's recent chats: its address, its newest activity, its title and the Agent it is with; whether its
+// person pinned it and whether it is unread for them (#1479); and the Turn it has open on the Engine's socket (#1473),
+// which a page of it already open follows.
+export type SidebarChat={id:string,at:string,title:string,agent?:string,pinned?:boolean,unread?:boolean,turn?:string};
 
-// The sidebar's recent chats (#881): the twenty current Conversations of the reader with the newest activity, from their
+// The sidebar's recent chats (#881): the twenty current Conversations of the reader with the newest activity, and every
+// pinned or unread one besides (#1479, lib/sidebar.mjs sidebarChats), from their
 // rows joined with their Agents' sessions in the Engine (lib/conversation-list.ts), each by its session's title or, with
 // none yet, its first words. All conversations holds the rest, and the archived. Null when the read failed (#776): the
 // sidebar keeps the list it shows. The Shell draws them (app/shell.tsx), and its poll reads them again (app/api/sidebar),
@@ -17,5 +20,5 @@ export type SidebarChat={id:string,at:string,title:string,agent?:string,turn?:st
 export async function recentChats(db:Db,company:string):Promise<SidebarChat[]|null> {
  const {t,language}=await getI18n();
  const all=await personConversations(db,company,t,language).catch(()=>null);
- return all&&all.filter(chat=>!chat.archived).slice(0,20).map(chat=>{ const turn=openTurn(chat.id); return {id:chat.id,at:chat.at,title:chat.title,agent:chat.agent,...(turn?{turn}:{})}; });
+ return all&&sidebarChats(all).map(chat=>{ const turn=openTurn(chat.id); return {id:chat.id,at:chat.at,title:chat.title,agent:chat.agent,...(chat.pinned?{pinned:true}:{}),...(chat.unread?{unread:true}:{}),...(turn?{turn}:{})}; });
 }

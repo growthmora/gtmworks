@@ -184,11 +184,10 @@ test('an Owner whose Role is changed is refused on their next ask in the same Co
  // Omar changes their Role in Settings, as an Owner does.
  const other=await browser.newContext(); const owner=await other.newPage();
  try {
-  await signIn(owner,'omar@example.com','/c/rs-learning/settings/members');
-  const row=owner.locator('.member-row').filter({has:owner.locator('strong',{hasText:/^مدير$/})});
-  await row.getByRole('combobox',{name:'Member role',exact:true}).selectOption('manager');
-  await row.getByRole('button',{name:'Save'}).click();
-  await expect(owner.getByRole('status').filter({hasText:'Change saved.'})).toBeVisible();
+  await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+  await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
+  await owner.getByRole('button',{name:'Save · مدير'}).click();
+  await expect(owner.getByRole('dialog',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
  } finally { await other.close(); }
  expect(fake.settings.ownerSessions.get(profile)?.has(session),'the mark was taken off').toBe(false);
  // Their next ask, in the same Conversation, is refused.

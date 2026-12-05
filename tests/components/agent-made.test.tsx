@@ -6,7 +6,7 @@ import { render } from 'vitest-browser-react';
 import { cdp } from 'vitest/browser';
 // Gives cdp() Playwright's session type (its send), as the config's provider does at run time.
 import type {} from '@vitest/browser-playwright';
-import { AgentMadeToast, ReaderTime } from '@/app/agent-made';
+import { AgentMadeToast, ReaderDateTime, ReaderTime } from '@/app/agent-made';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import '@/app/globals.css';
@@ -64,6 +64,27 @@ test('a time the server drew in UTC shows in the reader\'s own zone once it hydr
  try {
   await expect.poll(() => times().map(time => time.textContent)).toEqual(['12:30 AM', 'Jun 11, 2025', '8:05 AM']);
   expect(times().map(time => getComputedStyle(time).visibility)).toEqual(['visible', 'visible', 'visible']);
+  expect(recoverable).not.toHaveBeenCalled();
+ } finally { act(() => root.unmount()); host.remove(); }
+});
+
+// #1351: the Members' change log draws each change's day and time the same way: in UTC and hidden from the server, then in
+// the reader's own zone once hydrated (22:30 UTC on 12 November is 00:30 on 13 November in Cairo), with no hydration error.
+test('a change log\'s day and time the server drew in UTC show in the reader\'s own zone once it hydrates', async () => {
+ const zone = (timezoneId: string) => cdp().send('Emulation.setTimezoneOverride', { timezoneId });
+ onTestFinished(async () => { await zone(''); });
+ const view = <LanguageProvider language="en"><p><ReaderDateTime at="2026-11-12T22:30:00Z"/></p></LanguageProvider>;
+ await zone('UTC');
+ const host = document.body.appendChild(document.createElement('div'));
+ host.innerHTML = renderToString(view);
+ const time = () => host.querySelector('time')!;
+ expect([time().textContent, getComputedStyle(time()).visibility]).toEqual(['Nov 12, 2026, 10:30 PM', 'hidden']);
+ await zone('Africa/Cairo');
+ const recoverable = vi.fn();
+ const root = await act(async () => hydrateRoot(host, view, { onRecoverableError: recoverable }));
+ try {
+  await expect.poll(() => time().textContent).toBe('Nov 13, 2026, 12:30 AM');
+  expect(getComputedStyle(time()).visibility).toBe('visible');
   expect(recoverable).not.toHaveBeenCalled();
  } finally { act(() => root.unmount()); host.remove(); }
 });

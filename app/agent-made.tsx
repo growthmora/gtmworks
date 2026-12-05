@@ -77,3 +77,9 @@ export function MadeLine({made,where}:{made:Made,where:'panel'|'sov'|'empty'}) {
  const text=made.mine?t(today?'agentMadeTodayMine':'agentMadeOnMine',when):t(today?'agentMadeToday':'agentMadeOn',when,made.by||t('member'));
  return <p className={`born born--${where}`} data-utc={zone}><ShellIcon name="spark"/><span>{text}</span></p>;
 }
+// A day and a time in the reader's own zone, as the Members change log draws each change (#1351): in UTC and hidden on
+// the server and the first browser render, then in the reader's zone once hydrated, as ReaderTime.
+export function ReaderDateTime({at,className}:{at:string,className?:string}) {
+ const {language}=useI18n(); const zone=useZone();
+ return <time className={className} dateTime={at} data-utc={zone}>{dateFormatter(localeFor(language),{dateStyle:'medium',timeStyle:'short',timeZone:zone}).format(new Date(at))}</time>;
+}

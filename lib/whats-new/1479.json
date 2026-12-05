@@ -1,0 +1,6 @@
+{
+ "issue": 1479,
+ "date": "2026-12-05",
+ "en": { "title": "Pin a conversation, and see which ones are unread", "body": "A conversation’s menu in the sidebar now pins it to the top and marks it read or unread. A reply that lands while you are elsewhere shows a dot, the list counts them with Mark all as read, and the page’s title shows the count." },
+ "ar": { "title": "ثبّت محادثة، وشوف إيه اللي متقريش", "body": "قايمة المحادثة في الشريط الجانبي بقت بتثبّتها فوق وبتعلّمها إنها اتقرت أو متقريتش. الرد اللي بيوصل وإنت في مكان تاني بيبان عليه نقطة، والقايمة بتعدّهم ومعاها «علّم الكل إنه اتقرا»، وعنوان الصفحة بيبيّن العدد." }
+}

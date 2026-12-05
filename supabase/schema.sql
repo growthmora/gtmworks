@@ -7667,6 +7667,8 @@ CREATE TABLE public.conversations (
     open_runs text[] DEFAULT '{}'::text[] NOT NULL,
     lead_opening boolean DEFAULT false NOT NULL,
     unseen_run text,
+    pinned_at timestamp with time zone,
+    read_at timestamp with time zone DEFAULT now(),
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
     CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before))),
@@ -7813,6 +7815,22 @@ begin
 end $$;
 
 ALTER FUNCTION public.pin_channel_run(message bigint, specs jsonb) OWNER TO postgres;
+
+--
+-- Name: pin_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v set pinned_at=case when pin_conversations.pinned then coalesce(v.pinned_at, now()) end
+  where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+   and public.can_see_agent(c, v.agent_id)
+  returning v.id;
+$$;
+
+ALTER FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) OWNER TO postgres;
 
 --
 -- Name: pin_handover_tools(bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8339,6 +8357,22 @@ begin
 end $$;
 
 ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO postgres;
+
+--
+-- Name: read_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v set read_at=case when read_conversations.seen then greatest(coalesce(v.read_at, now()), now()) end
+  where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+   and public.can_see_agent(c, v.agent_id)
+  returning v.id;
+$$;
+
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) OWNER TO postgres;
 
 --
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19606,6 +19640,13 @@ REVOKE ALL ON FUNCTION public.pin_channel_run(message bigint, specs jsonb) FROM 
 GRANT ALL ON FUNCTION public.pin_channel_run(message bigint, specs jsonb) TO service_role;
 
 --
+-- Name: FUNCTION pin_conversations(c uuid, chats uuid[], pinned boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) TO authenticated;
+
+--
 -- Name: FUNCTION pin_handover_tools(h bigint, spec text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -19735,6 +19776,13 @@ GRANT ALL ON FUNCTION public.read_channel(ch uuid, through bigint) TO authentica
 
 REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
+
+--
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) TO authenticated;
 
 --
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres

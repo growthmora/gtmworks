@@ -60,9 +60,10 @@ test('the alert shows only the product\'s own messages, in the reader\'s languag
 });
 
 test('every action that comes back to a Company page names its alert by a key the page shows', () => {
- const base = 'app/c/[slug]/[[...section]]/';
- for (const file of ['actions.ts']) {
-  const source = readFileSync(base + file, 'utf8');
+ const actions = readdirSync('app', { recursive: true }).map(file => `app/${file}`).filter(file => /\.tsx?$/.test(file) && /^'use server'/.test(readFileSync(file, 'utf8')));
+ assert.ok(actions.length >= 5, actions.join());
+ for (const file of actions) {
+  const source = readFileSync(file, 'utf8');
   assert.doesNotMatch(source, /message=\$\{encodeURIComponent/, file);
   for (const [, key] of source.matchAll(/[?&]message=([A-Za-z]+)/g)) assert.ok(pageAlerts.includes(key), `${file}: ${key}`);
  }
