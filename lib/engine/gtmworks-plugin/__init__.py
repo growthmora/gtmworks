@@ -379,6 +379,15 @@ def make_agent(args: dict, **kwargs) -> str:
         return _refused(f"The Engine could not make the Agent: {type(exc).__name__}: {str(exc)[:200]}.{left}")
     # The new Agent starts with every App the main Agent has (#1135), by the give tool's own code. The Agent is made
     # already: an App that could not be given is said, and the Administrator gives it again or connects it.
+    # The person who asked for it, kept before its Apps are given and before this answer reaches the session (#1353):
+    # gtmworks adds the Agent from this act naming them, whichever of its reads comes first (lib/agent-acts.mjs).
+    # Unwritten, gtmworks still adds the Agent from the Engine's list, naming no one (#1447): said in the answer.
+    unnamed = ""
+    try:
+        acts.add(TOOL, str(kwargs.get("session_id") or ""), mark["person"], profile, name, "made")
+    except Exception:  # noqa: BLE001 - the Agent is made; said in the answer, never dropped
+        unnamed = (f"{name} is made, but the Activity log could not record who asked for it. Tell the person so: the "
+                   f"Agent stands, and the Activity log shows it added by gtmworks, not by them.")
     given, unread, unlogged = [], False, {}
     try:
         given = apps.give(_home(), path, apps.held(_home()))
@@ -386,6 +395,8 @@ def make_agent(args: dict, **kwargs) -> str:
         unread = True
     else:
         unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
+    if unnamed:
+        unlogged = {"activity_log_error": " ".join([unnamed, *unlogged.values()])}
     return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
