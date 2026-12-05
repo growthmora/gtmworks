@@ -154,7 +154,8 @@
     let ownOnItsWay = 0;
     /** The lists whose move is still waiting, and how many of their moves wait. */
     const moving = new Map();
-    const write = (method, path, body) => {
+    /** @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed */
+    const write = (method, path, body, { gone } = {}) => {
       waiting++;
       writesMade++;
       const run = writes.then(async () => {
@@ -164,7 +165,7 @@
           if (made?.spreadOut) placed(made.spreadOut);
           return made;
         }
-        catch (error) { say(failedWith(error)); stale = true; return null; }
+        catch (error) { say(gone && error?.status === 404 ? t(gone) : failedWith(error)); stale = true; return null; }
         finally { if (--waiting === 0 && stale) { stale = false; await load(); } }
       });
       writes = run.then(() => {}, () => {});
@@ -1016,12 +1017,12 @@
     }
     function changeLabel(label, fields) {
       Object.assign(label, fields);
-      write('PATCH', () => `labels/${label.id}`, fields);
+      write('PATCH', () => `labels/${label.id}`, fields, { gone: 'labelGone' });
     }
     function deleteLabel(label) {
       board.labels.splice(board.labels.indexOf(label), 1);
       for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
-      write('DELETE', () => `labels/${label.id}`);
+      write('DELETE', () => `labels/${label.id}`, undefined, { gone: 'labelGone' });
     }
     /**
      * The form a label is made or edited in: how it will look, its title, its thirty colours, and Create or Save, Back and
@@ -1036,7 +1037,8 @@
         class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
         onclick: () => { editing.colour = colour.name; again(); root().querySelector('.colours [aria-checked="true"]')?.focus(); } })));
       const save = () => {
-        const fields = { name: editing.name.trim(), colour: editing.colour };
+        // Its name as the store keeps it, its spaces folded, so the page searches the name that was saved.
+        const fields = { name: editing.name.replace(/\s+/g, ' ').trim(), colour: editing.colour };
         const label = editing.id && board.labels.find(one => one.id === editing.id);
         if (label) changeLabel(label, fields);
         else if (!editing.id) made(makeLabel(fields));
@@ -1125,7 +1127,7 @@
           shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
             el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
               el('span', { class: 'visually-hidden', text: labelText(label) })),
-            el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
+            label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
           el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { editing = { id: null, name: search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
           colourBlindSwitch());
       }

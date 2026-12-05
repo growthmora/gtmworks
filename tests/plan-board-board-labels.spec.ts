@@ -122,6 +122,23 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(menu.locator('.picks .chip')).toHaveCount(6);
    expect(((await call(admin.request,'GET',`boards/${board}`)).body.labels as Array<{name:string}>).some(label=>label.name==='Too late')).toBe(false);
 
+   // A name is kept with its spaces folded, as the store keeps it, and found by that name at once.
+   await menu.getByRole('button',{name:t.createLabel}).click();
+   await made.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Ready   now');
+   await made.getByRole('button',{name:t.create}).click();
+   await menu.getByRole('searchbox',{name:t.searchLabels}).fill('Ready now');
+   await expect(menu.locator('.picks .chip')).toHaveText(['Ready now']);
+   // A label the store says is gone before the page heard of it: the Member is told, not that the save failed.
+   await member.page.route('**/api/labels/*',route=>route.request().method()==='PATCH'?route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({error:'notFound'})}):route.fallback());
+   await menu.getByRole('button',{name:fill(t.editLabel,'Ready now')}).click();
+   await edited.getByRole('button',{name:t.save}).click();
+   await expect(inner.locator('#status')).toHaveText(t.labelGone);
+   await member.page.unroute('**/api/labels/*');
+   await menu.getByRole('searchbox',{name:t.searchLabels}).fill('');
+   await menu.getByRole('button',{name:fill(t.editLabel,'Ready now')}).click();
+   await edited.getByRole('button',{name:t.deleteLabel}).click();
+   await expect(menu.locator('.picks .chip')).toHaveCount(6);
+
    // Deleted: gone from the menu and the Observer's; the Approved one deleted too leaves the open card without it.
    await editLaunch.click();
    await edited.getByRole('button',{name:t.deleteLabel}).click();
@@ -135,7 +152,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Each change an activity entry, by whoever made it.
    await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/activity`)).body as Array<{kind:string,person:{id:string}}>)
     .filter(entry=>entry.kind.startsWith('label.')).map(entry=>[entry.kind,entry.person.id]))
-    .toEqual([['label.deleted',people.manager],['label.deleted',people.manager],['label.deleted',people.reviewer],['label.changed',people.manager],['label.created',people.manager]]);
+    .toEqual([['label.deleted',people.manager],['label.deleted',people.manager],['label.deleted',people.manager],['label.created',people.manager],['label.deleted',people.reviewer],['label.changed',people.manager],['label.created',people.manager]]);
    await read.locator('#board-menu').screenshot({path:test.info().outputPath(`labels-${language}.png`)});
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}','${people.viewer}')`);
