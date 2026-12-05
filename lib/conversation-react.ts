@@ -17,7 +17,18 @@ type Refused={error:string,status:number};
 // on another person's messages. gtmworks stores nothing of it, and it starts no Turn: the Agent hears of it at the start
 // of its next one. Only a Company whose Turns run on the Engine's socket takes one; the session is opened there, never
 // made. The answer is the person's own reaction on the row now, as the Engine answered.
-export async function reactToReply(db:Database,{company,conversation,row,reaction}:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
+// One reaction at a time for a reply, read, compared and written as one: the Engine's own takes the same emoji off again,
+// so two writes of one choice that both read the row before either wrote would leave none. In this server's process,
+// which holds every socket of the install (ADR 0046).
+const writing=new Map<string,Promise<unknown>>();
+export function reactToReply(db:Database,asked:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
+ const key=`${asked.conversation}:${asked.row}`;
+ const done=(writing.get(key)??Promise.resolve()).catch(()=>undefined).then(()=>reactOnce(db,asked));
+ writing.set(key,done);
+ void done.finally(()=>{ if(writing.get(key)===done) writing.delete(key); }).catch(()=>undefined);
+ return done;
+}
+async function reactOnce(db:Database,{company,conversation,row,reaction}:{company:string,conversation:string,row:number,reaction:Reaction|null}):Promise<{mine:Reaction|null,agent:Reaction|null}|Refused> {
  const {data:writer}=await db.rpc('conversation_can_write',{c:company});
  if(!writer) return {error:'conversationNotAllowed',status:403};
  const {data:found}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();

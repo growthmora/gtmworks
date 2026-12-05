@@ -165,6 +165,7 @@
   "reactionLooking": "Looking",
   "reactionIdea": "Idea",
   "reactionMine": "Your reaction: {0}. Press to remove it",
+  "reactionYours": "Your reaction: {0}",
   "reactionRemove": "Press to remove",
   "reactionAgent": "{0} reacted: {1}",
   "reactionClose": "Close"

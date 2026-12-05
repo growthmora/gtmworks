@@ -121,7 +121,7 @@ test('the Agent\'s own reaction to the person\'s message shows with its face and
  await expect(sent.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
 });
 
-test('a choice sent twice keeps it, and only the Agent\'s reply takes one',async({page})=>{
+test('a choice sent twice, or three times at once, keeps it, and only the Agent\'s reply takes one',async({page})=>{
  test.setTimeout(120000);
  const {conversation,reply}=await answered(page);
  const react=(row:number,reaction:string|null)=>page.evaluate(async body=>{
@@ -134,6 +134,10 @@ test('a choice sent twice keeps it, and only the Agent\'s reply takes one',async
  expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
  expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
  expect(held(replyRow(conversation))).toEqual(['user 👍']);
+ // Three at once, from three tabs: each is read and written after the one before, so none takes it off.
+ expect(await Promise.all([react(row,'idea'),react(row,'idea'),react(row,'idea')])).toEqual(Array(3).fill({status:200,body:{mine:'idea',agent:null}}));
+ expect(held(replyRow(conversation))).toEqual(['user 💡']);
+ expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
  await page.reload();
  await expect(reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'})).toBeVisible({timeout:20000});
  // The person's own message, though its row is the session's, takes none; nor does a row the session does not have.
@@ -167,6 +171,8 @@ test('where a Company\'s Turns are not on the socket, what the Engine keeps show
  try {
   await page.reload();
   await expect(page.locator('.msg[data-author=person]').getByRole('img',{name:'Ads reacted: Good'})).toBeVisible({timeout:20000});
+  // The person's own is drawn as it is kept, and cannot be pressed.
+  await expect(reply.getByRole('img',{name:'Your reaction: Done'})).toBeVisible();
   await expect(reply.locator('[data-mine]')).toHaveCount(0);
   await expect(reply.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
  } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }

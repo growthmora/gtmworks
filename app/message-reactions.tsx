@@ -16,13 +16,17 @@ const icons:Record<Reaction,ShellIconName>={good:'good',notRight:'notRight',love
 const names:Record<Reaction,string>={good:'reactionGood',notRight:'reactionNotRight',love:'reactionLove',done:'reactionDone',looking:'reactionLooking',idea:'reactionIdea'};
 const phone='(max-width: 767px)';
 
-/** The chips under a message: the person's own (pressed, it is taken off) and the Agent's, with its face. */
+/** The chips under a message: the person's own (pressed, it is taken off where they may change it) and the Agent's, with
+ * its face. */
 export function ReactionRow({reaction,agent,face,c,remove}:{reaction:MessageReaction|undefined,agent:string,face:string,c:Text,remove?:()=>void}) {
  if(!reaction||!reaction.mine&&!reaction.agent) return null;
  return <div className="rx-row" data-reactions>
   {reaction.mine&&remove&&<button type="button" className="rx is-mine" aria-label={c('reactionMine',c(names[reaction.mine]))} data-reaction={reaction.mine} data-mine onClick={remove}>
    <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><ShellIcon name="x" className="rx__x"/><span>{c(names[reaction.mine])}</span>
    <span className="rx__tip" aria-hidden="true">{c('reactionRemove')}</span></button>}
+  {/* Where the person may not change it (their Company's Turns are not on the socket), their own is drawn and not pressed. */}
+  {reaction.mine&&!remove&&<span className="rx is-mine" role="img" aria-label={c('reactionYours',c(names[reaction.mine]))} data-reaction={reaction.mine} data-yours>
+   <ShellIcon name={icons[reaction.mine]} className="rx__ic"/><span aria-hidden="true">{c(names[reaction.mine])}</span></span>}
   {reaction.agent&&<span className="rx rx--agent" role="img" aria-label={c('reactionAgent',agent,c(names[reaction.agent]))} data-reaction={reaction.agent} data-agent>
    <span aria-hidden="true"><AgentFace agent={face} name={agent} size={16}/></span><ShellIcon name={icons[reaction.agent]} className="rx__ic"/><span aria-hidden="true">{c(names[reaction.agent])}</span></span>}
  </div>;
@@ -84,6 +88,9 @@ export function ReactButton({mine,label,c,choose}:{mine:Reaction|null,label:stri
 export function useReactions({company,conversation,failed}:{company:string,conversation:string,failed:(error:string)=>void}) {
  const [chosen,setChosen]=useState<Map<number,MessageReaction>>(()=>new Map());
  const queue=useRef(new Map<number,Promise<unknown>>());
+ // What the Engine last answered for a row this page reacted to: a later choice it refused goes back to this, not to an
+ // older read, so an earlier choice it kept stays drawn.
+ const confirmed=useRef(new Map<number,MessageReaction>());
  const shown=(reaction:MessageReaction|undefined):MessageReaction|undefined=>reaction?.row!==undefined?chosen.get(reaction.row)??reaction:reaction;
  // A read that agrees with a choice ends it: the read is the Engine's own from then on.
  const settle=(read:readonly {reaction?:MessageReaction}[])=>setChosen(was=>{
@@ -105,10 +112,11 @@ export function useReactions({company,conversation,failed}:{company:string,conve
    } catch { failure='conversationFailed'; }
    // The last choice made for the row is the one drawn: an earlier one's answer does not move it.
    const last=queue.current.get(row)===sent;
+   if(!failure) confirmed.current.set(row,{row,mine:answer?.mine??null,agent:answer?.agent??null});
    if(failure) {
-    if(last) setChosen(was=>{ const next=new Map(was); next.delete(row); return next; });
+    if(last) setChosen(was=>{ const next=new Map(was); const kept=confirmed.current.get(row); if(kept) next.set(row,kept); else next.delete(row); return next; });
     failed(failure);
-   } else if(last) setChosen(was=>new Map(was).set(row,{row,mine:answer?.mine??null,agent:answer?.agent??null}));
+   } else if(last) setChosen(was=>new Map(was).set(row,confirmed.current.get(row)!));
   });
   queue.current.set(row,sent);
  };

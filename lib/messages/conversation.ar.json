@@ -165,6 +165,7 @@
   "reactionLooking": "ببص عليه",
   "reactionIdea": "فكرة",
   "reactionMine": "الرياكشن بتاعك: {0}. دوس عشان تشيله",
+  "reactionYours": "الرياكشن بتاعك: {0}",
   "reactionRemove": "دوس عشان تشيله",
   "reactionAgent": "{0} عمل رياكشن: {1}",
   "reactionClose": "اقفل"

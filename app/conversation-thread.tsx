@@ -174,6 +174,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const row=useOpenRow();
  // Reactions on a reply (#1492): the person's choice is drawn at once; a refused one says why on the polite line.
  const reacting=useReactions({company,conversation:conversation.id,failed:error=>setSaid(t(error))});
+ // A reply its person may react to: their own Conversation, and the Engine's row of it, which only a Company whose Turns
+ // run on the socket is given (lib/conversation-messages.ts). A reply that is only a file takes one too.
+ const reactable=(message:ConversationMessage)=>writer&&message.reaction?.row!==undefined;
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const isOn=(index:number)=>row.open===drawn[index].element;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
@@ -251,12 +254,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The reactions on the reply (#1492): its person's own, which they take off by pressing it, and its Agent's. */}
    <ReactionRow reaction={reacting.shown(message.reaction)} agent={message.author_name} face={message.face||conversation.face} c={c}
-    remove={writer&&message.reaction?.row!==undefined?()=>reacting.react(message.reaction!,null):undefined}/>
+    remove={reactable(message)?()=>reacting.react(message.reaction!,null):undefined}/>
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, Read aloud after them in a person's own Conversation (#1482), and React where its reply can take one (#1492). */}
-   {(!!message.body.trim()||!!message.parts?.length)&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
+   {(!!message.body.trim()||!!message.parts?.length||reactable(message))&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
     latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}
-    react={writer&&message.reaction?.row!==undefined?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}/>}
+    react={reactable(message)?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
