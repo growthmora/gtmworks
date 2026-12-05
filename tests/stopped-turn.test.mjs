@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
+import { isCutRow, isStopRow, stoppedTurn } from '../lib/stopped-turn.ts';
 
 // #1330: a turn its person stopped stays in the Conversation, read back from the Engine's session as the pinned release
 // keeps it (docs/engine-probes/stopped-turn.md): the row that closes it, the words the Agent had written by then, and a
@@ -46,4 +46,15 @@ test('a question the turn asked that nobody answered is given back to be drawn c
  assert.deepEqual(stoppedTurn([person,asked,answered,hidden]).questions.map(each=>each.question),['Which city?']);
  // A question with no choices is asked in words.
  assert.deepEqual(stoppedTurn([person,call('q2','clarify',{questions:[{question:'What is it called?'}]}),hidden]).questions,[{key:'q2:0',question:'What is it called?',choices:[],multiple:false}]);
+});
+
+// #1407 (docs/engine-probes/lost-turn.md): a turn lost in an Engine restart and discarded, or one that failed after its
+// calls, closes with the Engine's other boundary, which nobody's stop wrote; a stopped turn's rows are not it.
+test('the row that closes a turn cut short after its calls is told from a stop', () => {
+ const discarded={role:'assistant',content:'This turn did not complete. Some actions may already have run; verify their effects before resending.',display_kind:'failed_turn',display_metadata:null};
+ assert.equal(isStopRow(discarded),true);
+ assert.equal(isCutRow(discarded),true);
+ assert.equal(isCutRow({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',display_metadata:null}),false);
+ assert.equal(isCutRow({...discarded,display_metadata:{error:'boom'}}),false,'a failed turn names its error');
+ assert.equal(isCutRow({role:'assistant',content:'',display_kind:'hidden',display_metadata:{interrupted:true}}),false);
 });

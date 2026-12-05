@@ -164,7 +164,7 @@ test('Home has three parts in order and missing sources show unavailable, never 
  const badge=page.locator('.sidebar .sb-count[href$="/approvals"]');
  await expect(badge).toHaveText(/^\d+$/);
  const count=Number(await badge.textContent());
- await expect(badge).toHaveAccessibleName(count?`${count} things waiting on you`:'Nothing waiting on you');
+ await expect(badge).toHaveAccessibleName(count===1?'One thing waiting on you':count===2?'Two things waiting on you':count?`${count} things waiting on you`:'Nothing waiting on you');
  await page.goto('/c/rs-learning/work/board');
  await openNavigation(page);
  await badge.click();

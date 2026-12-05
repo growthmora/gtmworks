@@ -6,7 +6,19 @@ import { beforeMidnight, runnerZone, uuid } from './clock.mjs';
 
 test('the Inbox entry is named at zero too, so it stays reachable when nothing waits', () => {
  assert.deepEqual(waitingLabel(0), ['nothingWaitingOnYou']);
- assert.deepEqual(waitingLabel(3), ['thingsWaitingOnYou', 3]);
+ assert.deepEqual(waitingLabel(3), ['thingsWaitingOnYouFew', 3]);
+});
+
+test('the Inbox count takes the singular for one thing, and Arabic\'s dual and plural forms after it (#1358)', () => {
+ const en = JSON.parse(readFileSync('lib/messages/en.json', 'utf8')), ar = JSON.parse(readFileSync('lib/messages/ar.json', 'utf8'));
+ const say = (catalogue, count) => { const [key, ...values] = waitingLabel(count); return catalogue[key].replace(/\{(\d+)\}/g, (_, i) => values[i]); };
+ assert.equal(say(en, 1), 'One thing waiting on you');
+ assert.equal(say(en, 2), 'Two things waiting on you');
+ assert.equal(say(en, 11), '11 things waiting on you');
+ assert.equal(say(ar, 1), 'حاجة واحدة مستنياك');
+ assert.equal(say(ar, 2), 'حاجتين مستنيينك');
+ assert.equal(say(ar, 3), '3 حاجات مستنياك');
+ assert.equal(say(ar, 11), '11 حاجة مستنياك');
 });
 
 test('the account menu offers Light, Dark and following the Device', () => {
