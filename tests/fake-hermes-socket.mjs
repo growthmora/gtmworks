@@ -81,6 +81,8 @@ export function chatSocket(settings,engine) {
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
+  // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
+  failReplay:0,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
@@ -310,6 +312,7 @@ export function chatSocket(settings,engine) {
    const chat=state.live.get(live);
    const hook=state.beforeReplay; state.beforeReplay=null;
    if(hook&&chat) hook(chat);
+   if(state.failReplay>0) { state.failReplay--; return fail(-32603,'replay failed'),true; }
    const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
    return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
   }

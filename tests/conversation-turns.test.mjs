@@ -121,6 +121,25 @@ test('a Turn that ended while the socket was away is ended, and one the Engine b
  assert.equal(openTurn(conversation),null);
 });
 
+test('a catch-up the Engine fails takes none of the events held meanwhile, and the next one plays the missed ones in order',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>!liveOf(session).running,'the first Turn to end');
+ // The next Turn begins while the holder asks what it missed, and that ask fails: its start is held, not taken.
+ fake.settings.chat.failReplay=1;
+ fake.settings.chat.beforeReplay=chat=>fake.settings.chat.begin(chat,'DELAY 1\nREPLY still here');
+ await until(()=>turnEvents(conversation,0).filter(event=>event.kind==='turn').length===2,'the second Turn to begin');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','gone','end done','turn','still ','here','end done']);
+ assert.equal(openTurn(conversation),null);
+});
+
 test('a Turn whose session the Engine no longer holds when the socket comes back ends failed, and the other Conversations go on',async()=>{
  const lost=randomUUID();
  const {session}=await openTurns(connection,{conversation:lost,session:null});
