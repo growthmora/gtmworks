@@ -1447,8 +1447,9 @@
      * an edit, or closes the list of people.
      */
     function commentEditor({ body = '', label, save, cancel }) {
-      const picked = new Map();
-      const typed = body.replace(/<@([0-9a-f-]{36})>/gi, (_, person) => { const name = personOf(person.toLowerCase()).name; picked.set(name, person.toLowerCase()); return `@${name}`; });
+      const mentioned = markdown.mentions(id => personOf(id).name);
+      const handle = mentioned.handle;
+      const typed = mentioned.written(body);
       const listId = `mentions-${Math.random().toString(36).slice(2)}`;
       const area = el('textarea', { class: 'comment-input', dir: 'auto', rows: cancel ? '3' : '2', maxlength: '16384', 'aria-label': label, placeholder: t('writeComment'),
         'aria-autocomplete': 'list', 'aria-controls': listId, 'aria-expanded': 'false' });
@@ -1473,8 +1474,7 @@
       const pick = person => {
         const end = area.selectionStart;
         const start = asked ?? end;
-        area.setRangeText(`@${person.name} `, start, end, 'end');
-        picked.set(person.name, person.id);
+        area.setRangeText(`@${handle(person)} `, start, end, 'end');
         offered = []; offer();
         area.focus();
       };
@@ -1504,20 +1504,13 @@
         tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); }));
       let saving = false;
       const saveButton = el('button', { type: 'button', class: 'primary', text: t('save'), onclick: () => submit() });
-      /** The text as kept: each mention picked, whose name is still written after an @, as the person's id. */
-      const stored = () => {
-        let text = area.value.trim();
-        for (const [name, id] of [...picked].sort((one, other) => other[0].length - one[0].length)) {
-          text = text.replace(new RegExp(`@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'gu'), `<@${id}>`);
-        }
-        return text;
-      };
+      const stored = () => mentioned.kept(area.value);
       const submit = async () => {
         if (saving || !area.value.trim()) return;
         saving = true; saveButton.disabled = true;
         const done = await save(stored());
         saving = false; saveButton.disabled = false;
-        if (done && !cancel) { area.value = ''; picked.clear(); fit(); unfold(element.contains(document.activeElement)); }
+        if (done && !cancel) { area.value = ''; mentioned.clear(); fit(); unfold(element.contains(document.activeElement)); }
       };
       const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
       area.addEventListener('input', () => { fit(); offer(); });
@@ -1553,9 +1546,8 @@
       return { element, area,
         /** Opens with a mention of a person at its start, the caret after it. */
         mention(person) {
-          const said = `@${person.name} `;
+          const said = `@${handle(person)} `;
           if (!area.value.startsWith(said)) area.value = `${said}${area.value}`;
-          picked.set(person.name, person.id);
           area.focus(); area.setSelectionRange(area.value.length, area.value.length); fit();
         } };
     }

@@ -4,7 +4,8 @@
 // blocks (```), and inside a line **bold**, *italic* or _italic_, ~~strikethrough~~, `code`, [text](address), a bare
 // web address, and a mention, <@person id>. A link is only to http, https or mailto; anything else stays text.
 //
-// It is a plain script, loaded before app.js, which reads `planBoardMarkdown.parse`; the Add-on's tests import it.
+// It also keeps a comment box's mentions (`mentions`). It is a plain script, loaded before app.js, which reads
+// `planBoardMarkdown`; the Add-on's tests import it.
 (() => {
   /** An address a link may go to, as written, or null. */
   const safe = href => {
@@ -100,5 +101,38 @@
     return out;
   }
 
-  globalThis.planBoardMarkdown = Object.freeze({ parse });
+  /**
+   * The mentions in one comment box: written as @ and the person's name while typed, kept as <@their id> when saved.
+   * When two people mentioned have one name, the later is written with a number, "Name (2)", so each mention stays its
+   * own person. `nameOf` is a person's name by their id.
+   */
+  function mentions(nameOf) {
+    /** Each mention written, by what follows its @, and the person it is. */
+    const picked = new Map();
+    /** What follows the @ of a person's mention (the same each time they are mentioned in the box). */
+    const handle = person => {
+      for (const [written, id] of picked) if (id === person.id) return written;
+      let written = person.name;
+      for (let n = 2; picked.has(written); n++) written = `${person.name} (${n})`;
+      picked.set(written, person.id);
+      return written;
+    };
+    const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return {
+      handle,
+      /** A saved comment's text as the box shows it. */
+      written: body => String(body).replace(/<@([0-9a-f-]{36})>/gi, (_, id) => `@${handle({ id: id.toLowerCase(), name: nameOf(id.toLowerCase()) })}`),
+      /** The box's text as kept: each mention whose name is still written after an @, as the person's id. */
+      kept: text => {
+        let out = String(text).trim();
+        for (const [written, id] of [...picked].sort((one, other) => other[0].length - one[0].length)) {
+          out = out.replace(new RegExp(`@${escape(written)}(?![\\p{L}\\p{N}_])`, 'gu'), `<@${id}>`);
+        }
+        return out;
+      },
+      clear: () => picked.clear(),
+    };
+  }
+
+  globalThis.planBoardMarkdown = Object.freeze({ parse, mentions });
 })();

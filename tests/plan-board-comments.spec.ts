@@ -150,6 +150,12 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(laneRows(`select board_id from plan_board.comments where id='${second}'`)).toEqual([{board_id:other}]);
   expect((await call(member.request,'GET',`cards/${card}/history`)).status).toBe(404);
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments.map((one:{id:string})=>one.id)).toEqual([second]);
+  // Its watcher, the Observer, is not on the private board it is now on: a reminder of its next due date is not theirs.
+  expect(laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
+  const later=new Date(Date.now()+120_000).toISOString();
+  expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
+  await expect.poll(()=>laneRows(`select people from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
+   .toEqual([{people:[people.manager]}]);
  } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
 });
 

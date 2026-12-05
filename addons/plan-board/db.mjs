@@ -115,11 +115,12 @@ const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "sta
  coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels`;
 const labelColumns='id,name,colour';
 /**
- * Whether the person `p` (a row of plan_board.people) reads the board $2 (#1370): any board but a private one, which only
+ * Whether the person `p` (a row of plan_board.people) reads the board $2, or the one named (#1370): any board but a private one, which only
  * its members and the Company's Administrators read. The people a Plan card's members are picked from (#1372).
  */
-const readsBoard=`(p.role='owner' or exists(select 1 from plan_board.boards b where b.id=$2 and b.visibility<>'private')
- or exists(select 1 from plan_board.members m where m.board_id=$2 and m.person_id=p.person_id))`;
+const readsBoardOf=board=>`(p.role='owner' or exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private')
+ or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))`;
+const readsBoard=readsBoardOf('$2');
 /** A person as a comment names them: their id and their name as gtmworks has it now (null once they left the Company). @param {string} person */
 const personNamed=person=>`json_build_object('id',${person},'name',(select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id))`;
 /**
@@ -1010,6 +1011,8 @@ export function boardStore(url) {
       coalesce((select array_agg(x.person_id order by x.o,x.at,x.person_id) from (
        select m.person_id,0 as o,m.added_at as at from plan_board.card_members m where m.card_id=c.id
        union all select w.person_id,1,w.watched_at from plan_board.card_watchers w where w.card_id=c.id
+        -- A watcher who no longer reads the board (it went private, or they left it or the Company) is not reminded.
+        and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=w.person_id and ${readsBoardOf('c.board_id')})
         and not exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=w.person_id)) x),'{}')
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null

@@ -466,3 +466,17 @@ test('a comment\'s mentions are read from its text each once, and its reactions 
  for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
  assert.ok(Object.isFrozen(reactions));
 });
+
+test('a comment box writes each mention as the person\'s name and keeps it as their id, two people of one name each their own (#1376)',()=>{
+ const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002', three='20000000-0000-0000-0000-000000000003';
+ const names={[one]:'Sara',[two]:'Sara',[three]:'Sara Ali'};
+ const box=globalThis.planBoardMarkdown.mentions(id=>names[id]);
+ const body=`<@${one}> and <@${two}>, again <@${one}>`;
+ const written=box.written(body);
+ assert.equal(written,'@Sara and @Sara (2), again @Sara');
+ // Saved unchanged, each mention is the person it was; a third person whose name starts with theirs is their own too.
+ assert.equal(box.kept(written),body);
+ assert.equal(box.kept(`${written} @${box.handle({id:three,name:'Sara Ali'})}`),`${body} <@${three}>`);
+ // A name no longer after an @ is text.
+ assert.equal(box.kept('Sara (2) was here'),'Sara (2) was here');
+});
