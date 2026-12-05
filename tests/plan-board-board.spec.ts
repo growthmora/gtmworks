@@ -144,6 +144,12 @@ test('the database keeps each Company to its own boards too: the Add-on\'s role 
   expect(asAddon(rs,seen)).toBe('1/1/2');
   expect(asAddon(aleem,seen)).toBe('0/0/0');
   expect(asAddon(null,seen)).toBe('0/0/0');
+  // gtmworks's people too: the view shows only the Company the transaction names.
+  const people=`select (select count(*) from plan_board.people)||'/'||(select count(*) from plan_board.people where company_id<>'${rs}')`;
+  expect(asAddon(rs,people)).toMatch(/^[1-9]\d*\/0$/);
+  expect(asAddon(aleem,people)).toMatch(/^[1-9]\d*\/\d+$/);
+  expect(asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`)).toBe('0');
+  expect(asAddon(null,people)).toBe('0/0');
   // Nor can it write a row of another Company than the one it named.
   expect(()=>asAddon(aleem,`insert into plan_board.boards(company_id,name,created_by) values ('${rs}','Theirs','${reviewer}')`)).toThrow(/row-level security/);
  } finally { await context.close(); }

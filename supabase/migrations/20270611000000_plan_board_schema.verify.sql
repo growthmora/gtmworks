@@ -9,6 +9,8 @@ select json_build_object(
   and not has_table_privilege('plan_board','plan_board.people','delete'),
  'people_private',not has_table_privilege('anon','plan_board.people','select')
   and not has_table_privilege('authenticated','plan_board.people','select'),
+ -- With no Company named, as here, the view shows nobody.
+ 'people_of_no_company_unseen',not exists(select 1 from plan_board.people),
  'gtmworks_tables_closed',not has_table_privilege('plan_board','public.people','select')
   and not has_table_privilege('plan_board','public.members','select')
   and not has_table_privilege('plan_board','public.companies','select')

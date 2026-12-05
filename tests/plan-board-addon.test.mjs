@@ -6,6 +6,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
+import { openConnection } from '../addons/plan-board/postgres.mjs';
+import { createServer as listen } from 'node:net';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -222,3 +224,15 @@ test('each of the Add-on\'s strings is in both of its catalogues, and its look i
  assert.equal(readFileSync(tokensFile,'utf8'),planBoardTokens(),'node scripts/plan-board-tokens.mjs write');
 });
 
+
+test('a database that takes the connection and then says nothing is given up on, so the Add-on starts trying again', async () => {
+ const sockets=[];
+ const silent=listen(socket=>{ sockets.push(socket); });
+ await new Promise(resolve=>silent.listen(0,'127.0.0.1',resolve));
+ const {port}=/** @type {import('node:net').AddressInfo} */(silent.address());
+ const started=Date.now();
+ try {
+  await assert.rejects(openConnection(`postgres://plan_board:x@127.0.0.1:${port}/postgres`,{signInWithin:300}),/did not sign the Add-on in in time/);
+  assert.ok(Date.now()-started<5000);
+ } finally { for(const socket of sockets) socket.destroy(); silent.close(); }
+});

@@ -39,10 +39,12 @@ function asText(value) {
 }
 
 /**
- * One connection to the database, signed in. Its statements run one after another, in the order asked.
- * @param {string} address postgres://user:password@host:port/database
+ * One connection to the database, signed in. Its statements run one after another, in the order asked. A database that
+ * accepts the connection and then says nothing does not hold it: the connection and its sign-in have `signInWithin`
+ * milliseconds, then it is closed and refused, so the Add-on's start tries again.
+ * @param {string} address postgres://user:password@host:port/database @param {{signInWithin?:number}} [options]
  */
-export async function openConnection(address) {
+export async function openConnection(address,{signInWithin=10000}={}) {
  const url=new URL(address);
  const user=decodeURIComponent(url.username), password=decodeURIComponent(url.password);
  const database=decodeURIComponent(url.pathname.slice(1))||user;
@@ -69,7 +71,9 @@ export async function openConnection(address) {
   }
   if(held.length) held=Buffer.from(held);
  });
- await new Promise((resolve,reject)=>{ socket.once('connect',resolve); socket.once('error',reject); });
+ const deadline=setTimeout(()=>breakWith(new Error('the database did not sign the Add-on in in time')),signInWithin);
+ deadline.unref();
+ await new Promise((resolve,reject)=>{ onBreak.push(reject); socket.once('connect',()=>{ onBreak.splice(onBreak.indexOf(reject),1); resolve(undefined); }); });
 
  /**
   * Waits for the database's messages until `take` says it has what it wanted; an ErrorResponse is kept and thrown once
@@ -137,7 +141,7 @@ export async function openConnection(address) {
     } else throw new Error(`the database asks for a sign-in this Add-on does not speak (${kind})`);
    } catch(error) { listeners.shift(); reject(error); breakWith(/** @type {Error} */(error)); }
   });
- });
+ }).finally(()=>clearTimeout(deadline));
 
  let queue=Promise.resolve();
  /** @template T @param {()=>Promise<T>} work @returns {Promise<T>} */
