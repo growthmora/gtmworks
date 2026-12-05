@@ -112,10 +112,13 @@
       return run;
     };
     let pending = 0;
-    /** A list or a Plan card added on the page gets its id once saved, here and on the page. */
+    /**
+     * A list or a Plan card added on the page gets its id once saved, here and on the page. Only its id: a change made to
+     * it meanwhile (a rename, an archive) is already on the page and queued after this, so the answer must not undo it.
+     */
     const saved = (item, made, attribute) => {
       const was = item.id;
-      Object.assign(item, made);
+      item.id = made.id;
       for (const name of attribute === 'card' ? ['data-card'] : ['data-list', 'data-cards']) {
         for (const element of canvas.querySelectorAll(`[${name}="${was}"]`)) element.setAttribute(name, made.id);
       }
@@ -251,7 +254,10 @@
       menu = null;
       const from = archived ? board.lists : board.archivedLists, to = archived ? board.archivedLists : board.lists;
       from.splice(from.indexOf(list), 1);
-      to.push(archived ? { ...list, archivedAt: new Date().toISOString() } : { ...list, archivedAt: null, cards: list.cards ?? [] });
+      // The same object moves, so a list still being saved gets its id in Archived items too.
+      list.archivedAt = archived ? new Date().toISOString() : null;
+      if (!archived) list.cards ??= [];
+      to.push(list);
       board.lists.sort((a, b) => a.position - b.position);
       draw();
       const changed = await write('PATCH', () => `lists/${list.id}`, { archived });
