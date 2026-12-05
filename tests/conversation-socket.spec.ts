@@ -190,6 +190,23 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
 });
 
+test('archiving a Conversation while its Turn runs names that work in the one confirmation, and stops the Turn',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nREPLY never');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ await page.getByRole('button',{name:'More: this conversation'}).click();
+ await page.getByRole('menuitem',{name:'Archive the conversation'}).click();
+ const dialog=page.getByRole('dialog',{name:'Archive the conversation?'});
+ await expect(dialog.locator('.cf-row')).toHaveText([/^Ads stops working on /]);
+ await dialog.getByRole('button',{name:'Archive and stop'}).click();
+ await expect(page.locator('.toast').filter({hasText:'Archived'})).toBeVisible({timeout:20000});
+ await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(false);
+});
+
 test('with no socket to hold, the Conversation still opens on its last messages',async({page})=>{
  test.setTimeout(120000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
