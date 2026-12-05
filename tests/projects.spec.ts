@@ -55,7 +55,7 @@ async function openLaunch(page:Page) {
  await picker.getByRole('button',{name:'Open tidewater'}).click();
  await expect(picker.getByRole('button',{name:'tidewater'})).toHaveAttribute('aria-current','location');
  await picker.getByRole('radio',{name:'launch'}).click();
- await expect(picker.getByRole('status')).toContainText('tidewater/launch');
+ await expect(picker.locator('.pk-note')).toContainText('tidewater/launch');
  await picker.getByRole('button',{name:'Open as a project'}).click();
  await expect(picker).toHaveCount(0);
 }
@@ -142,7 +142,7 @@ test('IDEA.md is written and read back, and Generate idea fills it',async({page}
  await expect(text).toHaveValue(/A spring plan for the cold brew\./,{timeout:20000});
  expect(fake.settings.chat.oneshotAsked.input).toMatch(/reels\.md/);
  await text.fill('# Launch\n\nReels first.');
- await expect(idea.getByRole('status')).toHaveText('Saved',{timeout:20000});
+ await expect(idea.locator('.idea__st')).toHaveText('Saved',{timeout:20000});
  await idea.getByRole('button',{name:'Close the idea'}).click();
  await expect(idea).toHaveCount(0);
  // Opened again, it is read back from the folder.

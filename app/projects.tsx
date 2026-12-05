@@ -5,7 +5,6 @@ import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { lookColours } from '@/lib/agent-look';
-import { useShellPlace } from './shell-place';
 import { useSidebarChats } from './sidebar-live';
 
 // A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
@@ -66,15 +65,6 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  const placed=useMemo(()=>read?.on?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
  const projectOf=useCallback((conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,[placed]);
  const find=useCallback((agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null,[placed]);
- // The project of the open Conversation is the Agent's active one in the Engine, as the Desktop's sidebar keeps it.
- const {conversation}=useShellPlace();
- const open=projectOf(conversation);
- const made=useRef<string|null>(null);
- useEffect(()=>{
-  if(!open||open.active||made.current===`${open.agent} ${open.id}`) return;
-  made.current=`${open.agent} ${open.id}`;
-  void act({agent:open.agent,act:'active',id:open.id,on:true}).then(()=>refresh());
- },[open,act,refresh]);
  const [idea,setIdea]=useState<Placed|null>(null);
  const value=useMemo(()=>({company,slug,read,refresh,act,projectOf,find,openIdea:setIdea}),[company,slug,read,refresh,act,projectOf,find]);
  return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
@@ -147,25 +137,34 @@ function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
   }).catch(()=>{ if(!gone) setState({phase:'failed',error:'projectIdeaUnreadable'}); });
   return ()=>{ gone=true; };
  },[project.agent,project.id,projects?.company]);
- const save=async(value:string)=>{
-  const answer=await projects?.act({...at,act:'idea',text:value});
-  setSaved(answer?.ok?'saved':'failed');
+ // Saves go one after another, so a later one always lands last, and the line under the box tells the newest one.
+ const queue=useRef<Promise<void>>(Promise.resolve()); const newest=useRef(0);
+ const save=(value:string)=>{
+  const mine=++newest.current;
+  queue.current=queue.current.then(async()=>{
+   const answer=await projects?.act({...at,act:'idea',text:value});
+   if(mine===newest.current) setSaved(answer?.ok?'saved':'failed');
+  });
+  return queue.current;
  };
- const flush=()=>{ const held=waiting.current; if(!held) return; clearTimeout(held.timer); waiting.current=null; void save(held.text); };
+ const flush=()=>{ const held=waiting.current; if(!held) return queue.current; clearTimeout(held.timer); waiting.current=null; return save(held.text); };
+ // A key still waiting when the panel goes is saved then.
+ useEffect(()=>()=>{ void flush(); },[]); // eslint-disable-line react-hooks/exhaustive-deps -- on unmount only, with what is still waiting
  const typed=(value:string)=>{
   setText(value); setSaved('saving');
   if(waiting.current) clearTimeout(waiting.current.timer);
   waiting.current={text:value,timer:setTimeout(()=>{ waiting.current=null; void save(value); },500)};
  };
+ // What is typed is saved before the Agent writes anew, so it can never land over the new idea.
  const generate=async()=>{
-  flush(); setState({phase:'writing'});
+  setState({phase:'writing'}); await flush(); newest.current++;
   const answer=await projects?.act({...at,act:'generate'});
   if(answer?.ok&&typeof answer.data.text==='string') { setText(answer.data.text); setSaved('saved'); setState({phase:'editing'}); return; }
   setState(text.trim()?{phase:'editing'}:{phase:'failed',error:answer&&!answer.ok?answer.error:'projectIdeaRefused'});
   if(text.trim()) setSaved('failed');
  };
  useEffect(()=>{ if(state.phase==='editing'&&!state.ask) area.current?.focus(); },[state]);
- const shut=()=>{ flush(); box.current?.close(); };
+ const shut=()=>{ void flush(); box.current?.close(); };
  let body:ReactNode; let foot:ReactNode=null;
  if(state.phase==='reading') body=<p className="idea__st" role="status"><span>{t('projectIdeaReading')}</span></p>;
  else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p><p role="alert">{t(state.error)}</p></div>;

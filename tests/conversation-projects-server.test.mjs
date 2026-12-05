@@ -69,11 +69,13 @@ test('a folder of the Agent\'s work folder opened as a project is in the sidebar
  assert.deepEqual(names(read),[`launch tidewater/launch indigo [${mine}]`]);
 });
 
-test('a folder outside the Company\'s Work sandbox cannot be opened',async()=>{
+test('a folder outside the Company\'s Work sandbox, or one that is not there, cannot be opened',async()=>{
  const db=database();
  for(const folder of ['../other','/etc','.ssh','tidewater/../../x',''])
   assert.deepEqual(await actOnProject(db,{company,agent,act:'make',folder}),{error:'projectFolderRefused',status:400},folder);
  assert.deepEqual(await projectFolders(db,{company,agent,folder:'../..'}),{error:'projectInvalid',status:400});
+ // The Engine checks no folder: one that is not there is refused before it is asked.
+ assert.deepEqual(await actOnProject(db,{company,agent,act:'make',folder:'tidewater/nowhere'}),{error:'projectFolderMissing',status:404});
  assert.equal(fake.settings.chat.projects.get(profile)?.list.length??0,0);
 });
 

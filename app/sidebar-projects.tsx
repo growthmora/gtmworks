@@ -44,7 +44,11 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
   if(!answer.ok) { failed(answer.error); return false; }
   await refresh(); return true;
  };
- const startIn=(project:Placed)=>router.push(`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`);
+ // A new Conversation in a project makes it the Agent's active one in the Engine, as the Desktop's sidebar does.
+ const startIn=(project:{agent:string,id:string})=>{
+  void act({agent:project.agent,act:'active',id:project.id,on:true}).then(()=>refresh());
+  router.push(`/c/${slug}/chat/${project.agent}?project=${encodeURIComponent(project.id)}`);
+ };
  const remove=async(project:Placed)=>{
   setDeleting(null);
   if(!await change(project,{act:'delete'})) return;
@@ -87,7 +91,7 @@ export default function SidebarProjects({slug,chats:drawn}:{slug:string,chats:Ch
    {showHidden&&hidden.map(row)}
    {!all.length&&<li className="prj-zero">{t('projectsNone')}</li>}</ul>
   {deleting&&<DeleteProject project={deleting} cancel={()=>setDeleting(null)} confirm={()=>void remove(deleting)}/>}
-  {picking&&<FolderPicker close={()=>setPicking(false)} opened={(project,agent)=>{ setPicking(false); toast(t('projectMade',project),{icon:'folder'}); router.push(`/c/${slug}/chat/${agent.agent}?project=${encodeURIComponent(agent.id)}`); }}/>}
+  {picking&&<FolderPicker close={()=>setPicking(false)} opened={(folder,made)=>{ setPicking(false); toast(t('projectMade',folder),{icon:'folder'}); startIn(made); }}/>}
  </section>;
 }
 
@@ -97,7 +101,7 @@ function Rename({project,done}:{project:Placed,done:(name:string|null)=>void}) {
  useEffect(()=>{ input.current?.focus(); input.current?.select(); },[]);
  const end=(name:string|null)=>{ if(ended.current) return; ended.current=true; done(name?.trim()||null); };
  return <><div className="prj-rename"><ProjectMark color={project.color}/><label className="sr-only" htmlFor={`rn-${project.id}`}>{t('projectName')}</label>
-  <input ref={input} id={`rn-${project.id}`} className="prj-in" value={value} maxLength={60} autoComplete="off" spellCheck={false} aria-describedby={`rnh-${project.id}`}
+  <input ref={input} id={`rn-${project.id}`} className="prj-in" value={value} maxLength={120} autoComplete="off" spellCheck={false} aria-describedby={`rnh-${project.id}`}
    onChange={event=>setValue(event.target.value)} onBlur={()=>end(value)}
    onKeyDown={event=>{ if(event.key==='Enter') { event.preventDefault(); end(value); } else if(event.key==='Escape') { event.preventDefault(); end(null); } }}/></div>
   <p className="prj-hint" id={`rnh-${project.id}`}>{t('projectRenameHint')}</p></>;
@@ -221,8 +225,8 @@ function FolderPicker({close,opened}:{close:()=>void,opened:(name:string,made:{a
    <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="pk-t">{t('projectOpenFolder')}</h2><p className="modal__sub" id="pk-d">{t('projectPickerSay')}</p></div>
     <button type="button" className="ibtn" aria-label={t('close')} onClick={()=>box.current?.close()}><ShellIcon name="x"/></button></header>
    <div className="modal__body pk-body">
-    {<div className="pk-agents" role="radiogroup" aria-label={t('projectWhoseFolder')}>{agents.map(one=><button key={one.agent} type="button" className="pk-agent" role="radio" aria-checked={one.agent===agent}
-     onClick={()=>{ if(one.agent!==agent) go(one.agent,''); }}><AgentFace agent={one.agent} name={one.name} size={18}/><span>{one.name}</span></button>)}</div>}
+    <div className="pk-agents" role="radiogroup" aria-label={t('projectWhoseFolder')}>{agents.map(one=><button key={one.agent} type="button" className="pk-agent" role="radio" aria-checked={one.agent===agent}
+     onClick={()=>{ if(one.agent!==agent) go(one.agent,''); }}><AgentFace agent={one.agent} name={one.name} size={18}/><span>{one.name}</span></button>)}</div>
     <nav className="pk-crumbs" aria-label={t('projectWhereYouAre')}><ol>
      <li><button type="button" className="pk-crumb" aria-current={segments.length?undefined:'location'} onClick={()=>go(agent,'')}>{t('projectWorkFolderOf',name)}</button></li>
      {segments.map((segment,index)=><li key={index}><ShellIcon name="chevron"/><button type="button" className="pk-crumb" aria-current={index===segments.length-1?'location':undefined} onClick={()=>go(agent,segments.slice(0,index+1).join('/'))}>{segment}</button></li>)}
