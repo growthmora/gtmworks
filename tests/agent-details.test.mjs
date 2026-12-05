@@ -37,12 +37,12 @@ test('a file\'s size reads as the reference writes it, in Latin digits', () => {
 
 // A Conversation's files are its Engine session's, shown where it opens (#880, #883): the Agent's files are the ones it
 // handed over in a channel the reader is in, newest first, each named for its channel.
-test('a new Agent works with you in a Company worked alone or when only its sole Owner sees it, else with the whole team', () => {
- const owner = { person_id: 'omar', role: 'owner' }, sara = { person_id: 'sara', role: 'contributor' };
- assert.equal(worksWith({ alone: true, me: 'sara', members: [owner, sara], access: ['sara'] }), 'you');
- assert.equal(worksWith({ alone: false, me: 'omar', members: [owner, sara], access: [] }), 'you');
- assert.equal(worksWith({ alone: false, me: 'omar', members: [owner, sara], access: ['sara'] }), 'team', 'another Member was given it');
- assert.equal(worksWith({ alone: false, me: 'omar', members: [owner], access: ['gone'] }), 'you', 'a removed Member\'s row counts for nothing');
- assert.equal(worksWith({ alone: false, me: 'omar', members: [owner, { person_id: 'mona', role: 'owner' }], access: [] }), 'team', 'every Owner sees every Agent');
- assert.equal(worksWith({ alone: false, me: 'sara', members: [owner, sara], access: ['sara'] }), 'team', 'a Member is never alone with an Agent: the Owner sees it too');
+// #1455: the same rule for every reader. "you" in a Company worked alone or when no other active Member sees the
+// Agent, "the whole team" only when every active Member does, and "part of the team" between.
+test('a new Agent works with you, the whole team only when every Member sees it, and part of the team between', () => {
+ assert.equal(worksWith({ alone: true, others: true, everyone: false }), 'you', 'a Company worked alone');
+ assert.equal(worksWith({ alone: true, others: false, everyone: false }), 'you', 'a Company worked alone with its Agent hidden from its Contributor');
+ assert.equal(worksWith({ alone: false, others: false, everyone: false }), 'you', 'one Administrator and a Contributor who lacks it');
+ assert.equal(worksWith({ alone: false, others: true, everyone: false }), 'part', 'two Administrators and a Contributor who lacks it');
+ assert.equal(worksWith({ alone: false, others: true, everyone: true }), 'team', 'the Contributor was given it');
 });

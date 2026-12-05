@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn, openNavigation } from './sign-in';
+import { hydrated } from './hydrated';
 import { profileConfig } from '../lib/agent-toolsets.mjs';
 
 // #885 (spec #865): an Owner asks the main Agent for a new Agent in a Conversation and gets it. gtmworks marks the
@@ -54,7 +55,7 @@ test.afterAll(async()=>{ await fake?.close(); });
 // until the box has its handlers.
 const send=async(page:Page,text:string)=>{
  const box=page.getByLabel('Message',{exact:true});
- await expect.poll(()=>box.evaluate(node=>Object.getOwnPropertyNames(node).some(name=>name.startsWith('__reactProps$')))).toBe(true);
+ await hydrated(box);
  await box.fill(text); await box.press('Enter');
 };
 const tile=(page:Page,name:string)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)').filter({hasText:name});

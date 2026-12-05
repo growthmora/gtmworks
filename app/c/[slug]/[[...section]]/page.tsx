@@ -2,7 +2,7 @@ import { getI18n } from '@/lib/i18n-server';
 import { notFound, redirect } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
-import { sections, placeholders } from '@/lib/navigation';
+import { sections, movedSections } from '@/lib/navigation';
 import { EmptyState } from '@/components/paperclip/EmptyState';
 import { Inbox } from 'lucide-react';
 import Page from '@/app/page-frame';
@@ -35,10 +35,10 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
  // Usage is the Owner's and the Managers' (#32), checked here as the database checks each read. Its page is Settings ›
  // Usage (#900, ADR 0030): this address opens it on the last 30 days it always showed, waiting on no Engine read.
  if(section==='usage') { if(!manage) notFound(); redirect(overlayHref(slug,'usage',{period:'30'})); }
- // The Members page is Settings › Members (#1351): every Member's Role, removal and change log are there, so the old
- // address opens it, for a Company with a team as for one worked alone.
- if(section==='settings/members') redirect(overlayHref(slug,'members'));
- if(!sections[section]) notFound(); const title=t(sections[section]);
+ // An old section with a newer place (#1335) sends an old bookmark on to it; what the reader may see there is that
+ // place's to say. The other old sections are gone, so their addresses are not found below.
+ const moved=movedSections(slug); if(Object.hasOwn(moved,section)) redirect(moved[section]);
+ if(!Object.hasOwn(sections,section)) notFound(); const title=t(sections[section]);
  const canCreate=canCreateCard({role:role});
  // The board (spec #831): the Company's Engine's own Kanban board. Its frame is drawn here from nothing the Engine keeps,
  // and the browser reads its Cards after (ADR 0030); a person who is no Member found no Company above. A Card opens over
@@ -58,5 +58,5 @@ export default async function CompanyPage({params,searchParams}:{params:Promise<
    people={{slug}}/></main></Page>;
  }
  const waitingRows=section==='home'?await approvalQueue(db,company.id,user.id,role).then(({waiting,available})=>available?waiting:null):null;
- return <Page title={title}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:section==='home'?<Home slug={slug} companyId={company.id} waitingRows={waitingRows}/>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={placeholders[section]?t(placeholders[section]):t('noDataToDisplayYet')}/></section>}</main></Page>;
+ return <Page title={title}><main className="content">{section==='skills'?<Skills company={company.id} slug={slug} agents={skillAgents} manage={manage} owner={canOwner} refused={query.refused} failed={!!query.failed}/>:section==='agents'?<div className="stack"><CompanyHermesAgents key={company.id} company={company.id} owner={canOwner} initial={companyHermesAgents || []}/></div>:<section className="panel"><h2>{title}</h2><EmptyState icon={Inbox} message={t('noDataToDisplayYet')}/></section>}</main></Page>;
 }
