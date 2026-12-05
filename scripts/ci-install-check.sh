@@ -1785,10 +1785,12 @@ if grep -Eq '^\.?engines' "$RUNNER_TEMP/previous-release.list"; then fail 'the p
 }
 
 # update: an update from the last release before the Engines to this one is refused before it changes anything: for
-# two Companies on one Engine, an Agent on an old profile, a Company with no Agent on its own profile, and, since this
-# release drops the old board's tables (#1296), for the drop itself, whose backup cannot hold that release's Engine. Each
-# refusal leaves that release serving. Its summary does not print, and it runs without pipefail, as the release checks
-# always did.
+# two Companies on one Engine, an Agent on an old profile, and, since this release drops the old board's tables (#1296),
+# for the drop itself, whose backup cannot hold that release's Engine. Each refusal leaves that release serving. It stays
+# an area of its own (#1349): only it installs a release whose one Engine runs in the old `hermes` container, which the
+# release-update area's published releases never do, and this release has no code that moves that Engine (#1349), so these
+# refusals are all an update of it does. The proofs of the update itself are the updates from v0.3.0 in release-update: #1030,
+# #872 and #1096. Its summary does not print, and it runs without pipefail, as the release checks always did.
 update() {
 cd "$root"
 reset_install
@@ -1855,40 +1857,6 @@ grep -F 'Update to v0.3.0 first' "$RUNNER_TEMP/old-profile.log" || fail 'the ref
 db -c "delete from public.company_profile_keepers where agent_id='$probe_agent'; delete from public.hermes_agents where id='$probe_agent';" \
   || fail 'remove the old profile probe'
 compose start worker > /dev/null || fail 'start the previous release worker after the old profile probe'
-compose stop worker > /dev/null || fail 'stop the previous release worker before the moved-main probe'
-# #1096: a Company with no Agent on its own profile and the main mark on another Agent. No update can put the mark back,
-# so it is refused before it changes anything, and names the Company.
-lead_agent=$(db -c "select id from public.hermes_agents where company_id='$company' and is_default") || fail 'read the main Agent before the update'
-[[ -n $lead_agent ]] || fail 'the previous release has a main Agent'
-moved_agent=$(db -c 'select gen_random_uuid()') || fail 'a second Agent id for the moved main mark'
-db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_agent','$company');
- insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values ('$moved_agent','$company','ag-${moved_agent//-/}','Moved mark','Checks the main Agent restore.',false);
- insert into public.agent_profiles(agent_id,company_id) values ('$lead_agent','$company') on conflict do nothing;
- update public.hermes_agents set profile='ag-${lead_agent//-/}' where id='$lead_agent';
- update public.hermes_agents set is_default=false where id='$lead_agent';
- update public.hermes_agents set is_default=true where id='$moved_agent';" \
-  || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
-migrations_before=$(migrations) || fail 'read the migrations before the moved-main refusal'
-cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
-if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
-  cat "$RUNNER_TEMP/moved-main.log"
-  fail 'an update of a Company with no Agent on its own profile must be refused'
-fi
-cat "$RUNNER_TEMP/moved-main.log"
-grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
-  || fail 'the moved-main refusal names the Company'
-[[ $(compose ps -q web) == "$web" ]] || fail 'the moved-main refusal replaced the previous release web container'
-[[ $(migrations) == "$migrations_before" ]] || fail 'the moved-main refusal applied no migration'
-# The Company's own Agent back with the mark, as the previous release made it, in one transaction: the moved Agent lets
-# the mark go first, since a Company holds one main Agent at a time (hermes_one_default).
-db -c "begin;
- update public.hermes_agents set is_default=false where id='$moved_agent';
- update public.hermes_agents set profile='$profile', is_default=true where id='$lead_agent';
- delete from public.agent_profiles where agent_id in ('$lead_agent','$moved_agent');
- delete from public.hermes_agents where id='$moved_agent';
- commit;" \
-  || fail "put the main mark back on the Company's own Agent"
-compose start worker > /dev/null || fail 'start the previous release worker after the moved-main probe'
 # This release drops the old board's tables (#1296), so its update backs the whole install up first (#1295), and that
 # backup cannot hold the Engine the one-Engine release runs in its old container. The update is refused with the other
 # refusals before it pulls, replaces, migrates, backs up or restarts anything (refuse_one_engine_update), so the release
@@ -1971,7 +1939,9 @@ docker exec -u hermes "$(first_engine_id)" ssh -i /opt/data/ssh/id_ed25519 -o Ba
 # keeps its one Company, its Owner and what the Agent was told, runs this release with every migration, and the install
 # command again keeps it. It also updates from v0.3.0 whatever the latest is (#1296): the last release before the old
 # board's tables were dropped, from which an install takes that drop, and so the backup before it (#1295), and the path
-# the update area's refusal names. While v0.3.0 is the latest, one update proves both.
+# the update area's refusal names. While v0.3.0 is the latest, one update proves both. The update from v0.3.0 also holds
+# the proofs of #1030 and #872 the update area held before its update was refused (#1349), and a second update from v0.3.0
+# holds #1096's (main_mark_put_back).
 release_update() {
 cd "$root"
 reset_install
@@ -1989,7 +1959,64 @@ for wanted in "${releases[@]}"; do
   reset_install || fail "take down the install before the update from $wanted"
   stable_release_update "$wanted"
 done
-echo "release-update: ${releases[*]} updated to this release"
+cd "$root"
+reset_install || fail 'take down the install before the update from v0.3.0 with a moved main mark'
+main_mark_put_back
+echo "release-update: ${releases[*]} updated to this release, and v0.3.0 with its main mark put back"
+}
+
+# #1096 on a second update from published v0.3.0, the last release whose people could move the main mark off the Company's
+# own Agent, run by release-update after its updates (#1349). A Company with no Agent on its own profile and the mark on
+# another Agent is refused before the update changes anything, naming the Company; with the Company's own Agent back on
+# its profile and the mark still moved, the update puts the mark back and logs one line, as gtmworks itself. A second
+# install, not a part of the first update: the Good morning switch (#1030) that update proves reads the main Agent at the
+# update's first start, before this update's cutover puts the mark back, so one Company cannot hold both.
+main_mark_put_back() {
+stable_release_install v0.3.0
+applied=$(migrations 2> /dev/null < /dev/null || true)
+[[ -n $applied ]] || fail "read the migrations $stable applied"
+if grep -Fxq 20270513000003_main_agent_companys_own_cutover.sql <<< "$applied"; then fail "$stable has not applied the cutover that puts the main mark back"; fi
+# The worker of v0.3.0 is stopped while the mark is staged, so it cannot undo it.
+compose stop worker > /dev/null || fail "stop the worker of $stable before staging the main mark"
+cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
+# First a Company with no Agent on its own profile and the mark on another Agent: no update can put the mark back.
+lead_agent=$(db -c "select id from public.hermes_agents where company_id='$company' and is_default") || fail "read the main Agent on $stable"
+[[ -n $lead_agent ]] || fail "$stable has a main Agent"
+moved_agent=$(db -c 'select gen_random_uuid()') || fail 'a second Agent id for the moved main mark'
+db -c "insert into public.agent_profiles(agent_id,company_id) values ('$moved_agent','$company');
+ insert into public.hermes_agents(id,company_id,profile,name,speciality,is_default) values ('$moved_agent','$company','ag-${moved_agent//-/}','Moved mark','Checks the main Agent restore.',false);
+ insert into public.agent_profiles(agent_id,company_id) values ('$lead_agent','$company') on conflict do nothing;
+ update public.hermes_agents set profile='ag-${lead_agent//-/}' where id='$lead_agent';
+ update public.hermes_agents set is_default=false where id='$lead_agent';
+ update public.hermes_agents set is_default=true where id='$moved_agent';" \
+  || fail 'stage a Company with no Agent on its own profile and the mark on another Agent'
+web=$(compose ps -q web)
+serving=$(cat .install-release)
+if sh install.sh update > "$RUNNER_TEMP/moved-main.log" 2>&1; then
+  cat "$RUNNER_TEMP/moved-main.log"
+  fail 'an update of a Company with no Agent on its own profile must be refused'
+fi
+cat "$RUNNER_TEMP/moved-main.log"
+grep -F 'This install has a Company with no Agent on its own profile: Proxy Company.' "$RUNNER_TEMP/moved-main.log" \
+  || fail 'the moved-main refusal names the Company'
+[[ $(compose ps -q web) == "$web" ]] || fail "the moved-main refusal replaced the web container of $stable"
+[[ $(cat .install-release) == "$serving" ]] || fail 'the moved-main refusal left the release it runs'
+[[ $(migrations 2> /dev/null < /dev/null) == "$applied" ]] || fail 'the moved-main refusal applied no migration'
+# Put the Company's own Agent back on its profile with the mark still on the other one: the update puts it back.
+db -c "update public.hermes_agents set profile='$profile' where id='$lead_agent';
+ delete from public.agent_profiles where agent_id='$lead_agent';" \
+  || fail 'stage a moved main mark the update can put back'
+sh install.sh update > main-mark.log 2>&1 || { cat main-mark.log; fail 'the update from v0.3.0 with a moved main mark'; }
+cat main-mark.log
+[[ $(db -c "select is_default from public.hermes_agents where id='$lead_agent'") == t ]] || fail "the update put the main mark back on the Company's own Agent"
+[[ $(db -c "select is_default from public.hermes_agents where id='$moved_agent'") == f ]] || fail 'the update took the moved main mark off the other Agent'
+[[ $(db -c "select count(*) from public.company_log where company_id='$company' and action='agent_made_main' and agent_id='$lead_agent' and actor_kind='system'") == 1 ]] \
+  || fail 'the update logged the restored main mark once, as gtmworks itself'
+db -c "delete from public.hermes_agents where id='$moved_agent'" || fail 'remove the Agent the moved main mark was staged on'
+main_agent_plugin_settled || fail "the main Agent's plugin is offered on every Company after the update"
+[[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'
+probe 'after the update from v0.3.0 with a moved main mark'
+echo "release-update: $stable updated to this release with its main mark put back"
 }
 
 # #1056, before an update: what an install of the releases before this one may hold, staged in the Engine named ($1) on the
@@ -2044,9 +2071,10 @@ rm -rf "$staged_plugin"
 staged_soul_b64=$(printf '%s' "$staged_person" | base64 -w0) || fail 'encode the staged instructions'
 }
 
-# One update a stable install takes: the published release named (its tag), installed from its own two files in
-# stable-release-install, then updated to this release.
-stable_release_update() {
+# The published release named (its tag), installed from its own two files in stable-release-install, its first run made
+# and the worker's Company profile in its Engine: what an update from a published release starts from. It leaves the shell
+# in that folder with stable, company, people, engine_before and profile set.
+stable_release_install() {
 dir="$root/stable-release-install"
 docker run --rm -v "$root:/root-folder" alpine:3.21 rm -rf /root-folder/stable-release-install
 stable=$(node scripts/latest-release.mjs "$dir" "$1") || fail "the published release $1 and its two files"
@@ -2071,6 +2099,12 @@ for attempt in $(seq 1 180); do
   [[ $attempt == 180 ]] && fail "the worker made the Company profile in the Engine $stable runs"
   sleep 1
 done
+}
+
+# One update a stable install takes: the published release named (its tag), installed from its own two files, then updated
+# to this release.
+stable_release_update() {
+stable_release_install "$1"
 # What the Agent was told, and the sign-in the Company made, before the update: both live in the Engine's data.
 marker="stable-update-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 tell_engine "$engine_before" "$profile" "$marker" || fail "write a memory in the Company's profile on $stable"
@@ -2086,6 +2120,21 @@ if [[ -f .engines/first/.env ]]; then
 fi
 compose stop worker > /dev/null || fail "stop the worker of $stable before staging the update check"
 stage_legacy_profile "$engine_before"
+# The migrations the install has applied, read once, its stdin closed: `compose exec` forwards stdin, and inside a pipeline
+# it would swallow what the pipe carries. A proof below whose migration the release already applied has nothing to update.
+applied=$(migrations 2> /dev/null < /dev/null || true)
+[[ -n $applied ]] || fail "read the migrations $stable applied"
+# #1030, before the update: the Good morning job a release before it made on the main Agent's profile (its marker at the
+# head of the prompt, a daily time, delivered to the job's own record), made through the Engine's own route while the
+# worker is stopped. The update's first start must send it to the main Agent's team chat with its time kept. Moved here
+# from the update area, whose update is refused since #1296 (#1349).
+morning_job=no
+if ! grep -Fxq 20270509000000_good_morning_routine.sql <<< "$applied"; then
+  morning_job=yes
+  docker run --rm --network "$(engine_value .engines/first NETWORK)" curlimages/curl:8.12.1 -sf -X POST -H "Authorization: Bearer $(first_engine_key)" -H 'Content-Type: application/json' \
+    -d '{"name":"Good morning","prompt":"[gtmworks: good morning]\nWrite the morning summary for the team: what is waiting on people today and what ran overnight.","schedule":"30 8 * * *","deliver":"local","timezone":"Africa/Cairo"}' \
+    "$engine_management/api/cron/jobs?profile=$profile" > /dev/null || fail "stage the Good morning job of $stable"
+fi
 # #1483: the Company's profile holds "Asks first" from before it, both write approvals on, and a held note waits in its
 # pending/ folder. After the update both gates are off and the note is left byte for byte.
 engine_learning_step() { docker exec -i -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$1" /opt/hermes/.venv/bin/python - "${@:2}" < "$root/scripts/check-install-learning.py"; }
@@ -2094,9 +2143,6 @@ held_sha=$(engine_learning_step "$engine_before" stage) || fail "stage \"Asks fi
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
 # The cutovers of this release that drop tables (#1295) the install has not applied: v0.3.0 has the old board's (#1296).
-# The applied list is read first, its stdin closed: `compose exec` forwards stdin, and inside a pipeline it would swallow
-# what the pipe carries.
-applied=$(migrations 2> /dev/null < /dev/null || true)
 dropping=
 for file in "$root"/supabase/migrations/*_cutover.sql; do
   [[ $(head -n 1 "$file") == '-- drops tables' ]] || continue
@@ -2139,6 +2185,17 @@ plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
 engine_learning_step "$(first_engine_id)" verify "$held_sha" || fail "after the update from $stable every Agent learns by itself and the held note is untouched"
+# The Engine the update brought up has gtmworks's theme as its dashboard's default (#872), read before the Good morning
+# check points the main Agent's profile at the fake model. Moved here from the update area (#1349).
+[[ $(dashboard_theme "$(first_engine_key)") == gtmworks ]] || fail "the Engine the update from $stable brought up shows gtmworks's theme by default"
+if [[ $morning_job == yes ]]; then
+  conversations_before=$(db -c 'select count(*) from public.conversations') || fail 'count the Conversations before the Good morning run'
+  engine_node "$(first_engine_key)" - < "$root/scripts/check-install-good-morning.mjs" \
+    || fail "the update's first start sends the Good morning job to the main Agent's team chat with its time, and a run of it lands there"
+  [[ $(db -c 'select count(*) from public.conversations') == "$conversations_before" ]] || fail 'a run of Good morning opens no Conversation'
+  [[ $(db -c "select count(*) from public.good_morning_switches where done_at is not null") == 1 ]] || fail "the update's first start records the Company's Good morning switch once"
+fi
+[[ $stable != v0.3.0 || $morning_job == yes ]] || fail 'the update from v0.3.0 proves the Good morning job (#1030)'
 [[ $(cat .install-release) == "$first" ]] || fail 'the update records this release'
 probe "after the update from $stable"
 # #384: `gtmworks sign-in claude --company` reaches the updated Company's Engine and prints the provider's address; no

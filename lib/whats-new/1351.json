@@ -1,0 +1,6 @@
+{
+ "issue": 1351,
+ "date": "2026-12-04",
+ "en": { "title": "Change a member’s role or remove them in Settings › Members", "body": "Each member’s row in Settings › Members now has their role and Remove, which asks first and names them, with the change log underneath in your own time zone; the old Members page opens there." },
+ "ar": { "title": "غيّر دور العضو أو شيله من الإعدادات › الأعضاء", "body": "صف كل عضو في الإعدادات › الأعضاء بقى فيه دوره وزرار الإزالة، اللي بيسألك الأول وبيقول اسمه، وتحته سجل التغييرات بتوقيتك انت؛ وصفحة الأعضاء القديمة بقت بتفتح هناك." }
+}

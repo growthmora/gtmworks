@@ -97,7 +97,8 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
   // A Contributor has no Commands (#1202): the attach lines follow the Agents under no label of their own.
-  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file','Connect apps']});
+  // A person's own Conversation also has the Read replies aloud switch last (#1482); an Agent's chat does not.
+  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file','Connect apps',...(path.includes('/conversations/')?['Read replies aloud']:[])]});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
