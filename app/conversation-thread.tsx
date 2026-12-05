@@ -4,7 +4,7 @@
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';
 import conversationAr from '@/lib/messages/conversation.ar.json';
-import { Fragment, Suspense, lazy, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Fragment, Suspense, lazy, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type Ref } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
@@ -163,7 +163,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The message whose row under it its person tapped open (#1477): on a phone the row shows under the latest reply and
  // under this one.
  const [tapped,setTapped]=useState<string|null>(null);
- const tap=(key:string)=>()=>setTapped(open=>open===key?null:key);
+ // A link in a message opens it and leaves the row as it is.
+ const tap=(key:string)=>(event:MouseEvent)=>{ if(!(event.target as Element).closest('a')) setTapped(open=>open===key?null:key); };
+ const isOn=(index:number)=>tapped===drawn[index].element;
+ const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
@@ -220,7 +223,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
-   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${tapped===drawn[index].element?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
    {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto" onClick={tap(drawn[index].element)}>{message.body}</div></div>}
@@ -234,13 +237,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
-   {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={tapped===drawn[index].element}
-    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clockOf(message.created_at,language,zone,'2-digit')):c('messageActsYours',clockOf(message.created_at,language,zone,'2-digit'))}/>}
+   {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
+    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}/>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${tapped===drawn[index].element?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind}>
+  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind}>
    <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
@@ -252,8 +255,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* Copy under the Agent's words (#1477), and "Copy full response" when its Turn wrote them in several parts. The
        latest reply's row stays at full strength. */}
-   {!!message.body.trim()&&<MessageActions text={message.body} parts={message.parts} c={c} say={setSaid} latest={message.id===newest&&!working} open={tapped===drawn[index].element}
-    label={c('messageActsReply',message.author_name,clockOf(message.created_at,language,zone,'2-digit'))}/>}
+   {!!message.body.trim()&&<MessageActions text={message.body} parts={message.parts} c={c} say={setSaid} latest={message.id===newest&&!working} open={isOn(index)}
+    label={c('messageActsReply',message.author_name,clock(message.created_at))}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
