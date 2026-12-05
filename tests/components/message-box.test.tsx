@@ -8,6 +8,7 @@ import { cdp, page, userEvent } from 'vitest/browser';
 import type {} from '@vitest/browser-playwright';
 import { CallableAgentsProvider, ComposerPlaceProvider, MessageBox, postMessage, type CallableAgent, type MessageBoxHandle } from '@/app/conversation-composer';
 import { LanguageProvider } from '@/lib/i18n-client';
+import { askComposerFocus } from '@/lib/composer-focus';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -49,6 +50,23 @@ test('a failed send keeps the text, shows why, and a retry reuses the same send 
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
  await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+
+// The search box's Ask (#1476) puts its words only in an empty box: a message that failed stays, and Try again still
+// sends it under its first send key.
+test('words asked for while a failed message waits leave it and its send key as they were', async () => {
+ const send = vi.fn<Send>().mockResolvedValueOnce('conversationFailed').mockResolvedValueOnce(null);
+ const screen = await box({ send });
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, 'hello');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
+ act(() => askComposerFocus('', 'plan the launch'));
+ await expect.element(message).toHaveFocus();
+ await expect.element(message).toHaveValue('hello');
+ await screen.getByRole('button', { name: 'Send' }).click();
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
 });
 
 test('a new text gets a new send key', async () => {

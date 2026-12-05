@@ -1,0 +1,6 @@
+{
+ "issue": 1362,
+ "date": "2026-12-04",
+ "en": { "title": "An app nobody signed in to yet says it waits for a sign-in", "body": "An app given to an agent that nobody has signed in to yet now reads “Waits for a sign-in” with a Sign in button, instead of “Needs attention”, and the count of connected apps counts only the apps that are connected." },
+ "ar": { "title": "التطبيق اللي محدش دخل عليه لسه بيقول إنه مستني الدخول", "body": "التطبيق اللي اتدّى لوكيل ومحدش دخل عليه لسه بقى مكتوب عليه «مستني الدخول» وجنبه زرار «ادخل» بدل «محتاج يتوصل تاني»، وعدد التطبيقات المتوصلة بقى بيعدّ المتوصلة بس." }
+}

@@ -38,6 +38,11 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // An Agent's turn its person stopped (#1330) is `stopped`: its words are those it had written by then, if any.
 // One that ended with steps and neither a reply nor a stop, as an Engine restart cuts it (#1408), or that the Engine
 // closed with its own "did not complete" row (a lost turn discarded, #1407), is `cut`, drawn as a stopped one is.
+/** A reply that can be read aloud (#1482): an Agent's reply to a turn, not stopped or cut, with words. The thread draws
+ * Read aloud under it and the speech route speaks only it, so interim words the thread does not show are never spoken. */
+export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'turn'|'stopped'|'cut'|'body'>) {
+ return message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
+}
 export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string};
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
 // Agent's reply: the reply's wait, the no-reply check and Try again look past it.

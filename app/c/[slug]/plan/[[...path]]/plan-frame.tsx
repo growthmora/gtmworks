@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef } from 'react';
 // already made for the page inside, so back and forward walk the Add-on's pages once each and reload and a shared link
 // open the same one. Keyboard focus goes into the page once it has loaded, unless the person had put it elsewhere in
 // gtmworks's frame, so a key pressed reaches the Add-on; Tab reaches it from the frame as any control.
+// The frame is same-origin with no sandbox: an official Add-on is trusted in the browser as gtmworks's own code (ADR 0045 item 6, #1402).
 export function PlanBoardFrame({title,frame,addon,page}:{title:string,frame:string,addon:string,page:string}) {
  const inside=useRef<HTMLIFrameElement>(null);
  const loaded=useCallback(()=>{

@@ -1,0 +1,7 @@
+export type BoxGroup = 'conversations' | 'views' | 'actions' | 'settings';
+export type BoxEntry = { group: BoxGroup, id: string, name: string, href: string, line?: string, icon?: string, face?: string, at?: string };
+export function findInBox<T extends { group: string, name: string }>(entries: T[], query: unknown): { words: string[], groups: { group: BoxGroup, items: T[] }[], items: T[] };
+export function matchSpan(name: string, word: unknown): [number, number] | null;
+export function boxEntries(who: { slug: string, role: string, writer: boolean, agents: { id: string, name: string, main: boolean }[], t: (key: string, ...values: unknown[]) => string }): BoxEntry[];
+export function keepRecent(kept: BoxEntry[], entry: BoxEntry): BoxEntry[];
+export function recentEntries(kept: unknown, pool: BoxEntry[]): BoxEntry[];
