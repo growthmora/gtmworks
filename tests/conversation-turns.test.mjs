@@ -108,6 +108,27 @@ test('a Turn that ended while the socket was away is ended, and one the Engine b
  assert.equal(openTurn(conversation),null);
 });
 
+test('a Turn whose session the Engine no longer holds when the socket comes back ends failed, and the other Conversations go on',async()=>{
+ const lost=randomUUID();
+ const {session}=await openTurns(connection,{conversation:lost,session:null});
+ const gone=await sendTurn({conversation:lost,text:'DELAY 1\nREPLY never'});
+ await until(()=>openTurn(lost)===gone.turn,'the Turn to open');
+ // The Engine forgets the session (deleted, or its profile removed) while the socket is away.
+ const live=liveOf(session).live;
+ fake.settings.chat.live.delete(live); fake.settings.sessions.delete(session);
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ await until(()=>turnEvents(lost,0).some(event=>event.kind==='end'),'the lost Turn to end');
+ assert.deepEqual(turnEvents(lost,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]),[[gone.turn,'failed']]);
+ // Another Conversation on the same Engine opens and runs at once.
+ const other=randomUUID();
+ assert.equal((await openTurns(connection,{conversation:other,session:null})).state,'open');
+ const sent=await sendTurn({conversation:other,text:'REPLY still here'});
+ assert.equal(sent.state,'started');
+ await ended(other);
+ assert.deepEqual(read(other),['turn','still ','here','end done']);
+});
+
 test('a message sent while a Turn runs is queued by the Engine and runs after it, as its own Turn',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
