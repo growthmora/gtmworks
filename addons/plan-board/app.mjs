@@ -63,7 +63,7 @@ function page(at,title,body) {
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
   +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
-  +`<dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
   +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
@@ -181,9 +181,9 @@ export function planBoardServer({key,store}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
  const settingsOf=async at=>store.settings?await store.settings({person:at.person,company:at.company}):{colourBlind:false};
+ /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
   if(!at) return missing(response);

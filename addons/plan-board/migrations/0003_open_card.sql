@@ -1,7 +1,7 @@
 -- The open Plan card (#1372, spec #1365 stories 37 to 41): a card's members, a board's labels and the cards they are on,
 -- a card's dates (start, due with its time, whether the due date is done, a repeating rule and a reminder before it),
 -- the reminders that came due, and each person's colour-blind mode. Every row carries its Company and the same forced
--- policy as 0002_lists_cards_activity.sql; a person is named by their id in gtmworks (plan_board.people).
+-- policy as 0002_lists_cards_activity.sql (but plan_board.companies, the list of Companies itself, below); a person is named by their id in gtmworks (plan_board.people).
 
 alter table plan_board.cards add constraint cards_id_board unique (id,board_id);
 
@@ -55,7 +55,8 @@ create table plan_board.card_labels (
  added_at timestamptz not null default now(),
  primary key (card_id,label_id),
  foreign key (card_id,board_id) references plan_board.cards(id,board_id) on delete cascade,
- foreign key (label_id,board_id) references plan_board.labels(id,board_id) on delete cascade
+ foreign key (label_id,board_id) references plan_board.labels(id,board_id) on delete cascade,
+ foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 create index card_labels_label on plan_board.card_labels(label_id);
 
@@ -71,7 +72,8 @@ create table plan_board.reminders (
  people uuid[] not null,
  at timestamptz not null default now(),
  unique (card_id,due_at),
- foreign key (card_id,board_id) references plan_board.cards(id,board_id) on delete cascade
+ foreign key (card_id,board_id) references plan_board.cards(id,board_id) on delete cascade,
+ foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 
 -- A person's own choices on the Plan board: colour-blind mode, which gives every label its hue's pattern too.

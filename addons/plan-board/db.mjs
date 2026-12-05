@@ -114,6 +114,8 @@ async function spread(db,kind,owner) {
 /** @param {{id:string,name:string,made_at:Date}} row @returns {Board} */
 const boardOf=row=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString()});
 
+/** What a change to a Plan card is about, for its activity entry. @param {{board:string,list:string,id:string}} card */
+const aboutCard=card=>({board:card.board,list:card.list,card:card.id});
 /** Two dates the same instant, or both missing. @param {Date|null} a @param {Date|null} b */
 const sameDate=(a,b)=>(a?.getTime()??null)===(b?.getTime()??null);
 
@@ -135,19 +137,18 @@ async function changeDates(db,by,card,dates) {
  if(start&&due&&start>due) throw new Refused(400,'startAfterDue');
  if(repeat&&!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
  const zone=repeat?/** @type {string} */(asked.zone):null;
- const about={board:card.board,list:card.list,card:card.id};
- /** @type {Array<[string,unknown,unknown]>} */
+ const about=aboutCard(card);
+ /** @type {Array<[string,string,unknown,unknown]>} each change's activity kind, field, value before and after */
  const changed=[];
- if(!sameDate(start,card.start_at)) changed.push(['card.start_changed',iso(card.start_at),iso(start)]);
- if(!sameDate(due,card.due_at)) changed.push(['card.due_changed',iso(card.due_at),iso(due)]);
- if(repeat!==card.repeat) changed.push(['card.repeat_changed',card.repeat,repeat]);
- if(reminder!==card.reminder) changed.push(['card.reminder_changed',card.reminder,reminder]);
+ if(!sameDate(start,card.start_at)) changed.push(['card.start_changed','start',iso(card.start_at),iso(start)]);
+ if(!sameDate(due,card.due_at)) changed.push(['card.due_changed','due',iso(card.due_at),iso(due)]);
+ if(repeat!==card.repeat) changed.push(['card.repeat_changed','repeat',card.repeat,repeat]);
+ if(reminder!==card.reminder) changed.push(['card.reminder_changed','reminder',card.reminder,reminder]);
  if(!changed.length&&zone===card.repeat_zone) return;
  const complete=sameDate(due,card.due_at)&&card.due_complete;
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,due_complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
- const field=(/** @type {string} */ kind)=>({'card.start_changed':'start','card.due_changed':'due','card.repeat_changed':'repeat','card.reminder_changed':'reminder'})[kind];
- for(const [kind,before,after] of changed) {
-  await recordActivity(db,by,{...about,kind,before:before===null?null:{[field(kind)]:before},after:after===null?null:{[field(kind)]:after}});
+ for(const [kind,field,before,after] of changed) {
+  await recordActivity(db,by,{...about,kind,before:before===null?null:{[field]:before},after:after===null?null:{[field]:after}});
  }
 }
 
@@ -369,7 +370,7 @@ export function boardStore(url) {
    const card=await lockedCard(db,by,cardId);
    const asked=['position','name','dates','dueComplete'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
    if(asked.length!==1||(body.list!==undefined&&asked[0]!=='position')) throw new Refused(400,'oneChange');
-   const about={board:card.board,list:card.list,card:card.id};
+   const about=aboutCard(card);
    if(body.name!==undefined) {
     const name=nameOf(body.name,16384);
     if(name!==card.name) {
@@ -425,14 +426,14 @@ export function boardStore(url) {
    if(!known) throw new Refused(400,'personInvalid');
    const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
     on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
-   if(added.length) await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.member_added',after:{person}});
+   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});
    return cardRead(db,card.id);
   }),
   /** A member taken off a Plan card. Not a member, nothing is written. @param {Asker} by @param {string} cardId @param {string} person */
   removeMember:(by,cardId,person)=>inCompany(by.company,async db=>{
    const card=await lockedCard(db,by,cardId);
    const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
-   if(gone.length) await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.member_removed',before:{person:gone[0].person_id}});
+   if(gone.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_removed',before:{person:gone[0].person_id}});
    return cardRead(db,card.id);
   }),
 
@@ -444,7 +445,7 @@ export function boardStore(url) {
    if(!label) throw new Refused(400,'labelInvalid');
    const added=await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4)
     on conflict do nothing returning label_id`,[by.company,card.board,card.id,label.id]);
-   if(added.length) await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.label_added',after:{label:label.id,name:label.name,colour:label.colour}});
+   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.label_added',after:{label:label.id,name:label.name,colour:label.colour}});
    return cardRead(db,card.id);
   }),
   /** A label taken off a Plan card. Not on it, nothing is written. @param {Asker} by @param {string} cardId @param {string} labelId */
@@ -453,7 +454,7 @@ export function boardStore(url) {
    const [label]=await db.query(`select ${labelColumns} from plan_board.labels l join plan_board.card_labels x on x.label_id=l.id where x.card_id=$1 and l.id=$2`,[card.id,idOf(labelId)]);
    if(label) {
     await db.query('delete from plan_board.card_labels where card_id=$1 and label_id=$2',[card.id,label.id]);
-    await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.label_removed',before:{label:label.id,name:label.name,colour:label.colour}});
+    await recordActivity(db,by,{...aboutCard(card),kind:'card.label_removed',before:{label:label.id,name:label.name,colour:label.colour}});
    }
    return cardRead(db,card.id);
   }),
@@ -543,9 +544,12 @@ export function boardStore(url) {
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
      // The people's own choices on the board go with it (#1372); the Company is listed again when a board is made.
-     await client.query(`delete from plan_board.person_settings s using public.addon_erasures e where e.id=$1 and s.company_id=e.company_id`,[row.id]);
-     await client.query(`delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id
-      and not exists (select 1 from plan_board.boards b where b.company_id=e.company_id)`,[row.id]);
+     // When no board of the Company is left (one made after the request stays), the people's own choices on its boards
+     // and its place on the list of Companies go too (#1372); a board made later lists it again.
+     if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[row.id])).rowCount) {
+      await client.query('delete from plan_board.person_settings s using public.addon_erasures e where e.id=$1 and s.company_id=e.company_id',[row.id]);
+      await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[row.id]);
+     }
      await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
     }
     await client.query('commit');

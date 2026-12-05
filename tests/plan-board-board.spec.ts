@@ -481,6 +481,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('ArrowUp');
    await expect(page).toHaveURL(`${frame}/c/${cards.One}`);
    await page.keyboard.press('ArrowDown');
+   // Sideways, the arrow toward the end of the line is next: right in English, left in Arabic.
+   const [next,previous]=language==='ar'?['ArrowLeft','ArrowRight']:['ArrowRight','ArrowLeft'];
+   await page.keyboard.press(next);
+   await expect(page).toHaveURL(`${frame}/c/${cards.Three}`);
+   await page.keyboard.press(previous);
+   await expect(page).toHaveURL(`${frame}/c/${cards.Two}`);
    const open=inner.getByRole('dialog',{name:'Two drafts'});
    await expect(open).toBeVisible();
    // Space joins the card; the Members popover adds another and the face removes them.
