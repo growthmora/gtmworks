@@ -130,8 +130,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(menu.locator('.picks .chip')).toHaveText(['Ready now']);
    // A label the store says is gone before the page heard of it: the Member is told, not that the save failed.
    await member.page.route('**/api/labels/*',route=>route.request().method()==='PATCH'?route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({error:'notFound'})}):route.fallback());
+   // The message the earlier step left is cleared first, so only this save's answer can say it.
+   await inner.locator('#status').evaluate(status=>{ status.textContent=''; });
    await menu.getByRole('button',{name:fill(t.editLabel,'Ready now')}).click();
+   const refused=member.page.waitForResponse(answer=>answer.url().includes('/api/labels/')&&answer.request().method()==='PATCH');
    await edited.getByRole('button',{name:t.save}).click();
+   expect((await refused).status()).toBe(404);
    await expect(inner.locator('#status')).toHaveText(t.labelGone);
    await member.page.unroute('**/api/labels/*');
    await menu.getByRole('searchbox',{name:t.searchLabels}).fill('');
