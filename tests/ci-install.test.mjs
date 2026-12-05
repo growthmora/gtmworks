@@ -325,7 +325,7 @@ test('the agents and backup areas are each split in two, each half making the in
 const areaOf = name => script.slice(script.indexOf(`\n${name}() {`), script.indexOf('\n}\n', script.indexOf(`\n${name}() {`)));
 test('the release-update area installs the latest published release and v0.3.0 from their two files and updates each to this one', () => {
   const area = areaOf('release_update');
-  const one = areaOf('stable_release_update');
+  const one = areaOf('stable_release_install') + areaOf('stable_release_update');
   assert.match(area, /latest=\$\(node scripts\/latest-release\.mjs "\$root\/stable-release-latest"\)/, 'the latest release is read from the releases list');
   assert.match(area, /releases=\(v0\.3\.0\)\n\[\[ \$latest == v0\.3\.0 \]\] \|\| releases\+=\("\$latest"\)/, 'v0.3.0 always, the latest too when it is another');
   assert.match(area, /for wanted in "\$\{releases\[@\]\}"; do\n {2}cd "\$root"\n {2}reset_install [^\n]*\n {2}stable_release_update "\$wanted"/, 'each from a fresh install');
