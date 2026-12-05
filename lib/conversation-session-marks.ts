@@ -1,6 +1,6 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine } from './engine/handle.mjs';
+import { agentEngine, openTurn } from './engine/handle.mjs';
 import { noteSession, sessionFor } from './conversation-list';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -40,8 +40,22 @@ export async function markConversations(db:Database,company:string,ids:string[],
   const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
   if(target?.state==='found') await Promise.all((row.open_runs??[]).map(run=>target.engine.runs.stop(run).catch(()=>false)));
  }));
+ // A Turn on the Engine's socket (#1473) is no Run the row holds: the holder's open Turn is stopped as Stop stops it.
+ if(archived) await Promise.all(rows.filter(row=>row.agent_id&&openTurn(row.id)&&answers.some(([id,answer])=>id===row.id&&answer==='marked')).map(async row=>{
+  const target=await agentEngine(db,{company,agent:row.agent_id}).catch(()=>null);
+  if(target?.state==='found') await target.engine.turns.stop({conversation:row.id}).catch(()=>'unreachable');
+ }));
  const missed=answers.filter(([,answer])=>answer!=='marked');
  return {marked:answers.flatMap(([id,answer])=>answer==='marked'?[id]:[]),down:missed.length>0&&missed.every(([,answer])=>answer==='unreachable')};
+}
+
+/** The reader's own Conversations among `ids` with a Turn open on the Engine's socket (#1473), as what archiving them
+ * stops: each one's Agent at work. */
+export async function turnsNow(db:Database,company:string,ids:string[]) {
+ const open=ids.filter(id=>openTurn(id));
+ if(!open.length) return [];
+ const {data}=await db.from('conversations').select('id,agent_id,agent_name').eq('company_id',company).in('id',open);
+ return ((data||[]) as {id:string,agent_id:string|null,agent_name:string|null}[]).map(row=>({kind:'run' as const,agent:row.agent_name,agent_id:row.agent_id,about:row.id,title:''}));
 }
 
 /** Renames one of the reader's own Conversations on its session. */

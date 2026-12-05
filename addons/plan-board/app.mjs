@@ -237,6 +237,14 @@ const routes=[
  // An image put on a card from its description's editor (#1373): the file's own bytes, its name in the address.
  ['POST',new RegExp(`^/api/cards/${id}/files$`,'i'),async(store,by,[card],request)=>
   [201,await store.addFile(by,card,{name:new URL(request.url??'/','http://plan-board').searchParams.get('name'),bytes:await bytesOf(request)})]],
+ // A card's checklists and their items (#1374); an item turned into a card.
+ ['POST',new RegExp(`^/api/cards/${id}/checklists$`,'i'),async(store,by,[card],request)=>[201,await store.addChecklist(by,card,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/checklists/${id}$`,'i'),async(store,by,[checklist],request)=>[200,await store.changeChecklist(by,checklist,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/checklists/${id}$`,'i'),async(store,by,[checklist])=>[200,await store.deleteChecklist(by,checklist)]],
+ ['POST',new RegExp(`^/api/checklists/${id}/items$`,'i'),async(store,by,[checklist],request)=>[201,await store.addItem(by,checklist,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/items/${id}$`,'i'),async(store,by,[item],request)=>[200,await store.changeItem(by,item,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/items/${id}$`,'i'),async(store,by,[item])=>[200,await store.deleteItem(by,item)]],
+ ['POST',new RegExp(`^/api/items/${id}/card$`,'i'),async(store,by,[item])=>[201,await store.convertItem(by,item)]],
  ['POST',new RegExp(`^/api/boards/${id}/labels$`,'i'),async(store,by,[board],request)=>[201,await store.makeLabel(by,board,await bodyOf(request))]],
  ['PATCH',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label],request)=>[200,await store.changeLabel(by,label,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label])=>[200,await store.deleteLabel(by,label)]],
