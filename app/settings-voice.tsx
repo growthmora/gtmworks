@@ -40,14 +40,16 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  },[company,asked]);
  const saved=useSave<CompanyVoice>(`voice:${company}`,read.data??unread,read.readAt);
  const [vocabulary,setVocabulary]=useState<string|null>(null);
- const [missed,setMissed]=useState<string[]>([]);
+ // The Agents a change missed, and that change, which Try again sends again as it was (a switch turned Off is sent Off
+ // again while the Company already reads Off).
+ const [missed,setMissed]=useState<{names:string[],change:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>}|null>(null);
  const current=saved.value;
  // One option, saved at once to every profile; the answer is the Engine's own read-back.
  const change=async(options:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>)=>{
   const answer=await saved.save({...current,...options},()=>send('/api/voice-settings',{company,...options}),found=>voiceOf(found.data));
   if(!answer.ok) return;
   const failed=Array.isArray(answer.data?.failed)?(answer.data.failed as {name:string|null}[]).map(item=>item.name||t('settingsModelsAnAgent')):[];
-  setMissed(failed);
+  setMissed(failed.length?{names:failed,change:options}:null);
   if(!failed.length&&answer.newest) toast(t('settingsVoiceSaved'));
  };
  // A provider is chosen with the key the Company already holds (#862); the page then reads itself again, as the
@@ -115,7 +117,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
   {saved.saving&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
   {read.state==='failed'&&read.data&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':saved.error==='liveVoiceNotReady'?'settingsLiveVoiceNeeds':'settingsVoiceError')}</p>}
-  {missed.length>0&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.join(', '))}</p>}
+  {missed&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.names.join(', '))}{owner&&<> <button type="button" className="link-btn" onClick={()=>void change(missed.change)}>{t('tryAgain')}</button></>}</p>}
   {!owner&&<p className="set-hint">{t('settingsVoiceOwnerOnly')}</p>}
  </section>{live}</>;
 }

@@ -61,11 +61,19 @@ const stubs=()=>{
   end() { this.state='ended'; this.dispatchEvent(new Event('ended')); }
  }
  (window as unknown as {Audio:unknown}).Audio=Sound;
+ // Every recorder the page makes, in order, to see which are recording.
+ const recorders:MediaRecorder[]=[];
+ (window as unknown as {recorders:typeof recorders}).recorders=recorders;
+ const Recorder=window.MediaRecorder;
+ window.MediaRecorder=class extends Recorder { constructor(...made:ConstructorParameters<typeof MediaRecorder>) { super(...made); recorders.push(this); } } as typeof MediaRecorder;
 };
 const talk=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{talk:()=>void}}).voice.talk());
 const quiet=(page:Page)=>page.evaluate(()=>(window as unknown as {voice:{quiet:()=>void}}).voice.quiet());
 const playing=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string}[]}).sounds.filter(sound=>sound.state==='playing').length);
 const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{state:string,end:()=>void}[]}).sounds.find(sound=>sound.state==='playing')?.end());
+// The recorders recording now, by the order they were made.
+const recording=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.flatMap((made,at)=>made.state==='recording'?[at]:[]));
+const made=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.length);
 const transcribed=()=>fake.settings.transcriptions.length;
 const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={voice}; };
 const companyMode=(mode:'gpt-live'|'chained')=>{ fake.settings.profiles.get(space)!.config={voice:{voice_chat_mode:mode}}; };
@@ -225,32 +233,108 @@ test('a turn that ends with a question, not a reply to say, leaves the conversat
  } finally { fake.settings.questions=()=>[]; }
 });
 
-test('a reply to a message typed before the call is not said as the call\'s answer; its own reply is',async({page})=>{
+test('a reply to a message typed before the call is not said as the call\'s answer, even in the same words; its own reply is',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
  await openConversation(page);
- const runOf=(input:string)=>fake.settings.runs.findLast(run=>run.input===input);
+ const said='Move the reel to Friday';
+ const runsOf=()=>fake.settings.runs.filter(run=>run.input===said);
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: ${said}`});
  fake.settings.liveHold=true;
- fake.settings.transcriptionTranscript='Move the reel to Friday';
+ fake.settings.transcriptionTranscript=said;
  try {
-  // A typed request is still with the Agent as the call starts, and the spoken one waits its turn behind it.
-  await page.getByRole('textbox',{name:'Message'}).fill('Draft the launch note');
+  // A typed request is still with the Agent as the call starts, and the spoken one, in the same words, waits behind it.
+  await page.getByRole('textbox',{name:'Message'}).fill(said);
   await page.getByRole('textbox',{name:'Message'}).press('Enter');
-  await expect.poll(()=>runOf('Draft the launch note')?.id,{timeout:20000}).toBeTruthy();
+  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(1);
   await startTalking(page);
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
-  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Move the reel to Friday/,{timeout:20000});
+  await expect(page.locator('.msg[data-author=person]').filter({hasText:said})).toHaveCount(2,{timeout:20000});
   // The typed request's reply lands while the call waits on its own: it is not said, and the call still waits.
-  fake.settings.release(runOf('Draft the launch note')!.id);
-  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the launch note'})).toBeVisible({timeout:30000});
+  fake.settings.release(runsOf()[0].id);
+  await expect(replies).toHaveCount(1,{timeout:30000});
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
   // Its own reply is.
-  await expect.poll(()=>runOf('Move the reel to Friday')?.id,{timeout:20000}).toBeTruthy();
-  fake.settings.release(runOf('Move the reel to Friday')!.id);
+  await expect.poll(()=>runsOf().length,{timeout:20000}).toBe(2);
+  fake.settings.release(runsOf()[1].id);
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
-  await expect(panel(page).locator('.lv__said').last()).toHaveText('Reply to: Move the reel to Friday');
+  await expect(replies).toHaveCount(2);
  } finally { fake.settings.liveHold=false; for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id); }
+});
+
+test('muting while the reply plays keeps nothing heard before it, and unmuting listens afresh for a talk over it',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ fake.settings.transcriptionTranscript='Check the calendar';
+ await startTalking(page);
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await quiet(page);
+ await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+ // While the reply plays, one recording waits for a talk over it.
+ await expect.poll(()=>recording(page).then(list=>list.length)).toBe(1);
+ await panel(page).getByRole('button',{name:'Mute'}).click();
+ await expect.poll(()=>recording(page)).toEqual([]);
+ const before=await made(page);
+ await panel(page).getByRole('button',{name:'Unmute'}).click();
+ await expect.poll(()=>recording(page)).toEqual([before]);
+ // A talk over the reply still stops it.
+ await talk(page);
+ await expect.poll(()=>playing(page)).toBe(0);
+ await quiet(page);
+ await panel(page).getByRole('button',{name:'End',exact:true}).click();
+});
+
+test('a spoken message whose send answer was lost goes again with its key when said again, so the Engine runs it once',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ const runsOf=()=>fake.settings.runs.filter(run=>run.input==='Plan the launch');
+ fake.settings.transcriptionTranscript='Plan the launch';
+ // Every answer lost, the route's own replays with the key too, so the page is told it failed.
+ fake.settings.loseStarts=20;
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  // The Engine took it, but its answer was lost: the page says it was not sent, and listens again.
+  await expect(page.getByText('Couldn’t send what you said. Say it again.')).toBeVisible({timeout:30000});
+  await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
+  expect(runsOf()).toHaveLength(1);
+  fake.settings.loseStarts=0;
+  // Said again in the same words, it goes with the first one's key and words: the Engine starts no second Run.
+  fake.settings.transcriptionTranscript='plan the launch!';
+  const asked=transcribed();
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect.poll(transcribed).toBe(asked+1);
+  await expect(panel(page).getByRole('status').first()).not.toHaveText('Thinking',{timeout:30000});
+  expect(runsOf()).toHaveLength(1);
+  expect(fake.settings.runs.filter(run=>run.input==='plan the launch!')).toHaveLength(0);
+ } finally { fake.settings.loseStarts=0; }
+});
+
+test('a voice Run that fails with no reply to say leaves the conversation listening again',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ fake.settings.transcriptionTranscript='Post the reel now';
+ fake.settings.ending='failed'; fake.settings.failure='The model refused the request.';
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Post the reel now/,{timeout:20000});
+  await expect.poll(()=>fake.settings.runs.filter(run=>run.input==='Post the reel now').length).toBe(1);
+  await expect(panel(page).getByRole('status').first()).toHaveText('Listening',{timeout:30000});
+  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Post the reel now'})).toHaveCount(0);
+  expect(await playing(page)).toBe(0);
+ } finally { fake.settings.ending='completed'; fake.settings.failure=undefined; }
 });

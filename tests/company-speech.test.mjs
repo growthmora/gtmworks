@@ -414,3 +414,16 @@ test('two GPT-Live switches sent at once are made one after the other, so every 
   assert.deepEqual(owner.asked.filter(call=>call.name==='log_live_voice').map(call=>call.args.switched_on),[true,false]);
  } finally { await fake.close(); }
 });
+
+test('an Agent whose profile does not hold the GPT-Live switch once written is named, from what the Engine reads back', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  fake.settings.staleConfigOf.add(one.agents[1]);
+  const on=await voice(owner,fake,{live:true});
+  assert.deepEqual([on.body.live,on.body.failed],[true,[{agent:agentId(one.agents[1]),name:'Designer'}]]);
+ } finally { await fake.close(); }
+});

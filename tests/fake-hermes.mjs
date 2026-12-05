@@ -629,6 +629,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  // A profile whose config writes are answered and not kept, as a stale Hermes does for that profile alone (#1496).
+  staleConfigOf:/** @type {Set<string>} */(new Set()),
   // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
   // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
@@ -2245,7 +2247,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     if(settings.failStep==='config'||settings.configWriteFail.has(scoped)||!body?.config||typeof body.config!=='object') return send(response,500,{detail:'Internal server error'});
     // A stale Hermes answers the write and keeps the old config.
-    if(!settings.staleConfig) {
+    if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
      home.config=merge(home.config,body.config);
      // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
      // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.

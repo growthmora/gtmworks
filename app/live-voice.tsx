@@ -64,14 +64,22 @@ function levelOf(analyser:AnalyserNode,buffer:Uint8Array<ArrayBuffer>) {
  return Math.sqrt(sum/buffer.length);
 }
 type Ends='ended'|'stopPhrase'|'denied'|'unavailable'|'failed'|'off'|'lost';
+// A send's failure, or the request the Engine took it as (lib/read-aloud requestOf), where it says.
+type Sending=(text:string)=>Promise<{failure:string|null,request:string|null}>;
 type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language:Language,zone:string|undefined,
- send:(text:string)=>Promise<string|null>,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
-type Call={start:()=>Promise<void>,reply:(ended:Ended|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
+ send:Sending,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
+type Call={start:()=>Promise<void>,reply:(ended:Ended|null,settles?:string|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
 
-// Whether a reply answers the call's own request, the words it sent: a reply to another message (one typed before the
-// call started) is left to the thread. A reply whose turn the thread does not know is taken.
+// The call's own request: its words, and the request the Engine took them as once the send says.
+type Mine={words:string,request:string|null};
+// Whether a reply answers the call's own request: by the request both name, else by its words while the send has not
+// said (a reply to another message, one typed before the call, is left to the thread). A reply whose request the thread
+// does not know is not taken; the call listens again once the Agent is done.
 const plain=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
-const answers=(ended:Ended,words:string)=>!ended.asked||plain(ended.asked)===plain(words);
+const answers=(ended:Ended,mine:Mine)=>ended.request&&mine.request?ended.request===mine.request:!!ended.asked&&!mine.request&&plain(ended.asked)===plain(mine.words);
+// Whether a turn with no reply settles the call's own request: every request is settled once the Agent is done
+// (`undefined`), and an open question settles only its own request's.
+const settles=(settled:string|null|undefined,mine:Mine)=>settled===undefined||!!settled&&settled===mine.request;
 
 // The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
 // it cannot be opened. One opened after the conversation already ended is let go at once.
@@ -100,7 +108,7 @@ function chainedCall(hooks:Hooks):Call {
  let meter:ReturnType<typeof setInterval>|null=null; let quietSound=()=>{};
  let phase:Phase='connecting'; let muted=false; let heard=false; let over=false; let said=0; let turnAt=0;
  // `asked`: the turn's words went to the Agent, and their reply is awaited.
- let asked:string|null=null;
+ let asked:Mine|null=null;
  // An upload of a turn's recording that End stops.
  let upload:AbortController|null=null;
  const detector=turnDetector({turnEnd:options.turnEnd});
@@ -115,8 +123,9 @@ function chainedCall(hooks:Hooks):Call {
   made.start(); recordings.push(recording);
   while(recordings.length>2) letGo(recordings.shift()!);
  };
- // A fresh recording, with nothing heard before it.
- const record=()=>{ recordings.forEach(letGo); recordings=[]; roll(); };
+ // No recording; and a fresh one, with nothing heard before it.
+ const drop=()=>{ recordings.forEach(letGo); recordings=[]; };
+ const record=()=>{ drop(); roll(); };
  // The turn has started: it keeps the oldest recording.
  const keep=()=>{ recordings.slice(1).forEach(letGo); recordings=recordings.slice(0,1); turnAt=performance.now(); };
  // What was recorded for the turn, once its recorder has given it all.
@@ -159,11 +168,11 @@ function chainedCall(hooks:Hooks):Call {
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
   show({you:text,agent:''}); say(c('liveSaidSent',text,agent));
   if(options.thinkingSound!=='none') quietSound=playThinkingSound(options.thinkingSound);
-  asked=text;
-  const failure=await send(text);
-  if(over) return;
+  const mine:Mine={words:text,request:null}; asked=mine;
+  const {failure,request}=await send(text);
+  if(over||asked!==mine) return;
   if(failure) { asked=null; quietSound(); toast(c('liveNotSent'),{icon:'alert'}); listen(); return; }
-  said+=1;
+  mine.request=request; said+=1;
  }
  const tick=()=>{
   if(!analyser||muted||over) return;
@@ -196,15 +205,15 @@ function chainedCall(hooks:Hooks):Call {
    say(c('liveSaidListening',agent));
    listen();
   },
-  reply(ended) {
-   if(over||phase!=='thinking'||asked===null||ended&&!answers(ended,asked)) return false;
+  reply(ended,settled) {
+   if(over||phase!=='thinking'||asked===null||(ended?!answers(ended,asked):!settles(settled,asked))) return false;
    asked=null; quietSound(); quietSound=()=>{};
    detector.reset();
    // A turn with no reply to say: the panel listens again.
    if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return true; }
    set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
-   // While the reply plays, only talking over it is recorded.
-   if(options.bargeIn) record(); else { recordings.forEach(letGo); recordings=[]; }
+   // While the reply plays, only talking over it is recorded, and nothing while muted.
+   if(options.bargeIn&&!muted) record(); else drop();
    void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
     if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
    });
@@ -216,7 +225,10 @@ function chainedCall(hooks:Hooks):Call {
    if(phase==='listening'||phase==='muted') {
     detector.reset(); set(next?'muted':'listening');
     // Before a turn starts, nothing heard is kept across a mute.
-    if(!heard) { if(next) { recordings.forEach(letGo); recordings=[]; } else record(); }
+    if(!heard) { if(next) drop(); else record(); }
+   } else if(phase==='speaking'&&options.bargeIn) {
+    // Nor while the reply plays: talking over it after unmuting keeps only what was said since.
+    detector.reset(); if(next) drop(); else record();
    }
    say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted'));
   },
@@ -227,7 +239,7 @@ function chainedCall(hooks:Hooks):Call {
    quietSound();
    if(phase==='speaking') stopReading({quiet:true});
    upload?.abort();
-   recordings.forEach(letGo); recordings=[];
+   drop();
    for(const track of stream?.getTracks()??[]) track.stop();
    void context?.close().catch(()=>{});
   },
@@ -240,7 +252,7 @@ function liveCall(hooks:Hooks):Call {
  const {where,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
  let session:LiveSession|null=null; let over=false; let muted=false; let exchanges=0;
  // `asking`: a request is with Hermes, its reply not yet given back to the voice (the voice may talk meanwhile).
- let asking:{delegation:string|null,text:string}|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
+ let asking:(Mine&{delegation:string|null})|null=null; let you=''; let voice=''; let lastSpeaker:'user'|'assistant'|null=null;
  // Requests the voice hands on while one is still with Hermes wait their turn, so each reply answers its own request.
  const waiting:{text:string,delegation:string}[]=[];
  // A reply to "Stop listening and send" read by the Engine's voice, which the person's voice stops.
@@ -257,12 +269,12 @@ function liveCall(hooks:Hooks):Call {
   if(over) return;
   if(asking) { if(delegation) waiting.push({text,delegation}); return; }
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
-  asking={delegation,text};
+  const mine={delegation,words:text,request:null as string|null}; asking=mine;
   you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
-  const failure=await send(text);
-  if(over) return;
+  const {failure,request}=await send(text);
+  if(over||asking!==mine) return;
   if(failure) { toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); settled(); return; }
-  exchanges+=1;
+  mine.request=request; exchanges+=1;
  }
  return {
   async start() {
@@ -294,8 +306,8 @@ function liveCall(hooks:Hooks):Call {
    if(over||opened!=='opened') return;
    say(c('liveSaidListening',agent)); rest();
   },
-  reply(ended) {
-   if(over||!asking||ended&&!answers(ended,asking.text)) return false;
+  reply(ended,closed) {
+   if(over||!asking||(ended?!answers(ended,asking):!settles(closed,asking))) return false;
    if(!ended) { settled(); return true; }
    show({agent:ended.body});
    if(asking.delegation) session?.speak(asking.delegation,ended.body);
@@ -315,7 +327,7 @@ const endLines:Partial<Record<Ends,string>>={denied:'liveMicDenied',unavailable:
 /** "Talk with {Agent}" for the box, and the panel that takes the box's place while the conversation is held. Only in the
  * person's own Conversation with an Agent (where Read aloud works): `target` is the Agent the mic dictates for, `send`
  * the box's own send. `starting` lets the box finish what it was doing (a dictation). */
-export function useLiveVoice({target,send,starting}:{target?:DictationTarget,send:(text:string)=>Promise<string|null>,starting:()=>void}):{button:ReactNode,panel:ReactNode} {
+export function useLiveVoice({target,send,starting}:{target?:DictationTarget,send:Sending,starting:()=>void}):{button:ReactNode,panel:ReactNode} {
  const where=useReadAloudPlace(); const {language}=useI18n(); const zone=useZone(); const c=textOf(language);
  const [view,setView]=useState<View|null>(null);
  const [said,setSaid]=useState('');
@@ -362,7 +374,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
   const made=options.live?liveCall(hooks):chainedCall(hooks);
   call.current=made;
   setView(current=>current&&{...current,sound:options.thinkingSound});
-  conversingIn({conversation:where.conversation,reply:ended=>made.reply(ended)});
+  conversingIn({conversation:where.conversation,reply:(ended,settled)=>made.reply(ended,settled)});
   await made.start();
   if(call.current===made) setTimeout(()=>muteButton.current?.focus({preventScroll:true}),0);
  }

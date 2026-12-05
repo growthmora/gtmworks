@@ -213,11 +213,15 @@ let listening:(()=>void)|null=null;
  * it stops. */
 export function dictating(finish:(()=>void)|null) { listening=finish; }
 // A live voice conversation (#1496) takes each new reply of its Conversation as the Agent's side of it, in place of the
-// switch: it says it once, in the panel. A turn that ends with no reply to say (a question, a card, a failure) is given
-// as `null`, so the conversation listens again. It answers whether the reply was its own request's and taken: `asked` is
-// the person's words the reply's turn answers, where the thread knows them.
-export type Ended={id:number,at:string,body:string,asked?:string|null};
-let conversing:{conversation:string,reply:(ended:Ended|null)=>boolean}|null=null;
+// switch: it says it once, in the panel. It answers whether the reply was its own request's and taken. A reply names
+// the request its turn answers (`request`, the Run that took the person's message, or the Engine's row where no Run
+// stamped it) and the person's words (`asked`), where the thread knows them. A turn with no reply to say is given as
+// `null` with the request it settles: a question's turn names its request, and `undefined` is every request settled (the
+// Agent is done), so the conversation listens again.
+export type Ended={id:number,at:string,body:string,asked?:string|null,request?:string|null};
+let conversing:{conversation:string,reply:(ended:Ended|null,settles?:string|null)=>boolean}|null=null;
+/** The request a send was taken as, or a person's message was: its Run, or the Engine's row where no Run stamped it. */
+export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.run?`run:${sent.run}`:sent?.row?`row:${sent.row}`:null;
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
@@ -238,12 +242,12 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
 }
 
 /** With the switch on, each new reply is read as its turn ends, never one already there. `asking`: the turn waits on the
- * person's answer to a question. `ended` is the newest reply
+ * person's answer to a question, which `askingFor` names the request of. `ended` is the newest reply
  * whose turn has ended, `latest` the newest reply drawn. When the Agent is first seen working, every reply then drawn is
  * known; each ended reply not yet known is read once, and known from then on. So a reply whose turn ends while a later
  * message still waits is read then, and one that only leaves the ended ones a moment (a message being sent has no turn
  * yet) is not read again when it comes back. A newer reply takes over from one being read. */
-export function useReadNewReplies({ended,latest,working,asking=false}:{ended:Ended|null,latest:number|null,working:boolean,asking?:boolean}) {
+export function useReadNewReplies({ended,latest,working,asking=false,askingFor=null}:{ended:Ended|null,latest:number|null,working:boolean,asking?:boolean,askingFor?:string|null}) {
  const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
  // The replies known while the Agent works; undefined while nothing is awaited.
  const known=useRef<Set<number>|undefined>(undefined);
@@ -259,7 +263,7 @@ export function useReadNewReplies({ended,latest,working,asking=false}:{ended:End
    else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   }
   // A turn that ends, or waits on the person's answer, with no reply given: the live conversation listens again.
-  if((!working||asking)&&live&&!given.current) given.current=!!conversing?.reply(null);
+  if((!working||asking)&&live&&!given.current) given.current=!!conversing?.reply(null,working?askingFor:undefined);
   if(!working) known.current=undefined;
- },[working,id,asking]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[working,id,asking,askingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 }

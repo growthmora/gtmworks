@@ -104,3 +104,11 @@ test('a person who talks softly as the conversation opens is heard once they pau
   const room = { now: 0 };
   assert.deepEqual(feed(noisy, room, 0.02, 3000), [], 'steady room noise never starts a turn');
 });
+
+test('a soft voice that runs on from the first moment, with no pause, is heard', () => {
+  const detector = turnDetector({ turnEnd: 1 });
+  const at = { now: 0 };
+  const said = feed(detector, at, 0.08, 2000);
+  assert.deepEqual(said.map(([heard]) => heard), ['start'], 'one utterance that starts as the conversation opens');
+  assert.equal(feed(detector, at, 0.005, 1500)[0][0], 'end');
+});
