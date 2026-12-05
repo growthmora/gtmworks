@@ -171,6 +171,27 @@ test('with the switch on and a message waiting its turn, each reply is read when
  await thread.unmount();
 });
 
+test('with the switch on, sending a message never reads the reply before it again, and the next reply still is', async () => {
+ const screen = await page();
+ await screen.getByRole('button', { name: 'More: attach' }).click();
+ await screen.getByRole('menuitemcheckbox', { name: /Read replies aloud/ }).click();
+ await screen.unmount();
+ const record = (messages: Messages): ConversationRecord => ({ conversation: conversation('cv-send'), messages, usage: { input: 0, output: 0 }, pending: false, failed: false, working: null, canStop: false });
+ const where = { company: 'co-1', conversation: 'cv-send', person: 'p-nour', slug: 'rs-learning', agent: { id: 'a-mira', name: 'Mira' } };
+ const turns = (messages: Messages, working: boolean) => <LanguageProvider language="en"><ReadAloudPlace where={where}><div className="gw"><ConversationTurns slug="rs-learning" company="co-1" record={record(messages)} writer asked={() => {}} live={{ view: null, reply: '', working }}/><ReadAloudBar/></div></ReadAloudPlace></LanguageProvider>;
+ // The message as it is sent: not in the session yet, so it has no turn.
+ const sending = { ...asked, id: 9, body: 'Add the two new shops', kind: 'sending' as const, turn: undefined };
+ const started = { ...asked, id: 3, body: 'Add the two new shops', turn: 't2' };
+ const next = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
+ const thread = await render(turns([asked, reply], false));
+ await thread.rerender(turns([asked, reply, sending], true));
+ await thread.rerender(turns([asked, reply, started], true));
+ await thread.rerender(turns([asked, reply, started, next], true));
+ await thread.rerender(turns([asked, reply, started, next], false));
+ await expect.poll(() => asks.map(ask => ask.reply)).toEqual([4]);
+ await thread.unmount();
+});
+
 test('while the person dictates, a new reply is not read, so the microphone never hears it', async () => {
  const screen = await page();
  await screen.getByRole('button', { name: 'More: attach' }).click();

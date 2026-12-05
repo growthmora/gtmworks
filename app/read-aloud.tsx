@@ -222,18 +222,22 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
   <button type="button" className="link-btn" onClick={()=>{ chooseSwitch(where,false,c); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
 }
 
-/** With the switch on, each new reply is read as its turn ends, never one already there. `newest` is the newest reply
- * whose turn has ended; it is new when it differs from the one there when the Agent was first seen working, so a reply
- * whose turn ends while a later message still waits is read then, not passed over for the last. A newer reply takes
- * over from one being read. */
-export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}|null,working:boolean}) {
+/** With the switch on, each new reply is read as its turn ends, never one already there. `ended` is the newest reply
+ * whose turn has ended, `latest` the newest reply drawn. When the Agent is first seen working, every reply then drawn is
+ * known; each ended reply not yet known is read once, and known from then on. So a reply whose turn ends while a later
+ * message still waits is read then, and one that only leaves the ended ones a moment (a message being sent has no turn
+ * yet) is not read again when it comes back. A newer reply takes over from one being read. */
+export function useReadNewReplies({ended,latest,working}:{ended:{id:number,at:string}|null,latest:number|null,working:boolean}) {
  const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
- // The newest ended reply already known while the Agent works; undefined while nothing is awaited.
- const known=useRef<number|null|undefined>(undefined);
- const id=newest?.id??null;
+ // The replies known while the Agent works; undefined while nothing is awaited.
+ const known=useRef<Set<number>|undefined>(undefined);
+ const id=ended?.id??null;
  useEffect(()=>{
-  if(known.current===undefined) { if(working) known.current=id; return; }
-  if(id!==known.current&&newest&&on&&where&&!listening) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
-  known.current=working?id:undefined;
+  if(!known.current) { if(working) known.current=new Set([latest,id].filter(each=>each!==null)); return; }
+  if(ended&&!known.current.has(ended.id)) {
+   known.current.add(ended.id);
+   if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+  }
+  if(!working) known.current=undefined;
  },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
 }
