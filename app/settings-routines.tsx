@@ -10,6 +10,7 @@ import type { Routine, RoutineLastResult } from '@/lib/engine.mjs';
 import { Head } from './settings-overlay-parts';
 import { SettingsIcon } from './settings-icons';
 import { toast } from './toast';
+import { counted } from '@/lib/i18n.mjs';
 
 type T=ReturnType<typeof useI18n>['t'];
 // The zone the person's clock is in: a Routine made or rescheduled here runs at that wall time (the Engine reads a job's
@@ -27,7 +28,7 @@ export function RoutinesSection({company,state,agents,canManage,now}:{company:st
  const on=withAny.reduce((count,agent)=>count+(agent.routines?.filter(routine=>routine.on).length??0),0);
  const [adding,setAdding]=useState<string|null>(null);
  // How many run is new information beside the name; how to make one is the page's optional help (#614).
- const count=withAny.length?t('settingsRoutinesCount',on,all,withAny.length):undefined;
+ const count=withAny.length?t(...counted('settingsRoutinesCount',withAny.length,on,all,withAny.length)):undefined;
  const addable=agents.filter(agent=>agent.state==='found');
  // The head's Add a task is for an Agent that has no Routine yet, so no section of its own to add from.
  const extra=canManage&&addable.some(agent=>!agent.routines?.length)&&adding===null?<button type="button" className="link-btn" id="rt-add" onClick={()=>setAdding(addable.find(agent=>!agent.routines?.length)!.agent)}>{t('routineAdd')}</button>:undefined;

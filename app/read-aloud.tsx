@@ -130,7 +130,7 @@ export function ReadAloudButton({reply,at}:{reply:number,at:string}) {
  const on=reading?.conversation===where.conversation&&reading.reply===reply;
  const label=on?c('readAloudStopLabel'):c('readAloud');
  return <button type="button" className={`mact${on?' mact--label is-on':''}`} data-read-aloud={reply} aria-label={label} title={label}
-  onClick={()=>{ if(on) stopReading({said:c('readAloudStopped')}); else void readAloud(where,{reply,at,language,zone,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
+  onClick={()=>{ if(on) { stopReading({said:c('readAloudStopped')}); return; } listening?.(); void readAloud(where,{reply,at,language,zone,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
   <ShellIcon name={on?'stop':'speaker'}/>{on&&<span className="mact__t">{c('readAloudStop')}</span>}</button>;
 }
 /** Whether this reply is the one being read: its sender line says so, and the reply has its ring. */
@@ -200,11 +200,13 @@ function chooseSwitch(where:ReadAloudWhere,on:boolean,c:Text) {
  writeSwitch(where.person,on); set({said:c(on?'readRepliesAloudOnSaid':'readRepliesAloudOffSaid')});
 }
 
-// While the person dictates, no new reply is read: the microphone would hear the Agent's voice and write it into the
-// message. A reply that lands meanwhile stays for Read aloud. Starting to dictate stops a reading (the composer's onStart).
-let listening=false;
-/** The composer says when its microphone records and when it stops. */
-export function dictating(on:boolean) { listening=on; }
+// The microphone and a reading never overlap, or it would hear the Agent's voice and write it into the message. While
+// the person dictates, no new reply is read by the switch (it stays for Read aloud); pressing Read aloud finishes the
+// recording first, its words kept; starting to dictate stops a reading (the composer's onStart).
+let listening:(()=>void)|null=null;
+/** The composer says while its microphone records, with how to finish the recording keeping its words, and `null` once
+ * it stops. */
+export function dictating(finish:(()=>void)|null) { listening=finish; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
 export function ReadRepliesSwitch({close}:{close:()=>void}) {
  const where=useReadAloudPlace(); const c=useText(); const {on}=useReadRepliesAloud();

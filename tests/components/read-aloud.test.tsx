@@ -203,12 +203,17 @@ test('while the person dictates, a new reply is not read, so the microphone neve
  const second = { ...asked, id: 3, turn: 't2' };
  const next = { id: 4, author: 'agent' as const, author_name: 'Mira', body: 'Done: the shops are in.', created_at: at, turn: 't2' };
  const thread = await render(turns([asked, reply, second], true));
- dictating(true);
+ let finished = 0;
+ dictating(() => { finished++; dictating(null); });
  try {
   await thread.rerender(turns([asked, reply, second, next], false));
   await expect.element(thread.getByRole('button', { name: 'Read aloud' }).last()).toBeVisible();
   expect(asks, 'nothing is read while the microphone records').toHaveLength(0);
- } finally { dictating(false); }
+  // Pressing Read aloud while it records finishes the recording first (its words kept), then reads.
+  await thread.getByRole('button', { name: 'Read aloud' }).last().click();
+  await expect.poll(() => asks.map(ask => ask.reply)).toEqual([4]);
+  expect(finished).toBe(1);
+ } finally { dictating(null); }
  await thread.unmount();
 });
 
