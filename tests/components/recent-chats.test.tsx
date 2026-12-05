@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('@/app/conversation-archive', () => ({ useConversationArchive: () => ({ archive: vi.fn(), confirm: null }) }));
 vi.mock('@/app/conversation-rename', () => ({ useConversationRename: () => ({ rename: vi.fn(), dialog: null }) }));
+vi.mock('@/app/conversation-archive-actions', () => ({ markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 
 const drawn = (company: string, chats: { id: string, title: string, at: string }[] | null, person = 'p-1') => <LanguageProvider language="en"><SidebarSearchProvider>
  <RecentChats person={person} slug="rs" company={company} chats={chats} lead="Lead"/>

@@ -8,6 +8,7 @@ import { opensPage, pageShown } from '@/lib/page-fade';
 import { chatSections, placeOf, useShellPlace } from './shell-place';
 import { usePageBeingOpened } from '@/lib/page-opening';
 import { sections } from '@/lib/navigation';
+import { useUnreadCount } from './unread-count';
 
 const narrowQuery='(max-width: 767px)';
 const subscribe=(notify:()=>void)=>{const media=window.matchMedia(narrowQuery);media.addEventListener('change',notify);return ()=>media.removeEventListener('change',notify);};
@@ -95,6 +96,8 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
 export function PageFrame({title,breadcrumb,children}:{title:string,breadcrumb?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const {open,setOpen,covered,menu,opening}=useContext(DrawerContext);
+ // Unread Conversations show on the closed drawer's button (#1479): a dot, and the count in its name.
+ const unread=useUnreadCount();
  const pathname=usePathname();
  const content=useRef<HTMLDivElement>(null);
  // A new page fades in, as the reference's setView replays its view's fadeIn (app/shell.css .app-content.view-enter).
@@ -115,7 +118,7 @@ export function PageFrame({title,breadcrumb,children}:{title:string,breadcrumb?:
  const loading=opening===null?null:loadingTitle(opening,t);
  return <>
   <header className="topbar h-(--sz-60px) shrink-0 flex items-center gap-2 border-b border-border px-4 md:px-6">
-   <button ref={menu} type="button" className="mobile-menu circle-btn md:hidden" aria-label={t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/></button>
+   <button ref={menu} type="button" className="mobile-menu circle-btn md:hidden" aria-label={unread?t('openMenuUnread',unread):t('openMenu')} aria-controls="sidebar" aria-expanded={open} onClick={()=>setOpen(true)}><ShellIcon name="menu"/>{!!unread&&<span className="mobile-menu__dot" aria-hidden="true"/>}</button>
    <div className="contents" inert={covered}>{loading!==null?<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{loading}</h1></div>
     :breadcrumb??<div className="heading m-0 min-w-0"><h1 className="text-sm font-medium uppercase tracking-wide">{title}</h1></div>}</div>
   </header>

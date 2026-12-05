@@ -1,24 +1,36 @@
 'use client';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import Link from '@/lib/link';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { localeFor } from '@/lib/i18n.mjs';
-import { groupRecents, matchChats } from '@/lib/sidebar.mjs';
+import { groupRecents, matchChats, recentDay } from '@/lib/sidebar.mjs';
+import { ShellIcon } from '@/components/shell-icon';
+import { toast } from './toast';
+import { markConversations } from './conversation-archive-actions';
+import { publishUnread, UnreadTitle } from './unread-count';
 import { useSidebarQuery } from './sidebar-search';
 import { MoreMenu } from './more-menu';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 
-type Chat={id:string,title:string,at:string};
+type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean};
 const subscribe=()=>()=>{};
-const labels={today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
+const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
+// A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
+// sidebar's poll, asked again after each change, brings the next list, which holds it.
+type Marked={pinned?:boolean,unread?:boolean,over:Chat[]|null};
 
 // The person's own Conversations in this company, by their newest message (#673), grouped by its local day (so the groups render after mount,
 // in the browser's time zone, never the server's), narrowed by the sidebar's search. Each row's menu archives it (#674;
 // design-reference-card: .thread-row, .thread-more) and renames it (#881); an archived one leaves the list, which holds
 // current ones only.
+// Pinned and unread (#1479; design-reference-conversation/7-conversations-list.html): a pinned one sits in Pinned above the
+// days; an unread one has its title in semibold and the accent dot, and the head counts them with "Mark all as read". The
+// row's menu pins and unpins it and marks it read or unread, each with Undo. The open Conversation is never unread:
+// opening it reads it, a reply that lands while it is open is read as the poll sees it, and leaving it reads it once more,
+// so only what arrives after the reader left marks it.
 // A page whose read of them failed passes null (#776): the list shown last for this Company in this tab stays. The Shell is
 // drawn again by a refresh, so the list is kept here, outside its components, and in the browser only: the server
 // never draws a list from shared state, which could be another reader's. Keyed by the reader and the Company: another
@@ -37,27 +49,72 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const {t,language}=useI18n();
  const shownKey=`${person}:${company}`;
  if(read&&inBrowser) shownLast.set(shownKey,read);
- const chats=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
+ const listed=read??(inBrowser?shownLast.get(shownKey):undefined)??null;
+ const [marked,setMarked]=useState<Record<string,Marked>>({});
+ const over=read??null;
+ // The list shown when a change lands: a mark is made over it, and drawn while it is the one shown.
+ const shownNow=useRef(over);
+ useEffect(()=>{ shownNow.current=over; },[over]);
+ const mark=useCallback((ids:string[],change:Omit<Marked,'over'>)=>setMarked(was=>{ const now=shownNow.current; return {...was,...Object.fromEntries(ids.map(id=>[id,{...(was[id]?.over===now?was[id]:{}),...change,over:now}]))}; }),[]);
+ const chats=listed&&listed.map(chat=>{ const held=marked[chat.id]?.over===over?marked[chat.id]:undefined; return {...chat,pinned:held?.pinned??!!chat.pinned,unread:chat.id!==current&&(held?.unread??!!chat.unread)}; });
+ const unread=chats?chats.filter(chat=>chat.unread):[];
+ useEffect(()=>{ publishUnread(unread.length); },[unread.length]);
+ // Opening a Conversation reads it, and leaving it reads it again: its own reply, landed while it was open, is read.
+ const opened=useRef<string|undefined>(undefined);
+ useEffect(()=>{
+  const left=opened.current; opened.current=current;
+  const ids=[...new Set([left,current].filter((id):id is string=>!!id))];
+  if(!ids.length||!company) return;
+  void markConversations(company,'read',ids,true).then(answer=>{ if(left&&left!==current&&answer?.state==='done'&&answer.done.includes(left)) mark([left],{unread:false}); },()=>null);
+ },[current,company,mark]);
+ // A reply that lands in the open Conversation is read as the poll sees it.
+ const openUnread=!!current&&!!read?.find(chat=>chat.id===current)?.unread;
+ useEffect(()=>{ if(openUnread&&current&&company) void markConversations(company,'read',[current],true).catch(()=>null); },[openUnread,current,company]);
  const {archive,confirm}=useConversationArchive(company);
  const {rename,dialog}=useConversationRename(company);
  const query=useSidebarQuery();
  const browser=useSyncExternalStore(subscribe,()=>true,()=>false);
+ // One change to the reader's own marks: drawn at once, written on their rows, then the poll is asked again. Undo puts
+ // back exactly the Conversations that changed.
+ const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
+  const answer=await markConversations(company,kind,ids,on).catch(()=>null);
+  if(answer?.state!=='done') { toast(t('conversationMarkFailed'),{icon:'x'}); return null; }
+  mark(answer.done,kind==='pin'?{pinned:on}:{unread:!on}); refresh?.();
+  return answer.done;
+ };
+ const undo=(ids:string[],kind:'pin'|'read',on:boolean)=>({label:t('boardUndo'),run:()=>{ void change(ids,kind,on); }});
+ const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
+ const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
+ const readAll=async()=>{ const done=await change(unread.map(chat=>chat.id),'read',true); if(done) toast(t('conversationsMarkedReadToast',done.length),{icon:'readAll',action:undo(done,'read',false)}); };
  if(!chats) return <p className="sb-empty">{t('sidebarNotRead')}</p>;
  const shown=matchChats(chats,query);
  if(!chats.length) return <p className="sb-empty">{t('noChatsYet',lead)}</p>;
- if(!shown.length) return <p className="sb-empty">{t('shellNoChatsMatch',query.trim())}</p>;
- if(!browser) return <>{confirm}{dialog}</>;
+ const head=<div className="lhead">
+  <h2 className="lhead__t" id="lbl-conversations">{t('conversations')}</h2>
+  {!!unread.length&&<span className="lcount" title={t('conversationsUnread',unread.length)}><span className="sb-unread--dot" aria-hidden="true"/><span aria-hidden="true">{unread.length}</span><span className="sr-only">{t('conversationsUnread',unread.length)}</span></span>}
+  <span className="od-fill"/>
+  {!!unread.length&&<button type="button" className="link-btn" aria-label={t('conversationsMarkAllReadNamed',unread.length)} onClick={()=>void readAll()}>{t('conversationsMarkAllRead')}</button>}
+ </div>;
+ if(!shown.length) return <>{head}<p className="sb-empty">{t('shellNoChatsMatch',query.trim())}</p></>;
+ if(!browser) return <>{head}{confirm}{dialog}</>;
  const now=new Date();
- // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that.
- const time=(value:string,day:string)=>new Date(value).toLocaleString(localeFor(language),day==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'});
- return <>{groupRecents(shown,now).map(group=><div key={group.day} className="thread-group">
-  <h2 className="sb-label" id={`lbl-day-${group.day}`}>{t(labels[group.day])}</h2>
-  <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=><li key={chat.id} className="thread-row">
-   <Link className="sb-item thread-item" href={`/c/${slug}/conversations/${chat.id}`} aria-current={chat.id===current?'true':undefined} title={chat.title}>
+ // As the reference writes it: "9:00 ص" today and yesterday, the day and month before that. A pinned one is timed by
+ // its own day.
+ const time=(value:string,day:string)=>{ const shownDay=day==='pinned'?recentDay(value,now):day; return new Date(value).toLocaleString(localeFor(language),shownDay==='earlier'?{day:'numeric',month:'short'}:{hour:'numeric',minute:'2-digit'}); };
+ return <>{head}<UnreadTitle/>{groupRecents(shown,now).map(group=><div key={group.day} className={`thread-group${group.day==='pinned'?' thread-group--pin':''}`}>
+  <h2 className="sb-label" id={`lbl-day-${group.day}`}>{group.day==='pinned'&&<ShellIcon name="pin"/>}{t(labels[group.day])}</h2>
+  <ul aria-labelledby={`lbl-day-${group.day}`}>{group.items.map(chat=>{ const here=chat.id===current; return <li key={chat.id} className="thread-row">
+   <Link className={`sb-item thread-item${chat.unread?' is-unread':''}`} href={`/c/${slug}/conversations/${chat.id}`} aria-current={here?'true':undefined} title={chat.title}>
     <span className="od-truncate" dir="auto">{chat.title}</span><time className="thread-item__time" dateTime={chat.at}>{time(chat.at,group.day)}</time>
+    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
    </Link>
    <MoreMenu label={t('conversationMoreOf',chat.title)} look="thread-more" className="more-menu thread-menu"
-    items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([{id:chat.id,title:chat.title}])}]}/>
-  </li>)}</ul>
+    items={[
+     chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
+     chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}
+      :{key:'unread',icon:'unread',label:t('conversationMarkUnread'),note:t(here?'conversationMarkUnreadHere':'conversationMarkUnreadNote'),off:here,run:()=>void readOne(chat,false)},
+     {key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename({id:chat.id,title:chat.title})},
+     {key:'archive',icon:'archive',label:t('conversationArchive'),apart:true,run:()=>void archive([{id:chat.id,title:chat.title}])}]}/>
+  </li>; })}</ul>
  </div>)}{confirm}{dialog}</>;
 }

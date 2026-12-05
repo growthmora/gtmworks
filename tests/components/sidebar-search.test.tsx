@@ -8,7 +8,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }));
-vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 
 const now = new Date().toISOString();
 const chats = [{ id: 'cv-1', title: 'Search check for June', at: now }, { id: 'cv-2', title: 'Weekly report', at: now }];

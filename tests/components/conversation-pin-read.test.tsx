@@ -1,0 +1,72 @@
+import { beforeEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import type { ComponentProps } from 'react';
+import RecentChats from '@/app/recent-chats';
+import { LanguageProvider } from '@/lib/i18n-client';
+import { markConversations } from '@/app/conversation-archive-actions';
+import { ToastHost } from '@/app/toast';
+
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/home' }));
+vi.mock('@/app/conversation-archive-actions', () => ({
+ archiveConversations: vi.fn(),
+ markConversations: vi.fn(async (_company: string, _mark: string, chats: string[]) => ({ state: 'done', done: chats })),
+}));
+
+const company = '10000000-0000-0000-0000-000000000001';
+const now = Date.now();
+const at = (minutes: number) => new Date(now - minutes * 60000).toISOString();
+const chats = [
+ { id: 'cv-new', title: 'Ad copy for the March sale', at: at(1), unread: true },
+ { id: 'cv-mid', title: 'Launch-week emails', at: at(5), unread: true },
+ { id: 'cv-old', title: 'Stockist outreach list', at: at(60 * 24 * 5), pinned: true },
+];
+const draw = (current?: string) => render(<LanguageProvider language="en"><RecentChats person="p-1" slug="rs-learning" company={company} chats={chats} current={current} lead="Lead"/><ToastHost/></LanguageProvider>);
+const mark = vi.mocked(markConversations);
+beforeEach(() => { mark.mockClear(); document.title = 'gtmworks'; });
+
+test('a pinned Conversation sits in Pinned above the days; an unread one has the dot, and the head and the title count them', async () => {
+ const screen = await draw();
+ const groups = [...document.querySelectorAll('.thread-group')].map(group => [group.querySelector('h2')?.textContent, [...group.querySelectorAll('a .od-truncate')].map(title => title.textContent)]);
+ expect(groups[0]).toEqual(['Pinned', ['Stockist outreach list']]);
+ await expect.element(screen.getByText('2 unread', { exact: true })).toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: 'Mark all 2 as read' })).toBeVisible();
+ expect(screen.getByRole('link', { name: /Ad copy/ }).element().className).toContain('is-unread');
+ await vi.waitFor(() => expect(document.title).toBe('(2) gtmworks'));
+});
+
+test('the open Conversation is never unread, its own menu cannot mark it unread, and opening it reads it', async () => {
+ const screen = await draw('cv-new');
+ await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();
+ expect(screen.getByRole('link', { name: /Ad copy/ }).element().className).not.toContain('is-unread');
+ await vi.waitFor(() => expect(mark).toHaveBeenCalledWith(company, 'read', ['cv-new'], true));
+ await screen.getByRole('button', { name: 'More: Ad copy for the March sale' }).click();
+ const here = screen.getByRole('menuitem', { name: /Mark as unread/ });
+ await expect.element(here).toHaveAttribute('aria-disabled', 'true');
+ expect(here.element().textContent).toContain('This is the Conversation you are in');
+});
+
+test('Pin, Mark as unread and Mark all as read change the list at once, each with Undo', async () => {
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'More: Launch-week emails' }).click();
+ await screen.getByRole('menuitem', { name: /^Pin/ }).click();
+ expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], true);
+ await vi.waitFor(() => expect([...document.querySelectorAll('.thread-group--pin a')].map(link => link.getAttribute('href'))).toEqual(['/c/rs-learning/conversations/cv-mid', '/c/rs-learning/conversations/cv-old']));
+ await expect.element(screen.getByText('Pinned', { exact: true }).last()).toBeInTheDocument();
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(mark).toHaveBeenLastCalledWith(company, 'pin', ['cv-mid'], false);
+
+ await screen.getByRole('button', { name: 'More: Stockist outreach list' }).click();
+ await screen.getByRole('menuitem', { name: /Mark as unread/ }).click();
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-old'], false);
+ await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
+
+ await screen.getByRole('button', { name: 'Mark all 3 as read' }).click();
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], true);
+ await expect.element(screen.getByText('3 marked as read')).toBeVisible();
+ await expect.element(screen.getByRole('button', { name: /Mark all/ })).not.toBeInTheDocument();
+ await vi.waitFor(() => expect(document.title).toBe('gtmworks'));
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(mark).toHaveBeenLastCalledWith(company, 'read', ['cv-new', 'cv-mid', 'cv-old'], false);
+ await expect.element(screen.getByText('3 unread', { exact: true })).toBeInTheDocument();
+});
