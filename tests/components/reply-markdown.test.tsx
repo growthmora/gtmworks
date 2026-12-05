@@ -164,3 +164,16 @@ test('a long reply that streamed with no step stays open when it lands, and one 
  const later = await render(transcript(talk([sent, reply(long)])));
  await expect.element(later.getByRole('button', { name: 'Expand message' })).toBeVisible();
 });
+
+// CodeRabbit on #1573: the next reply landing does not fold the one before it under its person.
+test('a reply kept open when it landed stays open when the next one lands', async () => {
+ const long = (word: string) => Array.from({ length: 30 }, (_, line) => `${word} ${line + 1}.`).join('\n');
+ const first = reply(long('First')), second = { ...reply(long('Second')), id: 4 }, again = { ...sent, id: 3, body: 'And the next?' };
+ const screen = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: first.body, working: true } }));
+ await screen.rerender(transcript(talk([sent, first])));
+ await expect.element(screen.getByRole('button', { name: 'Collapse message' })).toBeVisible();
+ await screen.rerender(transcript(talk([sent, first, again], { pending: true }), { live: { view: null, reply: second.body, working: true } }));
+ await screen.rerender(transcript(talk([sent, first, again, second])));
+ await expect.poll(() => screen.getByRole('button', { name: 'Collapse message' }).all().length).toBe(2);
+ expect(screen.getByRole('button', { name: 'Expand message' }).all()).toHaveLength(0);
+});

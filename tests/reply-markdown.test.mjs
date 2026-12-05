@@ -115,3 +115,22 @@ test('a reply full of marks left open is read in time', () => {
  // Quadratic reading took minutes here; a slow runner still reads it well within this.
  assert.ok(performance.now() - started < 5000);
 });
+
+// CodeRabbit on #1573.
+test('a code span closes on a run of its own length, past a longer run inside it', () => {
+ assert.deepEqual(parseReply('see `a `` b` done')[0].inline, [text('see '), { kind: 'code', text: 'a `` b' }, text(' done')]);
+});
+
+test('a shorter fence inside a longer code block is no heading baseline', () => {
+ const parts = parseReply('````\n```\n# example\n````\n\n## Result');
+ assert.deepEqual(parts.map(part => part.kind), ['code', 'heading']);
+ assert.equal(parts[1].level, 2);
+});
+
+test('an address followed by many closing brackets is read in time, and a balanced one keeps its own', () => {
+ const started = performance.now();
+ const [part] = parseReply(`https://example.com/x${')'.repeat(30000)}`);
+ assert.ok(performance.now() - started < 5000);
+ assert.equal(part.inline[0].href, 'https://example.com/x');
+ assert.equal(parseReply('see https://en.wikipedia.org/wiki/Foo_(bar).')[0].inline[1].href, 'https://en.wikipedia.org/wiki/Foo_(bar)');
+});

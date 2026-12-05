@@ -111,8 +111,11 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,chi
  const [long,setLong]=useState(false);
  // The person's own press wins; until then it follows `open`, so a reply that lands under its person after it was
  // first drawn opens then.
+ // Once opened that way it stays open when a later reply lands and takes `open` from it.
  const [pressed,setPressed]=useState<boolean|null>(null);
- const open=pressed??opened;
+ const [kept,setKept]=useState(opened);
+ if(opened&&!kept) setKept(true);
+ const open=pressed??kept;
  useLayoutEffect(()=>{
   const bubble=ref.current;
   if(!fold||!bubble) return;
