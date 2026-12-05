@@ -1,7 +1,7 @@
 -- The Plan board's first tables (#1368, spec #1365): boards, their lists, their Plan cards, and the activity, the record
 -- of every change people make (who, when, what, before and after), which a board's activity, a card's history,
 -- notifications and undo are read from. Made in gtmworks's database, in the schema gtmworks gives the Add-on
--- (supabase/migrations/20270612000000_plan_board_schema.sql), by the Add-on's own role; each is on supabase/register.json
+-- (supabase/migrations/20270613000000_plan_board_schema.sql), by the Add-on's own role; each is on supabase/register.json
 -- under the Add-on. A person is named by their id in gtmworks (plan_board.people): no name or account is kept here.
 --
 -- Every row carries its Company (ADR 0004), and the Company is kept apart twice: each query names the Company the gate
