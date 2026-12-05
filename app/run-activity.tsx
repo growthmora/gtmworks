@@ -12,6 +12,7 @@ import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, stepName, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
+import { AgentBubble } from '@/app/reply-markdown';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end
@@ -24,7 +25,12 @@ export type LiveRun=LiveView&{ended?:true};
 // next Run (a queued turn, or the next Agent a message called) that is not read yet; a Run still streaming is never
 // taken for over, whatever else the place draws meanwhile. Whether the live list is open is kept here, per Run, so a
 // read again of the same Run draws it as it was. Kept as state from the render before, as React keeps it.
-export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveRun|null,newest:Id|null}) {
+// A reply the person watched being written (`reply`, its words so far), steps or none, stays open once it lands, so it does
+// not fold away under them (#1474): `kept` names it.
+export function useLanding<Id>({working,live,newest,reply}:{working:boolean,live:LiveRun|null,newest:Id|null,reply?:string}) {
+ const [writing,setWriting]=useState(false); const [kept,setKept]=useState<Id|null>(null);
+ if(working&&!!reply&&!writing) setWriting(true);
+ if(!working&&writing) { setWriting(false); setKept(newest); }
  const [shown,setShown]=useState<string|null>(null); const [landed,setLanded]=useState<{id:Id|null,open:boolean}>({id:null,open:false});
  const [openRun,setOpenRun]=useState<string|null>(null);
  const [ended,setEnded]=useState<{run:string,newest:Id|null}|null>(null);
@@ -34,7 +40,7 @@ export function useLanding<Id>({working,live,newest}:{working:boolean,live:LiveR
  if((!working||over)&&shown!==null) { setShown(null); setLanded({id:newest,open:openRun===shown}); }
  const run=live?.run??null;
  return {view:over?null:live,open:run!==null&&openRun===run,toggled:(open:boolean)=>setOpenRun(open?run:null),
-  landed:(id:Id)=>landed.id!==null&&id===landed.id,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
+  landed:(id:Id)=>landed.id!==null&&id===landed.id,kept:(id:Id)=>kept!==null&&id===kept,opened:(id:Id)=>landed.id!==null&&id===landed.id&&landed.open};
 }
 
 // The line under the transcript while an Agent works: the live line, "Thinking" while no Run's view is drawn yet (#756).
@@ -75,7 +81,8 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,children}:{vie
  return <li className="turn turn--agent msg" data-author="agent" data-live>
   <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
   {!!view?.steps.length&&<StepsList steps={{list:view.steps,seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}/>}
-  {!!written&&<div className="bubble bubble--agent" dir="auto" data-writing>{written}</div>}
+  {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
+  {!!written&&<AgentBubble text={written} c={c} writing/>}
   {children}
  </li>;
 }

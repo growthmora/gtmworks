@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
-import { writeClipboard } from '@/app/settings-backup-copy';
+import { writeClipboard } from '@/lib/clipboard';
 
 // The row under a message (#1477; design-reference-conversation/6-acting-on-a-message.html, agentActs and userActs):
 // Copy, and "Copy full response" under a reply written in several parts. One row for a private Conversation and the

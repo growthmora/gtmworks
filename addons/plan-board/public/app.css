@@ -13,8 +13,6 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--pb-focus-ring);
 .boards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .boards a { display: block; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); text-decoration: none; font-weight: var(--pb-fw-medium); }
 .boards a:hover { background: var(--pb-hover); }
-.lists { display: flex; gap: var(--pb-space-md); overflow-x: auto; padding-block-end: var(--pb-space-sm); }
-.list { flex: 0 0 var(--pb-list-width); max-width: 85vw; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
 .empty { margin: 0; font-size: var(--pb-fs-sm); }
 .live { display: inline-block; margin: 0 0 var(--pb-space-md); padding: 2px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-full); font-size: var(--pb-fs-sm); }
 .live:empty { display: none; }
@@ -25,4 +23,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--pb-focus-ring);
 .shortcuts dd { margin: 0; }
 kbd { font: inherit; padding: 0 6px; border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
 button { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-md); cursor: pointer; }
-@media (max-width: 640px) { body { padding: var(--pb-space-md); } .list { flex-basis: 85vw; } }
+@media (max-width: 640px) { body { padding: var(--pb-space-md); } }
+.make { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); margin: 0 0 var(--pb-space-lg); }
+.make input { font: inherit; color: inherit; background: var(--pb-surface); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); padding: 4px var(--pb-space-sm); min-width: 0; flex: 1 1 200px; max-width: 360px; }
+.make input:focus-visible { outline: 2px solid var(--pb-focus-ring); outline-offset: 2px; }
+.error { flex-basis: 100%; margin: 0; color: var(--pb-danger); font-size: var(--pb-fs-sm); }

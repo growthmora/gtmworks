@@ -13,8 +13,8 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
 select ok(not public.agent_change_listed('setting','stt.language'),'the Company''s listening language is not a setting a proposal may name');
 select ok((select bool_and(public.agent_change_listed('setting',s)) from unnest(array['delegation.model','delegation.provider',
   'delegation.max_concurrent_children','delegation.reasoning_effort','delegation.max_spawn_depth','memory.memory_enabled',
-  'memory.memory_char_limit','memory.write_approval','skills.write_approval','display.personality','timezone',
-  'agent.reasoning_effort','tts.speed']) s),'every other listed setting stays listed');
+  'memory.memory_char_limit','display.personality','timezone',
+  'agent.reasoning_effort','tts.speed']) s),'every other listed setting stays listed (the write approvals left the list with #1483)');
 
 set local role service_role;
 select is(public.agent_propose_change('e8900000-0000-0000-0000-000000000003','run-1','call-1',null,'setting','stt.language','"ar"','I hear Arabic better.')->>'state','refused',

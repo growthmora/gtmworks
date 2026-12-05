@@ -156,10 +156,18 @@ services:
     build: addons/plan-board
     image: gtmworks-plan-board-local:1
     restart: unless-stopped
+    # Started only once an Administrator installs it from the Add-ons page (#1367): the updater runs `install.sh addon
+    # plan-board`, and every install, update and restore starts it again while the install has it.
+    profiles: [addons]
+    depends_on:
+      db:
+        condition: service_healthy
     # Not `:?`: compose reads this file for every command, and an install made before the key existed runs an update's
-    # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key.
+    # first checks before the installer adds it (complete_env). The Add-on itself refuses to start without the key. Its
+    # database role reaches its own schema alone (ADR 0045 item 2).
     environment:
       PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
+      PLAN_BOARD_DATABASE_URL: postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres
 volumes:
   database:
   database-config:

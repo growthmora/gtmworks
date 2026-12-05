@@ -20,7 +20,7 @@ import { toast } from './toast';
 // profile, so a change made on another screen shows here from the tab's next read. A write the Engine did not keep, or a
 // value it refused, puts the row back on the value before it and says why. Once a change is kept, the row offers to apply
 // that value to every Agent of the Company (#1213, ADR 0036 item 8): one act, through the Company-wide apply the default
-// model and the learning mode use (lib/company-apply.mjs), and nothing is kept. Each Agent's tab then reads its own
+// model uses (lib/company-apply.mjs), and nothing is kept. Each Agent's tab then reads its own
 // value from the Engine; an Agent the value was not written to is named, and applying again tries it again.
 type Read={state:string,categories:AdvancedCategory[]|null,leftOut:number|null};
 const url=(company:string,agent:string)=>`/api/agent-advanced-settings?${new URLSearchParams({company,agent})}`;

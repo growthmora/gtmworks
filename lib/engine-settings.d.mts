@@ -8,8 +8,6 @@ export type SettingsRead={state:'found',settings:ListedSetting[]}|{state:'refuse
 export type SettingWrite={state:'saved'|'unchanged',old:unknown,new:unknown}|{state:'invalid',problem:'type'|'choice'|'limit'|'shape'}|{state:'unknown'|'owned'|'held'|'installOnly'|'profileOnly'|'refused'|'unreachable'|'failed'|'mismatch',old?:unknown};
 export type AgentSettings={id:string,name:string,own:boolean,settings:ListedSetting[]|null};
 export const engineSettings:Readonly<EngineSetting[]>;
-export type LearningMode='auto'|'ask'|'mixed';
-export function learningModeOf(settings:{key:string,value:unknown}[]|null|undefined):LearningMode|null;
 export function engineOwnsSetting(key:unknown):boolean;
 export function settingPath(config:unknown,key:string):string[];
 export function settingsSchemaProblems(list:EngineSetting[],schema:{fields?:Record<string,{type?:string}>},defaults:Record<string,unknown>):string[];
@@ -19,7 +17,7 @@ export function writeSettings(connection:unknown,request:{pairs:[unknown,unknown
 export const refusedWriteStates:ReadonlySet<string>;
 export function checkSetting(connection:unknown,request:{setting:unknown,value:unknown,list?:EngineSetting[]}):Promise<{state:'ok',entry:EngineSetting&{described?:boolean}}|{state:string,problem?:string}>;
 export type ModelOption={provider:string,providerName:string,model:string};
-export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,learning:LearningMode|null,settings:ListedSetting[],fallback:{model:string|null}|null,sideJobs?:Record<string,string|null>|null};
+export type CompanyModelAgent={id:string,name:string,own:boolean,choosable:boolean,model:string|null,subagents:boolean,options:ModelOption[],effort:string|null,settings:ListedSetting[],fallback:{model:string|null}|null,sideJobs?:Record<string,string|null>|null};
 export type CompanyModels={default:{options:ModelOption[]},agents:CompanyModelAgent[],sideJobs?:{jobs:{job:string,name:string}[]}|null};
 export function withCompanySettings<T>(company:unknown,work:()=>Promise<T>):Promise<T>;
 export function readCompanyModels(db:SupabaseClient,request:{company:string,agent?:string|null,owner?:boolean}):Promise<{models:CompanyModels|null}>;
@@ -31,4 +29,3 @@ export type CompanySettingOutcome={state:'written',[key:string]:unknown}
  |{state:'notAllowed'|'unknown'|'held'|'installOnly'|'noEngine'|'shared'|'subagentsOff'|'agentUnknown'|'refused'|'unreachable'|'failed'|'mismatch'};
 export function changeCompanySetting(db:SupabaseClient,request:{company:string,agent?:string|null,setting:unknown,value:unknown,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;
 export function changeCompanySettings(db:SupabaseClient,request:{company:string,agent?:string|null,settings:Record<string,unknown>,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;
-export function changeLearningMode(db:SupabaseClient,request:{company:string,agent?:string|null,mode:unknown,list?:EngineSetting[],timing?:SaveTiming}):Promise<CompanySettingOutcome>;

@@ -47,6 +47,9 @@ engine_address="http://127.0.0.$((110 + lane)):8642"
 engine_sql=$(ENGINE_ADDRESS="$engine_address" ENGINE_KEY=test-only-key \
   WEBHOOK_ENCRYPTION_KEY="${WEBHOOK_ENCRYPTION_KEY:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}" node scripts/local-engine-sql.mjs)
 docker exec "supabase_db_$project" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -c "$engine_sql"
+# The Plan board Add-on's own role (#1367, ADR 0045 item 2) logs in with the local stack's fixed password, as an install's
+# installer gives it the install's own (scripts/install.sh); scripts/web.sh hands the Add-on the same.
+docker exec "supabase_db_$project" psql -X -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q -c "alter role plan_board login password 'plan-board-local'"
 # The seeded data as one script that puts it back: browser spec files start from it (tests/fresh-seed.ts, #69), so no
 # file sees what an earlier one left. Migration records and the realtime service's own tables are not data and stay.
 snapshot="$PWD/supabase/.temp/lanes/$lane/seed-data.sql"
@@ -58,8 +61,8 @@ echo "supabase_db_$project" > "$PWD/supabase/.temp/lanes/$lane/db-container"
 set session_replication_role = replica;
 do $$ begin
   execute (select 'truncate ' || string_agg(format('%I.%I', schemaname, tablename), ', ') || ' restart identity cascade'
-    from pg_tables where schemaname in ('public', 'auth', 'storage', 'vault')
-      and (schemaname, tablename) not in (('auth', 'schema_migrations'), ('storage', 'migrations')));
+    from pg_tables where schemaname in ('public', 'auth', 'storage', 'vault', 'plan_board')
+      and (schemaname, tablename) not in (('auth', 'schema_migrations'), ('storage', 'migrations'), ('plan_board', 'migrations')));
 end $$;
 SQL
   docker exec "supabase_db_$project" pg_dump -U supabase_admin -d postgres --data-only --disable-triggers \

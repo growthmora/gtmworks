@@ -21,17 +21,18 @@ const data: import('@/lib/company-skill-page.mjs').CompanySkillPage = {
  state: 'found',
  agent: { id: '3a000000-0000-0000-0000-000000000011', name: 'Lead', own: true },
  skill: 'weekly-recap',
- mode: 'auto',
  content: '---\nname: weekly-recap\ndescription: Writes the Friday recap.\n---\n\nSend the Friday recap to the team.',
 };
 const screen = (language: 'en' | 'ar' = 'en', value = data) => render(<LanguageProvider language={language}>
  <SkillPage t={i18n(language).t} slug="rs-learning" rtl={language === 'ar'} data={value}/>
 </LanguageProvider>);
 
-test('one column under Steps: the Skill\'s name, whose Skill it is with its learning mode, and the text line by line', async () => {
+test('one column under Steps: the Skill\'s name, whose Skill it is, and the text line by line', async () => {
  const page = await screen();
  await expect.element(page.getByRole('heading', { name: 'weekly-recap' })).toBeVisible();
- await expect.element(page.getByText('A skill of Lead · Learns on its own')).toBeVisible();
+ await expect.element(page.getByText('A skill of Lead', { exact: true })).toBeVisible();
+ // Every Agent learns by itself (#1483): no mode is named beside it.
+ expect(page.getByText(/Learns on its own|Asks first/).elements()).toEqual([]);
  await expect.element(page.getByRole('heading', { name: 'Steps' })).toBeVisible();
  const lines = [...document.querySelectorAll('.sk-col ol li')].map(line => line.textContent);
  expect(lines).toEqual(['---', 'name: weekly-recap', 'description: Writes the Friday recap.', '---', 'Send the Friday recap to the team.']);
@@ -57,10 +58,10 @@ test('Back returns to Learning and names the learned row the focus goes to', asy
  expect(sessionStorage.getItem('gw-return-focus')).toBe('ln-see-3a000000-0000-0000-0000-000000000011:weekly-recap');
 });
 
-test('Arabic draws the same one column with its own words, and a mode that cannot be read is left out', async () => {
- const page = await screen('ar', { ...data, mode: null });
+test('Arabic draws the same one column with its own words, and names no mode', async () => {
+ const page = await screen('ar');
  await expect.element(page.getByRole('heading', { name: 'weekly-recap' })).toBeVisible();
  await expect.element(page.getByText('مهارة عند Lead')).toBeVisible();
  await expect.element(page.getByRole('heading', { name: 'الخطوات' })).toBeVisible();
- expect(page.getByText(/يتعلّم لوحده/).elements()).toEqual([]);
+ expect(page.getByText(/يتعلّم لوحده|يستأذن الأول/).elements()).toEqual([]);
 });

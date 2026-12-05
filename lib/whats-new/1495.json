@@ -1,0 +1,6 @@
+{
+ "issue": 1495,
+ "date": "2026-12-05",
+ "en": { "title": "Filter and sort your conversations", "body": "All conversations now filters by status (running, waiting on you, idle) and by agent, shows current and archived ones together under Both, and sorts by last update, start or tokens used, and your browser remembers the order you chose." },
+ "ar": { "title": "فلتر محادثاتك ورتّبها", "body": "صفحة كل المحادثات بقت بتفلتر بالحالة (شغالة، مستنياك، فاضية) وبالوكيل، وبتعرض الحالية والمؤرشفة مع بعض في «الاتنين»، وبترتّب بآخر تحديث أو تاريخ البدء أو الرموز المستخدمة، والمتصفح بتاعك بيفتكر الترتيب اللي اخترته." }
+}
