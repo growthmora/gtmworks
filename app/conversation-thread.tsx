@@ -10,7 +10,9 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
-import { AgentBubble, Bubble } from '@/app/reply-markdown';
+import { Bubble } from '@/app/reply-markdown';
+import { AgentBubble } from '@/app/agent-reply';
+import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
@@ -147,6 +149,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // So does a message, a line or the card of an Agent Lead made (design-reference: msg-in, agentCardHTML's card-in):
  // what the Conversation held when it opened stays still, unless it was opened by the first message just sent into it.
  const drawn=arrivals(messages);
+ // Each artifact's version is counted across the Conversation (#1489): how many of each came in the Agent's earlier messages.
+ const artifacts=useMemo(()=>artifactsBefore(messages.map(message=>message.author==='agent'?message.body:'')),[messages]);
  const {rises}=useArrivals([...drawn,...madeArrivals(messages)],{fresh:useSentIntoNewChat(conversation.id)});
  // While the Agent works, the line under the transcript and the turn's steps follow its Run live (#646). The reply that
  // lands after live steps were drawn takes their place without rising in again, its list open if the live one was.
@@ -235,7 +239,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
-   {message.body&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)}/>}
+   {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, and Read aloud after them in a person's own Conversation (#1482). */}

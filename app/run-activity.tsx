@@ -12,7 +12,7 @@ import { useAgentState } from '@/app/sidebar-live';
 import { StepsList, stepName, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { LiveView } from '@/lib/live-steps.mjs';
 import { anyAgent, takeFileTags } from '@/lib/media-tags.mjs';
-import { AgentBubble } from '@/app/reply-markdown';
+import { AgentBubble } from '@/app/agent-reply';
 
 // The Run's view while the place it works in waits on it, null while there is none to draw: nothing works, or no Run has
 // reached the Engine yet, which the line reads as "Thinking" (#756). A view stays drawn once its Run's events end

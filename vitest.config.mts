@@ -14,7 +14,7 @@ export default defineConfig({
   // tsconfig keeps JSX for Next to compile; here Vite compiles it with React's automatic runtime.
   oxc: { jsx: { runtime: 'automatic' } },
   // Prebundled up front so Vite never reloads a running test to add it.
-  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react'] },
+  optimizeDeps: { include: ['react/jsx-dev-runtime', 'react-dom/client', 'vitest-browser-react', 'mermaid'] },
   // A client screen can load a server action (New's picked Agent, #769): Next replaces it with a reference, Vite follows
   // it to server code that imports `server-only`. Next's own empty stub lets the scan through, so it never gives up on
   // prebundling and reloads a running test.

@@ -1,0 +1,6 @@
+{
+ "issue": 1489,
+ "date": "2026-12-05",
+ "en": { "title": "Replies show pages, diagrams, videos and link previews", "body": "When an agent writes a page, an SVG or a file of code in its reply, it shows under the reply, ready to open, counting its lines while it is written. A page runs on its own, apart from gtmworks. Mermaid diagrams are drawn, and a page or a Markdown file the agent hands over is previewed in place. A video or a link from another site loads only after you choose Load, and this browser remembers your answer for that site." },
+ "ar": { "title": "الردود بقت بتعرض صفحات ورسومات وفيديوهات ومعاينات لينكات", "body": "لما الوكيل يكتب في رده صفحة أو صورة SVG أو ملف كود، بيبان تحت الرد وتقدر تفتحه، وبيعد سطوره وهو بيكتبه. الصفحة بتشتغل لوحدها بعيد عن gtmworks. رسومات Mermaid بتترسم، والصفحة أو ملف Markdown اللي الوكيل بيسلمهولك بيتعاين مكانه. الفيديو أو اللينك اللي جاي من موقع تاني مش بيتحمّل غير لما تختار حمّل، والمتصفح ده بيفتكر اختيارك للموقع ده." }
+}

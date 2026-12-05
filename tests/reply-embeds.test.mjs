@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseReply } from '../lib/reply-markdown.mjs';
+import { artifactsBefore, embedOf, pageDocument, previewKind, splitReply } from '../lib/reply-embeds.mjs';
+
+// #1489: a reply's cards are read from its Markdown: an artifact (a page, an SVG, or code named as a file), a Mermaid
+// diagram, and a video or a link alone on its line. Every other part stays in the words.
+const split = text => splitReply(parseReply(text));
+
+test('a page, an SVG and named code are artifacts; plain code stays in the words', () => {
+ const { words, cards } = split([
+  'Here is the plan.',
+  '```html',
+  '<!doctype html><title>Week 2 &amp; plan</title><p>Hi</p>',
+  '```',
+  '```svg',
+  '<svg xmlns="http://www.w3.org/2000/svg"><title>Logo</title></svg>',
+  '```',
+  '```python report.py',
+  'print("hi")',
+  'print("bye")',
+  '```',
+  '```ts title="plan.ts"',
+  'export {}',
+  '```',
+  '```',
+  'utm_source=instagram',
+  '```',
+ ].join('\n'));
+ assert.deepEqual(words.map(part => part.kind), ['paragraph', 'code']);
+ assert.deepEqual(cards.map(card => card.kind === 'artifact' && [card.type, card.name, card.title, card.lines]), [
+  ['page', '', 'Week 2 & plan', 1],
+  ['svg', '', 'Logo', 1],
+  ['code', 'report.py', '', 2],
+  ['code', 'plan.ts', '', 1],
+ ]);
+});
+
+test('a block still being written is open, and a finished one is not', () => {
+ const writing = split('Drafting:\n```html\n<p>one</p>\n<p>two</p>');
+ assert.equal(writing.cards[0].kind, 'artifact');
+ assert.equal(writing.cards[0].open, true);
+ assert.equal(writing.cards[0].lines, 2);
+ assert.equal(split('```html\n<p>one</p>\n```').cards[0].open, false);
+});
+
+test('a Mermaid block is a diagram', () => {
+ const { words, cards } = split('```mermaid\ngraph TD\n A-->B\n```');
+ assert.deepEqual(words, []);
+ assert.deepEqual(cards, [{ kind: 'diagram', text: 'graph TD\n A-->B', open: false }]);
+});
+
+test('a bare address alone on its line is a video or a link card; a link in a sentence or with words of its own stays a link', () => {
+ const { words, cards } = split([
+  'See https://example.com/a in the text.',
+  '',
+  'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  '',
+  '<https://video.example/reel.mp4>',
+  '',
+  '[The plan](https://example.com/plan)',
+  '',
+  'https://brewtrade.example/rtd-launch-week',
+ ].join('\n'));
+ assert.equal(words.length, 2);
+ assert.deepEqual(cards.map(card => card.kind === 'embed' && [card.type, card.host, card.play?.via ?? null, card.play?.src ?? null]), [
+  ['video', 'youtube.com', 'youtube', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'],
+  ['video', 'video.example', 'file', 'https://video.example/reel.mp4'],
+  ['link', 'brewtrade.example', null, null],
+ ]);
+});
+
+test('only a web address is an embed', () => {
+ assert.equal(embedOf('mailto:a@example.com'), null);
+ assert.equal(embedOf('javascript:alert(1)'), null);
+ assert.equal(embedOf('https://user:pw@example.com/'), null);
+ assert.equal(embedOf('https://vimeo.com/123456').play.src, 'https://player.vimeo.com/video/123456?dnt=1');
+ assert.equal(embedOf('https://youtu.be/dQw4w9WgXcQ').type, 'video');
+ assert.equal(embedOf('https://youtube.com/watch?v=bad').type, 'link');
+});
+
+test('an artifact is counted across the Conversation by its name, for its version', () => {
+ const plan = '```html plan.html\n<p>v</p>\n```';
+ const before = artifactsBefore([plan, 'words', `${plan}\n\n${plan}`, '```html plan.html\n<p>still']);
+ assert.deepEqual(before.map(seen => seen.get('plan.html') ?? 0), [0, 1, 1, 3]);
+});
+
+test("an Agent's page is given a policy before a word of it, that takes away every request", () => {
+ const page = pageDocument('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head></html>');
+ assert.match(page, /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*connect-src 'none';[^"]*form-action 'none'/);
+ assert.equal(page.match(/<!doctype/gi).length, 1);
+});
+
+test('a handed-over file previews by its kind', () => {
+ assert.deepEqual(['a.html', 'b.svg', 'c.md', 'd.csv', 'e.png', 'f.pdf'].map(previewKind), ['page', 'svg', 'markdown', 'text', null, null]);
+});

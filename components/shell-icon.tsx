@@ -98,6 +98,12 @@ const paths = {
  unread: <><path d="M13.5 5.5H4v14.5l5-4h11v-5"/><circle cx="18.5" cy="6" r="2.5"/></>,
  markRead: <><path d="M4 5.5h16v10.5H9l-5 4z"/><path d="M9 10.5l2 2 4-4"/></>,
  readAll: <><path d="M3 12.5l4 4 8.5-8.5"/><path d="M12.5 15.5l1 1 8-8.5"/></>,
+ // The cards a reply leaves (#1489; design-reference-conversation/5-reading-a-reply.html's set).
+ external: <><path d="M14 4.5h5.5V10"/><path d="M19.5 4.5L11 13"/><path d="M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/></>,
+ diagram: <><rect x="3.5" y="4" width="7" height="5" rx="1.5"/><rect x="13.5" y="15" width="7" height="5" rx="1.5"/><path d="M7 9v4.5a1.5 1.5 0 0 0 1.5 1.5h5"/></>,
+ video: <><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M10.5 9.5v5l4-2.5z"/></>,
+ globe: <><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></>,
+ page: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/><path d="M7 12.5h6M7 15.5h10"/></>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {
