@@ -21,7 +21,7 @@ export function MessageActions({text,parts,label,c,say,user=false,latest=false,o
  const [copied,setCopied]=useState<Copied>(null);
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const many=!user&&!!parts&&parts.length>1;
+ const many=!user&&!!parts?.length;
  const copy=async(which:'one'|'all')=>{
   const ok=await writeClipboard(which==='all'&&parts?parts.join('\n\n'):text);
   setCopied({which,ok});

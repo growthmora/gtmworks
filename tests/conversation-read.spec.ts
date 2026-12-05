@@ -145,13 +145,18 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
   {role:'assistant',content:'Up 12% then. Now the plan.',tool_calls:[call('call_2','web_search',{query:'teaser'})],timestamp:103},
   {role:'tool',tool_call_id:'call_2',tool_name:'web_search',content:'{"results":[]}',timestamp:104},
   replied(105,plan),
-  user(200,'And the budget?'),replied(201,'15,000 a month.')]);
+  user(200,'And the budget?'),replied(201,'15,000 a month.'),
+  // Words beside a step, then a reply that is a file alone: those words are still copied.
+  user(300,'Send the report'),
+  {role:'assistant',content:'Here is the report.',tool_calls:[call('call_3','web_search',{query:'report'})],timestamp:301},
+  {role:'tool',tool_call_id:'call_3',tool_name:'web_search',content:'{"results":[]}',timestamp:302},
+  replied(303,'MEDIA:/work/co-rs-learning/report.pdf')]);
  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  await open(page,conversation);
  const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
  const replies=page.locator('.msg[data-author=agent]');
- await expect(replies).toHaveCount(2);
+ await expect(replies).toHaveCount(3);
  const first=replies.first().getByRole('toolbar');
  await first.getByRole('button',{name:'Copy full response'}).click();
  await expect(first.getByRole('button',{name:'Full response copied'})).toBeVisible();
@@ -164,6 +169,8 @@ test('Copy takes the reply as written, and "Copy full response" every part of it
  await expect.poll(clipboard).toBe('15,000 a month.');
  await page.locator('.msg[data-author=person]').first().getByRole('button',{name:'Copy'}).click();
  await expect.poll(clipboard).toBe('Plan the *launch*');
+ await replies.nth(2).getByRole('button',{name:'Copy full response'}).click();
+ await expect.poll(clipboard).toBe('Here is the report.');
 });
 
 test('a newest page of only tool calls loads the messages before it, and a page with nothing to draw is passed over',async({page})=>{

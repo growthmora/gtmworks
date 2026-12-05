@@ -73,6 +73,12 @@ test('a reply whose last part is a file alone keeps "Copy full response" for the
  expect(row.getByRole('button', { name: /^Copy( the last part)?$/ }).elements()).toEqual([]);
 });
 
+test('one part of words before a reply that is a file alone is copied with "Copy full response"', async () => {
+ const screen = await transcript(talk([asked, { ...reply, body: '', parts: ['Here is the report.'] }]));
+ await screen.getByRole('toolbar', { name: /Mona’s/ }).getByRole('button', { name: 'Copy full response' }).click();
+ expect(copied).toEqual(['Here is the report.']);
+});
+
 test('a refused clipboard says "Not copied" and never claims success', async () => {
  refuse = true;
  const screen = await transcript(talk([asked, reply]));
