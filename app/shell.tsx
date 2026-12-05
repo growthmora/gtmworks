@@ -22,7 +22,8 @@ import FirstRunChoice, { FirstRunGate } from './first-run-choice';
 import AgentGrid from './agent-grid';
 import { chooseWorkMode } from './work-mode-actions';
 import NewChatKey from './new-chat-key';
-import { SidebarSearchProvider, SearchToggle, SearchBox } from './sidebar-search';
+import { CommandSearch, SearchBoxButton } from './command-search';
+import { searchBoxConversations } from './all-conversations-actions';
 import { Frame } from './frame';
 import { markOpen } from '@/lib/chat-open-timing';
 import { AppsSheetProvider, AppsButton } from './apps-sheet';
@@ -60,9 +61,10 @@ type Company = {id:string,slug:string,name:string};
 // Which entry, Agent and Conversation are open follows the page shown under it (app/shell-place). `personId` is
 // the signed-in person, for whom an Agent Lead made at their request is marked new until they open it (#13).
 // `approvalCount` may still be on its way (app/approvals-count.tsx).
+// `role` is the Role's name as shown, `memberRole` the Role itself (lib/member-roles.mjs), for the search box.
 // `manage` and `canWrite` are what the reader's Role lets them do (lib/company-reader): who can write a chat gets "N" for a
 // new one (app/new-chat-key); only the Owner gets the "New agent" tile (#1012).
-export default async function Shell({company,companies,personId,personName,role,owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>}) { const {t,theme,language}=await getI18n();
+export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
  const [[agents,states],chats,workMode,looks,team]=await sidebarReads(id);
@@ -73,18 +75,17 @@ export default async function Shell({company,companies,personId,personName,role,
  const lead=(agents.find(agent=>agent.is_default)??agents[0])?.id;
  const chatAgents=Object.fromEntries((chats||[]).flatMap(chat=>chat.agent?[[chat.id,chat.agent]]:[]));
  const account=<><AccountMenu slug={slug} company={company?.id} personId={personId} canManage={manage} owner={owner} alone={workMode==='alone'} personName={personName} role={role} theme={theme} companyName={company?.name} settingsHref={slug?`/c/${slug}/settings`:undefined} voiceHref={slug&&(owner||canWrite)?`/c/${slug}/settings?section=your-voice`:undefined}/><ThemeToggle theme={theme}/></>;
- const sidebar=<SidebarSearchProvider>
+ const sidebar=<>
   <div className="sb-top">
    <div className="ws">
     <svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
     {company?<Switcher companies={companies} slug={company.slug}/>:<bdi className="ws__name">gtm<span>works</span></bdi>}
    </div>
    {slug&&<div className="sb-icons">
-    <SearchToggle/>
+    <SearchBoxButton/>
     <Link className="circle-btn" href={`/c/${slug}/chat`} aria-label={t('newChat')} title={t('newChat')}><ShellIcon name="compose"/></Link>
    </div>}
   </div>
-  {slug&&<SearchBox/>}
   {slug&&writer&&<NewChatKey href={`/c/${slug}/chat`}/>}
   <nav className="sb-scroll nav" aria-label={t('navigation')}>{slug&&<>
    <div className="sb-nav">{shellNav.map(([path,label,icon])=><div key={path} className="sb-row">
@@ -120,14 +121,17 @@ export default async function Shell({company,companies,personId,personName,role,
   {/* Update now (#443): the update an Owner asked for, and how it ended, read by the browser so the page waits for nothing. */}
   {owner&&<InstallUpdate/>}
   <div className="sb-foot sidebar-bottom">{company?<><UpdateReady company={company.id} person={personId} owner={owner}/><AppsButton/>{account}</>:account}</div>
- </SidebarSearchProvider>;
+ </>;
  // First run's one question (#9): while the Company has no answer, its Owner is asked before anything else, over an
  // inert workspace.
  const asking=!!company?.id&&owner&&workMode===null;
  const mark=<svg className="ws__mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--gw-accent)"/><path d="M21.5 11.5a7 7 0 1 0 1 7.5h-6.5" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
  const main=agents.find(agent=>agent.is_default);
  const question=asking&&company?<FirstRunChoice slug={company.slug} company={company.id} companyName={company.name} personName={personName} lead={main?{id:main.id,name:main.name}:null} mark={mark} brand={<>gtm<span>works</span></>} finish={chooseWorkMode}/>:null;
- const frame=<Frame sidebar={sidebar}>{children}</Frame>;
+ // The one search box (#1476): Ctrl K or the sidebar's search button, over any page of the Company; what it offers is
+ // the reader's Role's (lib/command-search.mjs).
+ const search=company?.id?<CommandSearch slug={company.slug} company={company.id} person={personId} role={memberRole} writer={writer} agents={agents.map(agent=>({id:agent.id,name:agent.name,main:!!agent.is_default}))} conversations={searchBoxConversations}/>:null;
+ const frame=<><Frame sidebar={sidebar}>{children}</Frame>{search}</>;
  // The apps sheet sits around the whole frame, so the sidebar, the account menu and every composer's "+" open it (#202).
  const framed=company?.id?<AppsSheetProvider company={company.id} person={personId} owner={owner} rtl={language==='ar'}>{frame}</AppsSheetProvider>:frame;
  const shown=<FirstRunGate question={question}>{framed}</FirstRunGate>;
