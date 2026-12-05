@@ -1,19 +1,17 @@
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { reservedPorts } from '../tests/lane.mjs';
+import { stackPortRange } from '../tests/lane.mjs';
 
-// What a CI job needs from its GitHub-hosted runner (#225).
-//   reserved-ports   the range every lane's stack binds, for net.ipv4.ip_local_reserved_ports
-//   holders          what holds a port in that range: sockets (`ss`, with their processes where sudo allows) and the
-//                    containers that publish one (#1621). A stack that does not start prints it (scripts/local-db.sh),
-//                    and so does a job once it has reserved the range: the reservation stops the kernel handing a port
-//                    in it out from then on, and names nothing that held one before.
+// What holds a port in the range every lane's stack binds (tests/lane.mjs): its sockets (`ss`, with their processes where
+// sudo allows) and the containers that publish one (#1621). A stack that does not start prints it (scripts/local-db.sh),
+// so a port taken again names its holder in the job's log.
+//   node scripts/ci-runner.mjs holders
 
 /**
  * The lines of `ss -Htanpu` and of `docker ps -a --format '{{.Names}} {{.Ports}}'` that hold a port in the range; null is
  * a listing whose command did not run.
  */
-export function portHolders({ sockets, containers }, range = reservedPorts) {
+export function portHolders({ sockets, containers }, range = stackPortRange) {
  const [low, high] = range.split('-').map(Number);
  const inside = (first, last = first) => first <= high && last >= low;
  // A socket's own address is its fifth column, the port after its last colon.
@@ -38,14 +36,13 @@ const output = (command, args) => {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
  const command = process.argv.slice(2).join(' ');
- if (command === 'reserved-ports') console.log(reservedPorts);
- else if (command === 'holders') {
+ if (command === 'holders') {
   // Another user's process is named only to root; sudo is asked never to prompt.
   const sockets = output('sudo', ['-n', 'ss', '-Htanpu']) ?? output('ss', ['-Htanpu']);
   const containers = output('docker', ['ps', '-a', '--format', '{{.Names}} {{.Ports}}']);
   process.stdout.write(portHolders({ sockets, containers }));
  } else {
-  console.error('usage: node scripts/ci-runner.mjs reserved-ports|holders');
+  console.error('usage: node scripts/ci-runner.mjs holders');
   process.exitCode = 2;
  }
 }
