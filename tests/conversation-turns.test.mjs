@@ -398,15 +398,15 @@ test('a branch is a new session with the messages up to the reply; its own Turn 
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'REPLY the first reply'}); await ended(conversation);
  await sendTurn({conversation,text:'REPLY the second reply'}); await ended(conversation,2);
- const key=randomUUID();
+ const person=randomUUID(), branch=randomUUID();
  // Up to the first reply: the person's message and the reply, the two rows a person reads.
- const branched=await branchTurns({conversation,count:2,name:'First · branch',key});
+ const branched=await branchTurns({conversation,person,branch,count:2,name:'First · branch'});
  assert.equal(branched.state,'branched');
  assert.notEqual(branched.session,session);
  const copied=fake.settings.sessions.get(branched.session);
  assert.deepEqual(copied.messages.map(row=>`${row.role} ${row.content}`),['user REPLY the first reply','assistant the first reply']);
  assert.equal(copied.parent_session_id,session);
- assert.equal((await branchTurns({conversation,count:2,name:'First · branch',key})).session,branched.session,'the same key answers the same branch');
+ assert.equal((await branchTurns({conversation,person,branch,count:2,name:'First · branch'})).session,branched.session,'the same branch asked again is the same');
  // The branch's own Conversation takes its Turn on its own session; the original's holds none of it.
  const child=randomUUID();
  assert.equal((await openTurns(connection,{conversation:child,session:branched.session})).made,false);
@@ -415,9 +415,26 @@ test('a branch is a new session with the messages up to the reply; its own Turn 
  assert.equal(fake.settings.sessions.get(branched.session).messages.at(-1).content,'only in the branch');
 });
 
+// The fake Engine answers a key asked again with its branch whatever session asks (the widest the Engine could key them):
+// the same branch id from another Conversation, or from another person, is still a branch of its own (#1678).
+test('the same branch id asked of another Conversation or by another person never answers the first branch',async()=>{
+ const person=randomUUID(), branch=randomUUID();
+ const sessions=[];
+ for(const asker of [person,person,randomUUID()]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await sendTurn({conversation,text:'REPLY a reply'}); await ended(conversation);
+  const made=await branchTurns({conversation,person:asker,branch,count:2});
+  assert.equal(made.state,'branched');
+  assert.equal(fake.settings.sessions.get(made.session).parent_session_id,session,'the branch is of the Conversation that asked');
+  sessions.push(made.session);
+ }
+ assert.equal(new Set(sessions).size,3);
+});
+
 test('a branch of a Conversation not open, or with nothing to carry, makes nothing',async()=>{
- assert.equal((await branchTurns({conversation:randomUUID(),count:1,key:randomUUID()})).state,'notOpen');
+ assert.equal((await branchTurns({conversation:randomUUID(),person:randomUUID(),branch:randomUUID(),count:1})).state,'notOpen');
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
- assert.equal((await branchTurns({conversation,count:1,key:randomUUID()})).state,'empty');
+ assert.equal((await branchTurns({conversation,person:randomUUID(),branch:randomUUID(),count:1})).state,'empty');
 });
