@@ -121,6 +121,28 @@ test('the Agent\'s own reaction to the person\'s message shows with its face and
  await expect(sent.getByRole('button',{name:'React',exact:true})).toHaveCount(0);
 });
 
+test('a choice sent twice keeps it, and only the Agent\'s reply takes one',async({page})=>{
+ test.setTimeout(120000);
+ const {conversation,reply}=await answered(page);
+ const react=(row:number,reaction:string|null)=>page.evaluate(async body=>{
+  const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return {status:response.status,body:await response.json()};
+ },{company,conversation,intent:'react',row,reaction});
+ const row=replyRow(conversation).id;
+ // A request sent again, or by another tab, names the reaction wanted: the Engine's own takes the same emoji off, so it
+ // is not sent twice.
+ expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
+ expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
+ expect(held(replyRow(conversation))).toEqual(['user 👍']);
+ await page.reload();
+ await expect(reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'})).toBeVisible({timeout:20000});
+ // The person's own message, though its row is the session's, takes none; nor does a row the session does not have.
+ const person=rowsOf(conversation).find(each=>each.role==='user')!;
+ expect((await react(person.id,'good')).status).toBe(404);
+ expect(held(person)).toEqual([]);
+ expect((await react(row+1000,'good')).status).toBe(404);
+});
+
 test('another Member cannot react in someone else\'s Conversation',async({page,browser})=>{
  test.setTimeout(120000);
  const {conversation}=await answered(page);

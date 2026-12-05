@@ -3,14 +3,16 @@ import type { supabase } from './supabase';
 import { agentEngine } from './engine/handle.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
 import { emojiOf, rowReactions, type Reaction } from './message-reactions.mjs';
+import { isReplyRow } from './conversation-messages';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
+type SessionMessage=Parameters<typeof isReplyRow>[0];
 type Refused={error:string,status:number};
 // A person's reaction on their Agent's reply in their private Conversation (#1492; design-reference-conversation/NOTES.md,
 // "Reactions"): one of the six, or none to take theirs off. The page names the Conversation, the Engine's row of the reply
 // and the reaction; gtmworks checks the person may write in the Company (conversation_can_write: an active Member, not a
-// Viewer) and that the Conversation is theirs (its row is read with their session, which only its person reads), then
-// the socket holder writes it with the Engine's own `message.react` on the Conversation's session, which keeps it on that
+// Viewer), that the Conversation is theirs (its row is read with their session, which only its person reads) and that
+// the row is its Agent's reply, then the socket holder writes it with the Engine's own `message.react` on the Conversation's session, which keeps it on that
 // row (docs/engine-probes/message-reactions.md). The Engine refuses a row that is not that session's, so no page reacts
 // on another person's messages. gtmworks stores nothing of it, and it starts no Turn: the Agent hears of it at the start
 // of its next one. Only a Company whose Turns run on the Engine's socket takes one; the session is opened there, never
@@ -24,12 +26,28 @@ export async function reactToReply(db:Database,{company,conversation,row,reactio
  const target=await agentEngine(db,{company,agent:found.agent_id});
  if(target.state==='missing') return {error:'conversationNotFound',status:404};
  if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
- const opened=await target.engine.turns.open({conversation,session:found.hermes_session_id,make:false});
+ // The row is a reply the person reads: the Engine keeps a reaction on any row of the session, its person's own message
+ // and a tool step too.
+ const session=found.hermes_session_id;
+ const reply=await target.engine.sessions.find(session,(each:SessionMessage)=>isReplyRow(each,row,target.engine.profile));
+ if(reply.state==='missing'||reply.state==='refused') return {error:'conversationNotFound',status:404};
+ if(reply.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ // A choice is the reaction the person wants on the row, not a press: the Engine's own takes the same emoji off again
+ // (Tapback), so a choice the row already holds, from another tab or a request sent twice, is not sent.
+ const held=rowReactions(reply.message?.display_metadata)?.mine??null;
+ if(held===reaction) return {mine:held,agent:null};
+ const opened=await target.engine.turns.open({conversation,session,make:false});
  if(opened.state==='missing') return {error:'conversationNotFound',status:404};
  if(opened.state!=='open') return {error:'conversationEngineNotReached',status:502};
- const done=await target.engine.turns.react({conversation,row,emoji:reaction?emojiOf(reaction):null});
+ const react=async()=>{
+  const done=await target.engine.turns.react({conversation,row,emoji:reaction?emojiOf(reaction):null});
+  return done.state==='reacted'?{state:done.state,mine:rowReactions({reactions:done.reactions})?.mine??null}:{state:done.state,mine:null};
+ };
+ let done=await react();
+ // A reaction written between the read and the write (another tab) is taken off by the same emoji: written once more.
+ if(done.state==='reacted'&&reaction&&done.mine!==reaction) done=await react();
  if(done.state==='missing') return {error:'conversationNotFound',status:404};
  if(done.state!=='reacted') return {error:'conversationEngineNotReached',status:502};
  // An Agent reacts only to the person's message, so none is drawn under its reply (conversation-messages.ts, reactionOn).
- return {mine:rowReactions({reactions:done.reactions})?.mine??null,agent:null};
+ return {mine:done.mine,agent:null};
 }

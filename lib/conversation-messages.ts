@@ -114,6 +114,9 @@ const reactionOn=(message:SessionMessage|undefined,whose:'reply'|'person'):{reac
 };
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
 const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };
+// The row of a reply a person reads and may react to (#1492): an Agent's message with words or a file, on the Engine's row
+// `row`. A person's own message, a tool call or a step is no such row, though the Engine would keep a reaction on it.
+export const isReplyRow=(message:SessionMessage|undefined,row:number,profile:string)=>message?.role==='assistant'&&rowOf(message)===row&&!toolTurn(message)&&hasReply(message,profile);
 // A Conversation's file (#880) is told by the message it is in and its place there: `i<message>-<n>` a person's n-th
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
