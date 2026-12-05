@@ -882,7 +882,8 @@
     function toggleLabel(card, label) {
       const on = card.labels.includes(label.id);
       card.labels = on ? card.labels.filter(one => one !== label.id) : board.labels.filter(one => one.id === label.id || card.labels.includes(one.id)).map(one => one.id);
-      return saveCard(card, on ? `/labels/${label.id}` : '/labels', on ? 'DELETE' : 'POST', on ? undefined : { label: label.id });
+      // A label just made has its own id only once the board has saved it: the id is read when the write's turn comes.
+      return saveCard(card, () => on ? `/labels/${label.id}` : '/labels', on ? 'DELETE' : 'POST', on ? undefined : () => ({ label: label.id }));
     }
     /** Space joins the card or leaves it: the open card, else the card front with focus or under the pointer. */
     let hovered = null;

@@ -755,6 +755,33 @@ test('a label made on an open card while a member change is still on its way sta
  } finally { await context.close(); }
 });
 
+test('a label taken off an open card before the board has saved it is taken off by the id the board gives it (#1372)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Unsaved label'})).body.id;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+  await call(page.request,'POST',`lists/${list}/cards`,{name:'Brief'});
+  // The new label's making is held back until it is taken off the card again.
+  let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; });
+  await context.route('**/plan/addon/api/boards/*/labels',async route=>{ if(route.request().method()==='POST') await held; await route.continue(); });
+  const card=(await call(page.request,'GET',`boards/${board}`)).body.lists[0].cards[0].id;
+  await page.goto(`${frame}/c/${card}`);
+  const dialog=inside(page).getByRole('dialog',{name:'Brief'});
+  await dialog.getByRole('button',{name:en.labels,exact:true}).click();
+  await dialog.getByRole('button',{name:en.createLabel}).click();
+  await dialog.getByRole('textbox',{name:en.labelTitle,exact:true}).fill('Urgent');
+  await dialog.getByRole('button',{name:en.create,exact:true}).click();
+  await dialog.getByRole('checkbox',{name:'Urgent'}).uncheck();
+  const takenOff=page.waitForResponse(response=>/\/cards\/[^/]+\/labels\/[^/]+$/.test(response.url())&&response.request().method()==='DELETE');
+  open();
+  expect((await takenOff).ok()).toBe(true);
+  const saved=(await call(page.request,'GET',`boards/${board}`)).body;
+  expect(saved.labels.map((one:{name:string})=>one.name)).toContain('Urgent');
+  expect(saved.lists[0].cards[0].labels).toEqual([]);
+ } finally { await context.close(); }
+});
+
 test('a Dates or Move form being filled in on an open card is kept when an earlier change is refused and the board read again (#1372)',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1280,height:900});
