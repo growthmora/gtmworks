@@ -182,8 +182,7 @@
 @media (prefers-reduced-motion: reduce) { .gw :is(.kept, .tobot, .psheet[open], .rail__card) { animation: none; } .gw .turn[data-flash] .bubble { animation: none; } }
 
 /* Branch into a new Conversation (#1491), ported from the approved design (design-reference-conversation/
-   6-acting-on-a-message.html: .more-menu under a reply, the sheet it opens as on a phone, the branch note, .bnote and the
-   confirm, .dlg). */
+   6-acting-on-a-message.html: .more-menu under a reply, the sheet it opens as on a phone, the branch note and .bnote). */
 .gw .mact-more { position: relative; display: inline-flex; }
 .gw .mact-more .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); bottom: auto; width: 304px; max-width: calc(100vw - 32px); }
 .gw .turn--note { align-items: center; }
@@ -195,37 +194,18 @@
 .gw .bnote > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-3); }
 .gw .bnote .link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; margin-inline-start: -2px; border-radius: var(--gw-r-xs); color: var(--gw-text-1); text-decoration: none; }
 @media (hover: hover) { .gw :is(.turn-note, .bnote) .link-btn:hover { background: var(--gw-bg-hover); } }
-/* the confirm before a branch is made: the product's native dialog, in the reference's look */
-.gw.dlg {
-  display: grid; gap: 16px; width: min(440px, calc(100vw - 48px)); margin: auto; padding: 20px; border-radius: var(--gw-r-lg); background: var(--gw-bg-pane);
-  border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-modal); color: var(--gw-text-1); font-family: var(--gw-font);
-}
-.gw.dlg:not([open]) { display: none; }
-.gw.dlg[open] { animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
-.gw.dlg::backdrop { background: var(--gw-bg-scrim); }
-.gw.dlg .dlg__h { display: flex; align-items: center; gap: 12px; }
-.gw.dlg .tile { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
-.gw.dlg .tile .gw-icon { width: 16px; height: 16px; }
-.gw.dlg .dlg__t { margin: 0; font-size: var(--gw-fs-base); line-height: 1.4; font-weight: var(--gw-fw-semibold); letter-spacing: normal; color: var(--gw-text-1); }
-.gw.dlg .dlg__b { display: grid; gap: 10px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
-.gw.dlg .dlg__b p { margin: 0; }
-.gw.dlg .dlg__list { display: grid; gap: 6px; margin: 0; padding: 10px 12px; list-style: none; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle); border: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
-.gw.dlg .dlg__list li { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
-.gw.dlg .dlg__list li > .gw-icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gw-text-2); }
-.gw.dlg .dlg__b .dlg__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw.dlg .dlg__b .dlg__m[role="alert"] { color: var(--gw-danger-text); }
-.gw.dlg .dlg__acts { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.gw.dlg .sbtn--primary { border-color: transparent; background: var(--gw-primary); color: var(--gw-on-primary); }
-.gw.dlg .sbtn--primary:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); }
-@media (hover: hover) { .gw.dlg .sbtn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
-/* On a phone ⋯ opens a sheet from the bottom, and the confirm is a sheet with two 44px buttons. */
+/* the confirm before a branch is made, in the archive confirmation's dialog (app/archive-confirm.css): its list of what the
+   new Conversation starts with */
+.gw.modal.branch-dlg .modal__body { display: grid; gap: 10px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw.modal.branch-dlg .branch-dlg__list { display: grid; gap: 6px; margin: 0; padding: 10px 12px; list-style: none; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle); border: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
+.gw.modal.branch-dlg .branch-dlg__list li { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+.gw.modal.branch-dlg .branch-dlg__list li > .gw-icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gw-text-2); }
+.gw.modal.branch-dlg .branch-dlg__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw.modal.branch-dlg .branch-dlg__m[role="alert"] { color: var(--gw-danger-text); }
+/* On a phone ⋯ opens a sheet from the bottom. */
 @media (max-width: 767px) {
   .gw .mact-more .more-menu__pop { position: fixed; z-index: 70; inset: auto 0 0; top: auto; width: auto; max-width: none; padding: 8px 8px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: var(--gw-r-lg) var(--gw-r-lg) 0 0; box-shadow: var(--gw-shadow-modal); }
   .gw .mact-more .menu__item { min-height: 56px; }
-  .gw.dlg { width: 100%; max-width: none; margin: auto 0 0; padding: 20px 16px 24px; border: 0; border-radius: var(--gw-r-lg) var(--gw-r-lg) 0 0; }
-  .gw.dlg .dlg__acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gw.dlg .dlg__acts .sbtn { height: 44px; }
   .gw :is(.bnote, .turn-note) .link-btn { min-height: 44px; }
   .gw .turn--note .turn-note { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--gw-r-lg); }
 }
-@media (prefers-reduced-motion: reduce) { .gw.dlg[open] { animation: none; } }

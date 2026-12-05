@@ -5,6 +5,7 @@ import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mj
 import { idOf, pageMessages, textOf } from './conversation-messages';
 import { listedSessions } from './conversation-list';
 import { turnsOnSocket } from './conversation-start.mjs';
+import { isAsked } from './conversations';
 import { conversationTitle } from './conversation-title.mjs';
 import { getI18n } from './i18n-server';
 import conversationEn from './messages/conversation.en.json';
@@ -70,7 +71,7 @@ export async function branchConversation(db:Database,{company,person,conversatio
  if(read.state!=='found') return refused(read.state==='missing'?'conversationNotFound':'conversationHermesFailed',read.state==='missing'?404:502);
  if(read.messages.length>=readMost) return refused('conversationBranchFailed',409);
  const shown=pageMessages(read.messages,[],[],found.agent_name,engine.profile,true).find(message=>message.id===reply);
- if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()) return refused('conversationNotFound',404);
+ if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()||isAsked(shown)) return refused('conversationNotFound',404);
  const at=read.messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=read.messages.slice(0,at+1).filter(carried).length;
  if(at<0||!count) return refused('conversationNotFound',404);

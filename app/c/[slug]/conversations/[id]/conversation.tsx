@@ -551,6 +551,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
  const [branchAsked,setBranchAsked]=useState<ReturnType<typeof askedOf>|null>(null);
+ // One new Conversation's id for each reply, kept while the page is open: a confirm opened again after an answer was
+ // lost names the same branch, so the Engine makes no second one.
+ const branchIds=useRef(new Map<number,string>());
+ const branchIdOf=(reply:number)=>{ const held=branchIds.current.get(reply)??crypto.randomUUID(); branchIds.current.set(reply,held); return held; };
  const engine=useEnginePage(company,conversation.id,()=>void branches.read());
  // A Run's end reads the session again; the messages sent before it then leave the drawn list, as the session holds them.
  // A Run's end reads the session again; a sent message leaves the drawn list only once a read holds it (below).
@@ -862,7 +866,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined}}
-   branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(shown.messages,reply,!engine.hasMore))}}/>}
+   branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(shown.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}

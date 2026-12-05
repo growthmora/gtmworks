@@ -9,6 +9,7 @@ import { useConversationText } from '@/app/conversation-thread';
 import { clockOf, useZone } from '@/app/agent-made';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationBranches } from '@/lib/conversation-branch';
+import './archive-confirm.css';
 
 // Branch into a new Conversation (#1491; design-reference-conversation/6-acting-on-a-message.html: morePop, branchDlg,
 // doBranch, the branch note and .bnote). The Conversation's page reads where it parts from its person's other
@@ -18,13 +19,16 @@ export type Branching={lines:ConversationBranches|null,ask:(reply:ConversationMe
 const empty:ConversationBranches={may:false,from:null,branches:[]};
 export function useConversationBranches(company:string,conversation:string) {
  const [lines,setLines]=useState<ConversationBranches|null>(null);
+ // Read once each time the Conversation opens (it reads every branch's session): a read that failed is asked again.
+ const asked=useRef(false);
  const read=async()=>{
+  if(asked.current) return; asked.current=true;
   try {
    const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`,{cache:'no-store'});
-   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return; }
+   if(!response.ok) { asked.current=false; await response.arrayBuffer().catch(()=>{}); return; }
    const body=await response.json() as Partial<ConversationBranches>;
    setLines({...empty,...body,may:body.may===true});
-  } catch { /* The last lines read stay. */ }
+  } catch { asked.current=false; }
  };
  return {lines,read};
 }
@@ -32,13 +36,14 @@ export function useConversationBranches(company:string,conversation:string) {
 type Asked={reply:ConversationMessage,branch:string,count:number|null,files:string[]};
 // What the confirm says the new Conversation starts with: the messages drawn up to the reply (their number only when the
 // whole Conversation is drawn) and the files its Agent wrote in them.
-export function branchAsked(messages:readonly ConversationMessage[],reply:ConversationMessage,whole:boolean):Asked {
+export function branchAsked(messages:readonly ConversationMessage[],reply:ConversationMessage,whole:boolean,branch:string):Asked {
  const upTo=messages.slice(0,messages.indexOf(reply)+1).filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim());
  const files=[...new Set(upTo.flatMap(message=>message.author==='agent'?(message.files??[]).flatMap(file=>file.name&&!('image' in file&&file.image)?[file.name]:[]):[]))];
- return {reply,branch:crypto.randomUUID(),count:whole?upTo.length:null,files};
+ return {reply,branch,count:whole?upTo.length:null,files};
 }
 
-/** The confirm before a branch is made (design: branchDlg): what the new Conversation starts with, that this one stays
+/** The confirm before a branch is made (design: branchDlg), in the product's one dialog (DESIGN.md, Dialog: the archive
+ * confirmation's `.gw.modal.cf-dlg`): what the new Conversation starts with, that this one stays
  * as it is, and Branch, which has the keyboard first. Cancel, Escape or a press outside makes nothing. The same press
  * asked again names the same branch, so it never makes a second one. */
 export function BranchConfirm({company,slug,conversation,asked,agent,close}:{company:string,slug:string,conversation:string,asked:Asked,agent:string,close:()=>void}) {
@@ -61,24 +66,26 @@ export function BranchConfirm({company,slug,conversation,asked,agent,close}:{com
   refreshList?.();
   router.push(`/c/${slug}/conversations/${asked.branch}`);
  };
- return <dialog ref={box} className="gw dlg" aria-labelledby="branch-title" aria-describedby="branch-body"
+ return <dialog ref={box} className="gw modal modal--sm cf-dlg branch-dlg" aria-labelledby="branch-title" aria-describedby="branch-body"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
   onCancel={event=>{ if(busy) event.preventDefault(); }}
   onClose={close}>
-  <div className="dlg__h"><span className="tile" aria-hidden="true"><ShellIcon name="branch"/></span><h2 className="dlg__t" id="branch-title">{own('conversationBranchAsk')}</h2></div>
-   <div className="dlg__b" id="branch-body"><p>{own('conversationBranchBody',agent)}</p>
-    <ul className="dlg__list">
+  <div className="modal__inner">
+   <header className="modal__head"><div className="modal__titles"><h2 className="modal__title" id="branch-title">{own('conversationBranchAsk')}</h2></div></header>
+   <div className="modal__body" id="branch-body"><p>{own('conversationBranchBody',agent)}</p>
+    <ul className="branch-dlg__list">
      <li><ShellIcon name="chat"/><span>{asked.count===1?own('conversationBranchOneMessage',agent,at):asked.count===null?own('conversationBranchAllMessages',agent,at):own('conversationBranchMessages',asked.count,agent,at)}</span></li>
      {asked.files.map(file=><li key={file}><ShellIcon name="file"/><span>{own('conversationBranchFile',file,agent)}</span></li>)}
     </ul>
-    <p className="dlg__m">{own('conversationBranchStays')}</p>
-    {failed&&<p className="dlg__m" role="alert" data-outcome="failed">{t(failed)}</p>}
+    <p className="branch-dlg__m">{own('conversationBranchStays')}</p>
+    {failed&&<p className="branch-dlg__m" role="alert" data-outcome="failed">{t(failed)}</p>}
    </div>
-   <div className="dlg__acts">
-    <button type="button" className="sbtn sbtn--quiet" disabled={busy} onClick={()=>box.current?.close()}>{own('conversationBranchCancel')}</button>
-    <button type="button" ref={branchButton} className="sbtn sbtn--primary" aria-busy={busy||undefined} disabled={busy} onClick={()=>void go()}>{own('conversationBranchGo')}</button>
-   </div>
+   <footer className="modal__foot modal__foot--end">
+    <button type="button" className="btn btn--secondary" disabled={busy} onClick={()=>box.current?.close()}>{own('conversationBranchCancel')}</button>
+    <button type="button" ref={branchButton} className="btn btn--primary" aria-busy={busy||undefined} disabled={busy} onClick={()=>void go()}>{own('conversationBranchGo')}</button>
+   </footer>
+  </div>
  </dialog>;
 }
 
