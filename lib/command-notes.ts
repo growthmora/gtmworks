@@ -20,8 +20,9 @@ export function useCommandNotes(conversation:string):readonly CommandNote[] {
  return useSyncExternalStore(listener=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; },()=>notes.get(conversation)??none,()=>none);
 }
 
-// The person's own use of each command and Skill in this browser, for "Most used" at the top of "/" (design-reference:
-// Most used). A preference of theirs, kept where their draft is; one that cannot be read or written is no count.
+// The person's own use of each command in this browser, for "Most used" at the top of "/" (design-reference:
+// Most used) for the built-in commands, which the Engine does not count; a Skill's use is the Engine's own count
+// (commands.catalog). A preference of theirs, kept where their draft is; one that cannot be read or written is no count.
 const usesKey=(person:string)=>`gtmworks:commands-used:${person}`;
 export function commandUses(person:string):Record<string,number> {
  try { const kept=JSON.parse(localStorage.getItem(usesKey(person))??'{}'); return kept&&typeof kept==='object'?kept as Record<string,number>:{}; } catch { return {}; }

@@ -108,7 +108,7 @@ type Command={command:string,label:string,agent?:string};
 // The Engine's commands and the Agent's Skills a private Conversation's "/" offers (#1490): read from gtmworks each time
 // the list opens (`SlashSource`), already filtered by the person's Role, so a Skill added to the Agent is there with no
 // restart and nothing the person may not run reaches the page. Each name begins with "/".
-type SlashEntry={name:string,description:string};
+type SlashEntry={name:string,description:string,usage?:number};
 export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
 export type SlashSource={read:()=>Promise<SlashList|null>};
 // What a send answers beyond a refusal's key (#1490): a command the person's Role does not allow (`blocked`, the line
@@ -131,8 +131,10 @@ function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{t
  const own=new Set(commands.map(item=>item.command));
  const engineCommands=token.type==='/'&&engine&&atStart?engine.list.commands.filter(entry=>!own.has(entry.name)&&starts(entry)).map(entry=>({...entry,skill:false})):[];
  const skills=token.type==='/'&&engine?engine.list.skills.filter(starts).map(entry=>({...entry,skill:true})):[];
- const uses=engine?.uses??{};
- const used=token.type==='/'&&!token.q?[...engineCommands,...skills].filter(entry=>(uses[entry.name]??0)>0).sort((one,other)=>uses[other.name]-uses[one.name]).slice(0,3):[];
+ // A Skill's use is the Engine's own count (commands.catalog's `usage`); a built-in command's, which the Engine does not
+ // count, is the person's own in this browser.
+ const uses=engine?.uses??{}; const count=(entry:SlashEntry&{skill:boolean})=>entry.skill?entry.usage??0:uses[entry.name]??0;
+ const used=token.type==='/'&&!token.q?[...engineCommands,...skills].filter(entry=>count(entry)>0).sort((one,other)=>count(other)-count(one)).slice(0,3):[];
  const entry=(kind:'used'|'commands'|'skills')=>(each:SlashEntry&{skill:boolean})=>({kind,insert:each.skill?'':`${each.name} `,entry:each,q:token.q});
  return [
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
@@ -464,6 +466,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
   }
   if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
+  // Backspace at the very start of the words takes the Skill's chip out (design-reference-conversation/NOTES.md).
+  if(event.key==='Backspace'&&chips.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); setChips([]); if(blocked) setBlocked(null); return; }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
    event.preventDefault(); recall(event.key==='ArrowUp'); return;
@@ -523,7 +527,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const failure=typeof answered==='string'?answered:null;
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
   if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
-  if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList&&[...slashList.commands,...slashList.skills].some(entry=>entry.name===name)) countCommandUse(place.person,name); }
+  if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
   if(answered&&typeof answered==='object'&&'fill' in answered) { heldAfter.current=''; setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.

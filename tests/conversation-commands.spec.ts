@@ -66,6 +66,12 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  await box(page).press('Enter');
  await expect(page.locator('.boxchips .rchip')).toHaveText('/launch-report');
  await expect(box(page)).toHaveValue('');
+ // Backspace at the start of the words takes the chip out; picking the Skill again puts it back.
+ await box(page).press('Backspace');
+ await expect(page.locator('.boxchips')).toHaveCount(0);
+ await box(page).fill('/laun');
+ await box(page).press('Enter');
+ await expect(page.locator('.boxchips .rchip')).toHaveText('/launch-report');
  await box(page).fill('for March');
  await box(page).press('Enter');
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText(/The launch report is written\./,{timeout:20000});
@@ -81,7 +87,7 @@ test('a Contributor gets only what their Role allows, picks a Skill from "/" and
  fake.settings.skills.get(profile)!.set('brand-voice-check',skill('brand-voice-check','Check copy against the brand voice','REPLY Checked.'));
  await box(page).fill('/');
  await expect(shown.getByRole('option',{name:/\/brand-voice-check/})).toBeVisible({timeout:20000});
- // The Skill just run is the person's most used, first while nothing is typed after "/".
+ // The Skill just run is the most used, by the Engine's own count of its use, first while nothing is typed after "/".
  await expect(shown.locator('.menu__label').first()).toHaveText('Most used');
  // Nothing starts with the letters: the list says so, and Enter sends the words as they are.
  await box(page).fill('/zzz');

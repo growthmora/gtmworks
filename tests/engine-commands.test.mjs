@@ -89,6 +89,8 @@ test('an alias is checked as its command, and a command the file has no Role for
  assert.deepEqual(typedCommand('owner','/newthing',later),{kind:'refused',name:'/newthing',who:'hidden'});
  // A Role the file names for a command the socket does not offer (the gateway's /pause) is not run either.
  assert.deepEqual(typedCommand('owner','/pause',catalogue),{kind:'refused',name:'/pause',who:'hidden'});
+ // One refused for everyone that the socket does not offer (the gateway's /restart) still says nobody runs it here.
+ assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
 });
 
 test('words that start with a slash and name no command are sent as words', () => {
