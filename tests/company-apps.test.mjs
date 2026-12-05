@@ -1134,7 +1134,8 @@ test('a Company\'s app tests reach its Engine one at a time, from two tabs at on
   }
   const someone=sessions(fake,{person:member,isOwner:false,signIns:[],agents:[leadRow]});
   const elsewhere=sessions(otherFake,{person:member,isOwner:false,signIns:[],agents:[otherLead]});
-  const expected={klaviyo:'connected',apollo:'connected','meta-ads':'attention'};
+  // meta-ads holds no token: it waits for its first sign-in (#1362).
+  const expected={klaviyo:'connected',apollo:'connected','meta-ads':'waiting'};
   const tab=()=>keys.map(app=>withDriver(DRIVER,driverAt(fake),()=>testCompanyApp(someone.db,{company,app})));
   const tested=[...tab(),...tab()];
   const otherTested=withDriver(DRIVER,driverAt(otherFake),()=>testCompanyApp(elsewhere.db,{company:other,app:'klaviyo'}));

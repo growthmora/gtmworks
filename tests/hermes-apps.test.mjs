@@ -832,8 +832,8 @@ test('one Engine’s app tests reach it one after another, whatever profile they
   await new Promise(resolve=>setTimeout(resolve,50));
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`],'the next test waits while the first is with the Engine');
   release();
-  assert.equal((await first).state,'attention');
-  assert.equal((await second).state,'connected','the working app answers once the failing one has');
+  assert.equal((await first).state,'waiting','no token yet: it waits for its first sign-in (#1362)');
+  assert.equal((await second).state,'connected','the working app answers once the first has');
   assert.equal((await third).state,'connected');
   assert.deepEqual(tests(),[`meta-ads@${target.profile}`,`alltrails@${target.profile}`,`alltrails@${agent.profile}`],'in the order they were asked');
  } finally { release(); await fake.close(); await other.fake.close(); }
