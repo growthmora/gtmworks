@@ -259,3 +259,38 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally { await Promise.all([one.context.close(),other.context.close()]); }
  });
 }
+
+test('a person typing a list\'s new name or a Plan card keeps what they type while others\' changes arrive, and sees them all once done',async({browser})=>{
+ const one=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const {board,lists,card}=await boardWith(one.page.request,'Typing',['Ideas','Doing']);
+  await other.page.goto(`${frame}/b/${board}`);
+  const theirs=inside(other.page);
+  await expect(theirs.locator('#live')).toHaveText(en.live);
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas',['One']],['Doing',[]]]);
+  // Typing a Plan card: others' changes are put on the board around the composer, which keeps its words and its caret.
+  await listOf(theirs,'Doing').getByRole('button',{name:`+ ${en.addCard}`}).click();
+  const composer=listOf(theirs,'Doing').getByRole('textbox',{name:en.cardName});
+  await composer.pressSequentially('Half a tit');
+  await call(one.page.request,'POST',`lists/${lists.Ideas}/cards`,{name:'Two'});
+  await expect.poll(()=>cardNames(theirs,'Ideas'),{timeout:second}).toEqual(['One','Two']);
+  await expect(composer).toBeFocused();
+  await composer.pressSequentially('le');
+  await expect(composer).toHaveValue('Half a title');
+  await composer.press('Escape');
+  // Renaming a list: what arrives meanwhile waits until the name is saved, then the board holds both.
+  await theirs.getByRole('button',{name:fill(en.renameList,'Ideas')}).click();
+  const name=theirs.getByRole('textbox',{name:en.listName});
+  await name.fill('Ideas for');
+  await call(one.page.request,'PATCH',`cards/${card}`,{list:lists.Doing,position:2**47});
+  await call(one.page.request,'PATCH',`lists/${lists.Doing}`,{name:'Doing now'});
+  await other.page.waitForTimeout(300);
+  await expect(name).toBeFocused();
+  await name.pressSequentially(' May');
+  await expect(name).toHaveValue('Ideas for May');
+  await name.press('Enter');
+  await expect.poll(()=>shown(theirs)).toEqual([['Ideas for May',['Two']],['Doing now',['One']]]);
+  await expect.poll(()=>held(one.page.request,board)).toEqual([['Ideas for May',['Two']],['Doing now',['One']]]);
+ } finally { await Promise.all([one.context.close(),other.context.close()]); }
+});

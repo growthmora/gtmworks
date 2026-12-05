@@ -17,9 +17,9 @@ import { Refused } from './refused.mjs';
 //
 // Every change reaches everyone on its board as it happens (#1369): once its transaction has committed, so once it is
 // written and in the activity, the store hands its activity entry to whoever watches the board (`watch`), in the order
-// the board's changes were made. A board's changes are made one at a time (each locks the board first), so their entries'
-// ids rise in the order they were committed, and a page that read the board up to one entry (`contents`'s `lastChange`)
-// takes every later one from the socket and misses none.
+// the board's changes were made. A board's changes are made one at a time (each locks the board first, and is sent in
+// the order it locked it), so their entries' ids rise in the order they are sent, and a page that read the board up to
+// one entry (`contents`'s `lastChange`) takes every later one from the socket and misses none.
 const here=dirname(fileURLToPath(import.meta.url));
 const migrationsAt=join(here,'migrations');
 
@@ -63,8 +63,13 @@ const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); }
  */
 /** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},board:string}} Entry */
 /**
- * A connection inside a transaction: its rows for a query, and the changes it made, sent once it has committed.
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[]}} Connection
+ * A transaction's place in the line of a board's changes, taken when it locks the board: its changes are sent once it
+ * has committed and every transaction that locked the board before it is done. @typedef {{changes:Change[],done:boolean}} Turn
+ */
+/**
+ * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, and its turn
+ * on each board it locked.
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>}} Connection
  */
 
 /** An activity entry's columns, as the board's activity and its socket read them. */
@@ -108,6 +113,15 @@ async function spread(db,kind,owner) {
   from (select id,row_number() over (${order}) as n from ${table} where ${column}=$1 and ${open}) s where t.id=s.id
   returning t.id,t.position`,[owner,origin,step]);
 }
+/**
+ * The neighbours spread out after a change (spread), told with that change to everyone on the board.
+ * @param {Connection} db @param {Change} change @param {keyof typeof ordered} kind @param {string} owner
+ */
+async function spreadAfter(db,change,kind,owner) {
+ const spreadOut=await spread(db,kind,owner);
+ if(spreadOut) change.spreadOut=spreadOut;
+ return spreadOut;
+}
 /** @param {{id:string,name:string,made_at:Date}} row @returns {Board} */
 const boardOf=row=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString()});
 
@@ -119,10 +133,31 @@ export function boardStore(url) {
  /** Who watches each board's changes, by the board's id. @type {Map<string,Set<(change:Change)=>void>>} */
  const watchers=new Map();
  /** A committed change, handed to everyone watching its board. @param {Change} change */
- const send=change=>{
+ const broadcast=change=>{
   for(const watcher of watchers.get(change.entry.board)??[]) {
    try { watcher(change); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
   }
+ };
+ /**
+  * Each board's line of transactions, in the order they locked it. A board's changes are made one at a time, but two
+  * commits answered on two connections can reach this process in either order: the line sends each transaction's
+  * changes only once every one before it is done, so they go out in the order they were made.
+  * @type {Map<string,Turn[]>}
+  */
+ const lines=new Map();
+ /** @param {string} board */
+ const takeTurn=board=>{
+  const turn={changes:[],done:false};
+  const line=lines.get(board)??[];
+  lines.set(board,line);
+  line.push(turn);
+  return turn;
+ };
+ /** @param {string} board */
+ const sendInTurn=board=>{
+  const line=lines.get(board)??[];
+  while(line[0]?.done) for(const change of /** @type {Turn} */(line.shift()).changes) broadcast(change);
+  if(!line.length) lines.delete(board);
  };
  /**
   * A transaction in a Company: the database lets it reach that Company's rows alone (the policies of the Add-on's
@@ -134,20 +169,31 @@ export function boardStore(url) {
   const client=await pool.connect();
   /** @type {Change[]} */
   const changes=[];
+  /** @type {Map<string,Turn>} */
+  const turns=new Map();
+  let committed=false;
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns});
    await client.query('commit');
-   for(const change of changes) send(change);
+   committed=true;
    return done;
   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
-  finally { client.release(); }
+  finally {
+   client.release();
+   // A change is sent once its transaction has committed, never before; one that rolled back sends nothing, and its
+   // turn lets the next go.
+   if(committed) for(const change of changes) { const turn=turns.get(change.entry.board); if(turn) turn.changes.push(change); else broadcast(change); }
+   for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
+  }
  };
  /** The board, locked for the change, when it is the Company's. @param {Connection} db @param {Asker} by @param {string} id */
  const lockedBoard=async(db,by,id)=>{
   const [board]=await db.query('select id from plan_board.boards where id=$1 and company_id=$2 for update',[idOf(id),by.company]);
   if(!board) throw notFound();
+  // Its place in the board's line is taken once it holds the board, so the line is in the order the board was locked.
+  if(!db.turns.has(board.id)) db.turns.set(board.id,takeTurn(board.id));
   return board.id;
  };
  /** A list of a board of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
@@ -252,8 +298,7 @@ export function boardStore(url) {
     if(position!==list.position) {
      await db.query('update plan_board.lists set position=$2 where id=$1',[list.id,position]);
      const change=await recordActivity(db,by,{...about,kind:'list.moved',before:{position:list.position},after:{position}});
-     spreadOut=await spread(db,'lists',list.board);
-     if(spreadOut) change.spreadOut=spreadOut;
+     spreadOut=await spreadAfter(db,change,'lists',list.board);
     }
    } else {
     if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
@@ -281,9 +326,8 @@ export function boardStore(url) {
    const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
    const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,by.person]);
    const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position}});
-   const spreadOut=await spread(db,'cards',list.id);
+   const spreadOut=await spreadAfter(db,change,'cards',list.id);
    if(!spreadOut) return card;
-   change.spreadOut=spreadOut;
    const [made]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
    return {...made,spreadOut};
   }),
@@ -321,8 +365,7 @@ export function boardStore(url) {
    if(target!==card.list||position!==card.position) {
     await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target,position]);
     const change=await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});
-    spreadOut=await spread(db,'cards',target);
-    if(spreadOut) change.spreadOut=spreadOut;
+    spreadOut=await spreadAfter(db,change,'cards',target);
    }
    const [moved]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
    return spreadOut?{...moved,spreadOut}:moved;

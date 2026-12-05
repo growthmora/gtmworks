@@ -70,10 +70,14 @@
      * once that one is back, as the first may have been read before something it must hold.
      */
     let loading = false, loadAgain = false, lastChange = 0;
+    const busy = () => dragging || renaming !== null;
     const load = () => {
       if (loading) { loadAgain = true; return; }
+      // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle).
+      if (busy()) { stale = true; return; }
       loading = true;
       api('GET', `boards/${boardId}`).then(read => {
+        if (busy()) { stale = true; return; }
         board = read;
         lastChange = read.lastChange ?? 0;
         if (composer && !listOf(composer.list)) composer = null;
@@ -88,6 +92,8 @@
     };
     /** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
     const refresh = () => { if (waiting === 0) load(); else stale = true; };
+    /** A drag or a rename ended: the board read again if it was asked for meanwhile, and others' changes put on it. */
+    const idle = () => { if (stale && waiting === 0) { stale = false; load(); } else drain(); };
     /**
      * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
      * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
@@ -134,14 +140,14 @@
       drain();
     };
     function drain() {
-      if (!board || loading || dragging || renaming !== null) return;
+      if (!board || loading || busy()) return;
       let changed = false;
       while (inbox.length) {
         const message = inbox.shift();
         if (!(message.id > lastChange)) continue;
         lastChange = message.id;
         // This page's own change is on it already.
-        if (message.page === pageId) continue;
+        if (message.own) continue;
         if (waiting > 0) { stale = true; continue; }
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
         changed = true;
@@ -155,8 +161,7 @@
      */
     function apply({ entry, spreadOut }) {
       const after = entry.after ?? {};
-      const openList = id => board.lists.find(list => list.id === id);
-      const anyList = id => openList(id) ?? board.archivedLists.find(list => list.id === id);
+      const anyList = id => listOf(id) ?? board.archivedLists.find(list => list.id === id);
       const cardOf = id => {
         for (const list of board.lists) { const card = list.cards.find(one => one.id === id); if (card) return { list, card }; }
         return null;
@@ -169,7 +174,7 @@
         case 'list.renamed': { const list = anyList(entry.list); if (!list) return false; list.name = after.name; break; }
         case 'list.moved': { const list = anyList(entry.list); if (!list) return false; list.position = after.position; break; }
         case 'list.archived': {
-          const list = openList(entry.list);
+          const list = listOf(entry.list);
           if (!list) return false;
           board.lists.splice(board.lists.indexOf(list), 1);
           list.archivedAt = entry.at;
@@ -179,13 +184,13 @@
           break;
         }
         case 'card.created': {
-          const list = openList(after.list);
+          const list = listOf(after.list);
           if (!list) return false;
           if (!cardOf(entry.card)) list.cards.push({ id: entry.card, list: list.id, name: after.name, position: after.position });
           break;
         }
         case 'card.moved': {
-          const found = cardOf(entry.card), to = openList(after.list);
+          const found = cardOf(entry.card), to = listOf(after.list);
           if (!found || !to) return false;
           found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
           Object.assign(found.card, { list: to.id, position: after.position });
@@ -255,7 +260,7 @@
             write('PATCH', () => `lists/${list.id}`, { name }).then(changed => { if (!changed) list.name = before; });
           }
           // Others' changes held while the name was being changed.
-          queueMicrotask(drain);
+          queueMicrotask(idle);
         };
         input.addEventListener('keydown', event => {
           if (event.key === 'Enter') { event.preventDefault(); finish(true); draw(`[data-list="${list.id}"] .list-name`); }
@@ -462,7 +467,7 @@
         document.body.classList.remove('dragging');
         dragging = false;
         // Others' changes held while it was dragged, once the drop is on its way.
-        queueMicrotask(drain);
+        queueMicrotask(idle);
         // The click that ends a drag on a list's name does not also start renaming it.
         dragged = true;
         setTimeout(() => { dragged = false; }, 0);
@@ -547,14 +552,15 @@
     const live = document.getElementById('live');
     const role = document.body.dataset.role;
     const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
-    let tries = 0, over = false;
-    const stayClosed = () => { over = true; show('closed'); };
+    let tries = 0, over = false, silenceAfter = 40000;
+    // The board is still shown as it was last read, or read once, so the page is never left empty.
+    const stayClosed = () => { over = true; show('closed'); if (!board && !loading) load(); };
     function connect() {
-      const url = new URL(`live?board=${encodeURIComponent(boardId)}`, document.baseURI);
+      const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const socket = new WebSocket(url.href);
       let silence = 0;
-      const heard = () => { clearTimeout(silence); silence = setTimeout(() => socket.close(), 40000); };
+      const heard = () => { clearTimeout(silence); silence = setTimeout(() => socket.close(), silenceAfter); };
       socket.addEventListener('message', event => {
         heard();
         let message;
@@ -563,6 +569,9 @@
           // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
           if (message.role !== role) { over = true; socket.close(); return; }
           tries = 0;
+          // Two beats missed, and a little more, is a connection gone.
+          if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
+          heard();
           show('open');
           refresh();
         } else if (message.kind === 'change') received(message);
@@ -581,6 +590,12 @@
       let me = null;
       try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
       if (me && me.role !== role) return stayClosed();
+      // A board deleted meanwhile has no socket to open again.
+      if (me) {
+        try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
+          if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
+        }
+      }
       setTimeout(connect, tries++ === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000));
     }
     connect();

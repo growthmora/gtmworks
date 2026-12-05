@@ -56,7 +56,7 @@ function page(at,title,body) {
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${at.role}" data-can-change="${writes(at.role)}">${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${writes(at.role)}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
@@ -128,7 +128,9 @@ const id=`(${uuid.source.slice(1,-1)})`;
  * The open page a write came from, as it names itself (`x-plan-board-page`, a word it chose at random when it opened):
  * the page knows its own changes by it when they come back on its socket. @param {import('node:http').IncomingMessage} request
  */
-const pageOf=request=>{ const page=request.headers['x-plan-board-page']; return typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined; };
+const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
+/** A page's name as it gives it, or nothing. @param {unknown} page */
+const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>]>} */
 const routes=[
  ['POST',/^\/api\/boards$/,async(store,by,_,request)=>{
@@ -216,10 +218,10 @@ export function planBoardServer({key,store}) {
   });
  });
 
- // The board's live socket, /live?board=<id>: open while gtmworks's gate lets it be (it closes it when the person's Role,
- // membership or session ends). It says hello, then carries every change anyone makes to the board, each once it is
- // written and in the board's activity (db.mjs `watch`, #1369): its activity entry, the page it came from, and where the
- // neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
+ // The board's live socket, /live?board=<id>&page=<the page's name>: open while gtmworks's gate lets it be (it closes it
+ // when the person's Role, membership or session ends). It says hello, then carries every change anyone makes to the
+ // board, each once it is written and in the board's activity (db.mjs `watch`, #1369): its activity entry, whether it
+ // came from this same page, and where the neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
  // up to a change and takes every later one from here. /live alone, with no board, says hello and nothing more.
  // A WebSocket of the RFC 6455 shape, written here so the Add-on's image needs nothing beyond Node.
  /** @param {number} opcode @param {Buffer} payload */
@@ -244,7 +246,7 @@ export function planBoardServer({key,store}) {
   const asked=new URL(request.url??'/','http://plan-board');
   const offered=request.headers['sec-websocket-key'];
   if(!at||asked.pathname!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') return refuse(socket,404);
-  const boardAsked=asked.searchParams.get('board');
+  const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
   void (async()=>{
    // A board's socket opens for a board of the person's Company alone.
    const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(at.company,boardAsked):null;
@@ -258,10 +260,11 @@ export function planBoardServer({key,store}) {
     socket.write(frame(1,Buffer.from(JSON.stringify(message))));
    };
    // Watched before the hello, so no change made after it is missed.
-   const unwatch=board&&store.watch?store.watch(board.id,({entry,page,spreadOut})=>send({kind:'change',id:entry.id,page,entry,...(spreadOut?{spreadOut}:{})})):()=>{};
+   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,({entry,page,spreadOut})=>send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})})):()=>{};
    const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
    socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
-   send({kind:'hello',role:at.role});
+   // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
+   send(board?{kind:'hello',role:at.role,beat:beatEvery}:{kind:'hello',role:at.role});
    // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
    // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
    const reader=frameReader(largestFrame);
@@ -269,7 +272,7 @@ export function planBoardServer({key,store}) {
     const {frames,tooBig}=reader.read(chunk);
     for(const {opcode,payload} of frames) {
      if(opcode===8) { socket.removeAllListeners('data'); socket.end(frame(8,payload.subarray(0,2))); return; }
-     if(opcode===9) socket.write(frame(10,payload));
+     if(opcode===9&&socket.writableLength<=largestBehind) socket.write(frame(10,payload));
     }
     if(tooBig) { socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); }
    });
