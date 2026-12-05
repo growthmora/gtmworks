@@ -171,7 +171,7 @@ test('the sample is the Engine speaking the text: sound, a provider that cannot 
    {state:'spoken',dataUrl:fake.settings.speakDataUrl,mimeType:'audio/mpeg',provider:'edge'});
   // The shipped image as proved on the pinned digest: no speech package, so the provider answers 400 with its words.
   fake.settings.speakRefusal='TTS chunk 1 failed (edge): No TTS provider available.';
-  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>speakAgentSample(db,{...say})),{state:'failed',dataUrl:null,mimeType:null,provider:null});
+  assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>speakAgentSample(db,{...say})),{state:'unavailable',dataUrl:null,mimeType:null,provider:null});
   fake.settings.speakRefusal='';
   fake.settings.managementStatus=401;
   assert.deepEqual(await withDriver(DRIVER,driverAt(fake),()=>speakAgentSample(db,{...say})),{state:'refused',dataUrl:null,mimeType:null,provider:null});
