@@ -272,6 +272,15 @@ async def main():
     # A project's IDEA.md (#1497): the file replaced whole, in one rename.
     said.append(str(await L.upload(T, '', 'a.txt', 3, chunks(b'new'), command=cmd, work=work, replace=True)))
     said.append(open(work + '/' + T + '/a.txt').read())
+    # With expect, only while the file is still the one read: its SHA-256, or none for no file.
+    import hashlib
+    await attempt('expect another', lambda: L.upload(T, '', 'a.txt', 3, chunks(b'old'), command=cmd, work=work, replace=True, expect=hashlib.sha256(b'gone').hexdigest()), L.Changed)
+    said.append(open(work + '/' + T + '/a.txt').read())
+    said.append(str(await L.upload(T, '', 'a.txt', 4, chunks(b'kept'), command=cmd, work=work, replace=True, expect=hashlib.sha256(b'new').hexdigest())))
+    await attempt('expect none', lambda: L.upload(T, '', 'a.txt', 1, chunks(b'x'), command=cmd, work=work, replace=True, expect='none'), L.Changed)
+    said.append(str(await L.upload(T, '', 'idea.md', 2, chunks(b'hi'), command=cmd, work=work, replace=True, expect='none')))
+    await attempt('expect without replace', lambda: L.upload(T, '', 'e.txt', 1, chunks(b'x'), command=cmd, work=work, expect='none'), ValueError)
+    os.remove(work + '/' + T + '/idea.md')
     await attempt('cut', lambda: L.upload(T, '', 'b.txt', 5, chunks(b'hel'), command=cmd, work=work), L.Cut)
     await attempt('more', lambda: L.upload(T, '', 'c.txt', 3, chunks(b'hel', b'lo'), command=cmd, work=work), L.Cut)
     await attempt('over', lambda: L.upload(T, '', 'd.txt', L.LIMIT + 1, chunks(b'x'), command=['false'], work=work), L.TooLarge)
@@ -318,7 +327,8 @@ test('the plugin writes, makes a folder and deletes only inside the Agent\'s fol
   const ran=spawnSync('python3',['-c',python,work],{encoding:'utf8'});
   assert.equal(ran.status,0,ran.stderr);
   assert.deepEqual(ran.stdout.trim().split('\n'),[
-   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists',"{'path': 'a.txt', 'size': 3}",'new','cut: Cut','more: Cut','over: TooLarge',
+   "{'path': 'a.txt', 'size': 5}",'hello','again: Exists',"{'path': 'a.txt', 'size': 3}",'new',
+   'expect another: Changed','new',"{'path': 'a.txt', 'size': 4}",'expect none: Changed',"{'path': 'idea.md', 'size': 2}",'expect without replace: ValueError','cut: Cut','more: Cut','over: TooLarge',
    "{'path': 'made'}","{'path': 'made/x.bin', 'size': 3}",'full: NotEmpty',"{'path': 'made/x.bin', 'kind': 'file'}","{'path': 'made', 'kind': 'folder'}",
    'upload behind a link: Missing','folder behind a link: Missing','delete behind a link: Missing','delete a link: Missing','upload over a link: Exists','replace a link: Exists',
    'a folder made meanwhile: Exists','in it: ','replace a folder: Exists','wide: 2','refused 27','another target: ValueError','theirs','a.txt alias away race.txt']);

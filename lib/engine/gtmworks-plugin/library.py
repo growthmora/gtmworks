@@ -9,7 +9,9 @@ happens in the sandbox, as the profile's own ssh user, and never on the Engine's
 - `upload(target, folder, name, size, chunks)`: one file of `size` bytes, at most LIMIT, sent as it arrives into a hidden
   file beside the target and linked to its name only once every byte is there, so a cut upload leaves nothing; with
   `replace`, a file already of that name is replaced by renaming the hidden file onto it (a project's IDEA.md, #1497),
-  never a name that is a link or a folder;
+  never a name that is a link or a folder; with `expect` too (the SHA-256 of the file the writer read, or `none` for no
+  file), only while the file is still that one, checked in the same script just before the rename, so a write that
+  landed since is kept, never replaced;
 - `make(target, folder, name)`: one folder;
 - `remove(target, folder, name)`: one file, or one folder that holds nothing.
 
@@ -36,6 +38,8 @@ LIMIT = 25 * 1024 * 1024
 DEPTH = 8
 NAME = re.compile(r"^[^./\\:\x00-\x1f\x7f][^/\\:\x00-\x1f\x7f]{0,127}$")
 MARK = "__GTMWORKS_LIBRARY__:"
+# What a replace expects to find: the file's SHA-256, or no file at all.
+EXPECT = re.compile(r"^(none|[0-9a-f]{64})$")
 
 
 class Missing(Exception):
@@ -60,6 +64,10 @@ class Unavailable(Exception):
 
 class Cut(Exception):
     """Fewer or more bytes arrived than the upload said it would send."""
+
+
+class Changed(Exception):
+    """The file to replace is no longer the one the writer read (`expect`)."""
 
 
 def place(target: str, folder: str, name: str, *, depth: int = DEPTH) -> tuple[str, str, str]:
@@ -113,11 +121,14 @@ at={shlex.quote(at)}
 # folder the link lands inside (Codex, #1283).
 # With `replace`, `mv -T` renames the hidden file onto the name in one step: a reader sees the old file or the new one,
 # never part of either, and a name that is a link or a folder is `exists`, never written through.
-def upload_script(work: str, target: str, folder: str, name: str, size: int, replace: bool = False) -> str:
+def upload_script(work: str, target: str, folder: str, name: str, size: int, replace: bool = False, expect: str | None = None) -> str:
     # Short and hidden whatever the name: a name of many UTF-8 bytes that fits the disk must not make it too long.
     temp = f".gtmworks-upload-{secrets.token_hex(8)}"
     there = '[ -L "./$name" ] || [ -d "./$name" ]' if replace else '[ -e "./$name" ] || [ -L "./$name" ]'
-    place_it = (f'{{ [ -L "./$name" ] || [ -d "./$name" ]; }} && {{ printf \'{MARK}exists\\n\'; exit 45; }}\n'
+    # The file as it is now, checked just before the rename: one another writer changed since it was read is kept.
+    still = (f'now=$(if [ -f "./$name" ]; then sha256sum -- "./$name" | cut -c1-64; else echo none; fi)\n'
+             f'[ "$now" = {shlex.quote(expect)} ] || {{ printf \'{MARK}changed\\n\'; exit 49; }}\n') if replace and expect else ''
+    place_it = (still + f'{{ [ -L "./$name" ] || [ -d "./$name" ]; }} && {{ printf \'{MARK}exists\\n\'; exit 45; }}\n'
                 f'mv -f -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf \'{MARK}exists\\n\'; exit 45; }}'
                 if replace else
                 f'ln -T -- "./$tmp" "./$name" 2>/dev/null || {{ printf \'{MARK}exists\\n\'; exit 45; }}')
@@ -175,6 +186,8 @@ def _answer(said: str):
         raise NotEmpty()
     if word == "cut":
         raise Cut()
+    if word == "changed":
+        raise Changed()
     if word != "done":
         raise Unavailable("the sandbox did not finish the change")
     return said.split(":", 1)[1] if ":" in said else ""
@@ -214,7 +227,8 @@ async def _run(command: list[str], script: str, chunks=None, *, timeout: float =
     return _said(output)
 
 
-async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False) -> dict:
+async def upload(target: str, folder: str, name: str, size: int, chunks, *, command=None, work: str = WORK, replace: bool = False,
+                 expect: str | None = None) -> dict:
     """One file into the folder: `size` bytes, read from `chunks` as they arrive. Refused whole when `size` is over
     LIMIT, before a byte is read."""
     target, folder, name = place(target, folder, name)
@@ -222,6 +236,8 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
         raise ValueError("size must be the file's length in bytes")
     if size > LIMIT:
         raise TooLarge()
+    if expect is not None and (not replace or not EXPECT.match(expect)):
+        raise ValueError("expect is a replaced file's SHA-256, or none")
     command = command if command is not None else await _dial(target)
     stopped = []
 
@@ -236,7 +252,7 @@ async def upload(target: str, folder: str, name: str, size: int, chunks, *, comm
                 stopped.append(True)
                 return
 
-    said = await _run(command, upload_script(work, target, folder, name, size, replace), counted())
+    said = await _run(command, upload_script(work, target, folder, name, size, replace, expect), counted())
     if stopped:
         raise Cut()
     written = _answer(said)

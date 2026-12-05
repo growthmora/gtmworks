@@ -158,6 +158,8 @@ def _library_refusal(error: Exception) -> HTTPException:
         return HTTPException(status_code=413, detail={"code": "tooLarge", "limit": library.LIMIT})
     if isinstance(error, library.Cut):
         return HTTPException(status_code=400, detail={"code": "cut"})
+    if isinstance(error, library.Changed):
+        return HTTPException(status_code=409, detail={"code": "changed"})
     if isinstance(error, library.Unavailable):
         return HTTPException(status_code=503, detail={"code": "unavailable"})
     raise error
@@ -167,13 +169,14 @@ def _library_refusal(error: Exception) -> HTTPException:
 # is read.
 @router.post("/library-files")
 async def library_upload(request: Request, target: str = Query(min_length=1, max_length=64), name: str = Query(min_length=1, max_length=128),
-                         folder: str = Query(default="", max_length=1200), replace: bool = Query(default=False)):
+                         folder: str = Query(default="", max_length=1200), replace: bool = Query(default=False),
+                         expect: str | None = Query(default=None, max_length=64)):
     try:
         size = int(request.headers.get("content-length") or "")
     except ValueError:
         raise HTTPException(status_code=411, detail={"code": "length"})
     try:
-        return {"ok": True, **await library.upload(target, folder, name, size, request.stream(), replace=replace)}
+        return {"ok": True, **await library.upload(target, folder, name, size, request.stream(), replace=replace, expect=expect)}
     except Exception as error:
         raise _library_refusal(error)
 

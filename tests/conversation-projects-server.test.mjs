@@ -118,6 +118,10 @@ test('IDEA.md is written and read back, and "Generate idea" fills it, never over
  fake.settings.chat.beforeOneshot=async()=>{ assert.deepEqual(await writeIdea(db,{company,agent,id,text:'Saved meanwhile.\n'}),{saved:true}); };
  assert.deepEqual(await generateIdea(db,{company,agent,id}),{error:'projectIdeaChanged',status:409});
  assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'Saved meanwhile.\n',exists:true});
+ // One landing after the model answered, as the file is placed, is kept too: the sandbox checks it in the same script.
+ fake.settings.beforeLibraryUpload=async()=>{ fake.settings.fileBytes.set(`${work}/tidewater/launch/IDEA.md`,{body:Buffer.from('The Agent wrote this.\n')}); };
+ assert.deepEqual(await generateIdea(db,{company,agent,id}),{error:'projectIdeaChanged',status:409});
+ assert.deepEqual(await readIdea(db,{company,agent,id}),{text:'The Agent wrote this.\n',exists:true});
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'x'.repeat(70000)}),{error:'projectIdeaTooLong',status:413});
  fake.settings.sandboxDown=true;
  assert.deepEqual(await writeIdea(db,{company,agent,id,text:'later'}),{error:'projectSandboxStopped',status:503});
