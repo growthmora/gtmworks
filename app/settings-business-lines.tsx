@@ -40,21 +40,28 @@ export function BusinessLines({company,owner,asked}:{company:string,owner:boolea
 }
 
 // One line: its name, its short description and the slug its Cards carry. An Administrator opens its form to edit the
-// name and the description; the slug never changes, so no Card moves. A refusal stays in the row with the text kept.
+// name and the description; the slug never changes, so no Card moves. A refusal stays in the row with the text kept. The
+// save says what name and description the form opened: when another Administrator changed the line meanwhile the server
+// refuses it with the line as it is now (#1437), which is shown under the form and taken as what the form opened, so the
+// next save is made over it.
 function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLine,owner:boolean,onChanged:()=>void}) {
  const {t}=useI18n();
  const [open,setOpen]=useState(false); const [removing,setRemoving]=useState(false);
  const [name,setName]=useState(line.name); const [description,setDescription]=useState(line.description);
  const [error,setError]=useState(''); const [pending,startTransition]=useTransition();
+ const [opened,setOpened]=useState({name:line.name,description:line.description}); const [now,setNow]=useState<BusinessLine|null>(null);
  const id=`bl-${line.slug}`;
- const toggle=()=>{ setOpen(!open); setRemoving(false); setName(line.name); setDescription(line.description); setError(''); };
+ const toggle=()=>{ setOpen(!open); setRemoving(false); setName(line.name); setDescription(line.description); setError('');
+  setOpened({name:line.name,description:line.description}); setNow(null); };
  const toggleRemove=()=>{ setRemoving(!removing); setOpen(false); };
  const save=(event:FormEvent)=>{ event.preventDefault(); if(pending) return; startTransition(async()=>{
-  const answer=await editBusinessLine(company,line.slug,name,description).catch(()=>({outcome:'businessLineFailed',slug:undefined}));
+  const answer:{outcome:string,slug?:string,line?:BusinessLine}=await editBusinessLine(company,line.slug,opened,name,description).catch(()=>({outcome:'businessLineFailed'}));
   // A line gone meanwhile leaves the list once it is read again, so its answer is a toast, not the row's error.
   if(answer.outcome==='businessLineGone') { toast(t(answer.outcome)); onChanged(); return; }
+  // Changed by someone else: the person's words stay in the fields, and the line as it is now is shown under them.
+  if(answer.outcome==='businessLineChanged'&&answer.line) { const held=answer.line; setOpened({name:held.name,description:held.description}); setNow(held); setError(answer.outcome); onChanged(); return; }
   if(answer.outcome!=='businessLineEdited'&&answer.outcome!=='businessLineUnchanged') { setError(answer.outcome); return; }
-  setError(''); setOpen(false);
+  setError(''); setNow(null); setOpen(false);
   toast(t(answer.outcome,name.trim(),line.slug));
   onChanged();
  }); };
@@ -79,6 +86,8 @@ function LineRow({company,line,owner,onChanged}:{company:string,line:BusinessLin
     <input className="set-input" id={`${id}-description`} type="text" dir="auto" autoComplete="off" value={description} readOnly={pending}
      aria-describedby={`${id}-err`} aria-invalid={!!error||undefined} onChange={event=>{ setDescription(event.target.value); setError(''); }}/></div>
    {error&&<p className="set-err" id={`${id}-err`} role="alert">{t(error)}</p>}
+   {now&&<div className="set-field" id={`${id}-now`} role="group" aria-label={t('linesNow')}><span className="set-label">{t('linesNow')}</span>
+    <span className="panel-row__t"><bdi>{now.name}</bdi></span><span className="panel-row__d" dir="auto">{now.description}</span></div>}
    <div className="panel-form__row panel-form__row--end">
     <button type="button" className="btn btn--secondary btn--sm" id={`${id}-cancel`} disabled={pending} onClick={toggle}>{t('cancel')}</button>
     <button type="submit" className="btn btn--primary btn--sm" id={`${id}-save`} disabled={pending}>{t('save')}</button></div>

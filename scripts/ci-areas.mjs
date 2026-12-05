@@ -49,13 +49,14 @@ const suites = {
       /^addons\//,
     ],
   },
-  // The Docker install, update, backup and release: the image and its build inputs, the install and release files, the
-  // migrations it applies and the checks it runs, and the code those checks drive against the real bundled Hermes (lib/
-  // outside the catalogues, worker/, the server the image runs; the browser suite only has fake engines). Screens and
-  // their catalogues alone run it on main.
+  // The Docker install, update, backup and release, on a pull request: only the install's own files (#1544), which are
+  // the image and its build inputs, the install and release files and the checks it runs. The code those checks drive
+  // against the real bundled Hermes (lib/ outside the catalogues, worker/, the server the image runs, the migrations
+  // it applies; the browser suite only has fake engines) is not listed: it meets every install area in a group of the
+  // merge queue and on main (--main), so no commit reaches main without them, and a pull request does not pay for
+  // them a second time.
   install: {
     true: [
-      /^lib\/(?!messages\/)/, /^worker\//, /^next\.config\.mjs$/, /^server\.js$/, /^scripts\/web-server\.mjs$/,
       /^Dockerfile$/, /^\.dockerignore$/, /^docker-compose[^/]*\.ya?ml$/, /^\.env[^/]*\.example$/,
       /^scripts\/(install|check-install|get\.sh$|release-assets\.mjs$|latest-release\.mjs$|check-hermes-keys\.py$|check-rls\.sql$|verify-db\.mjs$|forged-identity\.mjs$|local-default-privileges\.sql$|ci-install-(check|lib|machine)\.sh$|engine-(template|managed)\.yml$|engine-managed\.env$|engine-(listener-address\.(py|sh)|ssh-sync-files\.sh|codex-accounts\.sh|pool-order\.sh|dashboard-theme\.(yaml|sh))$|check-engine-pool-order\.py$|company-[a-z-]+\.mjs$|install-engine\.mjs$)/,
       // The work sandbox image every Company's sandbox runs (#392, ADR 0020): its one build file and the files it adds,
@@ -65,7 +66,7 @@ const suites = {
       /^addons\//,
       // The install job's profile proof (#126) and its unit test: a change to what it proves runs it.
       /^scripts\/check-install-profiles\.mjs$/, /^tests\/check-install-profiles\.test\.mjs$/,
-      /^supabase\/(?!register\.json$)/, /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
+      /^playwright\.install\.config\.ts$/, /^tests\/install\//, /^\.github\/workflows\/release[^/]*\.ya?ml$/,
       // The isolated Docker machine and the image every install area starts from (#406, #411).
       /^\.github\/actions\/install-machine\//,
     ],

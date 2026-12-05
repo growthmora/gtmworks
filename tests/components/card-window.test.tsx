@@ -18,20 +18,32 @@ const company = '10000000-0000-0000-0000-000000000001';
 const ads = { id: 'a1', name: 'Ads' };
 // The window keeps each Card's last read in memory, so each test opens a Card of its own.
 let made = 0;
-const cardOf = (id: string, comments: CompanyCard['comments']): CompanyCard => ({
+const cardOf = (id: string, comments: CompanyCard['comments'], activity: CompanyCard['activity'] = []): CompanyCard => ({
  id, title: 'Meta Ads', column: 'todo', archived: false, symbol: null, agent: ads, person: null, question: null, line: null, madeBy: null, publishOn: null,
- createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments, review: null, activity: [], runs: [], files: [],
+ createdAt: null, completedAt: null, description: '', summary: null, waitsFor: [], waitedBy: [], comments, review: null, activity, runs: [], files: [],
 });
-const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = 'en') => {
+const open = async (comments: CompanyCard['comments'], language: 'en' | 'ar' = 'en', activity: CompanyCard['activity'] = []) => {
  const id = `t_${String(++made).padStart(8, '0')}`;
- vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, comments) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
+ vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.startsWith('/api/board/card?') ? { card: cardOf(id, comments, activity) } : {}), { status: url.startsWith('/api/board/card?') ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
  const screen = await render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><div className="gw">
   <CardWindow company={company} id={id} seen={null} writer={true} cardHref={id => `/c/rs-learning/work/board/${id}`} fileHref={() => '#'} showCard={() => {}} onBoard={() => {}} onClose={() => {}}/>
  </div></LooksProvider></LanguageProvider>);
  const panel = () => screen.getByRole('tabpanel').element();
  await expect.poll(() => panel().querySelector('.lg-note')).not.toBeNull();
- return { panel, note: () => panel().querySelector('.lg-note') as HTMLElement };
+ return { screen, panel, note: () => panel().querySelector('.lg-note') as HTMLElement };
 };
+
+// #1357: an archive and its restore are two lines of the Card's Activity, in either language.
+test.each([['en', ['Archived', 'Restored']], ['ar', ['اتأرشفت', 'رجعت من الأرشيف']]] as const)('in the %s interface an archive and its restore read as two lines', async (language, words) => {
+ const { screen, panel } = await open([{ id: 1, author: { person: 'Omar Abdo' }, body: 'Hi.', at: null }], language,
+  [{ id: 5, kind: 'archived', at: null, agent: null }, { id: 7, kind: 'restored', at: null, agent: null }]);
+ const tab = screen.container.querySelectorAll<HTMLElement>('[role="tab"]')[1];
+ tab.click();
+ await expect.poll(() => tab.getAttribute('aria-selected')).toBe('true');
+ const text = panel().textContent ?? '';
+ for (const word of words) expect(text).toContain(word);
+ expect(text.indexOf(words[0])).toBeLessThan(text.indexOf(words[1]));
+});
 
 test('an Agent\'s Markdown comment shows bold and code, with no stars or backticks left', async () => {
  const { note } = await open([{ id: 1, author: { agent: ads }, body: '**bold** and `code`', at: null }]);
