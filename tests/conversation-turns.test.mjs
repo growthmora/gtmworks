@@ -179,6 +179,23 @@ test('a reply longer than the events kept is read back whole, from its Turn\'s s
  assert.equal(events.at(-1).kind,'end');
 });
 
+test('a reader behind while a long reply is kept shorter is told each word once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const words=Array.from({length:2500},(_,at)=>`w${at}`);
+ await sendTurn({conversation,text:`REPLY ${words.join(' ')}`});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ const stop=new AbortController(); const reader=followTurns(conversation,0,stop.signal);
+ // The reader takes the start and the first 100 words, then falls behind while the rest arrive and are kept shorter.
+ const told=[];
+ for(let read=0;read<101;read++) { const {value}=await reader.next(); if(value.kind==='delta') told.push(value.text); }
+ await ended(conversation);
+ assert.ok(turnEvents(conversation,0).length<=2000);
+ for(;;) { const {value}=await reader.next(); if(value.kind==='delta') told.push(value.text); if(value.kind==='end') break; }
+ stop.abort();
+ assert.equal(told.join(''),words.join(' '));
+});
+
 test('an Engine that cannot be reached is answered unreachable, and nothing is sent',async()=>{
  const conversation=randomUUID();
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
