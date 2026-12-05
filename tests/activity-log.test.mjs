@@ -336,6 +336,17 @@ test('an Agent opened for a Member, or kept hidden from them, names both, in bot
   [['opened an agent for Youssef', 'kept an agent closed for Youssef', 'Request to open', 'Stays hidden'], ['فتح وكيل لـYoussef', 'خلّى وكيل مقفول لـYoussef', 'طلب فتح', 'فضل مخفي']]);
 });
 
+// #1354: an Administrator or a Manager showing an Agent to a Member, or hiding it, in Settings › Members names the
+// Member and the Agent.
+test('an Agent shown to a Member, or hidden from them, names both, in both languages', () => {
+ const shown = describeEntry({ subject: 'member', action: 'agent_shown', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'Marketing Weekly Reporter' } });
+ assert.deepEqual([shown.act, shown.obj, shown.from, shown.to], [['logActAgentShownTo', { text: 'منى' }], 'Marketing Weekly Reporter', undefined, undefined]);
+ const hidden = describeEntry({ subject: 'member', action: 'agent_hidden', person_id: omar, agent_id: writer, details: { person_name: 'منى', agent_name: 'board-watch' } });
+ assert.deepEqual([hidden.act, hidden.obj], [['logActAgentHiddenFrom', { text: 'منى' }], 'board-watch']);
+ assert.deepEqual(['en', 'ar'].map(language => { const { t } = i18n(language); return [t('logActAgentShownTo', 'Mona'), t('logActAgentHiddenFrom', 'Mona')]; }),
+  [['showed an agent to Mona', 'hid an agent from Mona'], ['ظهّر وكيل لـMona', 'خبّى وكيل عن Mona']]);
+});
+
 // #19: a proposed change names the setting and the Agent, with the value after it; the Owner's answer follows.
 test('a proposed change to an Agent\'s settings, its approval and its decline name the setting and the Agent, in both languages', () => {
  const proposed = describeEntry({ subject: 'agent', action: 'agent_change_proposed', agent_id: writer, details: { agent_name: 'Analyst', setting: 'model', new: 'google/gemini-2.5-pro', reason: 'Faster on big numbers.' } });

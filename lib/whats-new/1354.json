@@ -1,0 +1,6 @@
+{
+ "issue": 1354,
+ "date": "2026-12-04",
+ "en": { "title": "Showing or hiding an agent for a member is in the logs", "body": "When an administrator or a manager shows an agent to a member, or hides it, in Settings › Members, the Activity log and the members’ change log now say who did it, for whom, which agent and when." },
+ "ar": { "title": "تظهير وكيل لعضو أو تخبيته بقى في السجل", "body": "لما أدمن أو مدير يظهّر وكيل لعضو أو يخبّيه في الإعدادات › الأعضاء، سجل النشاط وسجل تغييرات الأعضاء بقوا بيقولوا مين عمل كده، لمين، أنهي وكيل وإمتى." }
+}
