@@ -104,6 +104,8 @@
      * on the page meanwhile is dropped from it.
      */
     let writes = Promise.resolve(), waiting = 0, stale = false;
+    /** The lists whose move is still waiting, and how many of their moves wait. */
+    const moving = new Map();
     const write = (method, path, body) => {
       waiting++;
       const run = writes.then(async () => {
@@ -294,14 +296,22 @@
       list.archivedAt = archived ? new Date().toISOString() : null;
       if (!archived) list.cards ??= [];
       to.push(list);
-      // A restored list goes back among the open ones where its saved position puts it.
-      if (!archived) {
-        board.lists.splice(board.lists.indexOf(list), 1);
-        const index = board.lists.findIndex(one => one.position > list.position);
+      // A restored list goes back where its saved position puts it among the lists whose own place is saved; a list
+      // whose move still waits is left out, as its saved position is not yet where the page shows it. Its turn places it
+      // again, once every move before it is saved.
+      const restore = () => {
+        const was = board.lists.indexOf(list);
+        board.lists.splice(was, 1);
+        const index = board.lists.findIndex(one => !moving.has(one) && one.position != null && one.position > list.position);
         board.lists.splice(index === -1 ? board.lists.length : index, 0, list);
-      }
+        return board.lists.indexOf(list) !== was;
+      };
+      if (!archived) restore();
       draw();
-      const changed = await write('PATCH', () => `lists/${list.id}`, { archived });
+      const changed = await write('PATCH', () => {
+        if (!archived && board.lists.includes(list) && restore()) draw();
+        return `lists/${list.id}`;
+      }, { archived });
       // A restored list comes back with its Plan cards, read again once no write waits.
       if (changed && !archived) { if (waiting === 0) await load(); else stale = true; }
     }
@@ -413,8 +423,10 @@
       board.lists.splice(board.lists.indexOf(list), 1);
       board.lists.splice(index, 0, list);
       draw();
+      moving.set(list, (moving.get(list) ?? 0) + 1);
       write('PATCH', () => `lists/${list.id}`, () => ({ position: between(before?.position, after?.position) }))
-        .then(made => { if (made) list.position = made.position; });
+        .then(made => { if (made) list.position = made.position; })
+        .finally(() => { if (moving.get(list) === 1) moving.delete(list); else moving.set(list, moving.get(list) - 1); });
     }
 
     // ---------- moving through a wide board ----------

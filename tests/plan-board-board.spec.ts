@@ -359,6 +359,44 @@ test('moves made while an earlier write is still on its way are each saved where
  } finally { await context.close(); }
 });
 
+test('a list restored while an earlier move is still on its way goes back where the board will have it',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:2200,height:800});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Queued restore'})).body.id;
+  for(const name of ['A','B','C','D']) await call(page.request,'POST',`boards/${board}/lists`,{name});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect.poll(()=>listNames(inner)).toEqual(['A','B','C','D']);
+  // Every list change is held back until the moves below are made, so each waits behind the one before it.
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route('**/plan/addon/api/lists/**',async route=>{ if(route.request().method()==='PATCH') await held; await route.continue(); });
+  const head=(name:string)=>middle(inner.locator('.list',{has:inner.locator(`.list-name:text-is("${name}")`)}).locator('.list-head'));
+  // D to the start, then B archived and restored, all before D's move is saved.
+  const a=await head('A');
+  await drag(page,await head('D'),{x:a.box.x+10,y:a.y});
+  await expect.poll(()=>listNames(inner)).toEqual(['D','A','B','C']);
+  await inner.getByRole('button',{name:fill(en.listActions,'B')}).click();
+  await inner.getByRole('menuitem',{name:en.archiveList}).click();
+  await expect.poll(()=>listNames(inner)).toEqual(['D','A','C']);
+  await inner.getByRole('button',{name:en.archivedItems}).click();
+  await inner.getByRole('button',{name:fill(en.restoreList,'B')}).click();
+  await inner.getByRole('button',{name:en.close,exact:true}).click();
+  await expect.poll(()=>listNames(inner)).toEqual(['D','A','B','C']);
+  // C to the start, between nothing and D.
+  const d=await head('D');
+  await drag(page,await head('C'),{x:d.box.x+10,y:d.y});
+  await expect.poll(()=>listNames(inner)).toEqual(['C','D','A','B']);
+  release();
+  await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists.map((list:{name:string})=>list.name),{timeout:20000})
+   .toEqual(['C','D','A','B']);
+  await context.unroute('**/plan/addon/api/lists/**');
+  await page.reload();
+  await expect.poll(()=>listNames(inside(page))).toEqual(['C','D','A','B']);
+ } finally { await context.close(); }
+});
+
 test('a press that closes a list menu or ends a rename still does what was pressed, and authored names keep their own direction',async({browser})=>{
  query(`update public.people set language='ar' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
