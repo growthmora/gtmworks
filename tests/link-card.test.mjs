@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardOf, guardedLookup, pictureAddress, publicAddress, readableAddress, readLinkCard } from '../lib/link-card.mjs';
+import { cardOf, guardedLookup, nextHop, pictureAddress, publicAddress, readableAddress, readLinkCard } from '../lib/link-card.mjs';
 
 // #1489: a link card's words are read by the server from a public page alone, never from the install's own network.
 
@@ -54,4 +54,11 @@ test("a page's picture reaches the browser as the picture itself, never as an ad
  for (const type of ['image/svg+xml', 'text/html', '']) assert.equal(pictureAddress({ type, body: png }), null, type);
  assert.equal(pictureAddress({ type: 'image/png', body: Buffer.alloc(0) }), null);
  assert.equal(pictureAddress({ type: 'image/png', body: Buffer.alloc(512 * 1024 + 1) }), null);
+});
+
+test('a redirect is followed only to a readable address on the same site; a malformed one ends the card', () => {
+ const at = new URL('https://www.brewtrade.example/a');
+ assert.equal(nextHop('/b', at, 'brewtrade.example')?.href, 'https://www.brewtrade.example/b');
+ assert.equal(nextHop('https://shop.brewtrade.example/c', at, 'brewtrade.example')?.href, 'https://shop.brewtrade.example/c');
+ for (const away of ['https://tracker.example/', 'http://[', 'http://127.0.0.1/', 'https://brewtrade.example:8443/']) assert.equal(nextHop(away, at, 'brewtrade.example'), null, away);
 });

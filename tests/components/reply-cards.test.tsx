@@ -124,10 +124,13 @@ test('a video and a link card ask first; nothing is requested before the person 
  expect(asked).toEqual([]);
 
  await video.getByRole('button', { name: 'Load video' }).click();
- const player = screen.container.querySelector('video.vid__el')!;
- expect(player.getAttribute('src')).toBe('https://video.example/taste-test.mp4');
- // It plays only when pressed: agreeing loaded nothing yet.
- expect(player.getAttribute('preload')).toBe('none');
+ // A video file plays in a frame of its own with no script, whose policy lets it load from video.example alone, so a
+ // redirect cannot take it to a site the person did not agree to. It plays only when pressed: agreeing loaded nothing yet.
+ const player = screen.container.querySelector('iframe.vid__el')!;
+ expect(player.getAttribute('sandbox')).toBe('');
+ const played = player.getAttribute('srcdoc')!;
+ expect(played).toContain("media-src https://video.example https://*.video.example;");
+ expect(played).toContain('<video src="https://video.example/taste-test.mp4" controls preload="none"');
  await expect.poll(() => words(screen.getByRole('region', { name: 'Video' }))).toMatch(/Loaded from video\.example/);
  // The link's site is another: it still asks.
  expect(asked).toEqual([]);
@@ -141,7 +144,7 @@ test('a video and a link card ask first; nothing is requested before the person 
  document.body.replaceChildren();
  const again = await render(transcript(talk([sent, reply(body)])));
  await expect.element(again.getByText('What a launch week looks like')).toBeVisible();
- expect(again.container.querySelector('video.vid__el')).not.toBeNull();
+ expect(again.container.querySelector('iframe.vid__el')).not.toBeNull();
  expect(again.container.querySelector('.gate')).toBeNull();
 });
 
@@ -149,6 +152,8 @@ test('an artifact card counts its lines while it is written, then opens the fini
  const writing = await render(transcript(talk([sent], { pending: true }), { live: { view: null, reply: 'Writing it:\n```html plan.html\n<title>Week 2 plan</title>\n<p>Mon</p>', working: true } }));
  const live = writing.getByRole('region', { name: 'Artifact: Week 2 plan' });
  await expect.poll(() => words(live)).toMatch(/Generating… 2 lines/);
+ // Its line is a polite status, so a screen reader hears when it changes.
+ await expect.poll(() => words(live.getByRole('status'))).toMatch(/Generating… 2 lines/);
  expect(live.getByRole('button', { name: 'Open' }).query()).toBeNull();
 
  document.body.replaceChildren();

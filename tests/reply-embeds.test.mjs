@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseReply } from '../lib/reply-markdown.mjs';
-import { artifactsBefore, embedOf, pageDocument, previewKind, splitReply } from '../lib/reply-embeds.mjs';
+import { artifactsBefore, embedOf, pageDocument, previewKind, splitReply, videoDocument } from '../lib/reply-embeds.mjs';
 
 // #1489: a reply's cards are read from its Markdown: an artifact (a page, an SVG, or code named as a file), a Mermaid
 // diagram, and a video or a link alone on its line. Every other part stays in the words.
@@ -99,4 +99,23 @@ test("an Agent's page is given a policy before a word of it, that takes away eve
 
 test('a handed-over file previews by its kind', () => {
  assert.deepEqual(['a.html', 'b.svg', 'c.md', 'd.csv', 'e.png', 'f.pdf'].map(previewKind), ['page', 'svg', 'markdown', 'text', null, null]);
+});
+
+test('each bare address on a line of its own is a card, even within a paragraph; the rest of the paragraph stays in the words', () => {
+ const { words, cards } = split('Two to see:\nhttps://a.example/x\nhttps://b.example/y\nand https://c.example/z in a line.');
+ assert.deepEqual(cards.map(card => card.kind === 'embed' && card.url), ['https://a.example/x', 'https://b.example/y']);
+ assert.equal(words.length, 1);
+ assert.deepEqual(words[0].inline.map(part => part.kind), ['text', 'break', 'text', 'link', 'text']);
+ assert.deepEqual(split('https://a.example/x\nhttps://b.example/y').words, []);
+});
+
+test("a title's own escaped brackets are words, and its tags are not", () => {
+ const { cards } = split('```html\n<title>List &lt;T&gt; <b>now</b></title>\n```');
+ assert.equal(cards[0].kind === 'artifact' && cards[0].title, 'List <T> now');
+});
+
+test('a video file plays in a frame of its own, whose policy lets it load from its own site alone, every redirect included', () => {
+ const page = videoDocument('https://video.example/a "b".mp4', 'video.example', 'A video');
+ assert.match(page, /^<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src https:\/\/video\.example https:\/\/\*\.video\.example; style-src 'unsafe-inline'">/);
+ assert.match(page, /<video src="https:\/\/video\.example\/a &quot;b&quot;\.mp4" controls preload="none" aria-label="A video"><\/video>$/);
 });

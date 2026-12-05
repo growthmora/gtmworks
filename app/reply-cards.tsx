@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { useSiteConsent } from '@/lib/embed-consent';
-import { artifactKey, pageDocument, svgAddress, type Card } from '@/lib/reply-embeds.mjs';
+import { artifactKey, pageDocument, svgAddress, videoDocument, type Card } from '@/lib/reply-embeds.mjs';
 import { MdBlock, MarkdownBlocks } from '@/app/reply-markdown';
 import { parseReply } from '@/lib/reply-markdown.mjs';
 import type { MessageFile } from '@/lib/conversations';
@@ -27,7 +27,7 @@ function around(c:Text,key:string,value:ReactNode,...rest:unknown[]) {
 function Frame({icon,title,meta,end,label,kind,className='',children}:{icon:ShellIconName,title:ReactNode,meta:ReactNode,end?:ReactNode,label:string,kind:string,className?:string,children?:ReactNode}) {
  return <section className={`tcard ${className}`} aria-label={label} data-card={kind}>
   <div className="tcard__head"><span className="tcard__ic"><ShellIcon name={icon}/></span>
-   <span className="tcard__titles"><span className="tcard__t" dir="auto">{title}</span><span className="tcard__m">{meta}</span></span>
+   <span className="tcard__titles"><span className="tcard__t" dir="auto">{title}</span><span className="tcard__m" role="status">{meta}</span></span>
    {end&&<span className="tcard__end">{end}</span>}</div>
   {children}
  </section>;
@@ -161,7 +161,8 @@ function EmbedCard({card,c}:{card:Extract<Card,{kind:'embed'}>,c:Text}) {
    <p className="gate__kept">{around(c,'embedKept',host)}</p>
   </div>
   :video&&card.play?<div className="vid">{card.play.via==='file'
-   ?<video className="vid__el" src={card.play.src} controls preload="none" aria-label={c('embedVideoTitle')}/>
+   ?<iframe className="vid__el" sandbox="" srcDoc={videoDocument(card.play.src,card.host,c('embedVideoTitle'))} title={c('embedVideoFrom',card.host)}
+     referrerPolicy="no-referrer" allow="fullscreen; picture-in-picture" allowFullScreen/>
    :<iframe className="vid__el" src={card.play.src} title={c('embedVideoFrom',card.host)} referrerPolicy="strict-origin-when-cross-origin"
      sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>}</div>
   :<LinkCardBody url={card.url} host={card.host}/>}
