@@ -412,7 +412,7 @@ try {
  // as a lesson), into the shared Skill the worker made in that Company's shared space.
  const lesson=`Sign every post as team ${randomUUID().slice(0,8)}.`;
  const {saveKnowledge}=await import(`${process.cwd()}/lib/company-knowledge-skill.mjs`);
- await until('the first Company\'s knowledge is saved',async()=>await saveKnowledge(personOf(first),{company:first.company,part:'voice',body:lesson})==='companyKnowledgeSaved',90);
+ await until('the first Company\'s knowledge is saved',async()=>await saveKnowledge(personOf(first),{company:first.company,part:'voice',opened:'',body:lesson})==='companyKnowledgeSaved',90);
 
  // It is in the first Company's shared space on its own Engine, which the second Company's Engine never holds.
  const homes=new Map();

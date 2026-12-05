@@ -154,7 +154,7 @@ test('the Company knowledge people saved is kept when the space is made again', 
   const first=await provideCompanySharedSpace(engine,rs);
   await provideProfile(install(fake),{name:lead,soul:'',config:profileConfig(lead),shared:{folder:first.folder,skills:sharedSkillNames}});
   const people={rpc:async(name,args)=>name==='check_company_knowledge'?{data:args.body,error:null}:name==='company_engine_target'?{data:[{profile:lead,profiles:[lead]}],error:null}:{data:null,error:null}};
-  assert.equal(await saveKnowledge(people,{company:rs,part:'voice',body:'Like a colleague.'}),'companyKnowledgeSaved');
+  assert.equal(await saveKnowledge(people,{company:rs,part:'voice',opened:'',body:'Like a colleague.'}),'companyKnowledgeSaved');
   assert.equal((await provideCompanySharedSpace(engine,rs)).state,'provided');
   assert.deepEqual((await readKnowledge(people,rs)).parts,{voice:'Like a colleague.'},'saved knowledge is kept');
  } finally { await fake.close(); }

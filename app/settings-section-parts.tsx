@@ -111,7 +111,7 @@ export function KnowledgeText({company,part,title,canManage,edit,agents,asked}:{
   <div className="know-body" dir="auto">{knowledgeBlocks(body).map((block,index)=>block.kind==='p'?<p key={index}>{block.text}</p>
    :<ul key={index} className="know-ul">{block.items.map((item,at)=><li key={at}>{item}</li>)}</ul>)}</div>
  </>:<p className="panel-empty know-empty">{t(canManage?'knowEmptyManage':'knowEmptyRead')}</p>;
- // The editor opens only on this visit's own read of the text, never on one kept from before it: a save replaces the
- // part with what the editor shows.
- return canManage&&parts&&read.state==='read'?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body}>{content}</KnowledgeEditor>:article(content);
+ // Edit opens only on this visit's own read of the text, never on one kept from before it: a save replaces the part with
+ // what the editor shows. An editor already open stays open when a read again fails, so its words are never lost (#1359).
+ return canManage&&parts?<KnowledgeEditor key={part} company={company} part={part} title={title} body={body} fresh={read.state==='read'} readAt={read.readAt}>{content}</KnowledgeEditor>:article(content);
 }

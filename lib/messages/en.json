@@ -745,6 +745,7 @@
   "companyKnowledgeSaved": "“{0}” is saved. Every agent reads the new version from its next job.",
   "companyKnowledgeCleared": "“{0}” is now empty. From their next job, the agents no longer read it.",
   "companyKnowledgeUnchanged": "Nothing changed.",
+  "companyKnowledgeChanged": "Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.",
   "companyKnowledgeNotAllowed": "Only an Administrator or a Manager can edit the company knowledge.",
   "companyKnowledgeInvalid": "Couldn’t find this page. Reload and try again.",
   "companyKnowledgeTooLong": "This page is too long to save. Shorten it and try again.",

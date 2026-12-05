@@ -1,0 +1,6 @@
+{
+ "issue": 1359,
+ "date": "2026-12-04",
+ "en": { "title": "Two people editing the same company knowledge page no longer erase each other", "body": "When someone saved a page of the company knowledge while you were editing it, your save is now refused instead of replacing their text: your words stay in the box, and the page as it is now shows under it so you can merge them and save again." },
+ "ar": { "title": "اتنين بيعدّلوا نفس صفحة معرفة الشركة مبقوش بيمسحوا كلام بعض", "body": "لو حد حفظ صفحة من معرفة الشركة وانت بتعدّلها، الحفظ بتاعك بقى بيترفض بدل ما يمسح كلامه: كلامك بيفضل في الخانة، والصفحة زي ما هي دلوقتي بتظهر تحتها عشان تجمعهم وتحفظ تاني." }
+}
