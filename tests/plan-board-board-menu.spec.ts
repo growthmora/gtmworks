@@ -30,16 +30,16 @@ async function signedIn(browser:Browser,email:string,path=frame) {
  await signIn(page,email,path);
  return {context,page,request:page.request};
 }
+/** An answer's body: its JSON, or its text when it is none. */
+function readText(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
 /** One call of the Add-on's API through the gate, as its page makes it. */
 async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
  const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
  const text=await answer.text();
- let read:any=null;
- try { read=text?JSON.parse(text):null; } catch { read=text; }
- return {status:answer.status(),body:read};
+ return {status:answer.status(),body:readText(text)};
 }
 const activityCount=(board:string)=>Number(laneRows(`select count(*)::int as n from plan_board.activity where board_id='${board}'`)[0].n);
-type Entry={kind:string,card:string|null,before:any,after:any,person:{id:string,name:string},listName:string|null,cardName:string|null,subjectName:string|null};
+type Entry={kind:string,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null,person:{id:string,name:string},listName:string|null,cardName:string|null,subjectName:string|null};
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 
 test('through the gate, each board setting changes what every role may do, and a refused change leaves no activity',async({browser})=>{
