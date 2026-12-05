@@ -1999,6 +1999,7 @@
   "addonOffHere": "مش متنزّلة للشركة دي",
   "addonRemovedKept": "لما تشيلها بياناتها بتفضل محفوظة: لو نزّلتها تاني كل حاجة بترجع زي ما كانت.",
   "addonRequested": "مستنيين السيرفر ينزّلها. ممكن ده ياخد دقيقة.",
+  "addonRequestedBySource": "السيرفر ده شغّال gtmworks من ملفاتها الأصلية، فمحدش هينزّلها لوحده: على السيرفر، شغّل sh scripts/install.sh جوه فولدر gtmworks.",
   "addonInstalling": "بتتنزّل على السيرفر…",
   "addonUpdateRequested": "مستنيين السيرفر يحدّثها.",
   "addonUpdating": "بتتحدّث على السيرفر…",

@@ -1472,16 +1472,28 @@ addon_up() {
   compose up -d --no-deps --wait --wait-timeout 300 "$1" || return 1
   compose exec -T "$1" node -p "require('./package.json').version" < /dev/null
 }
-# Each Add-on the install has, started again from this run's files and its version recorded, after the app is up. An
-# Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps serving.
+# Whether an Administrator's install or update of an Add-on waits, for a Company that has it on: what the updater carries
+# out (scripts/get.sh), and what a run of this script carries out too, as a source install has no updater (#1367).
+addon_waiting() {
+  addon_sql "/* installed addons */ select 'waiting' from public.install_addons where addon=:'addon' and state='requested'
+    and exists (select 1 from public.company_addons where addon=:'addon' and turned_on);" "$1"
+}
+# Each Add-on the install has or an Administrator waits for, started from this run's files and its version recorded,
+# after the app is up. An Add-on that does not start is said and marked failed on its row, and gtmworks itself keeps
+# serving.
 addons_again() {
   for addon in plan-board; do
-    [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
+    waiting=$(addon_waiting "$addon" 2> /dev/null || true)
+    [ -n "$waiting" ] || [ -n "$(addon_version "$addon" 2> /dev/null)" ] || continue
     # Its output whole, so a failure of addon_up is not lost in a pipe; its last line is the version that runs.
     if output=$(addon_up "$addon") && running=$(printf '%s\n' "$output" | tail -n 1) \
       && printf '%s\n' "$running" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
       printf '%s\n' "$output" | sed '$d'
-      addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
+      if [ -n "$waiting" ]; then
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version', state='done', changed_at=now() where addon=:'addon';" "$addon" "$running" > /dev/null || true
+      else
+        addon_sql "/* installed addons */ update public.install_addons set version=:'version' where addon=:'addon';" "$addon" "$running" > /dev/null || true
+      fi
       echo "The $addon Add-on runs, version $running."
     else
       printf '%s\n' "${output:-}" >&2

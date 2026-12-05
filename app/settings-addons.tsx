@@ -17,7 +17,9 @@ import type { AddonRow } from '@/lib/addons.mjs';
 const poll=4000;
 const recent=10*60*1000;
 
-export function AddonsSection({company,companyName,initial,available}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean}) {
+// `bySource`: the install runs from its source files, where no updater carries a request out and a run of the installer
+// does (#1367).
+export function AddonsSection({company,companyName,initial,available,bySource=false}:{company:string,companyName:string,initial:AddonRow[]|null,available:boolean,bySource?:boolean}) {
  const {t}=useI18n();
  const router=useRouter();
  const [rows,setRows]=useState<AddonRow[]|null>(initial);
@@ -42,14 +44,14 @@ export function AddonsSection({company,companyName,initial,available}:{company:s
  return <section className="dp-sec" aria-label={t('settingsAddons')}>
   {!available&&<p className="ro-note" id="addons-unavailable"><SettingsIcon name="shield"/><span>{t('addonNotAvailable')}</span></p>}
   <ul className="panel-card addons" id="addons-list">
-   {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available}
+   {addonCatalogue.map(addon=><AddonItem key={addon.key} company={company} companyName={companyName} addon={addon} available={available} bySource={bySource}
     row={rows.find(row=>row.addon===addon.key)} readAt={readAt} onRows={next=>{ take(next); router.refresh(); }}/>)}
   </ul>
  </section>;
 }
 
 type CatalogueAddon = typeof addonCatalogue[number];
-function AddonItem({company,companyName,addon,row,available,readAt,onRows}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,readAt:number,onRows:(rows:AddonRow[])=>void}) {
+function AddonItem({company,companyName,addon,row,available,bySource,readAt,onRows}:{company:string,companyName:string,addon:CatalogueAddon,row:AddonRow|undefined,available:boolean,bySource:boolean,readAt:number,onRows:(rows:AddonRow[])=>void}) {
  const {t}=useI18n();
  const [pending,startTransition]=useTransition();
  const [error,setError]=useState('');
@@ -84,6 +86,7 @@ function AddonItem({company,companyName,addon,row,available,readAt,onRows}:{comp
    <span className="panel-row__d">{t(addon.about)}</span>
    <span className="panel-row__d" id={`${id}-version`}>{t('addonVersion',version)} · {standing.on?t('addonOnHere'):t('addonOffHere')}</span>
    {progress&&<span className={`panel-row__d${standing.state==='failed'?' set-err':''}`} role="status" id={`${id}-progress`}>{t(progress,row?.version??'')}</span>}
+   {bySource&&standing.state==='requested'&&<span className="panel-row__d" id={`${id}-by-source`}>{t('addonRequestedBySource')}</span>}
    {error&&<span className="set-err" role="alert">{t(error)}</span>}
    {row?.erasing&&<span className="panel-row__d" role="status" id={`${id}-deleted`}>{t('addonDataDeleting')}</span>}
    {deleted&&!row?.erasing&&<span className="panel-row__d" role="status" id={`${id}-deleted`}>{t('addonDataDeleted')}</span>}

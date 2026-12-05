@@ -131,6 +131,8 @@ test('the first install on a server is a request the updater carries out, and th
   await page.locator('#addon-plan-board-install').click();
   await expect(page.locator('#addon-plan-board-progress')).toHaveText('Waiting for the server to install it. This can take a minute.');
   expect(query(`select state||' '||(requested_by='${omar}') from public.install_addons where addon='plan-board'`)).toBe('requested true');
+  // The test app is a release (scripts/web.sh), whose updater carries the request out: no command to run on the server.
+  await expect(page.locator('#addon-plan-board-by-source')).toHaveCount(0);
   await expect(planEntry(page)).toHaveCount(0);
   // The updater takes it, then writes how it ended.
   query(`update public.install_addons set state='working', changed_at=now()`);

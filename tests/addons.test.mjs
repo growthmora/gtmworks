@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addonCatalogue, addonStanding, catalogueAddon } from '../lib/addons.mjs';
+import { addonCatalogue, addonsBySource, addonStanding, catalogueAddon } from '../lib/addons.mjs';
 import { describeEntry } from '../lib/activity-log.mjs';
 
 const messages = lang => JSON.parse(readFileSync(`lib/messages/${lang}.json`, 'utf8'));
@@ -28,6 +28,12 @@ test('an Add-on is on for a Company only once the install has it running', () =>
  assert.deepEqual(addonStanding({ on: true, version: null, state: 'failed' }), { on: false, waiting: true, installed: false, working: false, state: 'failed' });
  assert.deepEqual(addonStanding({ on: true, version: '0.1.0', state: 'working' }), { on: true, waiting: false, installed: true, working: true, state: 'working' });
  assert.deepEqual(addonStanding({ on: false, version: '0.1.0', state: 'done' }), { on: false, waiting: false, installed: true, working: false, state: 'done' });
+});
+
+test('only an install from source files, which has no updater, is told to run the installer to carry a request out', () => {
+ for (const version of [undefined, '', 'dev']) assert.equal(addonsBySource(version), true, String(version));
+ for (const version of ['0.0.1', 'v1.2.3', 'main']) assert.equal(addonsBySource(version), false, version);
+ for (const lang of ['en', 'ar']) assert.match(messages(lang).addonRequestedBySource, /sh scripts\/install\.sh/, lang);
 });
 
 test('installs, removals and data deletions read in the Activity log by the Add-on\'s name', () => {
