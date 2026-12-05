@@ -137,7 +137,7 @@ textarea.card-title:focus { background: var(--pb-pane); border-color: var(--pb-b
 .picks.labels li { display: flex; align-items: center; gap: var(--pb-space-xs); }
 .picks.labels label { display: flex; flex: 1 1 auto; align-items: center; gap: var(--pb-space-sm); min-width: 0; }
 .picks.labels .chip { flex: 1 1 auto; }
-.picks .edit { border: 0; background: none; padding: 4px var(--pb-space-sm); color: var(--pb-text-2); }
+.picks .edit { flex: none; width: auto; border: 0; background: none; padding: 4px var(--pb-space-sm); color: var(--pb-text-2); }
 button.wide { width: 100%; background: var(--pb-btn2); }
 button.danger { margin-inline-start: auto; color: var(--pb-danger); }
 .preview { display: grid; padding: var(--pb-space-md); border-radius: var(--pb-radius-md); background: var(--pb-column); }
