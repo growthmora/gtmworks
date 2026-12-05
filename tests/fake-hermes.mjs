@@ -1685,7 +1685,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname.startsWith('/api/fs/')&&settings.sandboxDown) return send(response,503,{detail:'SSH workspace unavailable'});
    if(/^\/api\/(fs\/(read-text|download)|files\/download)$/.test(url.pathname)&&settings.filesRefused.has(url.searchParams.get('path')||'')) return send(response,403,{detail:'Access denied'});
    if(url.pathname==='/api/files/upload'&&request.method==='POST') {
-    const path=typeof body?.path==='string'?body.path:'';
+    // A relative path is under the locked root, /opt/data (web_server_files.py _resolve_managed_path).
+    const asked=typeof body?.path==='string'?body.path:'';
+    const path=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
     if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
     const data=/^data:[^;,]*;base64,(.*)$/.exec(typeof body?.data_url==='string'?body.data_url:'');
     if(!data) return send(response,400,{detail:'Invalid data URL'});

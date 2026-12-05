@@ -1,0 +1,20 @@
+/* Continue from another app (#1498): the link under an Agent's empty chat and its dialog, the rename dialog's
+   (app/archive-confirm.css .cf-dlg) with the app's two choices as a segmented field (app/settings.css .segmented--field),
+   the file field and its hint. Colours and sizes are the design tokens. */
+.gw .import-open { display: inline-flex; align-items: center; gap: 6px; margin: 0 auto var(--s2); font-size: var(--gw-fs-sm); color: var(--gw-text-2); --od-icon-size: 16px; }
+.gw .composer-area > .import-open { display: flex; }
+@media (hover: hover) { .gw .import-open:hover { color: var(--gw-text-1); } }
+.gw.modal.import-dlg .modal__body { display: grid; gap: var(--s2); }
+.gw.modal.import-dlg .import-dlg__lead { font-size: var(--gw-fs-base); line-height: 1.6; color: var(--gw-text-2); margin-bottom: var(--s2); }
+.gw.modal.import-dlg .set-label { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); margin-top: var(--s2); }
+.gw.modal.import-dlg .import-dlg__apps { display: flex; gap: 2px; padding: 2px; border-radius: var(--gw-r-full); box-shadow: var(--gw-ring-hairline); }
+.gw.modal.import-dlg .import-dlg__apps button { flex: 1 1 0; display: inline-flex; justify-content: center; padding: 5px 0; border: 0; background: transparent; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); }
+.gw.modal.import-dlg .import-dlg__apps button[aria-checked="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw.modal.import-dlg input[type="file"] { width: 100%; max-width: 100%; font-size: var(--gw-fs-sm); }
+.gw.modal.import-dlg .set-hint { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
+.gw.modal.import-dlg .set-err { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+@media (max-width: 599px) {
+  /* 44px touch targets on a phone (PRODUCT.md), with an invisible band. */
+  .gw .import-open, .gw.modal.import-dlg .import-dlg__apps button { position: relative; }
+  .gw .import-open::before, .gw.modal.import-dlg .import-dlg__apps button::before { content: ""; position: absolute; inset: -10px 0; }
+}

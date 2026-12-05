@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 // The Engine's own chat on the management listener's JSON-RPC socket (/api/ws, tui_gateway/ in the pinned v0.23.0), as
 // docs/engine-probes/conversation-socket.md recorded it (#1313) and as Hermes Desktop's chat drives it: the wire the
@@ -31,6 +31,44 @@ const usageFields=['model','input','output','reasoning','prompt','completion','t
 const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','plan','moa','bundles','suggestions','blueprint',
  'whoami','pause','skills','memory','cron','yolo','approvals','model','reasoning','fast','tools','plugins','reload-mcp','update',
  'restart','import','export','snapshot','debug','topup','subscription','login','quit','rollback','review','pet','hatch','battery'];
+
+// The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
+// dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
+const foreignLabels={claude:'Claude Code',codex:'Codex CLI'};
+const foreignPlaces={claude:/^\/opt\/data\/\.claude\/projects\/[^/]+\/[^/]+\.jsonl$/,codex:/^\/opt\/data\/\.codex\/sessions\/.+\/rollout-[^/]*\.jsonl$/};
+const foreignLimit=32*1024*1024;
+// A log's turns as the Engine reads them (foreign_sessions.py parse_claude_session, parse_codex_session): the person's
+// words and the assistant's, a tool call as "[ran tool: <name>]", the rest left out, turns of one role in a row joined.
+function foreignTurns(raw) {
+ const turns=[];
+ for(const [role,text] of raw) {
+  const said=String(text).trim(); if(!said) continue;
+  if(turns.at(-1)?.role===role) turns.at(-1).content+=`\n\n${said}`; else turns.push({role,content:said});
+ }
+ if(turns[0]?.role==='assistant') turns.unshift({role:'user',content:'(imported conversation begins with an assistant reply)'});
+ return turns;
+}
+const blockText=block=>typeof block==='string'?block:!block||typeof block!=='object'?''
+ :['text','input_text','output_text'].includes(block.type)?(typeof block.text==='string'?block.text:'')
+ :block.type==='tool_use'?`[ran tool: ${block.name||'tool'}]`:block.type==='image'?'[image]':'';
+const flatten=content=>typeof content==='string'?content:Array.isArray(content)?content.map(block=>blockText(block).trim()).filter(Boolean).join('\n\n'):'';
+function parseForeignText(source,text) {
+ const objects=String(text).split('\n').flatMap(line=>{ try { const one=JSON.parse(line); return one&&typeof one==='object'&&!Array.isArray(one)?[one]:[]; } catch { return []; } });
+ const raw=[]; let id=null, cwd=null, summary=null;
+ const turnOf=message=>{ const role=message?.role; if(role!=='user'&&role!=='assistant') return; const said=flatten(message.content); if(said&&!(role==='user'&&said.trimStart().startsWith('<'))) raw.push([role,said]); };
+ for(const one of objects) {
+  if(source==='claude') {
+   if(one.type==='summary'&&typeof one.summary==='string') summary=one.summary.trim();
+   else if((one.type==='user'||one.type==='assistant')&&!one.isSidechain&&!one.isMeta) { id??=typeof one.sessionId==='string'?one.sessionId:null; cwd??=typeof one.cwd==='string'?one.cwd:null; turnOf(one.message); }
+  } else if(one.payload&&typeof one.payload==='object') {
+   if(one.type==='session_meta') { cwd=typeof one.payload.cwd==='string'?one.payload.cwd:cwd; id=one.payload.session_id??one.payload.id??id; }
+   else if(one.type==='response_item'&&one.payload.type==='message') turnOf(one.payload);
+   else if(one.type==='response_item'&&['custom_tool_call','function_call','local_shell_call'].includes(one.payload.type)) raw.push(['assistant',`[ran tool: ${one.payload.name||one.payload.tool||'tool'}]`]);
+  }
+ }
+ const turns=foreignTurns(raw);
+ return {turns,id,cwd,title:summary??turns.find(turn=>turn.role==='user')?.content.split('\n')[0].slice(0,120)??null};
+}
 
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -114,6 +152,12 @@ export function chatSocket(settings,engine) {
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
  const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
+  // The logs of another app under the dashboard's home, each by its handle.
+  const foreignLogs=()=>[...settings.fileBytes].flatMap(([path,file])=>Object.entries(foreignPlaces).filter(([,place])=>place.test(path)).map(([source])=>{
+   const bytes=typeof file.body==='string'?Buffer.from(file.body):Buffer.from(file.body);
+   return {source,path,bytes,handle:createHash('sha256').update(`${source}:${path}`).digest('hex')};
+  }));
+  const parseForeign=log=>parseForeignText(log.source,log.bytes.toString('utf8'));
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false};
@@ -352,6 +396,38 @@ export function chatSocket(settings,engine) {
    return ok({output:''}),true;
   }
   // The pinned Engine lacks these (line 9.1).
+  // A session from another app (#1498, the probe's section 10): the Claude Code and Codex logs on the Engine's own disk,
+  // under the dashboard's home (/opt/data), listed by a handle, sha256("<source>:<path>"), and imported by it into a
+  // profile as a stored session the socket continues and a Run refuses (10.9). One foreign session is imported once per
+  // profile (10.10, 10.11).
+  case 'session.foreign.list': {
+   const rows=foreignLogs().map(log=>{ const parsed=parseForeign(log); return parsed.turns.length?{id:log.handle,source:log.source,label:foreignLabels[log.source],
+    title:parsed.title??foreignLabels[log.source],cwd:parsed.cwd,mtime:at(),turn_count:parsed.turns.length,excerpt:parsed.turns[0].content.slice(0,200)}:null; });
+   return ok({sessions:rows.filter(Boolean),next_offset:null,host:'fake-engine',unreadable:rows.filter(row=>!row).length}),true;
+  }
+  case 'session.foreign.preview': case 'session.foreign.import': {
+   const log=foreignLogs().find(one=>one.handle===params.id);
+   if(typeof params.id!=='string'||params.id.length!==64) return fail(-32602,'Unknown session. Refresh the list and try again'),true;
+   if(!log) return fail(-32602,'Session no longer available. Refresh the list and try again'),true;
+   if(log.bytes.length>foreignLimit) return fail(-32602,'This log exceeds the 32 MB preview and import limit'),true;
+   const parsed=parseForeign(log);
+   if(!parsed.turns.length) return fail(-32602,'This session has no readable conversation messages'),true;
+   const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   const tool=log.source==='claude'?'claude-code':'codex-cli';
+   const sameAs=(origin)=>origin.tool===tool&&(parsed.id?origin.foreign===parsed.id:origin.path===log.path);
+   const existing=[...settings.sessions].find(([,row])=>row.profile===profile&&row.importedFrom&&sameAs(row.importedFrom))?.[0]??null;
+   if(method==='session.foreign.preview') return ok({messages:parsed.turns.slice(-40),total:parsed.turns.length,truncated:parsed.turns.length>40,already_imported:existing,cwd:parsed.cwd}),true;
+   if(existing) return ok({session_id:existing,already_imported:true}),true;
+   const now=new Date(); const pad=n=>String(n).padStart(2,'0');
+   const stored=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}_${hex(12)}`;
+   settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:tool,model:engine.modelOf(profile),importedFrom:{tool,path:log.path,foreign:parsed.id}});
+   for(const turn of parsed.turns) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({role:turn.role,content:turn.content,id:rowId,row_id:rowId,timestamp:at()}); }
+   if(parsed.title) settings.sessionTitles?.set(`${profile}:${stored}`,parsed.title);
+   state.made.add(stored);
+   ok({session_id:stored,already_imported:false});
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
+  }
   case 'session.model': case 'session.rewind':
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;
   default:

@@ -16,6 +16,7 @@ import AgentChat from './agent-chat';
 import type { EmptyChat } from '@/app/agent-empty-chat';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 
 // One of the Company's Agents as this page reads it, the details' `made` columns included.
 type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_default:boolean,created_at?:string|null,requested_by?:string|null,requester?:unknown};
@@ -52,6 +53,8 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,
  // and only a read that tells "none" for certain draws the line.
  const modelRead=agent&&writer?companyHasModel(db,{company:company.id}).catch(()=>null):Promise.resolve(null);
+ // A session from another app is brought in only where the Company's Conversations run on the Engine's socket (#1498).
+ const importRead=agent&&writer?turnsOnSocket(db,company.id).catch(()=>false):Promise.resolve(false);
  // #434: on a Company with a model and no Conversation yet, the Owner opening Lead finds the first Conversation, which
  // Lead opened with its questions (lib/lead-opening.mjs). The database opens it once per Company; any later visit draws
  // the empty chat. Without a model the #422 notice shows instead, and the opening waits for one. The Owner's empty
@@ -83,7 +86,7 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
  const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null}/></main>
+  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={await importRead}/></main>
  </Page>;
 }
 

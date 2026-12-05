@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -391,4 +391,50 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into
+// the Agent's profile, its folder removed, and the imported session then takes the Conversation's next Turn.
+const logOf=rows=>new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+const claudeLog=(id='claude-1')=>logOf([{type:'summary',summary:'Pricing page review'},
+ {type:'user',sessionId:id,message:{role:'user',content:'Review the pricing page copy'}},
+ {type:'assistant',sessionId:id,message:{role:'assistant',content:'Shorten the headline.'}}]);
+const codexLog=()=>logOf([{type:'session_meta',payload:{id:'codex-1'}},
+ {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+ {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+const leftOnDisk=()=>[...fake.settings.fileBytes.keys()].filter(path=>/^\/opt\/data\/\.(claude|codex)\//.test(path));
+
+test('a Claude Code or Codex log is imported into the Agent\'s profile by the Engine, and its Conversation goes on as a Turn',async()=>{
+ const imported=await importSession(connection,{source:'claude',data:claudeLog(`c-${randomUUID()}`)});
+ assert.equal(imported.state,'imported');
+ assert.equal(imported.again,false);
+ const stored=fake.settings.sessions.get(imported.session);
+ assert.equal(stored.profile,PROFILE,'into the Agent\'s own profile');
+ assert.deepEqual(stored.messages.map(row=>`${row.role} ${row.content}`),['user Review the pricing page copy','assistant Shorten the headline.']);
+ assert.deepEqual(leftOnDisk(),[],'the uploaded log is not left where the Engine lists it');
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:imported.session});
+ assert.deepEqual(opened,{state:'open',session:imported.session,made:false});
+ await sendTurn({conversation,text:'REPLY Carried on.'});
+ await ended(conversation);
+ assert.deepEqual(read(conversation).at(-1),'end done');
+ assert.equal(fake.settings.sessions.get(imported.session).messages.at(-1).content,'Carried on.');
+ const codex=await importSession(connection,{source:'codex',data:codexLog()});
+ assert.equal(codex.state,'imported');
+ assert.equal(fake.settings.sessions.get(codex.session).source,'codex-cli');
+});
+
+test('the same foreign session imported again is the profile\'s first import, said as again',async()=>{
+ const id=`c-${randomUUID()}`;
+ const first=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ const second=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ assert.deepEqual(second,{state:'imported',session:first.state==='imported'?first.session:'',again:true});
+});
+
+test('a file that is not a session is refused as such, and nothing is left on the Engine\'s disk',async()=>{
+ assert.deepEqual(await importSession(connection,{source:'claude',data:new TextEncoder().encode('just some notes\n')}),{state:'notSession'});
+ assert.deepEqual(await importSession(connection,{source:'claude',data:codexLog()}),{state:'notSession'},'a Codex log said to be Claude Code\'s');
+ assert.deepEqual(await importSession(connection,{source:'codex',data:new Uint8Array()}),{state:'notSession'});
+ assert.deepEqual(leftOnDisk(),[]);
+ assert.deepEqual(await importSession({...connection,managementAddress:'http://127.0.0.1:9'},{source:'claude',data:claudeLog()}),{state:'unreachable'});
 });
