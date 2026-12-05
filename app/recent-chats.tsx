@@ -88,8 +88,10 @@ export default function RecentChats({slug,company,person,chats:drawnChats,curren
  const change=async(ids:string[],kind:'pin'|'read',on:boolean)=>{
   const done:string[]=[]; let failed=false;
   for(let from=0;from<ids.length;from+=markAtMost) {
-   const answer=await markConversations(company,kind,ids.slice(from,from+markAtMost),on).catch(()=>null);
-   if(answer?.state==='done') done.push(...answer.done); else failed=true;
+   const part=ids.slice(from,from+markAtMost);
+   const answer=await markConversations(company,kind,part,on).catch(()=>null);
+   // A part the action changed only some of (an Agent the reader no longer sees) counts as failed for the rest.
+   if(answer?.state==='done') { done.push(...answer.done); if(answer.done.length<part.length) failed=true; } else failed=true;
   }
   if(done.length) { mark(done,kind==='pin'?{pinned:on}:{unread:!on}); refresh?.(); }
   // Nothing changed: say so. Some changed: say how many, with Undo for those; the caller's own line is not said.

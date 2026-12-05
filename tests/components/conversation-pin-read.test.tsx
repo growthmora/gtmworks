@@ -92,3 +92,14 @@ test('when one part of Mark all as read fails, the line says how many changed, a
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(mark.mock.calls.map(call => [call[1], call[2].length, call[3]])).toEqual([['read', 500, false]]);
 });
+
+test('a part the action changed only some of says how many changed, not that all did', async () => {
+ mark.mockImplementation(async (_company, _kind, chats) => ({ state: 'done', done: chats.slice(1) }));
+ const screen = await draw();
+ await screen.getByRole('button', { name: 'Mark all 2 as read' }).click();
+ await expect.element(screen.getByText("1 changed; the rest didn't. Try again.")).toBeVisible();
+ await expect.element(screen.getByText('1 unread', { exact: true })).toBeInTheDocument();
+ mark.mockClear();
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(mark.mock.calls.map(call => [call[1], call[2], call[3]])).toEqual([['read', ['cv-mid'], false]]);
+});
