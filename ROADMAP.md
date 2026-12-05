@@ -82,6 +82,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Composer.** "+" menu, `@` and `/` suggestions, image attach, and the `/agent` command, offered to an Administrator only (#1202). Commands that handed a job to an Agent, /campaign, /report, /review and /article, were offered too. Ended by #1097: each named an Agent made from a ready-made template, and no Agent is made from one now. [#153, #154, #155, #156, #158, #159, #1097, #1202]
 - ✅ **Dictation in Egyptian Arabic.** The Administrator picks a speech-to-text provider; Deepgram Nova-3 first. [#160, #430, #435]
 - ✅ **An Agent's voice settings.** Voice, speed and "Listen". [#162]
+- ✅ **A reply read aloud.** "Read aloud" under a reply speaks it in the Agent's own voice through the Engine's speech route, with Stop and "Reading aloud", and a person's own switch reads every new reply aloud. [#1482]
 - ✅ **Voice settings for the whole Company.** The Administrator sets Hermes's own speech-to-text options once: provider, model, language (Automatic included), vocabulary and silence trim, for every Agent. [#863]
 - ✅ **Channels.** A general channel and team channels with chosen Members and Agents, with unread counts, where an Agent answered only when called by name. Ended by #922 and #923 (spec #921, ADR 0036 item 5): Channels were removed, and the team talks in a Card's comments on the board and each person in their own Conversation; the Channel tables are kept, unread, until the removal spec drops them. [#23, #24, #109, #118, #152, #921, #922, #923, #924]
 - ✅ **Channel replies carried cards and steps; mentions reached the right person.** Ended with Channels by #922 and #923; calling a Member by "@" left with them. [#148, #149, #150, #151, #200, #921]
@@ -196,7 +197,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Several Companies in one install.** Each with its own data, Engine and work sandbox; a role in one grants nothing in another; proven by database tests. [#378, #382, #383, #337, ADR 0004, ADR 0018]
 - ✅ **Every route checks the role.** A route-to-permission table, re-checked on each request. [FEATURES.md rule b]
 - ✅ **Team table and Team dialog.** Invite a Member inline, "Invite sent" rows. [#185, #187, #207]
-- ✅ **Separate Grants.** Publishing, money figures and customer data were switches on a Member and an invitation that decided nothing. Removed by #931 (spec #926, ADR 0033 item 6): the Members page changes a Member's Role and removes a Member and shows no Grant switch, Administrator, Manager, Contributor and Viewer keep their fixed meanings, and the Grant columns and `role_permissions` are kept, unread by product code, until the removal spec drops them. [foundation migration `members`, #926, #931]
+- ✅ **Separate Grants.** Publishing, money figures and customer data were switches on a Member and an invitation that decided nothing. Removed by #931 (spec #926, ADR 0033 item 6): Settings › Members changes a Member's Role and removes a Member (#1351; the old Members page opens there) and shows no Grant switch, Administrator, Manager, Contributor and Viewer keep their fixed meanings, and the Grant columns and `role_permissions` are kept, unread by product code, until the removal spec drops them. [foundation migration `members`, #926, #931]
 
 ## 11. Triggers and efficiency
 

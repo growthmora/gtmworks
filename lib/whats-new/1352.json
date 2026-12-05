@@ -1,0 +1,6 @@
+{
+ "issue": 1352,
+ "date": "2026-12-04",
+ "en": { "title": "Recurring work goes on the agent that does it", "body": "When you ask the main agent for an agent to do a job every week or every day, it now puts the recurring task on the new agent, not on itself, so the new agent does the work on its day. The task shows under that agent in Settings › Recurring tasks, and the Activity log names who asked." },
+ "ar": { "title": "الشغل المتكرر بيتحط على الوكيل اللي بيعمله", "body": "لما تطلب من الوكيل الرئيسي وكيل يعمل شغلانة كل أسبوع أو كل يوم، بقى بيحط المهمة المتكررة على الوكيل الجديد مش على نفسه، فالوكيل الجديد بيعمل الشغل في معاده. المهمة بتظهر تحت الوكيل ده في الإعدادات › المهام المتكررة، وسجل النشاط بيقول مين اللي طلبها." }
+}

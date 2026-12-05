@@ -104,11 +104,13 @@ test('English default, account language across sessions/devices, automatic conte
    await expect(page.locator('.topbar')).toHaveText(t('home'));
    for(const section of Object.keys(sections).filter(section=>section!=='work/new')) {
     await page.goto(`/c/rs-learning/${section}`);
-    if(section.startsWith('settings/')) await expect(page.locator('.topbar [data-slot="breadcrumb"]')).toContainText(t(sections[section]));
-    else await expect(page.locator('.topbar')).toHaveText(t(sections[section]));
+    await expect(page.locator('.topbar')).toHaveText(t(sections[section]));
     await expect(page.locator('html')).toHaveAttribute('lang',language);
     await expect(page.locator('.sidebar .sb-nav .sb-item').first()).toHaveText(t('chats'));
    }
+   // The last section is Settings, whose overlay covers the shell (#1351 took the old Members page that came after it):
+   // the account menu is opened from Home.
+   await page.goto('/c/rs-learning/home');
    // Settings moved from the sidebar's bottom row into the account menu; it is still in the chosen language.
    await page.getByRole('button',{name:t('accountMenu'),exact:true}).click();
    // Anchored at the start: "More sections" (#8) also lists Work settings, whose name contains the word.

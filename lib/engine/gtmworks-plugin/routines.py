@@ -1,0 +1,69 @@
+"""A Routine put on another Agent of the team by the main Agent (#1352): one cron job of that Agent's own profile, made by
+the Engine's own code for a named profile, the one its cron route runs when Settings › Recurring tasks adds a task
+(POST /api/cron/jobs?profile=, hermes_cli/web_server_cron.py ``_create_cron_job_sync``, lib/engine/routines.mjs
+createRoutine). Hermes keeps the job; gtmworks keeps no copy of it.
+
+Hermes's own scheduling tool acts on the caller's profile only (tools/cronjob_tools.py), so the main Agent could only
+schedule another Agent's work on itself. This names the profile instead. The job is made as Settings makes one: its name,
+its text, a five-field schedule, the zone it is read in when one is named, and delivery ``local``, so its result is kept
+with the Routine, where Settings shows its last result, and reaches no chat until an Administrator turns on "Send the
+result to the team chat" on it. What it leans on is listed in docs/engine-probes/team-routine.md.
+"""
+from __future__ import annotations
+
+import re
+
+# What Settings sends (lib/engine/routines.mjs): a five-field cron expression of plain numbers, an IANA zone name, a name
+# of 200 characters at most and a text of 4000.
+SCHEDULE = re.compile(r"^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$")
+ZONE = re.compile(r"^[A-Za-z_+-]{1,40}(/[A-Za-z0-9_+-]{1,40}){0,2}$")
+NAME_LIMIT = 200
+PROMPT_LIMIT = 4000
+# Where the result goes: the Engine's own `local`, as a task added in Settings starts.
+DELIVER = "local"
+# What looks like a secret, as the database's public.secret_like refuses it for a Routine Settings adds
+# (check_routine_change) and for one this tool adds (record_main_agent_routine), and lib/secret-text.mjs for a form.
+# tests/secret-text.test.mjs keeps the three lists equal, so a name the Activity log would refuse is never scheduled.
+SECRET_CASE_SENSITIVE = [
+    r"sk-[A-Za-z0-9_-]{20,}",
+    r"(gtmw_agt_|gtmw_run_|agt_)[A-Za-z0-9_-]{16,}",
+    r"gh[pousr]_[A-Za-z0-9]{30,}",
+    r"github_pat_[A-Za-z0-9_]{20,}",
+    r"xox[abprs]-[A-Za-z0-9-]{10,}",
+    r"AKIA[0-9A-Z]{16}",
+    r"AIza[0-9A-Za-z_-]{35}",
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+]
+SECRET_CASE_INSENSITIVE = [
+    r"""(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
+    r"[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@",
+    r"bearer\s+[A-Za-z0-9._~+/-]{20,}",
+    r"""(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["']?\s*[:=]\s*("[^"]+"|'[^']+'|["']?[^\s"'][^\s]{3,})""",
+]
+_SECRETS = ([re.compile(one) for one in SECRET_CASE_SENSITIVE]
+            + [re.compile(one, re.IGNORECASE) for one in SECRET_CASE_INSENSITIVE])
+
+
+def secret_like(text: str) -> bool:
+    return any(pattern.search(text) for pattern in _SECRETS)
+
+
+class Refused(Exception):
+    """The Engine would not make the job; its words, kept short, reach the Agent's reply."""
+
+
+def create(profile: str, name: str, prompt: str, schedule: str, timezone: str | None = None) -> dict:
+    """One job made on the named profile by the Engine's own create path, answered as the Engine keeps it."""
+    from hermes_cli.web_models import CronJobCreate
+    from hermes_cli.web_server_cron import _create_cron_job_sync
+    body = CronJobCreate(name=name, prompt=prompt, schedule=schedule, deliver=DELIVER,
+                         **({"timezone": timezone} if timezone else {}))
+    try:
+        job = _create_cron_job_sync(body, profile)
+    except Exception as exc:  # noqa: BLE001 - the route's HTTPException, or anything the Engine raised
+        detail = getattr(exc, "detail", None)
+        raise Refused(str(detail if isinstance(detail, str) else type(exc).__name__)[:200]) from exc
+    if not isinstance(job, dict) or not isinstance(job.get("id"), str) or job.get("profile", profile) != profile:
+        raise Refused("the Engine answered without the job")
+    return job

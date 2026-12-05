@@ -4,14 +4,14 @@
 // (page weight, #55).
 import conversationEn from '@/lib/messages/conversation.en.json';
 import conversationAr from '@/lib/messages/conversation.ar.json';
-import { Fragment, Suspense, lazy, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type Ref } from 'react';
 import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { ReplyFiles } from '@/app/reply-files';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
-import { isAsked, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
+import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
@@ -21,7 +21,8 @@ import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activ
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
 import { MadeCard } from '@/app/agent-card';
-import { AgentMadeToast, ReaderTime } from '@/app/agent-made';
+import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
+import { MessageActions } from '@/app/message-actions';
 import { ReplyCard } from '@/app/reply-card';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
@@ -30,6 +31,7 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
+import { ReadAloudButton, ReadingTag, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
 import { counted } from '@/lib/i18n.mjs';
 
 export type ThreadConversation=ConversationRecord['conversation'];
@@ -158,8 +160,11 @@ export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
- const {t}=useI18n(); const {c,cb}=useConversationText();
+ const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
+ const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
+ // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
+ const [said,setSaid]=useState('');
  const modelCause=record.noModel?'noModel' as const:record.modelRefused?refusalCause[record.modelRefused.reason]:null;
  // A card an Agent shows while the chat is open rises in once (design-reference: card-in); those already there do not.
  const [drawnCards]=useState(()=>new Set(replyCardIds(messages)));
@@ -176,6 +181,15 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
  const landing=useLanding({working,live:steps,newest});
+ // Read replies aloud (#1482): the newest reply that can be read, read as it lands while the person's switch is on.
+ const readable=messages.findLast(readAloudable);
+ // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
+ const ended=messages.findLast((message,index)=>readAloudable(message)&&(!working||messages.slice(index+1).some(later=>!!later.turn&&later.turn!==message.turn)));
+ useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at}:null,latest:readable?.id??null,working});
+ // On a phone, a tap on a reply, or on a person's message, opens the row under it (design-reference-conversation/NOTES.md,
+ // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
+ const row=useOpenRow();
+ const isOn=(index:number)=>row.open===drawn[index].element;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -214,10 +228,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // The Engine's own compaction summary (#875) is the Engine's, never a person's message: a quiet line between the
    // turns, marked as the Engine's, with the words it kept of the turns it compacted.
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
-   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
-   {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto">{message.body}</div></div>}
+   {!!message.body.trim()&&<div className="bubble-row"><ReaderTime at={message.created_at} className="bubble__time"/><div className="bubble bubble--user" dir="auto" onClick={event=>row.tap(event,drawn[index].element)}>{message.body}</div></div>}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
@@ -227,12 +241,16 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
+   {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
+   {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
+    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}/>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
-  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${rise(index)}`} data-author="agent" data-kind={message.kind}>
-   <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+  </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} onClick={event=>row.tap(event,drawn[index].element)}>
+   <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+    {readAloudable(message)&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
@@ -241,6 +259,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
+       parts, and Read aloud after them in a person's own Conversation (#1482). */}
+   {(!!message.body.trim()||!!message.parts?.length)&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
+    latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
@@ -254,6 +276,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.cut&&<CutNote agent={message.author_name} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
   </ol>
+  <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so
@@ -269,6 +292,40 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
  </>;
+}
+
+// A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
+// the main Agent's opening (no message of the session) and a question's card are not.
+// The reply's face is awake while it is read aloud (design-reference-conversation/NOTES.md, "While it reads").
+function ReplyFace({reply,agent,name}:{reply:number,agent:string,name:string}) {
+ const reading=useReadingReply(reply);
+ return <span aria-hidden="true"><AgentFace agent={agent} name={name} size={20} state={reading?'working':undefined}/></span>;
+}
+// On a phone only the newest reply shows its row, as a phone has no hover: a tap on another message opens its row, and a
+// second tap or Esc closes it (design-reference-conversation/NOTES.md, Phone). A tap on a link, a button or a Step's
+// summary inside the turn, or one that ends a text selection, is its own. A message is named by its drawn key.
+const phone='(max-width: 767px)';
+function useOpenRow() {
+ const [open,setOpen]=useState<string|null>(null);
+ useEffect(()=>{
+  if(open===null) return;
+  const close=(event:KeyboardEvent)=>{ if(event.key==='Escape') setOpen(null); };
+  document.addEventListener('keydown',close); return ()=>document.removeEventListener('keydown',close);
+ },[open]);
+ return {open,tap:(event:MouseEvent<HTMLElement>,key:string)=>{
+  if(!window.matchMedia(phone).matches||(event.target as Element).closest('a,button,summary')||window.getSelection()?.toString()) return;
+  setOpen(was=>was===key?null:key);
+ }};
+}
+// The sender line says "Reading aloud" while this reply is read (design-reference-conversation/4-voice.html: .read-tag).
+function SenderReading({reply}:{reply:number}) {
+ return useReadingReply(reply)?<ReadingTag/>:null;
+}
+// The row under a reply (#1477, #1482; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
+// (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
+function ReplyActions({message,readable,...row}:{message:ConversationMessage,readable:boolean,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+ const reading=useReadingReply(message.id);
+ return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}</MessageActions>;
 }
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and

@@ -7748,6 +7748,8 @@ CREATE TABLE public.conversations (
     open_runs text[] DEFAULT '{}'::text[] NOT NULL,
     lead_opening boolean DEFAULT false NOT NULL,
     unseen_run text,
+    pinned_at timestamp with time zone,
+    read_at timestamp with time zone DEFAULT now(),
     CONSTRAINT conversations_archived_by_archived CHECK (((archived_by IS NULL) OR (archived_at IS NOT NULL))),
     CONSTRAINT conversations_good_morning_day CHECK (((good_morning IS NULL) OR (good_morning_day IS NOT NULL))),
     CONSTRAINT conversations_model_valid CHECK ((public.model_choice_valid(model) AND public.model_choice_valid(model_before))),
@@ -7894,6 +7896,22 @@ begin
 end $$;
 
 ALTER FUNCTION public.pin_channel_run(message bigint, specs jsonb) OWNER TO postgres;
+
+--
+-- Name: pin_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v set pinned_at=case when pin_conversations.pinned then coalesce(v.pinned_at, now()) end
+  where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+   and public.can_see_agent(c, v.agent_id)
+  returning v.id;
+$$;
+
+ALTER FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) OWNER TO postgres;
 
 --
 -- Name: pin_handover_tools(bigint, text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -8422,6 +8440,22 @@ end $$;
 ALTER FUNCTION public.read_channel_mention(ch uuid, message bigint) OWNER TO postgres;
 
 --
+-- Name: read_conversations(uuid, uuid[], boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) RETURNS SETOF uuid
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.conversations v set read_at=case when read_conversations.seen then greatest(coalesce(v.read_at, now()), now()) end
+  where v.company_id=c and v.person_id=auth.uid() and v.id=any(chats) and public.is_member(c)
+   and public.can_see_agent(c, v.agent_id)
+  returning v.id;
+$$;
+
+ALTER FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) OWNER TO postgres;
+
+--
 -- Name: ready_made_looks(uuid, text[]); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -8797,6 +8831,36 @@ begin
 end $_$;
 
 ALTER FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) OWNER TO postgres;
+
+--
+-- Name: record_main_agent_routine(uuid, text, uuid, uuid, text, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+begin
+ if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if routine is null or btrim(routine)='' or length(routine)>200 or public.secret_like(routine)
+  or schedule is null or schedule !~ '^[0-9*,/-]{1,20}( [0-9*,/-]{1,20}){4}$'
+  then raise exception 'routineInvalid' using errcode='22023'; end if;
+ if not exists(select 1 from public.hermes_agents a where a.id=agent and a.company_id=c)
+  then raise exception 'routineAgentUnknown' using errcode='P0002'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: one decision, one row.
+ perform pg_advisory_xact_lock(hashtextextended('main_agent_routine:'||act,0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ if not public.was_company_owner_at(c,actor,acted_at) then raise exception 'routineNotAllowed' using errcode='42501'; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,actor,public.log_actor_kind(c,actor),(select name from public.people where id=actor),
+   'agent',agent,'routine_created',
+   jsonb_build_object('agent_name',(select name from public.hermes_agents where id=agent),'routine',routine,'schedule',schedule,'act',act),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),now());
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) OWNER TO postgres;
 
 --
 -- Name: record_main_agent_setting(uuid, text, uuid, uuid, text, jsonb, jsonb, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
@@ -19900,6 +19964,13 @@ REVOKE ALL ON FUNCTION public.pin_channel_run(message bigint, specs jsonb) FROM 
 GRANT ALL ON FUNCTION public.pin_channel_run(message bigint, specs jsonb) TO service_role;
 
 --
+-- Name: FUNCTION pin_conversations(c uuid, chats uuid[], pinned boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.pin_conversations(c uuid, chats uuid[], pinned boolean) TO authenticated;
+
+--
 -- Name: FUNCTION pin_handover_tools(h bigint, spec text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20031,6 +20102,13 @@ REVOKE ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) FROM
 GRANT ALL ON FUNCTION public.read_channel_mention(ch uuid, message bigint) TO authenticated;
 
 --
+-- Name: FUNCTION read_conversations(c uuid, chats uuid[], seen boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.read_conversations(c uuid, chats uuid[], seen boolean) TO authenticated;
+
+--
 -- Name: FUNCTION ready_made_looks(c uuid, templates text[]); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -20155,6 +20233,13 @@ GRANT ALL ON FUNCTION public.record_main_agent_app(c uuid, act text, actor uuid,
 
 REVOKE ALL ON FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_main_agent_removal(c uuid, act text, actor uuid, agent uuid, agent_name text, acted_at double precision) TO service_role;
+
+--
+-- Name: FUNCTION record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_main_agent_routine(c uuid, act text, actor uuid, agent uuid, routine text, schedule text, acted_at double precision) TO service_role;
 
 --
 -- Name: FUNCTION record_main_agent_setting(c uuid, act text, actor uuid, agent uuid, setting text, old_value jsonb, new_value jsonb, field text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres

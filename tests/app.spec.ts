@@ -1,4 +1,6 @@
-import { test, expect } from './fresh-seed';
+import { test, expect, laneRows, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { createClient } from '@supabase/supabase-js';
 import { chooseLanguageInSettings } from './choose-language';
 import { signIn, chooseCompany } from './sign-in';
 import { appOrigin } from './lane.mjs';
@@ -107,41 +109,86 @@ test('an expired session is refreshed and the rotated cookies survive another re
  await expect(page).toHaveURL(/\/c\/rs-learning\/home/);
 });
 
-// The three Grants' words (#931), which neither the Members page nor the invitation form shows.
+// The three Grants' words (#931), which neither Settings › Members nor the invitation form shows.
 const grantWords=['Publishing','Money figures','Customer data'];
-test('members controls, the Role list, viewer access, and no all-companies list',async({page,context})=>{
+const rsLearning='10000000-0000-0000-0000-000000000001';
+// A Member's row in Settings › Members (#1351), by their whole name, and the Members' change log under the table.
+const membersPage=(page:Page)=>{
+ const settings=page.getByRole('dialog',{name:'Settings'});
+ return {settings,
+  row:(name:string)=>settings.getByRole('row').filter({has:page.locator('.ta-name bdi',{hasText:new RegExp(`^${name}$`)})}),
+  log:settings.getByRole('region',{name:'Change log'})};
+};
+test('an Administrator changes a Member\'s Role and removes a Member in Settings › Members, the last Administrator stays, and a Viewer changes nothing',async({page,context})=>{
  await signIn(page,'omar@example.com','/c/rs-learning/settings/members');
- await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible();
+ // #1351: the old Members address opens Settings › Members, where every power over a Member is; no menu lists it.
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ const {settings,row,log}=membersPage(page);
  // #931: a Member has no Grant. A row changes the Role and removes the Member, and no row shows a Grant switch or value.
- for(const gone of grantWords) await expect(page.locator('.member-row').getByText(gone)).toHaveCount(0);
- await expect(page.locator('.member-row').getByRole('checkbox')).toHaveCount(0);
- // #953: the legacy Members page keeps an Owner's way in, an Invite link form instead of the email invite.
- await expect(page.getByRole('button',{name:"Make an invite link"})).toBeVisible();
- const owner=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^عمر$/})}); await owner.getByRole('button',{name:"Remove"}).click(); await expect(page.getByRole('status').filter({hasText:'The last Administrator'})).toContainText('The last Administrator');
- const viewer=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); const roles=await viewer.getByRole('combobox',{name:"Member role",exact:true}).locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value)); expect(roles).toEqual(['owner','manager','contributor','viewer']); await expect(viewer.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await viewer.getByRole('combobox',{name:"Member role",exact:true}).selectOption('contributor'); await viewer.getByRole('button',{name:"Save"}).click(); await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.'); const changed=page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})}); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('contributor'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0); await changed.getByRole('combobox',{name:"Member role",exact:true}).selectOption('viewer'); await changed.getByRole('button',{name:"Save"}).click(); await expect(changed.getByRole('combobox',{name:"Member role",exact:true})).toHaveValue('viewer'); await expect(changed.getByRole('combobox',{name:"Agent role",exact:true})).toHaveCount(0);
+ for(const gone of grantWords) await expect(settings.getByText(gone)).toHaveCount(0);
+ await expect(settings.getByRole('button',{name:"Make an invite link"})).toBeVisible();
+ await settings.getByRole('button',{name:'Remove · عمر'}).click();
+ await settings.getByRole('group',{name:'Remove عمر'}).getByRole('button',{name:'Remove عمر'}).click();
+ await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator cannot be removed or have their role changed.');
+ await row('عمر').getByRole('combobox',{name:'Member role · عمر'}).selectOption('manager'); await settings.getByRole('button',{name:'Save · عمر'}).click();
+ await expect(row('عمر').getByRole('alert')).toHaveText('The last Administrator cannot be removed or have their role changed.');
+ const role=settings.getByRole('combobox',{name:'Member role · مشاهد',exact:true});
+ expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['owner','manager','contributor','viewer']);
+ await expect(settings.getByRole('combobox',{name:/Agent role/})).toHaveCount(0);
+ await role.selectOption('contributor'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
+ await expect(row('مشاهد').locator('.ta-role')).toHaveText('Contributor');
+ await expect(role).toHaveValue('contributor');
+ // Every change is in the change log, newest first, and in the Activity log as before (member_audit, #1351).
+ await expect(log.getByRole('listitem').first()).toContainText('عمر: Changed member permissions · مشاهد');
+ await expect(log.getByRole('listitem').first()).toContainText('Member role: Viewer to Contributor');
+ expect(laneRows(`select action,details->>'old_role' as old,details->>'new_role' as new from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='مشاهد' order by created_at desc limit 1`)).toEqual([{action:'member_changed',old:'viewer',new:'contributor'}]);
+ await role.selectOption('viewer'); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
+ await expect(row('مشاهد').locator('.ta-role')).toHaveText('Viewer');
+ // A removal names the Member before it happens; the Member leaves the table and the log says so.
+ await settings.getByRole('button',{name:'Remove · ليلى'}).click();
+ await expect(settings.getByRole('group',{name:'Remove ليلى'})).toContainText('Remove ليلى from the team? They stop seeing this Company and its Agents at once.');
+ await settings.getByRole('group',{name:'Remove ليلى'}).getByRole('button',{name:'Remove ليلى'}).click();
+ await expect(row('ليلى')).toHaveCount(0);
+ await expect(log.getByRole('listitem').first()).toContainText('عمر: Removed a member · ليلى');
+ expect(laneRows(`select action from public.company_log where company_id='${rsLearning}' and source='member_audit' and details->>'person_name'='ليلى' order by created_at desc limit 1`)).toEqual([{action:'member_removed'}]);
  expect((await page.goto('/all-brands'))?.status()).toBe(404);
- await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members'); await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible(); await expect(page.getByRole('button',{name:"Remove"})).toHaveCount(0); await expect(page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^مشاهد$/})})).toContainText("Viewer"); const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
+ // A Viewer reads the Members and their change log, as on the old page, and changes nothing.
+ await context.clearCookies(); await signIn(page,'viewer@example.com','/c/rs-learning/settings/members');
+ await expect(page).toHaveURL(/\/c\/rs-learning\/settings\?section=members$/);
+ const viewer=membersPage(page);
+ await expect(viewer.settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'مشاهد'})).toContainText('Viewer');
+ await expect(viewer.settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
+ await expect(viewer.settings.getByRole('combobox')).toHaveCount(0);
+ await expect(viewer.log.getByRole('listitem').first()).toContainText('ليلى');
+ const res=await page.goto('/all-brands'); expect(res?.status()).toBe(404);
 });
 
-// A Manager is offered nothing guard_member refuses (#774): no control on an Owner's row, none on their own Role,
-// and no way to make an Invite link, which is the Owner's alone (#950); they still change a Viewer as before.
-test('a Manager has no control on an Owner\'s row or their own, and still changes a Viewer',async({page})=>{
+// A Manager is offered nothing guard_member refuses (#774, #1351): no control on an Administrator's row, none on their
+// own Role, no Administrator among the Roles, and no Invite link, which is the Administrator's alone (#950); they still
+// change a Viewer. Asked directly, with the Manager's own session, the database refuses all the rest.
+test('a Manager has no control on an Administrator\'s row or their own, still changes a Viewer, and the database refuses the rest',async({page})=>{
  await signIn(page,'manager@example.com','/c/rs-learning/settings/members');
- await expect(page.getByRole('heading',{name:"Team members"})).toBeVisible();
- const row=(name:string)=>page.locator('.member-row').filter({has:page.locator('strong',{hasText:new RegExp(`^${name}$`)})});
- for(const name of ['عمر','مدير']) { await expect(row(name).getByRole('button',{name:"Remove"})).toHaveCount(0); await expect(row(name).getByRole('combobox')).toHaveCount(0); await expect(row(name).getByRole('checkbox')).toHaveCount(0); }
- await expect(row('عمر')).toContainText('Administrator');
- await expect(page.getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
- await page.goto('/c/rs-learning/settings?section=members');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
- // The editable Members page is the standalone one; the overlay draws the Team table without its row forms. The Viewer
- // goes back to Viewer, as the other specs sign in as one.
- await page.goto('/c/rs-learning/settings/members');
- for(const role of ['contributor','viewer']) {
-  await row('مشاهد').getByRole('combobox',{name:"Member role",exact:true}).selectOption(role); await row('مشاهد').getByRole('button',{name:"Save"}).click();
-  await expect(page.getByRole('status').filter({hasText:'Change saved.'})).toContainText('Change saved.');
-  await expect(row('مشاهد').getByRole('combobox',{name:"Member role",exact:true})).toHaveValue(role);
+ const {settings,row}=membersPage(page);
+ await expect(row('مشاهد')).toBeVisible();
+ for(const name of ['عمر','مدير']) { await expect(row(name).getByRole('button',{name:/^Remove/})).toHaveCount(0); await expect(row(name).getByRole('combobox')).toHaveCount(0); }
+ await expect(row('عمر').locator('.ta-role')).toHaveText('Administrator');
+ await expect(settings.getByRole('button',{name:"Make an invite link"})).toHaveCount(0);
+ const role=settings.getByRole('combobox',{name:'Member role · مشاهد',exact:true});
+ expect(await role.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toEqual(['manager','contributor','viewer']);
+ // The Viewer goes back to Viewer, as the other specs sign in as one.
+ for(const next of ['contributor','viewer'] as const) {
+  await role.selectOption(next); await settings.getByRole('button',{name:'Save · مشاهد'}).click();
+  await expect(row('مشاهد').locator('.ta-role')).toHaveText(next==='viewer'?'Viewer':'Contributor');
  }
+ const manager=await memberSession('manager@example.com');
+ const omar='20000000-0000-0000-0000-000000000001', self='20000000-0000-0000-0000-000000000002', viewer='20000000-0000-0000-0000-000000000004';
+ const refused=async(write:PromiseLike<{error:{message:string}|null}>)=>expect((await write).error?.message).toBeTruthy();
+ await refused(manager.from('members').update({role:'viewer'}).eq('company_id',rsLearning).eq('person_id',omar));
+ await refused(manager.rpc('remove_member',{target_company:rsLearning,target_person:omar}));
+ await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',self));
+ await refused(manager.from('members').update({role:'owner'}).eq('company_id',rsLearning).eq('person_id',viewer));
+ expect(laneRows(`select person_id::text,role from public.members where company_id='${rsLearning}' and person_id in ('${omar}','${self}','${viewer}') and removed_at is null order by person_id`))
+  .toEqual([{person_id:omar,role:'owner'},{person_id:self,role:'manager'},{person_id:viewer,role:'viewer'}]);
 });
 
 test('Invite link signs the new member into the company',async({page,context})=>{
@@ -161,9 +208,9 @@ test('Invite link signs the new member into the company',async({page,context})=>
  await expect(page).toHaveURL(/\/c\/rs-learning\/home$/); await expect(page.locator('.home-dashboard')).toBeVisible();
  // The joined Person reads and works by the Role the link gave, a Contributor: the Members page shows it, and offers them
  // no change to a Member.
- await page.goto('/c/rs-learning/settings/members');
- await expect(page.locator('.member-row').filter({has:page.locator('strong',{hasText:/^Invited Person$/})})).toContainText('Contributor');
- await expect(page.getByRole('button',{name:"Remove"})).toHaveCount(0);
+ await page.goto('/c/rs-learning/settings?section=members');
+ await expect(membersPage(page).settings.locator('[aria-labelledby="co-h-mem"] .panel-row').filter({hasText:'Invited Person'})).toContainText('Contributor');
+ await expect(membersPage(page).settings.getByRole('button',{name:/^Remove/})).toHaveCount(0);
 });
 
 test('the Owner of every company lands on a Company home from the sign-in page and opens each one with no extra verification step',async({page})=>{
@@ -201,3 +248,17 @@ test('an error thrown right after load on a slow CPU is still reported to the se
  const body=(await reported).postDataJSON();
  expect(body).toMatchObject({source:'page',message:'forced slow page error',path:'/sign-in'});
 });
+
+// A Member's own database session, signed in by email link (tests/team-work.spec.ts): what a server action does with
+// their Role, asked directly.
+async function memberSession(email:string) {
+ const env=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
+ const value=(name:string)=>env.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
+ const options={auth:{persistSession:false,autoRefreshToken:false}};
+ const service=createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),options);
+ const person=createClient(value('API_URL'),value('ANON_KEY'),options);
+ const {data:link,error}=await service.auth.admin.generateLink({type:'magiclink',email});
+ expect(error).toBeNull();
+ expect((await person.auth.verifyOtp({type:'email',token_hash:link.properties!.hashed_token})).error).toBeNull();
+ return person;
+}
