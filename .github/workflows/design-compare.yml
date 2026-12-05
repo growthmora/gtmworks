@@ -46,6 +46,7 @@ jobs:
         run: |
           sudo sysctl -w net.ipv4.ip_local_reserved_ports="$(node scripts/ci-runner.mjs reserved-ports)"
           sysctl net.ipv4.ip_local_reserved_ports
+          node scripts/ci-runner.mjs holders
       - uses: actions/setup-node@v4
         with:
           node-version: 22

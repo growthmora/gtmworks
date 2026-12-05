@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { load } from 'js-yaml';
 import { maxLanes, portOf, reservedPorts, stackPorts } from './lane.mjs';
+import { portHolders } from '../scripts/ci-runner.mjs';
 
 // Every job runs on GitHub's free standard runners (#37, decision 0038): the PC runs no gtmworks job any more (#334).
 // The old runner's name is assembled from pieces so this file does not match a search for it.
@@ -130,4 +132,64 @@ const cli = args => spawnSync(process.execPath, [script, ...args], { encoding: '
 test('the command line prints the reserved range, and refuses what it does not know', () => {
  assert.equal(cli(['reserved-ports']).stdout, `${reservedPorts}\n`);
  for (const args of [['lanes', 'github-hosted'], ['move-ports', '640'], ['cleanup'], ['prune']]) assert.equal(cli(args).status, 2, args.join(' '));
+});
+
+// What holds a port in the stack's range (#1621): a socket the reservation came too late for, or a container that took
+// it, named when a stack does not start and once the job has reserved the range.
+test('the holders of the stack\'s ports are the sockets and containers inside the reserved range', () => {
+ const sockets = [
+  'tcp   LISTEN 0      4096         0.0.0.0:54322      0.0.0.0:*     users:(("docker-proxy",pid=4521,fd=7))',
+  'tcp   ESTAB  0      0          10.1.0.20:54522  140.82.112.21:443   users:(("Runner.Worker",pid=2215,fd=310))',
+  'tcp   ESTAB  0      0          10.1.0.20:41234  140.82.112.21:443   users:(("Runner.Worker",pid=2215,fd=311))',
+  'tcp   LISTEN 0      4096       127.0.0.1:3000       0.0.0.0:*     users:(("node",pid=90,fd=20))',
+  'udp   UNCONN 0      0               [::]:54929         [::]:*     users:(("someone",pid=7,fd=3))',
+  'tcp   ESTAB  0      0          127.0.0.1:5432     127.0.0.1:54530',
+ ].join('\n');
+ const containers = [
+  'supabase_db_repo 0.0.0.0:54322->5432/tcp',
+  'supabase_rest_repo 3000/tcp',
+  'some_tool 0.0.0.0:54519-54521->80-82/tcp',
+  'elsewhere 0.0.0.0:8080->80/tcp, 0.0.0.0:32769->9000/tcp',
+  '',
+ ].join('\n');
+ assert.equal(portHolders({ sockets, containers }), [
+  `what holds a port in ${reservedPorts}:`,
+  'sockets:',
+  '  tcp   LISTEN 0      4096         0.0.0.0:54322      0.0.0.0:*     users:(("docker-proxy",pid=4521,fd=7))',
+  '  tcp   ESTAB  0      0          10.1.0.20:54522  140.82.112.21:443   users:(("Runner.Worker",pid=2215,fd=310))',
+  '  udp   UNCONN 0      0               [::]:54929         [::]:*     users:(("someone",pid=7,fd=3))',
+  'containers:',
+  '  supabase_db_repo 0.0.0.0:54322->5432/tcp',
+  '  some_tool 0.0.0.0:54519-54521->80-82/tcp',
+  '',
+ ].join('\n'));
+ assert.equal(portHolders({ sockets: '', containers: '' }), `what holds a port in ${reservedPorts}:\nsockets: none\ncontainers: none\n`);
+ assert.equal(portHolders({ sockets: null, containers: null }),
+  `what holds a port in ${reservedPorts}:\nsockets: unknown, ss did not run\ncontainers: unknown, docker ps did not run\n`);
+});
+
+test('a job prints what already holds a port in the range once it has reserved it (#1621)', () => {
+ for (const job of supabaseJobs) {
+  const reserve = job.job.steps.find(step => /ci-runner\.mjs reserved-ports/.test(step.run ?? ''));
+  assert.match(reserve.run, /^\s*node scripts\/ci-runner\.mjs holders\s*$/m, label(job));
+ }
+});
+
+// The failure path itself: scripts/local-db.sh with a `supabase start` that cannot bind its database's port, a `sudo`
+// that may not run without a password, and the runner's sockets and containers.
+test('a stack that does not start says what holds the stack\'s ports (#1621)', t => {
+ const bin = mkdtempSync(join(tmpdir(), 'gtmworks-holders-'));
+ t.after(() => rmSync(bin, { recursive: true, force: true }));
+ const tool = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
+ tool('npx', 'echo \'failed to bind host port 0.0.0.0:54322/tcp: address already in use\' >&2; exit 1');
+ tool('sudo', 'exit 1');
+ tool('ss', '[[ $* == -Htanpu ]] && echo \'tcp ESTAB 0 0 10.1.0.20:54322 140.82.112.21:443 users:(("Runner.Worker",pid=2215,fd=310))\'');
+ tool('docker', 'case $1 in volume) exit 1;; ps) echo \'other 0.0.0.0:54324->8025/tcp\';; esac');
+ const run = spawnSync('bash', ['scripts/local-db.sh'], { env: { ...process.env, LANE: '0', PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+ assert.notEqual(run.status, 0);
+ assert.match(run.stderr, /address already in use/);
+ assert.match(run.stdout, new RegExp([
+  `what holds a port in ${reservedPorts}:`, 'sockets:',
+  '  tcp ESTAB 0 0 10\\.1\\.0\\.20:54322 140\\.82\\.112\\.21:443 users:\\(\\("Runner\\.Worker",pid=2215,fd=310\\)\\)',
+  'containers:', '  other 0\\.0\\.0\\.0:54324->8025/tcp', ''].join('\n')));
 });
