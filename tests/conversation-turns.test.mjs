@@ -432,3 +432,21 @@ test('a Turn the Engine moved to the Fallback model settles naming the provider 
  } finally { fake.settings.chat.fallbackFor=null; }
  assert.deepEqual(read(conversation).filter(line=>line.startsWith('end')),['end done','end stopped']);
 });
+
+test('a Turn that ended while the socket was away, past what the Engine plays back, names the model that served it from the resumed session',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  const away=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+  await until(()=>openTurn(conversation)===away.turn,'the Turn to open');
+  const settling=turnSettled(conversation,away.turn);
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+  fake.settings.chat.release(liveOf(session).live);
+  await until(()=>!liveOf(session).running,'the Turn to end');
+  // The Engine's ring moved past the Turn's end: the socket that comes back reads none of its events.
+  liveOf(session).ring.length=0;
+  assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+ } finally { fake.settings.chat.fallbackFor=null; }
+});
