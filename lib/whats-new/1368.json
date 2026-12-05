@@ -1,0 +1,6 @@
+{
+ "issue": 1368,
+ "date": "2026-12-05",
+ "en": { "title": "Plan boards hold lists and Plan cards", "body": "Make a Plan board, add and arrange its lists, and add and drag Plan cards between them; every change is kept in the board's activity." },
+ "ar": { "title": "بوردات الخطة فيها قوايم وشغل تسحبه بينها", "body": "اعمل بورد خطة، ضيف قوايمه ورتّبها، وضيف عليها الشغل واسحبه بين القوايم؛ وكل تغيير بيتسجل في نشاط البورد." }
+}

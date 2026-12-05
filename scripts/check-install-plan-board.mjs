@@ -11,6 +11,8 @@
 // - an Administrator of another Company only, made here, and a signed-out person each get the missing page there on a
 //   page and an API route, and no socket;
 // - the Viewer's socket closes within five seconds of their membership ending, and a new one is refused;
+// - the Administrator makes a board, a list and a Plan card and moves the card to a second list (#1368): each change is
+//   in the board's activity; the Viewer reads the board and may not change it.
 // - the Administrator makes a board, removes the Add-on for the Company (the Plan board is the missing page again, and
 //   the install keeps running it), and installs it again with no pull: the board is there as it was.
 // The direct request to the Add-on's container that skips the gate is the area's own check, from inside the install
@@ -37,6 +39,12 @@ async function json(path,init={}) {
 async function sessionOf(who,secret) {
  const session=await json('/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:who,password:secret})});
  return {person:session.user.id,token:session.access_token,cookie:`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`};
+}
+/** A write through the gate, as the Add-on's page makes it: JSON from the app's own origin. */
+async function send(method,path,cookie,body) {
+ const answer=await fetch(`${origin}${path}`,{method,redirect:'manual',headers:{cookie,origin,'content-type':'application/json'},body:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status,body:text?JSON.parse(text):null};
 }
 async function get(path,cookie='') {
  const answer=await fetch(`${origin}${path}`,{redirect:'manual',headers:cookie?{cookie}:{}});
@@ -96,6 +104,22 @@ await until('the Add-on\'s socket says hello',()=>ownerSocket.text.includes('"ki
 ownerSocket.socket.destroy();
 console.log(`The Administrator of ${slug} opened the Plan board in gtmworks's frame, and the Add-on's page, API route and socket through its gate`);
 
+// The board (#1368): made, given lists and a Plan card, the card moved, each change in the activity.
+const made=await send('POST',`${prefix}/api/boards`,owner,{name:'Install plan'});
+assert.equal(made.status,201,`the Administrator makes a board: ${JSON.stringify(made)}`);
+const board=made.body.id;
+const ideas=await send('POST',`${prefix}/api/boards/${board}/lists`,owner,{name:'Ideas'});
+const doing=await send('POST',`${prefix}/api/boards/${board}/lists`,owner,{name:'Doing'});
+assert.deepEqual([ideas.status,doing.status],[201,201],'two lists are added');
+const card=await send('POST',`${prefix}/api/lists/${ideas.body.id}/cards`,owner,{name:'First post',at:'end'});
+assert.equal(card.status,201,'a Plan card is added');
+assert.equal((await send('PATCH',`${prefix}/api/cards/${card.body.id}`,owner,{list:doing.body.id,position:1000})).status,200,'the card is moved');
+const read=JSON.parse((await get(`${prefix}/api/boards/${board}`,owner)).body);
+assert.deepEqual(read.lists.map(list=>[list.name,list.cards.map(one=>one.name)]),[['Ideas',[]],['Doing',['First post']]],'the board holds the moved card');
+const kinds=JSON.parse((await get(`${prefix}/api/boards/${board}/activity`,owner)).body).map(entry=>entry.kind);
+assert.deepEqual(kinds,['card.moved','card.created','list.created','list.created','board.created'],'each change is in the activity');
+console.log('The Administrator made a Plan board with two lists, added a Plan card and moved it, each change in the board\'s activity');
+
 // A Viewer of the same Company, and their membership ending.
 const viewerEmail='plan-viewer@example.com', viewerSecret='plan-viewer-password';
 const viewer=await json('/auth/v1/admin/users',{method:'POST',headers:asService,body:JSON.stringify({email:viewerEmail,password:viewerSecret,email_confirm:true})});
@@ -103,6 +127,8 @@ await json('/rest/v1/people',{method:'POST',headers:{...asService,Prefer:'resolu
 await json('/rest/v1/members',{method:'POST',headers:asService,body:JSON.stringify({company_id:company,person_id:viewer.id,role:'viewer'})});
 const {cookie:viewerCookie}=await sessionOf(viewerEmail,viewerSecret);
 assert.equal(JSON.parse((await get(`${prefix}/api/me`,viewerCookie)).body).role,'viewer','the Add-on is told the Viewer\'s Role');
+assert.equal((await get(`${prefix}/api/boards/${board}`,viewerCookie)).status,200,'the Viewer reads the board');
+assert.equal((await send('POST',`${prefix}/api/boards/${board}/lists`,viewerCookie,{name:'Mine'})).status,403,'the Viewer may not change it');
 const viewerSocket=await socketOf(`${prefix}/live`,viewerCookie);
 assert.equal(viewerSocket.status,101,`the Viewer's socket: ${viewerSocket.status}`);
 await until('the Viewer\'s socket says hello',()=>viewerSocket.text.includes('"kind":"hello"'),5000);
@@ -127,7 +153,7 @@ await json('/rest/v1/members',{method:'POST',headers:asService,body:JSON.stringi
 try {
  const {cookie:otherCookie}=await sessionOf(otherEmail,otherSecret);
  for(const [who,cookie] of [['an Administrator of another Company only',otherCookie],['a signed-out person','']]) {
-  for(const path of [prefix,`${prefix}/b/${randomUUID()}`,`${prefix}/api/me`]) {
+  for(const path of [prefix,`${prefix}/b/${board}`,`${prefix}/api/boards/${board}`,`${prefix}/api/me`]) {
    const answer=await get(path,cookie);
    assert.deepEqual(answer,missing,`${who} gets the missing page at ${path}`);
   }
@@ -139,13 +165,13 @@ try {
 console.log('An Administrator of another Company only and a signed-out person got the missing page on the Add-on\'s page and API route, and no socket');
 
 // A board, the Add-on removed for the Company with its boards kept, and installed again with no pull.
-const made=await fetch(`${origin}${prefix}/boards`,{method:'POST',redirect:'manual',headers:{cookie:owner,'content-type':'application/x-www-form-urlencoded',origin},body:'name=Install+proof+board'});
-assert.equal(made.status,303,`the Administrator makes a board: HTTP ${made.status}`);
-const board=made.headers.get('location');
-assert.match(board??'',new RegExp(`^${prefix}/b/[0-9a-f-]{36}$`),'the new board\'s page');
-assert.match((await get(board,owner)).body,/Install proof board/,'the board\'s page names it');
+const kept=await fetch(`${origin}${prefix}/boards`,{method:'POST',redirect:'manual',headers:{cookie:owner,'content-type':'application/x-www-form-urlencoded',origin},body:'name=Install+proof+board'});
+assert.equal(kept.status,303,`the Administrator makes a board: HTTP ${kept.status}`);
+const keptBoard=kept.headers.get('location');
+assert.match(keptBoard??'',new RegExp(`^${prefix}/b/[0-9a-f-]{36}$`),'the new board\'s page');
+assert.match((await get(keptBoard,owner)).body,/Install proof board/,'the board\'s page names it');
 assert.equal(await asOwner('remove_addon'),true,'Remove turns the Add-on off for the Company');
-for(const path of [frame,prefix,board]) assert.equal((await get(path,owner)).status,404,`removed, the Plan board is the missing page at ${path}`);
+for(const path of [frame,prefix,keptBoard]) assert.equal((await get(path,owner)).status,404,`removed, the Plan board is the missing page at ${path}`);
 assert.equal(await asOwner('install_addon'),'on','Install again on an install that runs it turns it on at once, with no pull');
 assert.match((await get(prefix,owner)).body,/Install proof board/,'installed again, the board is there as it was');
 console.log('The Administrator made a board, removed the Plan board with the board kept, and installed it again with no pull: the board was there');

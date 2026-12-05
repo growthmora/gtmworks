@@ -11684,6 +11684,37 @@ $$;
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
 
 --
+-- Name: members; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.members (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    role public.member_role NOT NULL,
+    grant_publishing boolean DEFAULT false NOT NULL,
+    grant_money_figures boolean DEFAULT false NOT NULL,
+    grant_customer_data boolean DEFAULT false NOT NULL,
+    removed_at timestamp with time zone
+);
+
+ALTER TABLE public.members OWNER TO postgres;
+
+--
+-- Name: people; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.people (
+    id uuid NOT NULL,
+    name text NOT NULL,
+    language text DEFAULT 'en'::text NOT NULL,
+    theme text,
+    CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
+    CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text])))
+);
+
+ALTER TABLE public.people OWNER TO postgres;
+
+--
 -- Name: addon_erasures; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13219,22 +13250,6 @@ CREATE TABLE public.member_notes (
 ALTER TABLE public.member_notes OWNER TO postgres;
 
 --
--- Name: members; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.members (
-    company_id uuid NOT NULL,
-    person_id uuid NOT NULL,
-    role public.member_role NOT NULL,
-    grant_publishing boolean DEFAULT false NOT NULL,
-    grant_money_figures boolean DEFAULT false NOT NULL,
-    grant_customer_data boolean DEFAULT false NOT NULL,
-    removed_at timestamp with time zone
-);
-
-ALTER TABLE public.members OWNER TO postgres;
-
---
 -- Name: note_runs; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13266,21 +13281,6 @@ CREATE TABLE public.note_runs (
 );
 
 ALTER TABLE public.note_runs OWNER TO postgres;
-
---
--- Name: people; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.people (
-    id uuid NOT NULL,
-    name text NOT NULL,
-    language text DEFAULT 'en'::text NOT NULL,
-    theme text,
-    CONSTRAINT people_language_check CHECK ((language = ANY (ARRAY['en'::text, 'ar'::text]))),
-    CONSTRAINT people_theme_check CHECK ((theme = ANY (ARRAY['light'::text, 'dark'::text, 'device'::text])))
-);
-
-ALTER TABLE public.people OWNER TO postgres;
 
 --
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
@@ -21070,6 +21070,22 @@ GRANT SELECT ON TABLE public.conversation_messages TO authenticated;
 REVOKE ALL ON FUNCTION public.written_message(m public.conversation_messages) FROM PUBLIC;
 
 --
+-- Name: TABLE members; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.members TO anon;
+GRANT ALL ON TABLE public.members TO authenticated;
+GRANT ALL ON TABLE public.members TO service_role;
+
+--
+-- Name: TABLE people; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.people TO anon;
+GRANT ALL ON TABLE public.people TO authenticated;
+GRANT ALL ON TABLE public.people TO service_role;
+
+--
 -- Name: TABLE addon_erasures; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21585,14 +21601,6 @@ GRANT SELECT ON TABLE public.member_invitations TO authenticated;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.member_notes TO authenticated;
 
 --
--- Name: TABLE members; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.members TO anon;
-GRANT ALL ON TABLE public.members TO authenticated;
-GRANT ALL ON TABLE public.members TO service_role;
-
---
 -- Name: COLUMN note_runs.note_id; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21639,14 +21647,6 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 --
 
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
-
---
--- Name: TABLE people; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.people TO anon;
-GRANT ALL ON TABLE public.people TO authenticated;
-GRANT ALL ON TABLE public.people TO service_role;
 
 --
 -- Name: TABLE provider_names; Type: ACL; Schema: public; Owner: postgres
