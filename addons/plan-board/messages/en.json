@@ -36,6 +36,7 @@
   "nameMissing": "Write a name first.",
   "nameTooLong": "That name is too long.",
   "live": "Live",
+  "liveReconnecting": "Reconnecting…",
   "liveClosed": "Disconnected",
   "shortcutsHint": "Press ? for keyboard shortcuts",
   "shortcutsTitle": "Keyboard shortcuts",

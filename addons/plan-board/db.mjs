@@ -14,6 +14,12 @@ import { Refused } from './refused.mjs';
 // activity in the same transaction as the change itself, with who made it, when, and the values before and after. Every
 // read and write runs in a transaction that tells the database the Company the gate said the person is in
 // (plan_board.company): the tables' policies let it reach that Company's rows alone, and each query names it too.
+//
+// Every change reaches everyone on its board as it happens (#1369): once its transaction has committed, so once it is
+// written and in the activity, the store hands its activity entry to whoever watches the board (`watch`), in the order
+// the board's changes were made. A board's changes are made one at a time (each locks the board first), so their entries'
+// ids rise in the order they were committed, and a page that read the board up to one entry (`contents`'s `lastChange`)
+// takes every later one from the socket and misses none.
 const here=dirname(fileURLToPath(import.meta.url));
 const migrationsAt=join(here,'migrations');
 
@@ -45,17 +51,39 @@ function positionOf(value) {
 /** An id from an address, or the missing page. @param {string} id */
 const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); };
 
-/** Who is asking and where: the gate's person and Company (contract.mjs). @typedef {{person:string,company:string}} Asker */
-/** A connection inside a transaction: its rows for a query. @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>}} Connection */
-
 /**
- * One change, written to the activity in the transaction that made it.
+ * Who is asking and where: the gate's person and Company (contract.mjs), and the open page the change came from, if it
+ * named one, so that page knows its own changes when they come back on its socket.
+ * @typedef {{person:string,company:string,page?:string}} Asker
+ */
+/**
+ * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
+ * spread the change's neighbours out again, where each of them stands now.
+ * @typedef {{entry:Entry,page:string|null,spreadOut?:Array<{id:string,position:number}>}} Change
+ */
+/** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},board:string}} Entry */
+/**
+ * A connection inside a transaction: its rows for a query, and the changes it made, sent once it has committed.
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[]}} Connection
+ */
+
+/** An activity entry's columns, as the board's activity and its socket read them. */
+const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
+ json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person`;
+/**
+ * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
+ * committed. @returns {Promise<Change>}
  * @param {Connection} db @param {Asker} by
  * @param {{board:string,kind:string,list?:string|null,card?:string|null,before?:object|null,after?:object|null}} entry
  */
-const recordActivity=(db,by,{board,kind,list=null,card=null,before=null,after=null})=>db.query(
- 'insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after) values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',
+async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,after=null}) {
+ const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after)
+  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) returning *) select ${entryColumns},a.board_id as board from a`,
  [by.company,board,list,card,by.person,kind,before,after]);
+ const change={entry:{...entry,at:new Date(entry.at).toISOString()},page:by.page??null};
+ db.changes.push(change);
+ return change;
+}
 
 const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt"';
 const cardColumns='c.id,c.list_id as "list",c.name,c.position';
@@ -88,18 +116,30 @@ export function boardStore(url) {
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
  pool.on('error',()=>{});
+ /** Who watches each board's changes, by the board's id. @type {Map<string,Set<(change:Change)=>void>>} */
+ const watchers=new Map();
+ /** A committed change, handed to everyone watching its board. @param {Change} change */
+ const send=change=>{
+  for(const watcher of watchers.get(change.entry.board)??[]) {
+   try { watcher(change); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
+  }
+ };
  /**
   * A transaction in a Company: the database lets it reach that Company's rows alone (the policies of the Add-on's
-  * tables), and each query names the Company too.
-  * @template T @param {string} company @param {(db:Connection)=>Promise<T>} work @returns {Promise<T>}
+  * tables), and each query names the Company too. The changes it recorded are sent once it has committed, never before.
+  * `snapshot` reads every query from one view of the database (a board and the newest of its changes it holds).
+  * @template T @param {string} company @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean}} [options] @returns {Promise<T>}
   */
- const inCompany=async(company,work)=>{
+ const inCompany=async(company,work,{snapshot=false}={})=>{
   const client=await pool.connect();
+  /** @type {Change[]} */
+  const changes=[];
   try {
-   await client.query('begin');
+   await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes});
    await client.query('commit');
+   for(const change of changes) send(change);
    return done;
   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
   finally { client.release(); }
@@ -153,15 +193,31 @@ export function boardStore(url) {
    return boardOf(row);
   }),
 
-  /** A board with its open lists in order, each with its open cards in order, and its archived lists. @param {Asker} by @param {string} id */
+  /**
+   * A board with its open lists in order, each with its open cards in order, and its archived lists, all as of its
+   * change `lastChange` (the id of its newest activity entry, 0 for none): every later one comes on the board's socket.
+   * @param {Asker} by @param {string} id
+   */
   contents:(by,id)=>inCompany(by.company,async db=>{
    const [board]=await db.query('select id,name from plan_board.boards where id=$1 and company_id=$2',[idOf(id),by.company]);
    if(!board) throw notFound();
    const lists=await db.query(`select ${listColumns} from plan_board.lists l where l.board_id=$1 order by l.position,l.created_at,l.id`,[board.id]);
    const cards=await db.query(`select ${cardColumns} from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id]);
+   const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
    const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id)}));
-   return {...board,lists:open,archivedLists:lists.filter(list=>list.archivedAt)};
-  }),
+   return {...board,lists:open,archivedLists:lists.filter(list=>list.archivedAt),lastChange:last};
+  },{snapshot:true}),
+  /**
+   * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, until
+   * the answer is called. @param {string} board @param {(change:Change)=>void} watcher @returns {()=>void}
+   */
+  watch(board,watcher) {
+   const id=board.toLowerCase();
+   const watching=watchers.get(id)??new Set();
+   watchers.set(id,watching);
+   watching.add(watcher);
+   return ()=>{ watching.delete(watcher); if(!watching.size&&watchers.get(id)===watching) watchers.delete(id); };
+  },
 
   /** A new list at the end of a board. @param {Asker} by @param {string} boardId @param {{name?:unknown}} body */
   addList:(by,boardId,body)=>inCompany(by.company,async db=>{
@@ -195,8 +251,9 @@ export function boardStore(url) {
     const position=positionOf(body.position);
     if(position!==list.position) {
      await db.query('update plan_board.lists set position=$2 where id=$1',[list.id,position]);
-     await recordActivity(db,by,{...about,kind:'list.moved',before:{position:list.position},after:{position}});
+     const change=await recordActivity(db,by,{...about,kind:'list.moved',before:{position:list.position},after:{position}});
      spreadOut=await spread(db,'lists',list.board);
+     if(spreadOut) change.spreadOut=spreadOut;
     }
    } else {
     if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
@@ -223,26 +280,38 @@ export function boardStore(url) {
    const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[list.id]);
    const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
    const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,by.person]);
-   await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position}});
+   const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position}});
    const spreadOut=await spread(db,'cards',list.id);
    if(!spreadOut) return card;
+   change.spreadOut=spreadOut;
    const [made]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
    return {...made,spreadOut};
   }),
 
   /**
-   * A Plan card moved: to a position in its own list or in another open list of its board. A card in an archived list
-   * is out of the board, and is not moved out of it.
-   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown}} body
+   * One change to a Plan card: its name (#1369), or a move to a position in its own list or in another open list of its
+   * board. A card in an archived list is out of the board, and is neither changed nor moved out of it. A change to what
+   * it already is writes nothing.
+   * @param {Asker} by @param {string} cardId @param {{name?:unknown,list?:unknown,position?:unknown}} body
    */
-  moveCard:(by,cardId,body)=>inCompany(by.company,async db=>{
+  changeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
    const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
    if(!found) throw notFound();
    await lockedBoard(db,by,found.board);
-   // Read once the board is locked, so a move that waited for another starts from where that one left the card.
-   const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.position from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+   // Read once the board is locked, so a change that waited for another starts from what that one left.
+   const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.id=$1 and c.archived_at is null and l.archived_at is null`,[idOf(cardId)]);
    if(!card) throw notFound();
+   if(body.name!==undefined) {
+    if(body.list!==undefined||body.position!==undefined) throw new Refused(400,'oneChange');
+    const name=nameOf(body.name,16384);
+    if(name!==card.name) {
+     await db.query('update plan_board.cards set name=$2 where id=$1',[card.id,name]);
+     await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.renamed',before:{name:card.name},after:{name}});
+    }
+    const [renamed]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
+    return renamed;
+   }
    const position=positionOf(body.position);
    const target=body.list===undefined?card.list:typeof body.list==='string'?idOf(body.list):(()=>{ throw new Refused(400,'listInvalid'); })();
    const [list]=await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[target,card.board]);
@@ -251,8 +320,9 @@ export function boardStore(url) {
    let spreadOut=null;
    if(target!==card.list||position!==card.position) {
     await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target,position]);
-    await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});
+    const change=await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});
     spreadOut=await spread(db,'cards',target);
+    if(spreadOut) change.spreadOut=spreadOut;
    }
    const [moved]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
    return spreadOut?{...moved,spreadOut}:moved;
@@ -266,10 +336,8 @@ export function boardStore(url) {
   activity:(by,boardId,{before,limit=50}={})=>inCompany(by.company,async db=>{
    const [board]=await db.query('select id from plan_board.boards where id=$1 and company_id=$2',[idOf(boardId),by.company]);
    if(!board) throw notFound();
-   return db.query(`select a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
-     json_build_object('id',a.person_id,'name',p.name) as person
-    from plan_board.activity a left join plan_board.people p on p.person_id=a.person_id and p.company_id=$2
-    where a.board_id=$1 and ($3::bigint is null or a.id<$3) order by a.id desc limit $4`,[board.id,by.company,before??null,Math.min(Math.max(limit,1),200)]);
+   return db.query(`select ${entryColumns} from plan_board.activity a
+    where a.board_id=$1 and ($2::bigint is null or a.id<$2) order by a.id desc limit $3`,[board.id,before??null,Math.min(Math.max(limit,1),200)]);
   }),
   /**
    * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
