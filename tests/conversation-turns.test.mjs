@@ -124,6 +124,16 @@ test('two Conversations run at once on the Engine\'s one socket',async()=>{
  assert.equal(fake.settings.chat.sockets.size,1);
 });
 
+test('two tabs opening one Conversation at once share its one session and one record of its events',async()=>{
+ const conversation=randomUUID();
+ const [first,second]=await Promise.all([openTurns(connection,{conversation,session:null}),openTurns(connection,{conversation,session:null})]);
+ assert.equal(first.state,'open'); assert.equal(second.session,first.session);
+ const sent=await sendTurn({conversation,text:'REPLY once'});
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','once','end done']);
+ assert.equal(turnEvents(conversation,0)[0].turn,sent.turn);
+});
+
 test('an Engine that cannot be reached is answered unreachable, and nothing is sent',async()=>{
  const conversation=randomUUID();
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};

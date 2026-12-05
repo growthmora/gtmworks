@@ -64,9 +64,11 @@ export async function GET(request:NextRequest) {
    const turn=turnLines(conversation,ended.signal)[Symbol.asyncIterator]();
    return new Response(new ReadableStream({
     async pull(controller) {
-     const next=await turn.next();
-     if(next.done) { controller.close(); return; }
-     controller.enqueue(line(next.value));
+     try {
+      const next=await turn.next();
+      if(next.done) { controller.close(); return; }
+      controller.enqueue(line(next.value));
+     } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
     },
     async cancel() { ended.abort(); await turn.return?.(undefined); },
    }),{headers});

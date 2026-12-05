@@ -90,7 +90,10 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
  const conversation=fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ // A tab of the same person open before the message is sent follows the Turn too.
+ const before=await context.newPage(); await open(before,conversation);
  await send(page,working);
+ await expect(before.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  const stored=storedOf(conversation);
  await page.close();
@@ -103,7 +106,7 @@ test('the page is closed mid-Turn: the Turn goes on, and a page opened again and
   await expect(tab.locator('[data-live] .activity__t')).toContainText('web_search');
  }
  allow(stored);
- for(const tab of [again,second]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
+ for(const tab of [again,second,before]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
 
 test('a message sent while a Turn runs is queued by the Engine and runs after it',async({page})=>{

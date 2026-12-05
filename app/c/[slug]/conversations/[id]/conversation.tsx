@@ -531,6 +531,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const replyWait=useReplyWait({company,conversation:conversation.id});
  const [handedHere]=useState(()=>sentHere(conversation.id));
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim);
+ // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
+ // already open, follows it as it would one it found open when it opened.
+ const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;
+ useEffect(()=>{ if(turnElsewhere&&!run.following) run.follow(false,true); },[turnElsewhere]); // eslint-disable-line react-hooks/exhaustive-deps
  // The first message of a new Conversation, sent from the Agent's empty chat, is drawn here at once (#876).
  // The words typed after an early Enter there (#1417) open this box as the next message's start.
  useEffect(()=>{ const first=takeSent(conversation.id); if(!first) return; handed(first.key,first.body,first.run,first.files); if(first.draft) suggest(first.draft); },[conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
