@@ -352,12 +352,13 @@ for(const when of ['before the change was sent','while the change was on its way
    let releaseRead:()=>void=()=>{}, releaseChange:()=>void=()=>{};
    const readHeld=new Promise<void>(done=>{ releaseRead=done; });
    const changeHeld=new Promise<void>(done=>{ releaseChange=done; });
-   let readSent=false;
+   let readSent=false, readBody='';
    await owner.page.route(`**/api/boards/${boardId}/members`,async route=>{
     if(readSent) return route.continue();
     readSent=true;
     const answer=await route.fetch();
     const body=await answer.text();
+    readBody=body;
     await readHeld;
     await route.fulfill({response:answer,body});
    });
@@ -373,17 +374,21 @@ for(const when of ['before the change was sent','while the change was on its way
     await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)}).click();
     await board.getByRole('menuitemradio',{name:new RegExp(en.visibilityPublic)}).click();
    };
+   // The held read has read the board as it was (private) before the change is saved.
+   const readPrivate=()=>expect.poll(()=>readBody&&JSON.parse(readBody).visibility).toBe('private');
    if(when==='before the change was sent') {
     await board.getByRole('button',{name:en.share}).click();
-    await expect.poll(()=>readSent).toBe(true);
+    await readPrivate();
     await changeTo();
    } else {
     await changeTo();
     await board.getByRole('button',{name:en.share}).click();
-    await expect.poll(()=>readSent).toBe(true);
+    await readPrivate();
     releaseChange();
    }
    await expect.poll(()=>laneRows(`select visibility from plan_board.boards where id='${boardId}'`)).toEqual([{visibility:'public'}]);
+   // The change has been answered (the control no longer busy) before the held read is.
+   await expect(board.locator('#visibility-button')).toHaveAttribute('aria-busy','false');
    await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
    // Once the held read is answered and drawn (its members listed), the control still says what was saved.
    await expect(board.locator('#share ul.people li')).toHaveCount(0);
