@@ -86,16 +86,16 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
   });
   let stderr = '';
   child.stderr.on('data', chunk => { stderr += chunk; });
-  // `ended` is the lane's own end, which a test times; a process it left can still hold stderr then, so what it wrote
-  // is read whole only from `output`, once every pipe has closed (#1662).
+  // `ended` is the lane's own end, which a test times. A process the lane left behind may still hold its stderr open
+  // then, so what the lane wrote is read whole from `written`, once every pipe has closed (#1662).
   const ended = new Promise(done => child.on('exit', (code, signal) => done({ code, signal })));
-  const output = new Promise(done => child.on('close', () => done(stderr)));
+  const written = new Promise(done => child.on('close', () => done(stderr)));
   t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} });
   const reached = async marker => {
     for (let i = 0; i < 200 && !existsSync(join(state, marker)); i++) await sleep(50);
     assert.ok(existsSync(join(state, marker)), `the lane reached ${marker}: ${stderr}`);
   };
-  return { child, state, ended, output, reached };
+  return { child, state, ended, written, reached };
 }
 
 const cleanedUp = state => {
@@ -106,7 +106,7 @@ const cleanedUp = state => {
 
 test('after a pass the machine, the checkout and the work folder are gone, and only the proof talks to the machine', async t => {
   const run = lane(t);
-  const [{ code }, stderr] = await Promise.all([run.ended, run.output]);
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
   assert.equal(code, 0, stderr);
   cleanedUp(run.state);
   assert.equal(readFileSync(join(run.state, 'proof-docker-host'), 'utf8'), 'tcp://127.0.0.1:2375', 'the proof runs on the machine');
@@ -143,7 +143,7 @@ test('without pgrep, which the cleanup needs, the lane starts no machine and say
     }
   }
   const run = lane(t, { env: { PATH: `${bin}:${tools}` } });
-  const [{ code }, stderr] = await Promise.all([run.ended, run.output]);
+  const [{ code }, stderr] = await Promise.all([run.ended, run.written]);
   assert.equal(code, 1);
   assert.match(stderr, /the install lane needs pgrep \(procps\) to remove its Docker machine/);
   cleanedUp(run.state);
@@ -184,7 +184,7 @@ test('a host Docker that refuses its listing as the run ends keeps the work fold
   await run.reached('proving');
   writeFileSync(join(run.state, 'refused'), '');
   process.kill(run.child.pid, 'SIGTERM');
-  const stderr = await run.output;
+  const stderr = await run.written;
   assert.match(stderr, /not removed yet: a guard goes on removing it/);
   assert.equal(machines(run.state).length, 1, 'Docker refused, so the machine is still there');
   assert.equal(workFolders().length, 1, 'the work folder stays while the machine may be there');
