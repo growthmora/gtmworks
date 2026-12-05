@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
-import { findSessionMessage, readSessionImage, readSessionMessages, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
+import { createHash } from 'node:crypto';
+import { findSessionMessage, readSessionMessages, readSessionUsage, stepsBetween } from '../lib/engine/sessions.mjs';
+import { readPersonImage } from '../lib/engine/files.mjs';
 
 // #875 on the fake Engine server, whose management listener serves a session's messages as the pinned release does
 // (hermes_cli/web_routers/sessions.py get_session_messages): the last 50 messages of a Conversation's session are read
@@ -121,28 +123,40 @@ test('a session\'s token use is read from its detail on its own, and null when t
  } finally { await fake.close(); }
 });
 
-// #880: a person's images are kept in the session as the Run's input carried them, and read back one at a time.
+// #880, #1316: the pinned release keeps a person's message as text, each image a line naming the file it committed under
+// the profile's own `native-inputs` folder and a `[screenshot]` line; the image is read back from there, alone.
 const png=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]);
 const gif=Buffer.from('GIF89a-second');
-const imageMessage=(/** @type {number} */ timestamp,/** @type {string} */ text,/** @type {[string,Buffer][]} */ images)=>user(timestamp,[...(text?[{type:'text',text}]:[]),...images.map(([type,body])=>({type:'image_url',image_url:{url:`data:${type};base64,${body.toString('base64')}`}}))]);
+const imageParts=(/** @type {string} */ text,/** @type {[string,Buffer][]} */ images)=>[...(text?[{type:'text',text}]:[]),...images.map(([type,body])=>({type:'image_url',image_url:{url:`data:${type};base64,${body.toString('base64')}`}}))];
+const inputs=`/opt/data/profiles/${profile}/cache/documents/native-inputs`;
+const digest=(/** @type {Buffer} */ body)=>createHash('sha256').update(body).digest('hex');
+const committed=(/** @type {Buffer} */ body,/** @type {string} */ ext)=>`${inputs}/${digest(body)}/api_${digest(body).slice(0,32)}.${ext}`;
 
-test('a page shows each image of a person\'s message as a line, and each image is read alone, its own bytes',async()=>{
+test('a page shows a person\'s images as the lines the Engine keeps, and each image is read alone from the file it names',async()=>{
  const fake=await fakeHermes();
  try {
-  fake.settings.sessions.set('session-images',{profile,messages:[imageMessage(1,'Our logo',[['image/png',png],['image/gif',gif]]),replied(2,'A fine logo.'),imageMessage(3,'',[['image/svg+xml',Buffer.from('<svg/>')]])]});
-  const page=await readSessionMessages(connection(fake),'session-images',{offset:0,limit:50});
-  assert.deepEqual(page.state==='found'&&page.messages.map(message=>message.content),['Our logo\n[image]\n[image]','A fine logo.','\n[image]'],'the page holds no image, only its line');
-  const first=(/** @type {any} */ message)=>message.role==='user'&&String(message.content).startsWith('Our logo');
-  const found=await findSessionMessage(connection(fake),'session-images',first);
-  assert.equal(found.state==='found'&&found.offset,2,'it is two messages from the newest');
-  const second=await readSessionImage(connection(fake),'session-images',first,1);
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  const stored=fake.settings.storedInput(profile,imageParts('Our logo',[['image/png',png],['image/gif',gif]]));
+  assert.equal(stored,`Our logo\n\n[Image attached at: ${committed(png,'png')}]\n[Image attached at: ${committed(gif,'gif')}]\n[screenshot]\n[screenshot]`,'the Engine\'s own stored row');
+  fake.settings.sessions.set('session-images',{profile,messages:[user(1,stored),replied(2,'A fine logo.')]});
+  const found=await findSessionMessage(connection(fake),'session-images',(/** @type {any} */ message)=>message.role==='user');
+  assert.equal(found.state==='found'&&found.offset,1,'it is one message from the newest');
+  assert.equal((await findSessionMessage(connection(fake),'session-images',()=>false)).state,'missing');
+  const second=await readPersonImage(connection(fake),committed(gif,'gif'));
   assert.equal(second.state,'found');
   assert.equal(second.state==='found'&&second.type,'image/gif');
   assert.deepEqual(second.state==='found'&&Buffer.from(second.body),gif);
-  assert.equal((await readSessionImage(connection(fake),'session-images',first,2)).state,'missing','a message has only the images it carries');
-  const vector=await readSessionImage(connection(fake),'session-images',message=>message.role==='user'&&message.timestamp===3,0);
-  assert.equal(vector.state,'missing','a kind the page does not draw is never handed on');
-  assert.equal((await findSessionMessage(connection(fake),'session-images',()=>false)).state,'missing');
-  assert.equal((await readSessionImage(connection(fake),'no-such-session',first,0)).state,'missing');
+  // Only a file of the profile's own native-inputs folder, by the digest of its own bytes, and a picture, is read.
+  for(const path of [`/opt/data/profiles/co-other/cache/documents/native-inputs/${digest(png)}/api_${digest(png).slice(0,32)}.png`,
+   `${inputs}/${digest(png)}/../${digest(gif)}/api_${digest(gif).slice(0,32)}.gif`,`/opt/data/work/${profile}/cover.png`,`${inputs}/${digest(png)}`,'api.png'])
+   assert.equal((await readPersonImage(connection(fake),path)).state,'missing',path);
+  const svg=Buffer.from('<svg/>'); const vector=`${inputs}/${digest(svg)}/api_${digest(svg).slice(0,32)}.svg`;
+  fake.settings.files.set(`${inputs}/${digest(svg)}`,[{name:vector.split('/').at(-1)??'',size:svg.length}]); fake.settings.fileBytes.set(vector,{body:new Uint8Array(svg)});
+  assert.equal((await readPersonImage(connection(fake),vector)).state,'missing','a kind the page does not draw is never handed on');
+  fake.settings.fileBytes.set(committed(png,'png'),{body:new Uint8Array(gif)});
+  assert.equal((await readPersonImage(connection(fake),committed(png,'png'))).state,'missing','bytes that are not the ones the Engine committed');
+  fake.settings.files.delete(`${inputs}/${digest(gif)}`);
+  assert.equal((await readPersonImage(connection(fake),committed(gif,'gif'))).state,'missing','an image the Engine no longer keeps');
+  assert.equal((await readPersonImage({...connection(fake),key:'wrong'},committed(gif,'gif'))).state,'refused');
  } finally { await fake.close(); }
 });

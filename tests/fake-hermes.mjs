@@ -826,6 +826,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    for(const request of settings.requests.slice(since)) { const kind=requestKind(request.method||'GET',request.path||''); counts[kind]=(counts[kind]??0)+1; }
    return counts;
   },
+  // A person's message as the pinned release stores a Run's input (#1316): each image's bytes committed under the
+  // profile's content-addressed `cache/documents/native-inputs/<sha256>/api_<sha256's first 32>.<ext>`
+  // (gateway/session_api_media.py commit_api_images, gateway/session_ingress_media.py native_inputs_store), then the row
+  // kept as text (agent/session_persistence.py _durable_content): the words, or the Engine's own question when there are
+  // none, a blank line, one `[Image attached at: <path>]` line per image (restore_api_images), and one `[screenshot]`
+  // line per image. A message with no image keeps its words.
+  storedInput(/** @type {string} */ profile,/** @type {unknown} */ content) {
+   if(!Array.isArray(content)) return typeof content==='string'?content:'';
+   const words=content.filter(part=>part?.type==='text').map(part=>String(part.text));
+   const images=content.flatMap(part=>{ const data=part?.type==='image_url'?/^data:image\/(png|jpeg|gif|webp);base64,(.+)$/.exec(part.image_url?.url??''):null; return data?[{ext:data[1]==='jpeg'?'jpg':data[1],body:Buffer.from(data[2],'base64')}]:[]; });
+   if(!images.length) return words.join('\n');
+   const home=profile==='default'?'/opt/data':`/opt/data/profiles/${profile}`;
+   const paths=images.map(({ext,body})=>{
+    const digest=createHash('sha256').update(body).digest('hex'); const folder=`${home}/cache/documents/native-inputs/${digest}`; const name=`api_${digest.slice(0,32)}.${ext}`;
+    settings.files.set(folder,[{name,size:body.length}]); settings.fileBytes.set(`${folder}/${name}`,{body:new Uint8Array(body)});
+    return `${folder}/${name}`;
+   });
+   return [`${words[0]??'What do you see in this image?'}\n`,...paths.map(path=>`[Image attached at: ${path}]`),...words.slice(1),...images.map(()=>'[screenshot]')].join('\n');
+  },
   emit(/** @type {string} */ run,/** @type {any} */ event) { push(run,event); },
   forget(/** @type {string} */ run,/** @type {number} */ count) { streams.get(run)?.backlog.splice(0,count); },
   // Whether a reader follows a run's event stream now, as a page's live read does once it found the run (#1253).
@@ -1160,9 +1179,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // (gateway/run_turn_runner.py returns before _prepare_turn_message), and only the run.failed event names the cause.
   if(settings.ending==='failed'&&settings.failure===noProviderError) { run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{error:noProviderError}); return; }
   run.turnStarted=true;
-  // The person's message as the Engine stores a Run's input (#876): its words (or its images' own parts, #880), marked
-  // as the API's arrival, with the Run that submitted it (`display_metadata.submission_id`, the probe's stored shape).
-  found.messages.push({role:'user',content:Array.isArray(run.input)?run.input.at(-1)?.content??'':inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
+  // The person's message as the Engine stores a Run's input (#876): its words and its images as the Engine keeps them
+  // (#1316, settings.storedInput), marked as the API's arrival, with the Run that submitted it
+  // (`display_metadata.submission_id`, the probe's stored shape).
+  found.messages.push({role:'user',content:Array.isArray(run.input)?settings.storedInput(run.profile,run.input.at(-1)?.content??''):inputText(run.input),timestamp:at(),display_kind:'internal_notification',display_metadata:{submission_id:run.id},...(run.botChat&&run.deliveryId?{platform_message_id:`bot:${run.deliveryId}`}:{})});
   if(settings.liveHold&&!run.released) await new Promise(resolve=>{ run.release=resolve; });
   if(!run.botChat) push(run.id,{event:'run.started'});
   // Its questions, then its requests to act (#878), one at a time, each waiting until it is answered, its time limit
