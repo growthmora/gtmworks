@@ -30,6 +30,8 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
+import { ReadAloudButton, ReadingTag, useReadAloudPlace, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
+import { clockOf, useZone } from '@/app/agent-made';
 
 export type ThreadConversation=ConversationRecord['conversation'];
 type Text=(key:string,...values:unknown[])=>string;
@@ -175,6 +177,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The open Run's steps are its own live read's (#876), which the Conversation's view follows.
  const steps=engineLive.view;
  const landing=useLanding({working,live:steps,newest});
+ // Read replies aloud (#1482): the newest reply that can be read, read as it lands while the person's switch is on.
+ const readable=messages.findLast(readAloudable);
+ useReadNewReplies({newest:readable?{id:readable.id,at:readable.created_at}:null,working});
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -232,6 +237,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${rise(index)}`} data-author="agent" data-kind={message.kind}>
    <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+    {readAloudable(message)&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
@@ -240,6 +246,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {message.body&&<div className="bubble bubble--agent" dir="auto">{linked(message.body)}</div>}
    <ReplyFiles files={message.files} missed={message.missed} href={fileHref}/>
+   {/* The row under a reply (#1482; group 6's, with Read aloud after Copy): in a person's own Conversation only. */}
+   {writer&&readAloudable(message)&&<ReplyActions reply={message.id} at={message.created_at} agent={message.author_name} latest={message.id===readable?.id}/>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
@@ -268,6 +276,23 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
  </>;
+}
+
+// A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
+// the main Agent's opening (no message of the session) and a question's card are not.
+const readAloudable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
+// The sender line says "Reading aloud" while this reply is read (design-reference-conversation/4-voice.html: .read-tag).
+function SenderReading({reply}:{reply:number}) {
+ return useReadingReply(reply)?<ReadingTag/>:null;
+}
+// The row under a reply (design-reference-conversation: .msg-acts), holding Read aloud. It shows in full on the newest
+// reply, while it reads, and on hover or focus elsewhere. Only where Read aloud works (a person's own Conversation).
+function ReplyActions({reply,at,agent,latest}:{reply:number,at:string,agent:string,latest:boolean}) {
+ const {language}=useI18n(); const {c}=useConversationText(); const zone=useZone();
+ const reading=useReadingReply(reply);
+ if(!useReadAloudPlace()) return null;
+ return <div className={`msg-acts${latest?' is-latest':''}${reading?' is-reading':''}${!latest&&!reading?' is-shut':''}`} role="toolbar" aria-label={c('readAloudReplyActions',agent,clockOf(at,language,zone,'numeric'))}>
+  <ReadAloudButton reply={reply} at={at}/></div>;
 }
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and

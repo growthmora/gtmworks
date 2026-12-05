@@ -4,3 +4,97 @@
   font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-2); text-align: center;
 }
 .gw .arc-line .gw-icon { flex: none; width: 14px; height: 14px; }
+
+/* Read aloud (#1482), ported from the approved design (design-reference-conversation/4-voice.html: the row under a
+   reply, group 6's .msg-acts and .mact with Read aloud; .read-tag and .sbars; the bar above the box, .vbar; the box's
+   line, .composer__ctx; the quiet line under it, .composer-note; the "+" menu's switch, .menu__item--sw). */
+.gw .msg-acts {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 28px; margin-block: -4px 0; margin-inline: -2px 0;
+  opacity: .45; transition: opacity var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw :is(.msg-acts.is-latest, .msg-acts.is-reading, .msg-acts:focus-within) { opacity: 1; }
+@media (hover: hover) { .gw .turn:hover > .msg-acts { opacity: 1; } }
+.gw .mact {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 28px; height: 28px; min-height: 0; padding: 0 6px; flex: none;
+  border: 0; border-radius: var(--gw-r-full); background: transparent; font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .mact .gw-icon { width: 16px; height: 16px; }
+.gw .mact--label { padding: 0 10px; }
+.gw .mact.is-on { padding-inline: 8px 10px; background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .mact.is-on .gw-icon { width: 14px; height: 14px; }
+.gw .mact:active { transform: scale(0.96); }
+@media (hover: hover) { .gw .mact:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .turn:has(> .msg-acts.is-reading) .bubble--agent { outline: 1px solid var(--gw-border-1); outline-offset: 0; }
+.gw .read-tag { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 6px; color: var(--gw-text-1); }
+/* Three small bars that move while a reply is read. */
+.gw .sbars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
+.gw .sbars i { display: block; width: 2px; height: 100%; border-radius: var(--gw-r-full); background: currentColor; transform-origin: 50% 100%; animation: gw-speak-bar 900ms var(--gw-ease-out) infinite; }
+.gw .sbars i:nth-child(2) { animation-delay: -300ms; }
+.gw .sbars i:nth-child(3) { animation-delay: -600ms; }
+.gw .sbars--lg { height: 14px; }
+@keyframes gw-speak-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+/* "Reading aloud": the bar above the box, so the reading can be stopped from anywhere in the Conversation. */
+.gw .vbar {
+  display: flex; align-items: center; gap: 8px; max-width: var(--gw-chat-col); min-height: 44px; margin: 0 auto 8px; padding-block: 4px; padding-inline: 14px 6px;
+  border-radius: var(--gw-r-lg); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); font-size: var(--gw-fs-sm); line-height: 1.4;
+  animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .vbar__ic { display: inline-flex; color: var(--gw-text-1); }
+.gw .vbar__t { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.gw .vbar__b { flex: none; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); white-space: nowrap; }
+.gw .vbar__m { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw :is(.vbar, .composer__ctx) .link-btn {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-full); background: transparent;
+  font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none;
+}
+.gw .sbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; min-height: 0; padding: 0 12px; flex: none;
+  border: 1px solid var(--gw-btn2-ring); border-radius: var(--gw-r-full); background: var(--gw-btn2-bg);
+  color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+}
+.gw .sbtn .gw-icon { width: 12px; height: 12px; }
+.gw .sbtn--quiet { height: 28px; padding: 0 10px; background: transparent; border-color: var(--gw-border-2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
+@media (hover: hover) {
+  .gw :is(.vbar, .composer__ctx) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .sbtn--quiet:hover { background: var(--gw-bg-hover); }
+}
+/* The line at the top of the box while every reply is read aloud. */
+.gw .composer__ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding-block: 8px 0; padding-inline: 14px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .composer__ctx > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .composer__ctx > .od-fill { flex: 1 1 0; min-width: 0; }
+.gw .composer__ctx .link-btn { margin-block: -4px; }
+/* The quiet line under the box when no voice engine is set up. */
+.gw .composer-area > .composer-note {
+  display: flex; align-items: flex-start; gap: 6px; max-width: var(--gw-chat-col); margin: 8px auto 0; padding-inline: 16px;
+  font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .composer-note > .gw-icon { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--gw-text-3); }
+.gw .composer-note .link-btn { display: inline; min-height: 0; padding: 0 2px; border: 0; background: none; font-size: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* The "+" menu's switch: the product's switch inside a menu item with a check. */
+.gw .menu__item--sw { min-height: 48px; }
+.gw .menu__item--sw .menu__t { display: grid; }
+.gw .menu__item--sw .switch {
+  display: inline-flex; align-items: center; width: 32px; height: 20px; padding: 2px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-border-1); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .menu__item--sw .switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--gw-bg-pane); box-shadow: var(--gw-shadow-pill); transition: transform 320ms var(--gw-ease-spring), background-color var(--gw-dur) var(--gw-ease-out); }
+.gw .menu__item--sw[aria-checked="true"] .switch { background: var(--gw-primary); }
+.gw .menu__item--sw[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--gw-on-primary); }
+[dir="rtl"] .gw .menu__item--sw[aria-checked="true"] .switch::after { transform: translateX(-12px); }
+@media (max-width: 767px) {
+  .gw .msg-acts { opacity: 1; gap: 4px; }
+  .gw .msg-acts.is-shut:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .gw .mact { min-width: 36px; height: 36px; }
+  .gw .mact::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .vbar { min-height: 52px; padding-inline: 12px 4px; }
+  .gw .vbar .link-btn { display: none; }
+  .gw .sbtn--quiet::before { content: ""; position: absolute; inset: -8px 0; }
+  .gw .sbtn { position: relative; }
+  .gw .composer__ctx .link-btn { min-height: 44px; margin-block: -12px; }
+  .gw .composer-note .link-btn { position: relative; }
+  .gw .composer-note .link-btn::before { content: ""; position: absolute; inset: -12px 0; }
+  .gw .menu__item--sw { min-height: 56px; }
+}
+/* Under reduced motion the bars stand still; the words carry the state. */
+@media (prefers-reduced-motion: reduce) { .gw .sbars i { animation: none; transform: scaleY(.6); } .gw :is(.vbar, .composer-note) { animation: none; } }

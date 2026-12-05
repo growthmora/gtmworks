@@ -1,0 +1,224 @@
+'use client';
+// Read aloud (#1482; design-reference-conversation/4-voice.html, "Read aloud"): an Agent's reply spoken with the Agent's
+// own voice by the Engine's speech route, through gtmworks's gate (app/api/conversation-speak). The page names the
+// Conversation, the reply and a part; the words never leave the browser, and the sound is played once and kept nowhere.
+// One reading at a time for the whole page: Read aloud on another reply, a new reply read by the switch, and dictation
+// each stop the one reading. While it reads, the reply's sender line says "Reading aloud", its button is Stop, and a bar
+// above the box says so with Go to it and Stop. "Read replies aloud" is the person's own switch, kept in their browser
+// under their own id (spec #1460: personal reading preferences live in the browser), and follows them into every
+// Conversation.
+import conversationEn from '@/lib/messages/conversation.en.json';
+import conversationAr from '@/lib/messages/conversation.ar.json';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import Link from '@/lib/link';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { overlayHref } from '@/lib/settings-overlay.mjs';
+import { clockOf } from '@/app/agent-made';
+import { toast } from '@/app/toast';
+
+type Text=(key:string,...values:unknown[])=>string;
+function useText():Text {
+ const {language}=useI18n(); const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
+ return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
+}
+
+/** Where Read aloud works: a person's own Conversation with an Agent (its view sets it; a Card's sheet and a Team chat
+ * do not). `person` keys the switch, so it is that person's own in a browser two people share. */
+export type ReadAloudWhere={company:string,conversation:string,person:string,slug:string,agent:{id:string,name:string}};
+const Where=createContext<ReadAloudWhere|null>(null);
+export function ReadAloudPlace({where,children}:{where:ReadAloudWhere|null,children:ReactNode}) {
+ return <Where.Provider value={where}>{children}</Where.Provider>;
+}
+export const useReadAloudPlace=()=>useContext(Where);
+
+// The page's one reading, and the line that says no voice engine is set up.
+type Reading={conversation:string,reply:number,agent:string,time:string};
+type State={reading:Reading|null,notSetUp:{conversation:string,admin:boolean}|null,said:string};
+let state:State={reading:null,notSetUp:null,said:''};
+const listeners=new Set<()=>void>();
+const set=(next:Partial<State>)=>{ state={...state,...next}; listeners.forEach(listener=>listener()); };
+const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
+const useReadAloud=()=>useSyncExternalStore(subscribe,()=>state,()=>state);
+
+// The reading now: its turn (a later reading or Stop moves it on), what fetches its parts, and the sound playing.
+let turn=0;
+let fetching:AbortController|null=null;
+let playing:{audio:HTMLAudioElement,done:()=>void}|null=null;
+const buttonOf=(reply:number)=>document.querySelector<HTMLButtonElement>(`[data-read-aloud="${reply}"]`);
+// The focus goes back to the reply's Read aloud when it was on what goes away (the bar's Stop), never from the box a
+// person is typing in.
+function giveFocusBack(reply:number) {
+ const at=document.activeElement;
+ if(!at||at===document.body||at.closest('.vbar')) buttonOf(reply)?.focus({preventScroll:true});
+}
+function silence() {
+ turn++; fetching?.abort(); fetching=null;
+ const was=playing; playing=null;
+ if(was) { was.audio.pause(); was.audio.removeAttribute('src'); was.done(); }
+}
+
+/** Stop the reading now. `quiet`: no "Stopped reading aloud" line (a newer reading or the switch turned off). */
+export function stopReading({quiet=false,said=''}:{quiet?:boolean,said?:string}={}) {
+ const was=state.reading;
+ silence();
+ if(!was) return;
+ set({reading:null,said});
+ if(!quiet) toast(said||'',{icon:'stop'});
+ giveFocusBack(was.reply);
+}
+
+type Part={state:'spoken',dataUrl:string,part:number,parts:number}|{state:'unavailable',admin:boolean}|{state:'missing'|'notNow'|'failed'|'blocked'};
+async function part(where:ReadAloudWhere,reply:number,at:number,signal:AbortSignal):Promise<Part> {
+ try {
+  const response=await fetch('/api/conversation-speak',{method:'POST',headers:{'Content-Type':'application/json'},signal,
+   body:JSON.stringify({company:where.company,conversation:where.conversation,reply,part:at})});
+  const answer=await response.json().catch(()=>null) as Record<string,unknown>|null;
+  if(response.ok&&answer?.state==='spoken'&&typeof answer.dataUrl==='string'&&typeof answer.parts==='number') return {state:'spoken',dataUrl:answer.dataUrl,part:at,parts:answer.parts};
+  if(answer?.state==='unavailable') return {state:'unavailable',admin:answer.admin===true};
+  return {state:response.status===503?'notNow':response.status===404?'missing':'failed'};
+ } catch { return {state:'notNow'}; }
+}
+// One part played to its end; false when the browser refused to play it or it could not be played.
+function play(dataUrl:string,mine:number):Promise<'ended'|'stopped'|'blocked'|'failed'> {
+ return new Promise(resolve=>{
+  const audio=new Audio(dataUrl);
+  const done=(how:'ended'|'stopped'|'blocked'|'failed')=>()=>{ if(playing?.audio===audio) playing=null; resolve(how); };
+  playing={audio,done:done('stopped')};
+  audio.addEventListener('ended',done('ended'),{once:true});
+  audio.addEventListener('error',()=>{ if(turn===mine) done('failed')(); },{once:true});
+  audio.play().catch((error:unknown)=>{ if(turn===mine) done(error instanceof DOMException&&error.name==='NotAllowedError'?'blocked':'failed')(); });
+ });
+}
+
+/** Read one reply aloud from the top, stopping any other. `words` names it for the person: whose reply and when. */
+export async function readAloud(where:ReadAloudWhere,{reply,at,language,announce}:{reply:number,at:string,language:'en'|'ar',announce:(time:string)=>string}) {
+ silence();
+ const mine=turn; fetching=new AbortController(); const {signal}=fetching;
+ const time=clockOf(at,language,undefined,'numeric');
+ set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time},notSetUp:null,said:announce(time)});
+ const end=(said='')=>{ if(turn!==mine) return; fetching=null; set({reading:null,said}); giveFocusBack(reply); };
+ let next=part(where,reply,0,signal);
+ for(;;) {
+  const got=await next;
+  if(turn!==mine) return;
+  if(got.state!=='spoken') {
+   if(got.state==='unavailable') { set({notSetUp:{conversation:where.conversation,admin:got.admin}}); end(); return; }
+   end(); toast(got.state==='notNow'?textOf(language)('readAloudNotNow'):textOf(language)('readAloudFailed'),{icon:'alert'}); return;
+  }
+  // The next part is asked for while this one plays, so the reading goes on without a gap.
+  next=got.part+1<got.parts?part(where,reply,got.part+1,signal):Promise.resolve({state:'missing'} as Part);
+  const played=await play(got.dataUrl,mine);
+  if(turn!==mine) return;
+  if(played==='blocked') { end(); toast(textOf(language)('readAloudBlocked'),{icon:'alert'}); return; }
+  if(played==='failed') { end(); toast(textOf(language)('readAloudFailed'),{icon:'alert'}); return; }
+  if(got.part+1>=got.parts) { end(textOf(language)('readAloudFinished')); return; }
+ }
+}
+const textOf=(language:'en'|'ar'):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn; return key=>own[key]; };
+
+/** Read aloud in the row under a reply (group 6's row, after Copy), Stop while it reads. One element, so the focus stays
+ * on it as it turns. */
+export function ReadAloudButton({reply,at}:{reply:number,at:string}) {
+ const where=useReadAloudPlace(); const c=useText(); const {language}=useI18n();
+ const {reading}=useReadAloud();
+ if(!where) return null;
+ const on=reading?.conversation===where.conversation&&reading.reply===reply;
+ const label=on?c('readAloudStopLabel'):c('readAloud');
+ return <button type="button" className={`mact${on?' mact--label is-on':''}`} data-read-aloud={reply} aria-label={label} title={label}
+  onClick={()=>{ if(on) stopReading({said:c('readAloudStopped')}); else void readAloud(where,{reply,at,language,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
+  <ShellIcon name={on?'stop':'speaker'}/>{on&&<span className="mact__t">{c('readAloudStop')}</span>}</button>;
+}
+/** Whether this reply is the one being read: its sender line says so, and the reply has its ring. */
+export function useReadingReply(reply:number) {
+ const where=useReadAloudPlace(); const {reading}=useReadAloud();
+ return !!where&&reading?.conversation===where.conversation&&reading.reply===reply;
+}
+export function Bars({large=false}:{large?:boolean}) {
+ return <span className={`sbars${large?' sbars--lg':''}`} aria-hidden="true"><i/><i/><i/></span>;
+}
+export function ReadingTag() {
+ const c=useText();
+ return <span className="read-tag"><Bars/><span>{c('readAloudReading')}</span></span>;
+}
+
+/** The bar above the box while a reply of this Conversation is read, so it can be stopped from anywhere in it, and the
+ * spoken line every change of the reading is said in. */
+export function ReadAloudBar() {
+ const where=useReadAloudPlace(); const c=useText();
+ const {reading,said}=useReadAloud();
+ // Leaving the Conversation stops what it reads.
+ const conversation=where?.conversation;
+ useEffect(()=>()=>{ if(state.reading?.conversation===conversation) stopReading({quiet:true}); },[conversation]);
+ if(!where) return null;
+ const mine=reading?.conversation===where.conversation?reading:null;
+ return <>{mine&&<div className="vbar"><span className="vbar__ic"><Bars large/></span>
+   <span className="vbar__t"><span className="vbar__b">{c('readAloudReading')}</span><span className="vbar__m"><bdi>{c('readAloudWhich',mine.agent,mine.time)}</bdi></span></span>
+   <button type="button" className="link-btn" onClick={()=>{ const button=buttonOf(mine.reply); button?.scrollIntoView({block:'center',behavior:'smooth'}); button?.focus({preventScroll:true}); }}>{c('readAloudGoTo')}</button>
+   <button type="button" className="sbtn sbtn--quiet" onClick={()=>stopReading({said:c('readAloudStopped')})}><ShellIcon name="stop"/>{c('readAloudStop')}</button></div>}
+  <p className="sr-only" role="status" aria-live="polite">{said}</p></>;
+}
+
+/** With no voice engine set up: one quiet line under the box, saying who sets it up and where. An Administrator is
+ * taken to the Agent's Advanced settings, where its `tts` settings are. */
+export function ReadAloudNotSetUp() {
+ const where=useReadAloudPlace(); const c=useText(); const {notSetUp}=useReadAloud();
+ if(!where||notSetUp?.conversation!==where.conversation) return null;
+ return <p className="composer-note" role="status" data-read-aloud-note><ShellIcon name="speaker"/><span>{c('readAloudNotSetUp')}{' '}
+  {notSetUp.admin?<Link className="link-btn" href={overlayHref(where.slug,'agents',{agent:where.agent.id,tab:'advanced'})}>{c('readAloudSetUp')}</Link>:<bdi>{c('readAloudAskAdmin',where.agent.name)}</bdi>}</span></p>;
+}
+
+// The switch, in the person's browser under their own id.
+const switchKey=(person:string)=>`gtmworks.readRepliesAloud.${person}`;
+const switchListeners=new Set<()=>void>();
+const readSwitch=(person:string)=>{ try { return localStorage.getItem(switchKey(person))==='on'; } catch { return false; } };
+function subscribeSwitch(listener:()=>void) {
+ switchListeners.add(listener); window.addEventListener('storage',listener);
+ return ()=>{ switchListeners.delete(listener); window.removeEventListener('storage',listener); };
+}
+function writeSwitch(person:string,on:boolean) {
+ try { if(on) localStorage.setItem(switchKey(person),'on'); else localStorage.removeItem(switchKey(person)); kept.delete(person); }
+ catch { kept.set(person,on); }
+ switchListeners.forEach(listener=>listener());
+}
+// What the switch says for this page alone when the browser keeps nothing (a private window that refuses storage).
+const kept=new Map<string,boolean>();
+export function useReadRepliesAloud() {
+ const where=useReadAloudPlace(); const person=where?.person??'';
+ const on=useSyncExternalStore(subscribeSwitch,()=>!!person&&(kept.get(person)??readSwitch(person)),()=>false);
+ return {on:!!where&&on,set:(next:boolean)=>{ if(person) writeSwitch(person,next); }};
+}
+
+/** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
+export function ReadRepliesSwitch({close}:{close:()=>void}) {
+ const where=useReadAloudPlace(); const c=useText(); const {on,set:choose}=useReadRepliesAloud();
+ if(!where) return null;
+ return <><div className="menu__sep" role="separator"/>
+  <button type="button" className="menu__item menu__item--sw" role="menuitemcheckbox" aria-checked={on} onClick={()=>{
+   choose(!on); set({said:c(on?'readRepliesAloudOffSaid':'readRepliesAloudOnSaid')});
+   if(on&&state.reading?.conversation===where.conversation) stopReading({quiet:true});
+   close();
+  }}><ShellIcon name="speaker"/><span className="menu__t"><span>{c('readRepliesAloud')}</span><span className="menu__d"><bdi>{c('readRepliesAloudSub',where.agent.name)}</bdi></span></span><span className="switch" aria-hidden="true"/></button></>;
+}
+/** The quiet line at the top of the box while the switch is on, with Turn off. */
+export function ReadRepliesLine({off}:{off?:()=>void}) {
+ const c=useText(); const where=useReadAloudPlace(); const {on,set:choose}=useReadRepliesAloud();
+ if(!on||!where) return null;
+ return <p className="composer__ctx composer__ctx--auto"><ShellIcon name="speaker"/><span className="od-fill">{c('readRepliesAloudOn')}</span>
+  <button type="button" className="link-btn" onClick={()=>{ choose(false); set({said:c('readRepliesAloudOffSaid')}); if(state.reading?.conversation===where.conversation) stopReading({quiet:true}); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
+}
+
+/** With the switch on, each new reply is read as it lands, never one already there: a reply is new when it is the
+ * newest after the Agent was seen working. A newer reply takes over from one being read. */
+export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}|null,working:boolean}) {
+ const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n();
+ // The newest reply when the Agent was last seen working; undefined while nothing is awaited.
+ const awaited=useRef<number|null|undefined>(undefined);
+ const id=newest?.id??null;
+ useEffect(()=>{
+  if(working) { if(awaited.current===undefined) awaited.current=id; return; }
+  if(awaited.current===undefined||id===awaited.current||!newest) return;
+  awaited.current=undefined;
+  if(on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,announce:()=>c('readAloudNewReply',where.agent.name)});
+ },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
+}

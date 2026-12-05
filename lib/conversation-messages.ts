@@ -12,6 +12,7 @@ import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
 import { isStopRow, stoppedTurn } from './stopped-turn';
+import { speechParts } from './reply-speech.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -289,6 +290,34 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
  const path=messageParts(reply.message).paths[n];
  return path?readReplyFile(target.engine,path):{state:'missing'};
+}
+
+// One part of an Agent's reply read aloud (#1482), spoken by the Engine's own speech route with the Agent's own voice
+// (lib/engine/speech.mjs speakText; the profile's tts.* settings, as Listen plays them, #162). The page names the
+// Conversation, the reply and the part; the words are read from the Engine's session each time, never taken from the
+// browser, so a person can only hear what their own Agent said to them. Only the Conversation's own person asks: the
+// row is read with their session and named as theirs. gtmworks supplies no key and keeps no sound: the answer is the
+// Engine's data URL, passed on once. `parts` is how many parts the reply has (lib/reply-speech.mjs), so the page asks
+// for the next while one plays. `unavailable` is a profile with no voice engine it can use; `notNow` an Engine that
+// cannot be reached now; `missing` a Conversation, a reply or a part that is not there.
+export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:number,parts:number}|{state:'missing'|'unavailable'|'notNow'|'failed'};
+export async function speakConversationReply(db:Database,{company,person,conversation,reply,part}:{company:string,person:string,conversation:string,reply:number,part:number}):Promise<SpokenPart> {
+ if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(part)||part<0) return {state:'missing'};
+ const {data:found,error}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
+ if(error) return {state:'notNow'};
+ if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
+ const target=await agentEngine(db,{company,agent:found.agent_id});
+ if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'missing'};
+ if(target.state==='noEngine') return {state:'unavailable'};
+ if(target.state!=='found') return {state:'notNow'};
+ const said=await target.engine.sessions.find(found.hermes_session_id,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===reply);
+ if(said.state!=='found') return {state:said.state==='missing'?'missing':'notNow'};
+ const parts=speechParts(replyText(said.message));
+ if(part>=parts.length) return {state:'missing'};
+ const spoken=await target.engine.speech.speak({text:parts[part]});
+ if(spoken.state==='spoken') return {state:'spoken',dataUrl:spoken.dataUrl,mimeType:spoken.mimeType,part,parts:parts.length};
+ if(spoken.state==='unavailable') return {state:'unavailable'};
+ return {state:spoken.state==='unreachable'?'notNow':'failed'};
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
