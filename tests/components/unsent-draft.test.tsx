@@ -150,6 +150,24 @@ test('a message on its way is no draft: leaving mid-send brings none of it back,
  await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1?.text).toBe('On its way');
 });
 
+test('a send refused after its box was left keeps its words and files for the next open', async () => {
+ let refuse: (failure: string | null) => void = () => {};
+ const send = vi.fn<Send>(() => new Promise(done => { refuse = done; }));
+ const screen = await box({ place: 'c1', send });
+ await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Left mid-send');
+ await picked([image('cover.png')]);
+ await expect.poll(kept).toContain('cover.png');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ await expect.poll(kept).toBeNull();
+ await leave();
+ refuse('conversationFailed');
+ await expect.poll(() => JSON.parse(kept() ?? '{}').drafts?.c1).toEqual({ text: 'Left mid-send', files: ['cover.png'] });
+ const again = await box({ place: 'c1' });
+ await expect.element(again.getByRole('textbox', { name: 'Message' })).toHaveValue('Left mid-send');
+ await expect.element(again.getByText('cover.png')).toBeVisible();
+});
+
 test('another person on the same browser sees none of it, and the first person’s draft is gone', async () => {
  keepDraft('p1', 'c1', 'Private words', ['brief.png']);
  await keepDraftFiles('p1', 'c1', [image('brief.png')]);

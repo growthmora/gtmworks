@@ -177,13 +177,17 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const [keeping,setKeeping]=useState(false);
  const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
  const restoring=useRef(0);
+ // While the kept files are being read the draft is not whole yet, so it is not sent (Codex on #1575): a send then
+ // would go without them, and they would come back after it as a new draft.
+ const reading=useRef(false);
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); return; }
   setText(kept.text); setRestored(true);
   if(!kept.files.length) { setKeeping(true); return; }
-  const read=++restoring.current;
+  const read=++restoring.current; reading.current=true;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
+   reading.current=false;
    if(read===restoring.current) {
     // Each name finds its own file, in the order they were added; a name with none could not be restored.
     // The lost line shows even when the person typed before the files were read, and goes at their next change.
@@ -204,7 +208,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undo() {
-  restoring.current++; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setText(''); setFiles([]); setKey(newId()); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+ }
+ // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
+ // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
+ const shown=useRef(true);
+ useEffect(()=>{ shown.current=true; return ()=>{ shown.current=false; }; },[]);
+ function keepRefused(said:string,carried:File[],rest:string) {
+  if(shown.current||!keepPerson||!keepPlace) return;
+  const now=readDraft(keepPerson,keepPlace);
+  if(now&&(now.text!==rest||now.files.length)) return;
+  const text=rest?`${said}\n${rest}`:said;
+  keepDraft(keepPerson,keepPlace,text,carried.map(file=>file.name));
+  void keepDraftFiles(keepPerson,keepPlace,carried);
  }
  const taken=useRef(false);
  useEffect(()=>{
@@ -286,7 +302,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
-  if(!(said.trim()||carried.length)||busy||flying.current) return;
+  if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
@@ -300,7 +316,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
+  if(failure) { setError(failure); heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest); } else { heldAfter.current=''; setText(rest); setFiles([]); setKey(newId()); }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
   setBusy(true); setError('');
