@@ -97,7 +97,7 @@ assert.equal(await prepareApp(target,'klaviyo',back('klaviyo')),null,'klaviyo in
 const catalogue=await servers();
 assert.equal('tools' in catalogue.klaviyo,false,'connecting writes no tools.include');
 assert.equal(catalogue.klaviyo.oauth?.redirect_uri,back('klaviyo'),'the sign-in comes back through gtmworks');
-assert.equal(await stateOf('klaviyo'),'attention','on, but not signed in');
+assert.equal(await stateOf('klaviyo'),'waiting','on, but nobody signed in yet: it waits for its first sign-in (#1362)');
 assert.deepEqual(await finishAppSignIn(target,{key:'klaviyo',flow:'install-check-unknown-flow',answer:{code:'bogus',state:'bogus'}}),{state:'expired'});
 assert.deepEqual(await disconnectApp(target,'klaviyo'),{state:'disconnected'});
 
