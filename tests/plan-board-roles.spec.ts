@@ -341,3 +341,35 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+test('a read of the board\'s members that set out before a visibility change was saved does not draw the visibility it read',async({browser})=>{
+ const owner=await signedIn(browser,'omar@example.com');
+ try {
+  const boardId=(await call(owner.request,'POST','boards',{name:'Held read',visibility:'private'})).body.id as string;
+  // The members read the Share dialog makes is held until the change is saved, and then answers what it read: private.
+  let release:()=>void=()=>{};
+  const held=new Promise<void>(done=>{ release=done; });
+  let heldOnce=false;
+  await owner.page.route(`**/api/boards/${boardId}/members`,async route=>{
+   if(heldOnce) return route.continue();
+   heldOnce=true;
+   const answer=await route.fetch();
+   const body=await answer.text();
+   await held;
+   await route.fulfill({response:answer,body});
+  });
+  await owner.page.goto(`${frame}/b/${boardId}`);
+  const board=inside(owner.page);
+  await board.getByRole('button',{name:en.share}).click();
+  await expect.poll(()=>heldOnce).toBe(true);
+  await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)}).click();
+  await board.getByRole('menuitemradio',{name:new RegExp(en.visibilityPublic)}).click();
+  await expect.poll(()=>laneRows(`select visibility from plan_board.boards where id='${boardId}'`)).toEqual([{visibility:'public'}]);
+  await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
+  // Once the held read is answered and drawn (its members listed), the control still says what was saved.
+  await expect(board.locator('#share ul.people li')).toHaveCount(0);
+  release();
+  await expect(board.locator('#share ul.people li')).not.toHaveCount(0);
+  await expect(board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPublic)})).toBeVisible();
+ } finally { await owner.context.close(); }
+});

@@ -434,7 +434,8 @@
     const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly'].includes(error?.reason) ? error.reason : 'saveFailed');
     // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
     // choice until it is answered, and a refused one goes back to what the server said.
-    let visibility = boardPage.dataset.visibility, savingVisibility = false;
+    // A members read that set out before a change was saved does not draw the visibility it read (visibilityTurn).
+    let visibility = boardPage.dataset.visibility, savingVisibility = false, visibilityTurn = 0;
     /** The Share dialog's read: members, the asker's standing, and for an Admin the link and the requests. */
     let people = null, shareOpen = false, visibilityOpen = false, found = [], foundFor = '', typed = '', inviteRole = 'member', tab = 'members', shareSaid = '';
     let asking = 0;
@@ -459,6 +460,7 @@
       const was = visibility;
       visibility = one;
       savingVisibility = one !== was;
+      if (savingVisibility) visibilityTurn++;
       drawVisibility();
       visibilityButton.focus();
       if (one === was) return;
@@ -478,7 +480,7 @@
     }
     drawVisibility();
 
-    const readPeople = () => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!savingVisibility) visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); }, () => say(t('loadFailed')));
+    const readPeople = (turn = visibilityTurn) => api('GET', `boards/${boardId}/members`).then(read => { people = read; if (!savingVisibility && turn === visibilityTurn) visibility = read.visibility; drawVisibility(); drawShare(); drawAsk(); }, () => say(t('loadFailed')));
     function drawAsk() {
       if (me.member || !people) return;
       askButton.disabled = people.you.asked;
