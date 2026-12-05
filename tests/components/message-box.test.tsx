@@ -573,7 +573,7 @@ test('holding the microphone longer than 400 ms records until release and keeps 
  await act(async () => { await vi.advanceTimersByTimeAsync(140); });
  expect(bars()).not.toEqual(moving);
  await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('aria-pressed', 'true');
- await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('title', 'Finish recording');
+ await expect.element(screen.getByRole('button', { name: 'Finish recording' })).toHaveAttribute('title', 'Finish recording · Ctrl+Shift+Space');
  await expect.element(screen.getByRole('button', { name: 'Cancel recording' })).toBeVisible();
  expect(screen.container.querySelector('.rec-dot')).not.toBeNull();
  expect(screen.container.querySelector('.composer__rec')?.textContent).toBe('0:00');
@@ -833,6 +833,51 @@ test('the shortcut leaves a box without the focus alone, and Escape cancels what
  expect(screen.container.querySelectorAll('.composer.is-rec')).toHaveLength(0);
  expect(engine.calls).toHaveLength(0);
  expect(first.value).toBe('');
+});
+
+test('the last ten seconds count down in amber and are spoken once (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ text: 'nearly done', limit: 30 });
+ const screen = await voiced({ send: async () => null }); const button = boxOf(screen);
+ await pointer(button, 'pointerdown'); await flush(); await pointer(button, 'pointerup'); await flush();
+ await act(async () => { await vi.advanceTimersByTimeAsync(19_000); });
+ expect(screen.container.querySelector('.composer__rec')?.classList.contains('is-near')).toBe(false);
+ expect(screen.container.querySelector('[role="status"]')).toBeNull();
+ await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+ expect(screen.container.querySelector('.composer__rec')?.classList.contains('is-near')).toBe(true);
+ expect(screen.container.querySelector('.wave__hint')?.textContent).toBe('Listening · English · 9s left · stops at 0:30');
+ expect(screen.container.querySelector('[role="status"]')?.textContent).toBe('10 seconds left');
+});
+
+test('the shortcut pressed outside the one box starts it, and pressed in another box while one records only finishes that one (#1481)', async () => {
+ vi.useFakeTimers(); mic(); const engine = dictate({ text: 'from the thread' });
+ const alone = await render(<LanguageProvider language="en"><button type="button">In the thread</button><MessageBox placeholder="Write" voice={voice} send={async () => null} /></LanguageProvider>);
+ alone.container.querySelector<HTMLButtonElement>('button')!.focus();
+ await shortcut(); await flush();
+ expect(alone.container.querySelector('.composer.is-rec')).not.toBeNull();
+ const title = alone.container.querySelector('.composer__mic')!.getAttribute('title');
+ expect(title).toBe('Finish recording · Ctrl+Shift+Space');
+ await shortcut(); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => engine.calls.length).toBe(1);
+ await alone.unmount();
+ const two = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" voice={voice} send={async () => null} /><MessageBox placeholder="Other" voice={voice} send={async () => null} /></LanguageProvider>);
+ const [first, second] = Array.from(two.container.querySelectorAll('textarea'));
+ second.focus(); await shortcut(second); await flush();
+ expect(two.container.querySelectorAll('.composer')[1].classList.contains('is-rec')).toBe(true);
+ first.focus(); await shortcut(first); await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ expect(two.container.querySelectorAll('.composer.is-rec')).toHaveLength(0);
+ await expect.poll(() => engine.calls.length).toBe(2);
+ expect(FakeRecorder.made).toHaveLength(2);
+});
+
+test('a mic that cannot be used draws no shortcut tip (#1481)', async () => {
+ vi.useFakeTimers(); mic(); dictate({ state: 'unavailable' });
+ const screen = await voiced({ send: async () => null });
+ expect(screen.container.querySelector('.mtip')).not.toBeNull();
+ await hold(boxOf(screen));
+ await act(async () => { await vi.advanceTimersByTimeAsync(0); await Promise.resolve(); });
+ await expect.poll(() => boxOf(screen).getAttribute('aria-disabled')).toBe('true');
+ expect(screen.container.querySelector('.mtip')).toBeNull();
+ expect(boxOf(screen).hasAttribute('aria-describedby')).toBe(false);
 });
 
 test('the mic\'s tip names the shortcut, tied to the mic for a screen reader, in English and in Arabic (#1481)', async () => {

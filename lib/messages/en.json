@@ -430,6 +430,8 @@
   "chatDictationKey": "· {0} to finish",
   "chatDictationTipStart": "Hold and talk, or click once to start",
   "chatDictationTipKeys": "starts and stops it · Esc cancels",
+  "chatDictationLeft": "{0}s left · stops at {1}",
+  "chatDictationTenLeft": "10 seconds left",
   "chatDictationClick": "· click again when you’re done, or Esc to cancel",
   "chatDictationWriting": "Writing what you said…",
   "chatDictationUnavailable": "Voice dictation is unavailable: the Engine has no speech-to-text provider.",

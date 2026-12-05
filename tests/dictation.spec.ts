@@ -56,16 +56,16 @@ test('a Member starts and stops dictation with Ctrl+Shift+Space, and the route a
  if (!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile, { soul: '', provider: 'openrouter', model: 'test/model', key: null, config: {}, credentials: {} });
  fake.settings.profiles.get(profile)!.config = { voice: { max_recording_seconds: 45 } };
  await signIn(page, 'omar@example.com', '/c/rs-learning/chat');
- const main = (JSON.parse(query(`select id from public.hermes_agents where company_id='${company}' and is_default`) || '[]') as { id: string }[])[0]?.id;
- expect(main).toBeTruthy();
- const read = await page.request.get(`/api/dictation?company=${company}&agent=${main}`);
- expect(read.status()).toBe(200);
- expect((await read.json()).limit).toBe(45);
  const box = page.getByRole('textbox', { name: 'Message' });
  await box.fill('Plan:');
  await box.focus();
  const heard = fake.settings.transcriptions.length;
+ // The box reads the Agent's listening language and longest recording as the recording starts.
+ const read = page.waitForResponse(response => response.url().includes('/api/dictation?') && response.request().method() === 'GET');
  await page.keyboard.press('Control+Shift+Space');
+ const answer = await read;
+ expect(answer.status()).toBe(200);
+ expect((await answer.json()).limit).toBe(45);
  await expect(page.locator('.composer.is-rec')).toBeVisible();
  await expect(page.locator('.wave__hint')).toContainText('Ctrl+Shift+Space to finish');
  // A second of sound, so the recorder has something to hand over.

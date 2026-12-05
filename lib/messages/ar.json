@@ -430,6 +430,8 @@
   "chatDictationKey": "· {0} لما تخلّص",
   "chatDictationTipStart": "اضغط واتكلم، أو دوس مرة تبدأ",
   "chatDictationTipKeys": "يبدأه ويوقفه · Esc يلغي",
+  "chatDictationLeft": "فاضل {0} ثانية · هيقف عند {1}",
+  "chatDictationTenLeft": "فاضل ١٠ ثواني",
   "chatDictationClick": "· دوس تاني لما تخلّص، أو Esc للإلغاء",
   "chatDictationWriting": "بيكتب كلامك…",
   "chatDictationUnavailable": "الإملاء بالصوت مش متاح: مفيش مزوّد تحويل الكلام لنص على المحرك.",
