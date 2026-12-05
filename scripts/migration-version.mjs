@@ -25,6 +25,11 @@
 // `main`, and takes its version again with this command, so it sorts after the first; it writes its migration over
 // what the first left.
 //
+// A migration that changes rows (an update, a delete, an insert from a select, a backfill) is order-dependent even when
+// the schema it leaves is the same, and the snapshot cannot see a difference in rows. It keeps its version only while
+// it sorts after every migration on `main`: when merging `main` brings one that sorts after it, it takes its version
+// again with this command, so every install, fresh or updated, applies it after the migrations it merged behind.
+//
 // `20270613135400_agent_visibility_log.sql` and every version up to `ruleStart` came before the rule and keep their
 // versions; their last six digits are not a ticket.
 import { readdirSync } from 'node:fs';
@@ -54,7 +59,8 @@ export function migrationVersion(versions,ticket) {
  const others=versions.filter(version=>versionParts(version)?.ticket!==ticket);
  if(!others.length) throw new Error('no migration of another ticket to sort after');
  const day=dayAfter(others.reduce((newest,version)=>version>newest?version:newest).slice(0,8));
- const place=versions.filter(version=>{ const parts=versionParts(version); return parts?.ticket===ticket&&parts.day===day; }).length;
+ // After the highest place taken, so a migration deleted from the middle never gives its neighbour's version again.
+ const place=Math.max(-1,...versions.map(versionParts).filter(parts=>parts?.ticket===ticket&&parts.day===day).map(parts=>parts.place))+1;
  if(place>9) throw new Error(`ticket #${ticket} already has ten migrations on ${day}`);
  return `${day}${String(ticket).padStart(5,'0')}${place}`;
 }

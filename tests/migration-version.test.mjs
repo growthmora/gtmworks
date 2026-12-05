@@ -60,6 +60,8 @@ test('two migrations added from the same main by the rule get different versions
  // One pull request's second migration takes the next place on the same day.
  const own=migrationVersion([...main,first],1629);
  assert.equal(own,'20270616016291');
+ // A migration deleted from the middle of a pull request's places never gives a remaining one's version again.
+ assert.equal(migrationVersion([...main,'20270616016290','20270616016292'],1629),'20270616016293');
  // Merged in either order, the next pull request sorts after both.
  assert.equal(migrationVersion([...main,first,second],1640),'20270617016400');
  // A pull request built on an older main still differs from one built on the newer.

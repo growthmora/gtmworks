@@ -33,14 +33,16 @@ Omar's yes to #1629 (2026-12-05, «موافق» to س63). The rule is written on
    (`tests/older-migration-update.mjs` replays it). The same loop, by name, is copied in
    `scripts/install-before-company-engine.sh` (the release before the Engine records, which the install proof
    installs), and `scripts/get.sh` (`missing_from`) compares migrations by name too. Every other place that replays
-   migrations starts from an empty database each time and applies every file in order: the local stack and each browser lane (`scripts/local-db.sh`,
-   `supabase start` on a fresh project or `supabase db reset`), `tests/db.sh` and the schema snapshot (#780), which
-   read that stack, and the install proof, whose areas each make a fresh install and update it with the installer.
+   migrations starts from an empty database each time and applies every file in order: the local stack and each
+   browser lane (`scripts/local-db.sh`, `supabase start` on a fresh project or `supabase db reset`), `tests/db.sh` and
+   the schema snapshot (#780), which read that stack, and the install proof, whose areas each make a fresh install and update it with the installer.
 4. **A migration that must run after another open pull request's** (it changes the same function, view, policy or
    column, or reads what the other makes) is the one kind the rule cannot make safe: its version may sort before the
    other's. It is seen when the two meet, as a conflict in `supabase/schema.sql` or the snapshot's check red on the
    combined tree. That pull request waits for the other to merge, merges `main`, takes its version again from the
-   command, and writes its migration over what the other left.
+   command, and writes its migration over what the other left. A migration that changes rows (an update, a delete,
+   a backfill) can differ by order in its rows alone, which the snapshot cannot see: it keeps its version only while
+   it sorts after every migration on `main`, and takes it again when merging `main` brings one that sorts after it.
 5. **The versions from before the rule keep theirs**, `20270613135400_agent_visibility_log.sql` among them: every
    version up to `20270615000000` (`ruleStart`) is from before it, and its last six digits are not a ticket.
    `tests/migration-version.test.mjs` fails a migration added after that point whose version breaks the rule, and
