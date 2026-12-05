@@ -677,6 +677,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   catalogAuth:/** @type {Record<string,'oauth'|'none'>} */({}),catalogEnv:/** @type {Record<string,{name:string,prompt:string,required:boolean}[]>} */({}),
   serverTokens:/** @type {Map<string,string>} */(new Map()),
   appTools:/** @type {Record<string,string[]>} */({}),appErrors:/** @type {Record<string,string>} */({}),appVerdicts:/** @type {Record<string,unknown>} */({}),appsUnreachable:/** @type {Set<string>} */(new Set()),appTokens:/** @type {Set<string>} */(new Set()),approveApps:true,
+  // #1363: `appTestPause` holds every server test, as the Engine's probe takes time: that many ms, or until a promise it
+  // is settles. The Engine probes on one event loop and one probe ending cancels another under way, so a test begun while
+  // another is held fails with it (500), and `appTestsAtOnce` is the most tests it held at once.
+  appTestPause:/** @type {number|PromiseLike<unknown>} */(0),appTestsOpen:/** @type {Set<{cancelled:boolean}>} */(new Set()),appTestsAtOnce:0,
   appFlows:/** @type {Map<string,{server:string,profile:string,status:string,state:string,redirect:string}>} */(new Map()),appCallbacks:/** @type {string[]} */([]),appAuthScheme:/** @type {'https'|'http'} */('https'),
   // #1133: a sign-in Hermes's own connections tool left waiting, as the plugin's route finds it after the tool ran: by
   // `profile:server`, the state the flow expects. The tool's answer carries the vendor's link, and the plugin's relay
@@ -2716,6 +2720,15 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   const held=settings.managedDelay?.(request.method||'GET',request.url||'');
   if(typeof held==='object'&&held) { Promise.resolve(held).then(()=>manage(request,response),()=>manage(request,response)); return; }
   if(held) { setTimeout(()=>manage(request,response),held); return; }
+  if(settings.appTestPause&&request.method==='POST'&&/^\/api\/mcp\/servers\/[^/]+\/test(\?|$)/.test(request.url||'')) {
+   const probe={cancelled:false};
+   for(const other of settings.appTestsOpen) { other.cancelled=true; probe.cancelled=true; }
+   settings.appTestsOpen.add(probe); settings.appTestsAtOnce=Math.max(settings.appTestsAtOnce,settings.appTestsOpen.size);
+   const ended=()=>{ settings.appTestsOpen.delete(probe); if(probe.cancelled) send(response,500,{detail:'Internal Server Error'}); else manage(request,response); };
+   const pause=settings.appTestPause;
+   if(typeof pause==='number') setTimeout(ended,pause); else Promise.resolve(pause).then(ended,ended);
+   return;
+  }
   if(settings.sessionDelay>0&&request.method==='GET'&&/^\/api\/sessions\/[^/]+\/messages(\?|$)/.test(request.url||'')) { if(Number.isFinite(settings.sessionDelay)) setTimeout(()=>manage(request,response),settings.sessionDelay); return; }
   // `memoryDelay` holds a memory read that long (#769), Infinity for ever; `memoryAtOnce` is the most memory reads it held at once.
   if(settings.memoryDelay>0&&request.method==='GET'&&/^\/api\/learning\/(graph|node)(\?|$)/.test(request.url||'')) {
