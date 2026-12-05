@@ -450,3 +450,14 @@ test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written
   assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key),null,since);
  }
 });
+
+test('a page or a read the store refuses as missing, the Plan board turned off for the Company meanwhile, is the missing page, not a failure (#1628)',async()=>{
+ const boards=store.boards;
+ store.boards=async()=>{ throw new Refused(404,'notFound'); };
+ try {
+  for(const path of ['/','/api/boards']) {
+   const answer=await ask(path,gate());
+   assert.equal(answer.status,404,path);
+  }
+ } finally { store.boards=boards; }
+});

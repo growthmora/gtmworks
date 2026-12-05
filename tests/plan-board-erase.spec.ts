@@ -63,19 +63,36 @@ async function heldWay() {
 const held=()=>laneRows(`select (select count(*) from plan_board.boards where company_id='${rsLearning}')::int as boards,
  (select count(*) from plan_board.person_settings where company_id='${rsLearning}')::int as settings,
  (select count(*) from plan_board.activity where company_id='${rsLearning}')::int as activity`)[0];
-/**
- * The Plan board turned off for the Company, then its data asked to be deleted, each in its own transaction, as the
- * Add-ons page does it (public.remove_addon, then public.delete_addon_data, which refuses while it is on).
- */
+/** Statements run as the Company's Administrator, as the Add-ons page runs them with their own client. */
+const asOmar=(sql:string)=>`set local role authenticated; select set_config('request.jwt.claim.sub','${omar}',true); ${sql}`;
+const turnOff=`select public.remove_addon('${rsLearning}','plan-board')`;
+const deleteData=`select public.delete_addon_data('${rsLearning}','plan-board','RS Learning')`;
+/** The Plan board turned off for the Company, then its data asked to be deleted, each in its own transaction, as the Add-ons page does it. */
 function turnOffAndDelete() {
- query(`update public.company_addons set turned_on=false,changed_at=now() where company_id='${rsLearning}' and addon='plan-board'`);
- query(`insert into public.addon_erasures(company_id,addon,requested_by) values('${rsLearning}','plan-board','${omar}')`);
+ query(`begin; ${asOmar(turnOff)}; commit;`);
+ query(`begin; ${asOmar(deleteData)}; commit;`);
+}
+/**
+ * A database session of its own, kept open: `send` runs statements in it, `said` waits until it printed a word, and
+ * `close` ends it, rolling back what it left open, whether the test passed or not.
+ */
+function session() {
+ const child=spawn('docker',[...psql,'-At'],{stdio:['pipe','pipe','inherit']});
+ let out='';
+ child.stdout.setEncoding('utf8').on('data',part=>{ out+=part; });
+ const ended=new Promise(resolve=>child.on('exit',resolve));
+ return {
+  send:(sql:string)=>{ child.stdin.write(`${sql}\n`); },
+  said:(word:string)=>out.split('\n').includes(word),
+  close:async()=>{ if(child.exitCode===null) { child.stdin.end('rollback;\n'); await ended; } },
+ };
 }
 /** Whether the Add-on has erased the Company's data (it looks every two seconds, scripts/web.sh). */
 const erased=()=>query(`select erased_at is not null from public.addon_erasures where company_id='${rsLearning}' order by id desc limit 1`)==='t';
 /** The Add-on's store (addons/plan-board/db.mjs), an ES module of the Add-on's own, read as one. */
 const storeAt=async(url:string)=>(await import(pathToFileURL(resolve('addons/plan-board/db.mjs')).href) as typeof import('../addons/plan-board/db.mjs')).boardStore(url);
-const turnOn=()=>query(`update public.company_addons set turned_on=true,changed_at=now() where company_id='${rsLearning}' and addon='plan-board'`);
+/** Installed again for the Company by its Administrator, as the Add-ons page does it. */
+const turnOn=()=>query(`begin; ${asOmar(`select public.install_addon('${rsLearning}','plan-board')`)}; commit;`);
 
 test('writes the gate let through before the Plan board was turned off, reaching the database after its data was erased, are refused and leave nothing, even once it is installed again; a reinstall starts empty',async({browser})=>{
  const at=await signedIn(browser);
@@ -119,31 +136,53 @@ test('writes the gate let through before the Plan board was turned off, reaching
  }
 });
 
-test('a write already under way when the erase runs is waited for and erased with the rest; a reinstall starts empty',async({browser})=>{
+test('a write already under way when its data is asked to be deleted is waited for, and erased with the rest; a reinstall starts empty',async({browser})=>{
  const at=await signedIn(browser);
+ const holder=session(), deleting=session();
  try {
   const board=JSON.parse((await call(at.request,'POST','boards',{name:'Launch'})).text).id as string;
   expect((await call(at.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).status).toBe(201);
   expect((await call(at.request,'PUT','me/settings',{colourBlind:false})).status).toBe(200);
   // The person's setting held by another transaction: the write below starts and waits on it, inside its own.
-  const holder=spawn('docker',[...psql,'-At'],{stdio:['pipe','pipe','inherit']});
-  let said='';
-  holder.stdout.setEncoding('utf8').on('data',part=>{ said+=part; });
-  holder.stdin.write(`begin;\nselect 1 from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}' for update;\nselect 'held';\n`);
-  await expect.poll(()=>said.includes('held')).toBe(true);
+  holder.send(`begin; select 1 from plan_board.person_settings where company_id='${rsLearning}' and person_id='${omar}' for update; select 'held';`);
+  await expect.poll(()=>holder.said('held')).toBe(true);
   const setting=at.request.fetch(`${addon}/api/me/settings`,{method:'PUT',headers:{'content-type':'application/json'},data:JSON.stringify({colourBlind:true})});
   const waiting=()=>Number(query(`select count(*) from pg_stat_activity where usename='plan_board' and wait_event_type='Lock' and wait_event='transactionid'`));
   await expect.poll(waiting).toBe(1);
-  turnOffAndDelete();
-  // The erase waits for the write: nothing is acknowledged while it is under way.
-  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where usename='plan_board' and wait_event='advisory'`)),{timeout:10000}).toBe(1);
-  expect(erased()).toBe(false);
-  holder.stdin.end('commit;\n');
+  // Turned off, then its data asked to be deleted: the request waits for the write under way, and nothing is recorded
+  // for the Add-on to erase until it is done.
+  query(`begin; ${asOmar(turnOff)}; commit;`);
+  deleting.send(`begin; ${asOmar(deleteData)}; commit; select 'asked';`);
+  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(1);
+  expect(query(`select count(*) from public.addon_erasures where company_id='${rsLearning}' and erased_at is null`)).toBe('0');
+  holder.send('commit;');
   expect((await setting).status()).toBe(200);
+  await expect.poll(()=>deleting.said('asked')).toBe(true);
   await expect.poll(erased,{timeout:15000}).toBe(true);
   expect(held()).toEqual({boards:0,settings:0,activity:0});
   turnOn();
   expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
   expect(held()).toEqual({boards:0,settings:0,activity:0});
- } finally { await at.context.close(); }
+ } finally { await Promise.all([holder.close(),deleting.close()]); await at.context.close(); }
+});
+
+test('turned off and its data asked to be deleted in one transaction, writes made in between are erased too',async({browser})=>{
+ const at=await signedIn(browser);
+ const administrator=session();
+ try {
+  // One transaction turns the Plan board off; until it commits, the gate and the Add-on still see it on.
+  administrator.send(`begin; ${asOmar(turnOff)}; select 'off';`);
+  await expect.poll(()=>administrator.said('off')).toBe(true);
+  // Writes made meanwhile, each committed: a board, and colour-blind mode, dated after that transaction began.
+  expect((await call(at.request,'POST','boards',{name:'In between'})).status).toBe(201);
+  expect((await call(at.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
+  // The same transaction asks for the data to be deleted, then commits: the request is dated after those writes, so the
+  // Add-on erases them with the rest.
+  administrator.send(`${deleteData}; commit; select 'asked';`);
+  await expect.poll(()=>administrator.said('asked')).toBe(true);
+  await expect.poll(erased,{timeout:15000}).toBe(true);
+  expect(held()).toEqual({boards:0,settings:0,activity:0});
+  turnOn();
+  expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
+ } finally { await administrator.close(); await at.context.close(); }
 });

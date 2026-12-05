@@ -32,9 +32,10 @@ import { isZone, nextDue, reminders, repeats } from './dates.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 /**
  * A Company's lock, which a person's transaction takes shared and erase takes alone (#1628): the key of the advisory lock
- * on the Company the query's first value names.
+ * on the Company the query's first value names. public.delete_addon_data takes the same key alone too, written the same
+ * way (supabase/migrations/20270617016280_plan_board_on.sql).
  */
-const companyLock="hashtextextended('plan_board company '||$1::text,0)";
+const companyLock="hashtextextended('plan_board company '||$1::uuid::text,0)";
 const migrationsAt=join(here,'migrations');
 
 /** @typedef {{id:string,name:string,madeAt:string}} Board */
@@ -1196,8 +1197,9 @@ export function boardStore(url) {
    * so instead every person's transaction (inCompany, fenced) takes the Company's lock shared and asks the database
    * whether the Plan board is still on for the Company, and this takes the same lock alone before it deletes anything:
    * - a transaction that held it first is waited for, and what it wrote is dated (its transaction's time) before it
-   *   asked, so before the Company was turned off and before the request: it is deleted with the rest. That holds because
-   *   the turn-off commits before the request is made (public.delete_addon_data refuses while the Plan board is on);
+   *   asked, so before the request: it is deleted with the rest. That holds whatever order the turn-off and the request
+   *   commit in, because public.delete_addon_data takes the Company's lock alone too and dates the request only once
+   *   it holds it, after every such write is done;
    * - one that takes it after is refused: the Plan board is off, or on again under another turn-on than the one the gate
    *   let the request through under (the gate names it, contract.mjs onSince). A reinstall therefore starts empty, and a
    *   request let through before the turn-off writes nothing in it, however late it comes.

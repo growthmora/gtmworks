@@ -4476,9 +4476,11 @@ begin
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('plan_board company '||c::text,0));
  -- One waiting request per Company and Add-on, in one statement: confirmed again while it waits, it covers what the
- -- Company has now, and its cutoff never moves back. Each confirmation is its own act in the Activity log.
- insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid())
+ -- Company has now, and its cutoff never moves back. Each confirmation is its own act in the Activity log. Dated now that
+ -- the lock is held, not when the transaction began.
+ insert into public.addon_erasures(company_id,addon,requested_by,requested_at) values(c,a,auth.uid(),clock_timestamp())
   on conflict (addon, company_id) where erased_at is null
   do update set requested_at=greatest(public.addon_erasures.requested_at, excluded.requested_at), requested_by=excluded.requested_by;
  perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));

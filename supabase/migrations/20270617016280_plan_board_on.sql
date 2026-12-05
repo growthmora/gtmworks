@@ -6,7 +6,7 @@
 -- Add-on which turn-on it let the request through under (when the Plan board was last turned on for the Company), and
 -- the Add-on asks again, under the Company's lock that erase takes too, before it reads or writes for a person: on, and
 -- turned on at that same time. A request let through before a turn-off is refused even when the Plan board was installed
--- again meanwhile, since that is another turn-on.
+-- again meanwhile, since that is another turn-on. The request to delete the data takes the same lock (below).
 
 -- The gate's question, asked with the person's own client: when the Plan board was last turned on for the Company, while
 -- it is on and installed and the person is an active Member of it; null otherwise.
@@ -27,3 +27,25 @@ create function public.plan_board_on(c uuid, since timestamptz) returns boolean 
 $$;
 revoke all on function public.plan_board_on(uuid,timestamptz) from public, anon, authenticated, service_role;
 grant execute on function public.plan_board_on(uuid,timestamptz) to plan_board;
+
+-- Deleting the Company's data of a removed Add-on (20270613000000_addons.sql), as before, but its request now waits for
+-- every Plan board write under way for the Company and is dated once they are done. A write the Add-on let through holds
+-- the Company's lock shared (addons/plan-board/db.mjs, the same key); this takes it alone, so a write that saw the Plan
+-- board on, even one that began after the turn-off in the same transaction as this request, is dated before the request
+-- and erased with the rest, and one that comes after finds it off.
+create or replace function public.delete_addon_data(c uuid, a text, typed text) returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
+ if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
+ if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
+ if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('plan_board company '||c::text,0));
+ -- One waiting request per Company and Add-on, in one statement: confirmed again while it waits, it covers what the
+ -- Company has now, and its cutoff never moves back. Each confirmation is its own act in the Activity log. Dated now that
+ -- the lock is held, not when the transaction began.
+ insert into public.addon_erasures(company_id,addon,requested_by,requested_at) values(c,a,auth.uid(),clock_timestamp())
+  on conflict (addon, company_id) where erased_at is null
+  do update set requested_at=greatest(public.addon_erasures.requested_at, excluded.requested_at), requested_by=excluded.requested_by;
+ perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
+ return true;
+end $$;

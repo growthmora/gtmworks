@@ -292,7 +292,11 @@ export function planBoardServer({key,store}) {
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
-  if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(by)));
+  if(reading&&path==='/api/boards') {
+   // Read before the answer starts, so a refusal is still the missing page.
+   const boards=await store.boards(by);
+   return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
+  }
   for(const [method,pattern,route,viewerMay] of routes) {
    const matched=pattern.exec(path);
    // A HEAD is answered as its GET is, with no body.
@@ -317,6 +321,9 @@ export function planBoardServer({key,store}) {
  }
  const server=createServer((request,response)=>{
   answer(request,response).catch(error=>{
+   // The store's missing page from anywhere a route does not answer it itself: a page or a read made while the Plan board
+   // was being turned off for the Company is refused as the gate now refuses it (db.mjs inCompany, #1628).
+   if(error instanceof Refused&&error.status===404&&!response.headersSent) { request.resume(); return missing(response); }
    console.error(error);
    if(!response.headersSent) response.writeHead(503,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
    response.end('Unavailable');
