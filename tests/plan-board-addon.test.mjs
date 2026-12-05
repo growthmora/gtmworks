@@ -277,7 +277,7 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  for(const path of [`/b/${plan.id}`,`/api/boards/${plan.id}`,'/b/70000000-0000-4000-8000-000000000009']) {
   const closed=await ask(path,visitor);
   assert.equal(closed.status,404,path);
-  assert.doesNotMatch(await closed.text(),/Content plan/,path);
+  assert.equal(await closed.text(),'Not found',`${path}: the gate's own missing page, nothing of the board`);
  }
  assert.equal((await (await ask(`/api/boards/${open.id}`,visitor)).json()).name,'Open plan');
  // A HEAD is answered as its GET, with no body: the public board's read is there, the other board's is not.

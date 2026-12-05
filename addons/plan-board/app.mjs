@@ -264,7 +264,12 @@ export function planBoardServer({key,store}) {
     const [status,body]=await route(/** @type {BoardStore} */(store),by,matched.slice(1).map(one=>one.toLowerCase()),request);
     return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
-    if(error instanceof Refused) { request.resume(); return json(response,error.status,{error:error.reason}); }
+    if(error instanceof Refused) {
+     request.resume();
+     // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
+     if(at.role===visitor) return missing(response);
+     return json(response,error.status,{error:error.reason});
+    }
     throw error;
    }
   }
