@@ -91,7 +91,7 @@ test('the first Person who joins with an Invite link makes the Company a team an
  await expect(channels(page)).toHaveCount(0);
  await expect(page.locator('#lbl-ch')).toHaveCount(0);
  await page.goto('/c/rs-consultations/settings');
- await expect(page.getByText('With a team · 2 members')).toBeVisible();
+ await expect(page.getByText('With a team · two members')).toBeVisible();
  await page.goto('/c/rs-consultations/settings?section=members');
  await expect(page.getByRole('heading',{name:'Members and the agents they work with'})).toBeVisible();
 
