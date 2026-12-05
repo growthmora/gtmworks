@@ -60,7 +60,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
  const overlay=section(page);
  await expect(overlay.getByRole('heading',{name:'Recurring tasks',level:3})).toBeVisible();
- await expect(overlay.locator('.sov-h-meta')).toHaveText('2 on out of 2 · across 2 agents.');
+ await expect(overlay.locator('.sov-h-meta')).toHaveText('2 on out of 2 · across two agents.');
  await expect(overlay.locator('.dp-sec .dp-label')).toHaveText([/Lead\s*1/,/Ads\s*1/]);
  await expect(row(page,'Morning brief').locator('.panel-row__d')).toHaveText(/^Every day · 8:00 AM · Last run (Today|Yesterday) /);
  await expect(row(page,'Ads summary').locator('.panel-row__d')).toHaveText('Every day · 9:00 AM');
@@ -77,9 +77,9 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await expect(ad.getByRole('switch',{name:'Ads summary',exact:true})).toHaveAttribute('aria-checked','true');
  expect(fake.settings.cron.get(own(ads))![0].state).toBe('scheduled');
 
- // Run now: the Engine runs it once, and its last run shows.
+ // Run now: the Engine starts it once, and its last run shows when it has ended.
  await ad.getByRole('button',{name:'Run “Ads summary” now'}).click();
- await expect(page.locator('.toast')).toContainText('“Ads summary” ran');
+ await expect(page.locator('.toast')).toContainText('“Ads summary” started');
  await expect(ad.locator('.panel-row__d')).toHaveText(/^Every day · 9:00 AM · Last run (Today|Yesterday) /);
  expect(fake.settings.cron.get(own(ads))![0].last_status).toBe('ok');
 
@@ -105,7 +105,7 @@ test('the Owner sees each Agent\'s Routines and pauses, resumes, runs now, resch
  await overlay.locator('#rt-n-time').fill('08:15');
  await overlay.getByRole('button',{name:'Add',exact:true}).click();
  await expect(row(page,'Send me the cost per lead').locator('.panel-row__d')).toHaveText('Every day · 8:15 AM');
- await expect(overlay.locator('.sov-h-meta')).toHaveText('3 on out of 3 · across 2 agents.');
+ await expect(overlay.locator('.sov-h-meta')).toHaveText('3 on out of 3 · across two agents.');
  expect(fake.settings.cron.get(own(ads))!.map(each=>each.schedule.expr)).toEqual(['30 16 * * 4','15 8 * * *']);
  expect(fake.settings.cron.get(profile)!.length,'the main Agent\'s profile got nothing').toBe(1);
 
@@ -193,7 +193,7 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
  expect(job()).toMatchObject({name:'Weekly ads',prompt:'Send me the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads']});
  // Its next run uses its new text, its model and its Skill.
  await weekly.getByRole('button',{name:'Run “Weekly ads” now'}).click();
- await expect(page.locator('.toast')).toContainText('“Weekly ads” ran');
+ await expect(page.locator('.toast')).toContainText('“Weekly ads” started');
  expect(fake.settings.cronRunsUsed.at(-1)).toMatchObject({id:'bb00000000b1',prompt:'Send me the weekly ads report',model:'claude-haiku',provider:'anthropic',skills:['meta-ads']});
 
  // Back on the Agent's model and Skills: the job holds none, and the run uses the Agent's.
@@ -235,4 +235,33 @@ test('the Owner edits a Routine\'s text, gives it its own model and Skills and p
   {actor_id:omar,agent_id:ads,details:{agent_name:'Ads',routine:'Weekly ads',change}}]);
  await page.goto('/c/rs-learning/log');
  await expect(page.getByText('changed the model of a recurring task of Ads').first()).toBeVisible();
+});
+
+// #1356: a run longer than any request. The pinned Engine answers "Run now" only when the run has ended, so the row says
+// "Running" the moment it is pressed, is told the run started once the Engine lists it, follows it, and shows its last run
+// when it has ended: no "That didn't work", no second press, and the run is one row of the log.
+test('Run now on a long run says Running at once, follows the run to its end and is logged once',async({page})=>{
+ // A run of 60 seconds, ended by the test once the row has shown it running.
+ fake.settings.cronRunTakes=60000;
+ try {
+  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=routines');
+  const brief=row(page,'Morning brief');
+  const before=logRows('routine_run').length; const was=fake.settings.cron.get(profile)![0].last_run_at;
+  await brief.getByRole('button',{name:'Run “Morning brief” now'}).click();
+  await expect(brief.getByRole('status')).toHaveText('Running…',{timeout:1000});
+  await expect(page.locator('.toast')).toContainText('“Morning brief” started',{timeout:6000});
+  await expect(brief.getByRole('status')).toHaveText('Running…');
+  await expect(brief.getByRole('button',{name:'Run “Morning brief” now'})).toHaveCount(0);
+  // Followed past a pass of its run history, still running and never said to have failed.
+  await page.waitForResponse(response=>response.url().includes('/api/agent-routines?')&&response.url().includes('routine=aa00000000a1'));
+  await expect(brief.getByRole('status')).toHaveText('Running…');
+  await expect(brief.locator('.set-err')).toHaveCount(0);
+  fake.settings.finishCronRuns();
+  await expect(brief.getByRole('button',{name:'Run “Morning brief” now'})).toBeVisible({timeout:10000});
+  expect(fake.settings.cron.get(profile)![0].last_run_at).not.toBe(was);
+  await expect(brief.locator('.panel-row__d')).toHaveText(/^Every day · 8:00 AM · Last run (Today|Yesterday) /);
+  await expect(brief.locator('.set-err')).toHaveCount(0);
+  expect(fake.settings.cronRunsUsed.filter(run=>run.id==='aa00000000a1')).toHaveLength(1);
+  expect(logRows('routine_run')).toHaveLength(before+1);
+ } finally { fake.settings.cronRunTakes=0; fake.settings.finishCronRuns(); }
 });
