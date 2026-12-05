@@ -365,7 +365,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
  return <>
-  {writer?<MessageBox ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;

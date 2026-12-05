@@ -46,11 +46,9 @@
   .gw :is(.vbar, .composer__ctx) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw .sbtn--quiet:hover { background: var(--gw-bg-hover); }
 }
-/* The line at the top of the box while every reply is read aloud. */
-.gw .composer__ctx { display: flex; align-items: center; gap: 8px; margin: 0; padding-block: 8px 0; padding-inline: 14px 8px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw .composer__ctx > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
-.gw .composer__ctx > .od-fill { flex: 1 1 0; min-width: 0; }
-.gw .composer__ctx .link-btn { margin-block: -4px; }
+/* The line at the top of the box while every reply is read aloud; the box's lines themselves are drawn in shell.css
+   (#1478), beside the kept draft's, so the Team chat's box draws them too. */
+.gw .composer__ctx--auto .link-btn { margin-block: -4px; }
 /* The quiet line under the box when no voice engine is set up. */
 .gw .composer-area > .composer-note {
   display: flex; align-items: flex-start; gap: 6px; max-width: var(--gw-chat-col); margin: 8px auto 0; padding-inline: 16px;
