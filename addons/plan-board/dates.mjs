@@ -19,17 +19,20 @@ function wallClock(at,zone) {
   .formatToParts(at).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
  return {year:parts.year,month:parts.month,day:parts.day,hour:parts.hour,minute:parts.minute,second:parts.second,ms:at.getUTCMilliseconds()};
 }
-/** The instant a wall clock reads in a zone (the earlier one when the clock reads it twice). @param {ReturnType<typeof wallClock>} clock @param {string} zone */
+/**
+ * The instant a wall clock reads in a zone. A time the clock reads twice (when it goes back) is the first of the two; a
+ * time it skips (when it goes forward) is the first time after the gap, as far on as the clock jumped.
+ * @param {ReturnType<typeof wallClock>} clock @param {string} zone
+ */
 function instantOf(clock,zone) {
  const asUtc=Date.UTC(clock.year,clock.month-1,clock.day,clock.hour,clock.minute,clock.second,clock.ms);
- // The zone's offset at a guess, then at the instant that guess gives, which settles it across a change of offset.
- let at=asUtc;
- for(let round=0;round<2;round++) {
-  const read=wallClock(new Date(at),zone);
-  const offset=Date.UTC(read.year,read.month-1,read.day,read.hour,read.minute,read.second,read.ms)-at;
-  at=asUtc-offset;
- }
- return new Date(at);
+ /** The zone's offset from UTC at an instant. @param {number} at */
+ const offsetAt=at=>{ const read=wallClock(new Date(at),zone); return Date.UTC(read.year,read.month-1,read.day,read.hour,read.minute,read.second,read.ms)-at; };
+ // The offsets either side of the time asked: at a guess, at the instant it gives, and half a day before and after.
+ const first=asUtc-offsetAt(asUtc);
+ const candidates=[...new Set([first,asUtc-offsetAt(first),asUtc-offsetAt(asUtc-12*3600_000),asUtc-offsetAt(asUtc+12*3600_000)])];
+ const reads=candidates.filter(at=>at+offsetAt(at)===asUtc);
+ return new Date(reads.length?Math.min(...reads):Math.max(...candidates));
 }
 const daysIn=(/** @type {number} */ year,/** @type {number} */ month)=>new Date(Date.UTC(year,month,0)).getUTCDate();
 

@@ -271,6 +271,10 @@ test('a repeating Plan card\'s next due date is the same time of day in the zone
  // A month without the day ends on its last day; a year without 29 February on the 28th.
  assert.equal(nextDue(new Date('2027-01-31T07:00:00Z'),'monthly',cairo).toISOString(),'2027-02-28T07:00:00.000Z');
  assert.equal(nextDue(new Date('2028-02-29T07:00:00Z'),'yearly',cairo).toISOString(),'2029-02-28T07:00:00.000Z');
+ // A time the clocks skip that day (02:30 when New York moves to summer time) is the first time after the gap, 03:30;
+ // a time they read twice (01:30 when they go back) is the first of the two.
+ assert.equal(nextDue(new Date('2027-03-13T07:30:00Z'),'daily','America/New_York').toISOString(),'2027-03-14T07:30:00.000Z');
+ assert.equal(nextDue(new Date('2027-11-06T05:30:00Z'),'daily','America/New_York').toISOString(),'2027-11-07T05:30:00.000Z');
  // Without a zone, the clock is UTC's.
  assert.equal(nextDue(new Date('2026-12-03T23:30:00Z'),'daily').toISOString(),'2026-12-04T23:30:00.000Z');
 });

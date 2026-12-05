@@ -135,8 +135,11 @@ async function changeDates(db,by,card,dates) {
  const reminder=asked.reminder===null?null:reminders.includes(/** @type {number} */(asked.reminder))?/** @type {number} */(asked.reminder):(()=>{ throw new Refused(400,'reminderInvalid'); })();
  if(!due&&(repeat||reminder!==null)) throw new Refused(400,'dueMissing');
  if(start&&due&&start>due) throw new Refused(400,'startAfterDue');
- if(repeat&&!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
- const zone=repeat?/** @type {string} */(asked.zone):null;
+ // A repeat keeps the zone it was set in while it stays as it is: saving the dates from a browser elsewhere moves no
+ // later due date to that browser's clock. A repeat set or changed takes the zone it is set in now.
+ const kept=repeat!==null&&repeat===card.repeat&&card.repeat_zone;
+ if(repeat&&!kept&&!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
+ const zone=repeat?(kept?card.repeat_zone:/** @type {string} */(asked.zone)):null;
  const about=aboutCard(card);
  /** @type {Array<[string,string,unknown,unknown]>} each change's activity kind, field, value before and after */
  const changed=[];

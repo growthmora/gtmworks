@@ -260,6 +260,9 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   // Marked done, a repeating card's dates move on a week, on Cairo's clock.
   changed=(await call(request,'PATCH',`cards/${card.id}`,{dueComplete:true})).body;
   expect(changed).toMatchObject({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',dueComplete:false});
+  // Saved again from a browser in another zone with its repeat unchanged, the repeat keeps Cairo's clock.
+  changed=(await call(request,'PATCH',`cards/${card.id}`,dates({start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly',reminder:60,zone:'America/New_York'}))).body;
+  expect(laneRows(`select repeat_zone from plan_board.cards where id='${card.id}'`)).toEqual([{repeat_zone:'Africa/Cairo'}]);
   changed=(await call(request,'PATCH',`cards/${card.id}`,dates({due:'2027-01-14T08:30:00.000Z',reminder:1440}))).body;
   expect(changed).toMatchObject({start:null,due:'2027-01-14T08:30:00.000Z',repeat:null,reminder:1440});
   // Not repeating, done stays done.
