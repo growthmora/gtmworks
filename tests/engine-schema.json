@@ -575,6 +575,16 @@
    "type": "number",
    "description": "Memory \u2192 User Char Limit",
    "category": "memory"
+  },
+  "sessions.auto_archive": {
+   "type": "boolean",
+   "description": "Sessions \u2192 Auto Archive",
+   "category": "sessions"
+  },
+  "sessions.auto_archive_days": {
+   "type": "number",
+   "description": "Sessions \u2192 Auto Archive Days",
+   "category": "sessions"
   }
  },
  "defaults": {
@@ -602,6 +612,10 @@
   "timezone": "",
   "stt": {
    "language": "en"
+  },
+  "sessions": {
+   "auto_archive": false,
+   "auto_archive_days": 3
   }
  },
  "source": {

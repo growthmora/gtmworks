@@ -104,7 +104,7 @@ test('the Owner applies the Company default and chooses one Agent\'s own model, 
  // The page shows the model the Agent's profile holds at once (#661), and the log row is there once its "Saving" goes.
  await expect(page.locator(`#mdl-agent-${writer}-model`)).toContainText('openrouter/openai/gpt-5.5');
  await expect(page.locator(`#mdl-agent-${writer}-saving`)).toHaveCount(0);
- await expect(page.locator('#md-default-held')).toHaveText('1 of 2 agents run on a different model from openrouter/anthropic/claude-opus-4.6.');
+ await expect(page.locator('#md-default-held')).toHaveText('A different model from openrouter/anthropic/claude-opus-4.6 on 1 of the two agents.');
  expect(storedChoices(),'no choice is stored').toEqual({writer:'-',lead:'-'});
  const rows=JSON.parse(query(`select details->>'setting' as setting from public.company_log where source='hermes_agent_audit' and action='agent_setting_changed' order by id`)) as {setting:string}[];
  expect(rows.filter(row=>row.setting==='model').length).toBeGreaterThanOrEqual(3);

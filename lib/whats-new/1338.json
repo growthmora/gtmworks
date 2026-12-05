@@ -1,0 +1,6 @@
+{
+ "issue": 1338,
+ "date": "2026-12-04",
+ "en": { "title": "A picture or video your agent made opens in the chat while its sandbox is stopped", "body": "A picture or video your agent generated now opens from its reply in the chat even while the work sandbox is stopped; only a file from the agent’s work folder waits until the sandbox runs again." },
+ "ar": { "title": "الصورة أو الفيديو اللي عمله وكيلك بيتفتح في الشات حتى لو الـsandbox واقف", "body": "الصورة أو الفيديو اللي وكيلك عمله بقى بيتفتح من رده في الشات حتى لو الـsandbox بتاع الشغل واقف؛ الملف اللي في فولدر شغل الوكيل بس هو اللي بيستنى لحد ما الـsandbox يشتغل تاني." }
+}

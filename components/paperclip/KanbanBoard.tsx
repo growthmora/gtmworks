@@ -6,6 +6,7 @@ import { BoardIcon } from '@/components/board-icon';
 import { prefersReducedMotion } from '@/lib/motion';
 import { inEdgeBand, placeChanges, scrollAxes } from '@/lib/board-columns.mjs';
 import '@/app/board.css';
+import { counted } from '@/lib/i18n.mjs';
 
 // Where a carried Card would land (#174): the column under it, and the Card it would sit above (null at the column's end).
 // A Card's id: the old board's are numbers, the Engine's board's are strings (#837).
@@ -213,7 +214,7 @@ export function BoardPager() {
   scroller.scrollBy({left:delta,behavior:prefersReducedMotion()?'auto':'smooth'});
  };
  return <div className="board-nav" role="group" aria-label={t('boardColumnsNav')} hidden={view.hidden}>
-  <span className="board-nav__pos num" aria-live="polite">{view.hidden?t('boardColumnsCount',view.count):t('boardColumnsRange',view.first,view.last,view.count)}</span>
+  <span className="board-nav__pos num" aria-live="polite">{view.hidden?t(...counted('boardColumnsCount',view.count)):t('boardColumnsRange',view.first,view.last,view.count)}</span>
   <button type="button" className="circle-btn" disabled={view.atStart} aria-label={t('boardPrevColumns')} aria-controls="board-cols" onClick={()=>scroll('prev')}><BoardIcon name="back"/></button>
   <button type="button" className="circle-btn" disabled={view.atEnd} aria-label={t('boardNextColumns')} aria-controls="board-cols" onClick={()=>scroll('next')}><BoardIcon name="forward"/></button>
  </div>;
