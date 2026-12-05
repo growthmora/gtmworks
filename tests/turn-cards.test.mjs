@@ -38,7 +38,7 @@ test('the files a Turn changed: each once, with its lines added and removed, new
   toolRow('write_file',{bytes_written:15,resolved_path:'/work/mira/report.md'},diff('/work/mira/report.md','@@ -0,0 +1,3 @@',['+# Report','+one','+two'])),
   toolRow('write_file',{bytes_written:6,resolved_path:'/work/mira/ideas/week-2.md'},diff('/work/mira/ideas/week-2.md','@@ -0,0 +1,2 @@',['+a','+b'])),
   toolRow('patch',{success:true,resolved_path:'/work/mira/report.md'},diff('/work/mira/report.md','@@ -1,3 +1,3 @@',[' # Report','-one','+one and a half',' two'])),
-  toolRow('patch',{success:true,resolved_path:'/work/mira/checklist.md'},diff('/work/mira/checklist.md','@@ -4,2 +4,2 @@',['-[ ] stock','+[x] stock','+--- not a header'])),
+  toolRow('patch',{success:true,resolved_path:'/work/mira/checklist.md'},diff('/work/mira/checklist.md','@@ -4,3 +4,4 @@',['-[ ] stock','+[x] stock','+--- not a header','--- a line "-- " removed','+++ a line "++ " added'])),
   // A file tool that failed changed nothing; a tool that is no file tool is none of these.
   toolRow('patch',{success:false,error:'Failed to read file'},diff('/work/mira/gone.md','@@ -1 +1 @@',['-a','+b'])),
   toolRow('terminal',{output:'ok'},diff('/work/mira/x.md','@@ -0,0 +1 @@',['+x'])),
@@ -46,7 +46,7 @@ test('the files a Turn changed: each once, with its lines added and removed, new
  assert.deepEqual(changedFiles(rows).map(({path,added,removed,made})=>({path,added,removed,made})),[
   {path:'/work/mira/report.md',added:4,removed:1,made:true},
   {path:'/work/mira/ideas/week-2.md',added:2,removed:0,made:true},
-  {path:'/work/mira/checklist.md',added:2,removed:1,made:false},
+  {path:'/work/mira/checklist.md',added:3,removed:2,made:false},
  ]);
  // Each names the row and place its newest diff is at, which a read of the file finds again.
  const report=changedFiles(rows)[0];
