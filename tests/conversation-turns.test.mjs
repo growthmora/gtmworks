@@ -504,3 +504,69 @@ test('an approval the Engine withdrew while gtmworks restarted is kept as withdr
  assert.deepEqual(read(conversation),['turn','guarded started','guarded failed','guarded started','guarded failed','after ','both','end done']);
  fake.settings.chat.approvalTimeout=before;
 });
+
+test('the Engine restarted mid-Turn and the first ask for what was missed failed: the Engine\'s run again is still followed to its reply',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY picked up'});
+ await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.running,'the Turn to run');
+ // The socket comes back and resumes the session, which ends the cut Turn; its first catch-up then fails.
+ fake.settings.chat.failReplay=1;
+ fake.settings.chat.restart();
+ await until(()=>fake.settings.chat.failReplay===0&&liveOf(session)?.running,'the Engine to run it again past a failed catch-up');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation).slice(-3),['picked ','up','end done']);
+});
+
+test('a Turn whose start the Engine no longer keeps is still followed after gtmworks restarted: its approval is answered and it ends',async()=>{
+ guarded();
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'CALL guarded {}\nREPLY allowed'});
+ await until(()=>liveOf(session)?.pending.size===1,'the approval to be asked');
+ restartHolder();
+ // The Engine's ring has moved past the Turn's start (it keeps a session's last 512 events).
+ const live=liveOf(session);
+ const start=live.ring.findIndex(event=>event.type==='message.start');
+ live.ring.splice(0,start+1);
+ assert.equal(await recoverTurns(connection,{conversation,session}),true);
+ assert.ok(openTurn(conversation),'its Turn is open');
+ const [request]=turnRequests(conversation);
+ assert.equal(request?.state,'open');
+ assert.equal(await answerTurnRequest({conversation,request:request.id,answer:{choice:'once'}}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).slice(-2),['allowed','end done']);
+});
+
+test('two reads recovering one Conversation at once both find its Turn: the second waits for the first one\'s resume',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY both'});
+ await until(()=>liveOf(session)?.running,'the Turn to run');
+ restartHolder();
+ let resume=()=>{}; fake.settings.chat.beforeResume=new Promise(resolve=>{ resume=()=>resolve(undefined); });
+ const first=recoverTurns(connection,{conversation,session});
+ await until(()=>heldSession(conversation),'the first read to begin its resume');
+ const second=recoverTurns(connection,{conversation,session});
+ resume();
+ assert.deepEqual(await Promise.all([first,second]),[true,true]);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+});
+
+test('a session the Engine refuses to resume is not recovered, and no session is made in its place',async()=>{
+ const other='chat-other';
+ fake.settings.profiles.set(other,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY mine'});
+ await until(()=>liveOf(session)?.running,'the Turn to run');
+ restartHolder();
+ const sessions=fake.settings.sessions.size;
+ // Asked on a profile the session is not of, the Engine refuses its resume.
+ assert.equal(await recoverTurns({...connection,profile:other},{conversation,session}),false);
+ assert.equal(fake.settings.sessions.size,sessions);
+ assert.equal(heldSession(conversation),null);
+ fake.settings.chat.release(liveOf(session).live);
+});

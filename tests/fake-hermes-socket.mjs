@@ -97,6 +97,8 @@ export function chatSocket(settings,engine) {
   failReplay:0,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
+  beforeResume:/** @type {Promise<unknown>|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
  };
@@ -270,6 +272,8 @@ export function chatSocket(settings,engine) {
   // By the stored id: the live session the Engine still holds, the same live id, now bound to this socket (8.1), or a
   // new live session of a stored one, a Run's included (7.6), whose row the Engine marks with a session_meta row.
   case 'session.resume': {
+   const holding=state.beforeResume; state.beforeResume=null;
+   if(holding) await holding;
    const stored=String(params.session_id??'');
    if(!stored) return fail(4006,'session_id required'),true;
    const found=settings.sessions.get(stored); const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';

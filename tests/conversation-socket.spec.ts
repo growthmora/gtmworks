@@ -301,6 +301,8 @@ test('the Engine restarts mid-Turn and runs it again on its own: the Agent is sh
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/The plan is ready\./,{timeout:20000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // What the cut turn did and the Engine's run of it again are one reply, under the one message: no cut turn before it.
+ await expect(page.locator('.msg[data-author=agent]')).toHaveCount(1);
  await expect(page.getByText('System note')).toHaveCount(0);
 });
 
