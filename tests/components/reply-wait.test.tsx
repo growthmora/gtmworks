@@ -9,7 +9,7 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 // browser's own clock from the live read's end until the reply is drawn; never for a reply already there when the
 // Conversation opens, one that lands while the tab is hidden, or one no Run seen working came before.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
-vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn() }));
+vi.mock('@/app/conversation-archive-actions', () => ({ archiveConversations: vi.fn(), markConversations: vi.fn(async () => ({ state: 'refused' })) }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
 
 let visibility: DocumentVisibilityState = 'visible';

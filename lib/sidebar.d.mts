@@ -1,6 +1,8 @@
 export function orderAgents<T extends { is_default: boolean }>(agents: T[]): T[];
 export function recentDay(value: string, now?: Date): 'today' | 'yesterday' | 'earlier';
-export function groupRecents<T extends { at: string }>(conversations: T[], now?: Date): { day: 'today' | 'yesterday' | 'earlier', items: T[] }[];
+export function groupRecents<T extends { at: string, pinned?: boolean }>(conversations: T[], now?: Date): { day: 'pinned' | 'today' | 'yesterday' | 'earlier', items: T[] }[];
+export function conversationUnread(conversation: { at: string, readAt: string | null, archived: boolean }): boolean;
+export function sidebarChats<T extends { archived: boolean, pinned: boolean, unread: boolean }>(chats: T[], newest?: number): T[];
 export type CompanyAgent = { id: string, connection_id: string, name: string, speciality: string, is_default: boolean, requested_by: string | null, requester_opened_at: string | null, template: string | null };
 export function isNewFor(agent: { is_default: boolean, requested_by?: string | null, requester_opened_at?: string | null }, person: string): boolean;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
