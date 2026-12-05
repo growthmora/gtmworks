@@ -153,8 +153,8 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,onC
 // The words of an Agent's message, drawn as Markdown inside its bubble. A reply of words alone keeps today's bubble; one
 // with a heading, a list, a table or a block is the wider Markdown bubble (NOTES: "A Markdown bubble is 560px wide").
 // It folds when long.
-export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false,onClick}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean,onClick?:(event:MouseEvent<HTMLDivElement>)=>void}) {
+export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean}) {
  const parts=useMemo(()=>parseReply(text),[text]);
  const body=blockParts(parts,c,files,href), rich=isRich(parts);
- return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing} onClick={onClick}>{body}</Bubble>;
+ return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>{body}</Bubble>;
 }
