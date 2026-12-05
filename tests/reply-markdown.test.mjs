@@ -43,7 +43,7 @@ test('a heading, a list, a table and a code block are each read as their part', 
  assert.deepEqual(parts[5].rows, [[[text('Instagram')], [text('52,300')]], [[text('LinkedIn')], [text('14,900')]]]);
  // A table copies as tab-separated rows, which a spreadsheet takes as rows (design-reference-conversation NOTES).
  assert.equal(parts[5].copy, 'Channel\tReach\nInstagram\t52,300\nLinkedIn\t14,900');
- assert.deepEqual(parts[6], { kind: 'code', lang: 'python', copy: 'print("hi")', terminal: null });
+ assert.deepEqual(parts[6], { kind: 'code', lang: 'python', info: '', copy: 'print("hi")', terminal: null, open: false });
 });
 
 test('a reply still streaming reads its open code block to the end, and a half-written mark as words', () => {
@@ -167,4 +167,12 @@ test('a mark inside a link, an image or a web address does not close the emphasi
  assert.deepEqual(words('*a ![b*c](x.png) d*'), [{ kind: 'em', children: [text('a b*c d')] }]);
  assert.deepEqual(words('*go <https://example.com/a*b> now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
  assert.deepEqual(words('*go https://example.com/a*b now*'), [{ kind: 'em', children: [text('go '), link('https://example.com/a*b', 'https://example.com/a*b'), text(' now')] }]);
+});
+
+test('a copied table cell a spreadsheet would read as a formula starts with an apostrophe; a number is copied as it is', () => {
+ const table = rows => parseReply(['| A |', '| --- |', ...rows.map(row => `| ${row} |`)].join('\n'))[0];
+ const part = table(['=HYPERLINK("https://example.com","x")', '+cmd', '-1+1', '@SUM(A1)', '-14%', '+3.5', '1,200', 'plain', '- note']);
+ assert.equal(part.copy, ['A', `'=HYPERLINK("https://example.com","x")`, "'+cmd", "'-1+1", "'@SUM(A1)", '-14%', '+3.5', '1,200', 'plain', "'- note"].join('\n'));
+ // The table drawn on the page keeps its words as written.
+ assert.deepEqual(part.rows[1][0], [text('+cmd')]);
 });

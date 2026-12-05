@@ -1,0 +1,6 @@
+{
+ "issue": 1481,
+ "date": "2026-12-05",
+ "en": { "title": "Dictate with Ctrl+Shift+Space, and set your own voice", "body": "Ctrl+Shift+Space (⌘+Shift+Space on a Mac) starts and stops dictation in the box, and Your voice, in your menu, sets your own longest recording, the pause that ends your turn and the thinking sound, for you alone." },
+ "ar": { "title": "املي بـ Ctrl+Shift+Space، وظبّط صوتك إنت", "body": "Ctrl+Shift+Space (أو ⌘+Shift+Space على الماك) بيبدأ الإملاء في الخانة ويوقفه، و«صوتك» من قايمتك بيظبط أطول تسجيل ليك، والسكوت اللي بيخلّص دورك، وصوت التفكير، ليك إنت بس." }
+}

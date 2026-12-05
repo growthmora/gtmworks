@@ -20,6 +20,10 @@ export type ListPageReader=(company:string,tab:ConversationTab,asked:Conversatio
 const subscribe=()=>()=>{};
 // A search asks the database once typing pauses.
 const searchPause=250;
+// How long a page whose Runs are not read yet waits before it is read again (#1601).
+const settlePause=1000;
+// The rows shown: a page of the server's, or pages joined by Show more (`extended`).
+type ShownPage=ConversationPage&{extended?:boolean};
 // The order chosen is the person's own, kept in their browser only (#1495): keyed by them, so another account signed in
 // in the same browser keeps its own. A browser that keeps nothing (a private window) starts from Updated each time.
 const sortKey=(person:string)=>`gtmworks:conversations-sort:${person}`;
@@ -38,9 +42,22 @@ const choicesOf=(asked:Asked)=>({...asked.filters,sort:asked.sort,q:asked.q});
 // order ask the server, so they read every Conversation, not only the rows shown. A Conversation of the reader's own is
 // archived from its row, or several at once by selecting them, with Undo, and restored from the Archived list (#674);
 // its row's menu exports it and deletes it (#1261). Every row is a Conversation: Channels left (#923).
+// The list from its first page on, as far as `reach` rows, each row once; null when a read fails (#1612).
+async function readThrough(read:ListPageReader,company:string,asking:Asked,reach:number):Promise<ShownPage|null> {
+ let found=await read(company,asking.show,choicesOf(asking),null).catch(()=>null);
+ if(!found) return null;
+ let joined:ShownPage=found;
+ while(joined.items.length<reach&&found.next) {
+  found=await read(company,asking.show,choicesOf(asking),found.next).catch(()=>null);
+  if(!found) return null;
+  const have=new Set(joined.items.map(item=>item.id));
+  joined={...found,extended:true,items:[...joined.items,...found.items.filter(item=>!have.has(item.id))]};
+ }
+ return joined;
+}
 export default function AllConversations({slug,company,person,tab,counts,first,conversationListPage}:{slug:string,company:string,person:string,tab:ConversationTab,counts:ConversationCounts|null,first:ConversationPage|null,conversationListPage:ListPageReader}) {
  const {t,language}=useI18n();
- const [page,setPage]=useState<ConversationPage|null>(first);
+ const [page,setPage]=useState<ShownPage|null>(first);
  const [asked,setAsked]=useState<Asked>({show:tab,filters:noFilters,sort:'updated',q:''});
  // What the rows shown answer (the server's first page answers nothing asked): "Show more" extends only a page of what is
  // asked now.
@@ -92,25 +109,50 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
  // The server's page read again (an archive or a restore from the sidebar or a chat's head refreshes it): the list
  // follows it, and what is asked is asked again, so a row that changed list elsewhere leaves this one.
  const [served,setServed]=useState(first);
- const [reread,setReread]=useState<Asked|null>(null);
+ // Each page taken in asks again, even with the same choices: a new request each time (#1601).
+ const [reread,setReread]=useState<{asked:Asked}|null>(null);
  const plain=(value:Asked)=>value.show===tab&&!value.q.trim()&&!filtersOn(value.filters)&&value.sort==='updated';
  // A page read for another list (a link to it, or the address Show wrote) is that Show, with the filters, the order and the
  // search kept.
  if(served!==first) {
   const asking:Asked=asked.show===tab?asked:{...asked,show:tab};
   setServed(first); if(asking!==asked) { setAsked(asking); setSelected(null); }
-  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread(asking);
+  if(plain(asking)) { setPage(first); setShownFor(asking); } else setReread({asked:asking});
  }
- useEffect(()=>{ if(!reread) return; const mine=++ask.current;
-  void conversationListPage(company,reread.show,choicesOf(reread),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(reread); } });
+ // A read asked before the server's page was taken in answers nothing now (#1601).
+ const adopted=useRef(first);
+ useEffect(()=>{ if(adopted.current===served) return; adopted.current=served; ++ask.current; },[served]);
+ useEffect(()=>{ if(!reread) return; const mine=++ask.current; const asking=reread.asked;
+  void conversationListPage(company,asking.show,choicesOf(asking),null).catch(()=>null).then(found=>{ if(mine===ask.current) { setPage(found); setShownFor(asking); } });
  },[reread,company,conversationListPage]);
+ // A page drawn while a Run it holds was not read yet is read again a moment later with the same choices, so "Waiting
+ // on you" arrives without a reload (#1601); a few times at most while the Engine has not answered, and never over a
+ // page extended or replaced meanwhile. A list extended by Show more is read again page by page, as far as it reached, so
+ // every row shown takes its status and the filters hold over all of them (#1612).
+ const settles=useRef(0);
+ useEffect(()=>{
+  if(!page?.settling) { settles.current=0; return; }
+  if(settles.current>=3) return;
+  settles.current++;
+  const seen=page, asking=shownFor, mine=ask.current;
+  const timer=window.setTimeout(()=>{
+   if(mine!==ask.current) return;
+   void readThrough(conversationListPage,company,asking,seen.extended?seen.items.length:0)
+    .then(found=>{ if(found&&mine===ask.current) setPage(shown=>shown===seen?found:shown); });
+  },settlePause);
+  return ()=>window.clearTimeout(timer);
+ },[page,shownFor,company,conversationListPage]);
  // The list the rows shown are of.
  const archived=shownFor.show==='archived', both=shownFor.show==='both';
+ // What is on screen when an archive, a restore or an Undo is answered, not when it began (#1601).
+ const latest=useRef({asked,shownFor});
+ useEffect(()=>{ latest.current={asked,shownFor}; });
  // Archived or restored rows leave this list at once, unless it shows both; Undo, or a change from elsewhere, reads it again.
  const {archive,restore,confirm}=useConversationArchive(company,(ids,nowArchived)=>{
   setSelected(null);
-  if(!both&&nowArchived!==archived) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
-  else load(asked);
+  const now=latest.current, list=now.shownFor.show;
+  if(list!=='both'&&nowArchived!==(list==='archived')) setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>!ids.includes(item.id))});
+  else load(now.asked);
  });
  // A deleted row leaves this list at once.
  const chatActs=useConversationDelete(company,slug,id=>setPage(shown=>shown&&{...shown,items:shown.items.filter(item=>item.id!==id)}));
@@ -125,7 +167,9 @@ export default function AllConversations({slug,company,person,tab,counts,first,c
   setLoading(false);
   if(mine!==ask.current) return;
   if(!next) { toast(t('allConversationsFailed'),{icon:'x'}); return; }
-  setPage(shown=>shown&&shown.next===after?{...next,items:[...shown.items,...next.items]}:shown);
+  // A page read from the start again (the order moved meanwhile) brings rows already shown: each is shown once (#1601).
+  setPage(shown=>{ if(!shown||shown.next!==after) return shown; const have=new Set(shown.items.map(item=>item.id));
+   return {...next,extended:true,items:[...shown.items,...next.items.filter(item=>!have.has(item.id))]}; });
  };
  // Show is one more choice: it keeps the filters, the order and the search, and the address says which list is open, so a
  // reload or a link opens it again.

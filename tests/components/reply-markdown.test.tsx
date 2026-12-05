@@ -106,8 +106,9 @@ test('terminal output is drawn in the system\'s colours, with its name and Copy,
 });
 
 test('a link to a file the reply handed over opens that file; any other path stays words', async () => {
- const screen = await render(transcript(talk([sent, reply('The report is in [report.md](report.md), the plan in [plan](./plan.md), and [settings](/c/rs-learning/settings).', { files: [{ id: 0, key: 'f1', name: 'report.md' }] })])));
- const file = screen.getByRole('link', { name: 'report.md' }).first();
+ // A file with no preview of its own (#1489 previews a page, an SVG, Markdown and text in place).
+ const screen = await render(transcript(talk([sent, reply('The report is in [report.pdf](report.pdf), the plan in [plan](./plan.md), and [settings](/c/rs-learning/settings).', { files: [{ id: 0, key: 'f1', name: 'report.pdf' }] })])));
+ const file = screen.getByRole('link', { name: 'report.pdf' }).first();
  await expect.element(file).toHaveAttribute('href', '/c/rs-learning/files/conversation/cv-2/f1');
  await expect.element(file).toHaveClass('flink');
  expect(screen.container.querySelector('a[href*="settings"]')).toBeNull();

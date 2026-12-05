@@ -77,7 +77,7 @@ export default async function Shell({company,companies,personId,personName,role,
  // listed Conversation.
  const lead=(agents.find(agent=>agent.is_default)??agents[0])?.id;
  const chatAgents=Object.fromEntries((chats||[]).flatMap(chat=>chat.agent?[[chat.id,chat.agent]]:[]));
- const account=<><AccountMenu slug={slug} company={company?.id} personId={personId} canManage={manage} owner={owner} alone={workMode==='alone'} personName={personName} role={role} theme={theme} companyName={company?.name} settingsHref={slug?`/c/${slug}/settings`:undefined}/><ThemeToggle theme={theme}/></>;
+ const account=<><AccountMenu slug={slug} company={company?.id} personId={personId} canManage={manage} owner={owner} alone={workMode==='alone'} personName={personName} role={role} theme={theme} companyName={company?.name} settingsHref={slug?`/c/${slug}/settings`:undefined} voiceHref={slug&&(owner||canWrite)?`/c/${slug}/settings?section=your-voice`:undefined}/><ThemeToggle theme={theme}/></>;
  const sidebar=<>
   <div className="sb-top">
    <div className="ws">

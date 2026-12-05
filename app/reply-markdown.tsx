@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useId, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useId, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { ShellIcon, type ShellIconName } from '@/components/shell-icon';
 import { writeClipboard } from '@/lib/clipboard';
-import { isRich, parseReply, type Block, type Inline } from '@/lib/reply-markdown.mjs';
+import type { Block, Inline } from '@/lib/reply-markdown.mjs';
 import type { MessageFile } from '@/lib/conversations';
 
 // A reply drawn as Markdown, and a long message folded (#1474, spec #1460 B16 and B50;
@@ -14,6 +14,8 @@ import type { MessageFile } from '@/lib/conversations';
 
 type Text=(key:string,...values:unknown[])=>string;
 type FileHref=(file:MessageFile)=>string;
+// A file link that opens its file's preview in place under the reply (#1489), for a file the reply handed over that has one.
+export type FilePreviews={has:(file:MessageFile)=>boolean,open:(file:MessageFile)=>boolean,toggle:(file:MessageFile)=>void};
 // Each framed block: its name, its icon, and what its Copy says in each state (keys written out, so each is found).
 const blockKinds={
  table:{name:'replyBlockTable',icon:'table',copy:{idle:'replyCopyTable',done:'replyCopiedTable',fail:'replyNotCopiedTable'}},
@@ -44,7 +46,7 @@ function CopyButton({text,what,c}:{text:string,what:BlockKind,c:Text}) {
 }
 
 // Tables, code and terminal output sit in a quiet frame with a small name and Copy.
-function MdBlock({what,copy,c,children}:{what:BlockKind,copy:string,c:Text,children:ReactNode}) {
+export function MdBlock({what,copy,c,children}:{what:BlockKind,copy:string,c:Text,children:ReactNode}) {
  const {name,icon}=blockKinds[what];
  return <div className="mdblock"><div className="mdblock__h"><span className="mdblock__n"><ShellIcon name={icon}/>{c(name)}</span><CopyButton text={copy} what={what} c={c}/></div>{children}</div>;
 }
@@ -57,32 +59,35 @@ const fileNamed=(path:string,files:MessageFile[])=>{
  return files.find(file=>file.name===name&&file.state!=='notNow');
 };
 
-function inlineParts(parts:Inline[],files:MessageFile[],href?:FileHref):ReactNode[] {
+function inlineParts(parts:Inline[],files:MessageFile[],href?:FileHref,previews?:FilePreviews):ReactNode[] {
  return parts.map((part,index)=>{
   switch(part.kind) {
    case 'text': return part.text;
    case 'break': return <br key={index}/>;
    case 'code': return <code key={index}>{part.text}</code>;
-   case 'strong': return <strong key={index}>{inlineParts(part.children,files,href)}</strong>;
-   case 'em': return <em key={index}>{inlineParts(part.children,files,href)}</em>;
-   case 'link': return <a key={index} className="link" href={part.href} target="_blank" rel="noreferrer">{inlineParts(part.children,files,href)}</a>;
+   case 'strong': return <strong key={index}>{inlineParts(part.children,files,href,previews)}</strong>;
+   case 'em': return <em key={index}>{inlineParts(part.children,files,href,previews)}</em>;
+   case 'link': return <a key={index} className="link" href={part.href} target="_blank" rel="noreferrer">{inlineParts(part.children,files,href,previews)}</a>;
    case 'file': {
     const file=href&&fileNamed(part.path,files);
-    if(!file||!href) return <span key={index}>{inlineParts(part.children,files,href)}</span>;
-    return <a key={index} className="flink" href={href(file)} target="_blank" rel="noreferrer" data-file={file.key}><ShellIcon name="file"/><span>{inlineParts(part.children,files,href)}</span></a>;
+    const words=inlineParts(part.children,files,href,previews);
+    if(!file||!href) return <span key={index}>{words}</span>;
+    // A file with a preview opens it in place, under the reply (NOTES: Markdown, a file link); any other opens its route.
+    if(previews?.has(file)) return <button key={index} type="button" className="flink" aria-expanded={previews.open(file)} onClick={()=>previews.toggle(file)} data-file={file.key}><ShellIcon name="file"/><span>{words}</span></button>;
+    return <a key={index} className="flink" href={href(file)} target="_blank" rel="noreferrer" data-file={file.key}><ShellIcon name="file"/><span>{words}</span></a>;
    }
   }
  });
 }
 
-function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref):ReactNode[] {
- const words=(parts:Inline[])=>inlineParts(parts,files,href);
+function blockParts(blocks:Block[],c:Text,files:MessageFile[],href?:FileHref,previews?:FilePreviews):ReactNode[] {
+ const words=(parts:Inline[])=>inlineParts(parts,files,href,previews);
  return blocks.map((block,index)=>{
   switch(block.kind) {
    case 'heading': return block.level===2?<h2 key={index}>{words(block.inline)}</h2>:<h3 key={index}>{words(block.inline)}</h3>;
    case 'paragraph': return <p key={index}>{words(block.inline)}</p>;
    case 'list': {
-    const items=block.items.map((item,at)=><li key={at}>{words(item.inline)}{blockParts(item.blocks,c,files,href)}</li>);
+    const items=block.items.map((item,at)=><li key={at}>{words(item.inline)}{blockParts(item.blocks,c,files,href,previews)}</li>);
     return block.ordered?<ol key={index} start={block.start===1?undefined:block.start}>{items}</ol>:<ul key={index}>{items}</ul>;
    }
    case 'table': {
@@ -150,11 +155,7 @@ export function Bubble({className,c,fold=true,open:opened=false,writing,time,onC
  </>;
 }
 
-// The words of an Agent's message, drawn as Markdown inside its bubble. A reply of words alone keeps today's bubble; one
-// with a heading, a list, a table or a block is the wider Markdown bubble (NOTES: "A Markdown bubble is 560px wide").
-// It folds when long.
-export function AgentBubble({text,c,files=[],href,fold=true,open,writing=false}:{text:string,c:Text,files?:MessageFile[],href?:FileHref,fold?:boolean,open?:boolean,writing?:boolean}) {
- const parts=useMemo(()=>parseReply(text),[text]);
- const body=blockParts(parts,c,files,href), rich=isRich(parts);
- return <Bubble className={`bubble bubble--agent md${rich?' bubble--md':''}`} c={c} fold={fold&&!writing} open={open} writing={writing}>{body}</Bubble>;
+// A reply's parts drawn as Markdown: inside its bubble (app/agent-reply.tsx), and in a Markdown file's preview.
+export function MarkdownBlocks({blocks,c,files=[],href,previews}:{blocks:Block[],c:Text,files?:MessageFile[],href?:FileHref,previews?:FilePreviews}) {
+ return <>{blockParts(blocks,c,files,href,previews)}</>;
 }

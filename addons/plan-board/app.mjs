@@ -17,8 +17,9 @@ import { colours } from './labels.mjs';
 // It holds a Company's boards in its own schema of gtmworks's database (db.mjs, #1367): a Member sees them, a Member who
 // may write makes one by its name, and each opens at its own address. A board's lists and Plan cards (#1368) are drawn in
 // the browser (public/app.js) from the Add-on's API, which every write of the board goes through, each recorded in the
-// board's activity. Beside them: one API route that answers who the gate said the person is, one socket that stays open
-// while the gate lets it, and one keyboard shortcut (?), which shows the shortcuts.
+// board's activity. Beside them: one API route that answers who the gate said the person is, one socket per open board
+// that stays open while the gate lets it and carries every change anyone makes to the board as it happens (#1369), and
+// one keyboard shortcut (?), which shows the shortcuts.
 // This file is the program; server.mjs starts it with the install's values and its database (db.mjs), and the Add-on's
 // tests start it with a store of their own.
 const here=dirname(fileURLToPath(import.meta.url));
@@ -56,7 +57,7 @@ function page(at,title,body) {
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
-  +`<body data-plan-board-version="${escape(version)}" data-can-change="${writes(at.role)}">${body}`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${writes(at.role)}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
@@ -92,7 +93,7 @@ function boardPage(at,board,card,settings) {
  return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}">`
   +`<a class="back" href="./">${escape(t('allBoards'))}</a><header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role">${escape(t('yourRole',t(roleWords[at.role])))}</p>`
-  +`<p class="live" id="live" data-live="opening" data-open="${escape(t('live'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
+  +`<p class="live" id="live" data-live="opening" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`);
 }
 
@@ -130,7 +131,14 @@ function bodyOf(request) {
 // who reads the board as an Observer (spec #1365, "Board roles").
 const id=`(${uuid.source.slice(1,-1)})`;
 /** @typedef {ReturnType<typeof import('./db.mjs').boardStore>} BoardStore */
-/** @typedef {{person:string,company:string}} Asker */
+/** @typedef {import('./db.mjs').Asker} Asker */
+/**
+ * The open page a write came from, as it names itself (`x-plan-board-page`, a word it chose at random when it opened):
+ * the page knows its own changes by it when they come back on its socket. @param {import('node:http').IncomingMessage} request
+ */
+const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
+/** A page's name as it gives it, or nothing. @param {unknown} page */
+const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown]>,('personal')?]>} */
 const routes=[
  ['POST',/^\/api\/boards$/,async(store,by,_,request)=>{
@@ -218,7 +226,7 @@ export function planBoardServer({key,store}) {
    if(!matched||method!==request.method) continue;
    if(method!=='GET'&&!personal&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
-    const [status,body]=await route(/** @type {BoardStore} */(store),{person:at.person,company:at.company},matched.slice(1).map(one=>one.toLowerCase()),request);
+    const [status,body]=await route(/** @type {BoardStore} */(store),{person:at.person,company:at.company,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
     return json(response,status,body);
    } catch(error) {
     if(error instanceof Refused) return json(response,error.status,{error:error.reason});
@@ -237,9 +245,12 @@ export function planBoardServer({key,store}) {
   });
  });
 
- // The board's live socket, /live: open while gtmworks's gate lets it be (it closes it when the person's Role, membership
- // or session ends). It says hello once; later tickets carry the board's changes on it. A WebSocket of the RFC 6455 shape,
- // written here so the Add-on's image needs nothing beyond Node.
+ // The board's live socket, /live?board=<id>&page=<the page's name>: open while gtmworks's gate lets it be (it closes it
+ // when the person's Role, membership or session ends). It says hello, then carries every change anyone makes to the
+ // board, each once it is written and in the board's activity (db.mjs `watch`, #1369): its activity entry, whether it
+ // came from this same page, and where the neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
+ // up to a change and takes every later one from here. /live alone, with no board, says hello and nothing more.
+ // A WebSocket of the RFC 6455 shape, written here so the Add-on's image needs nothing beyond Node.
  /** @param {number} opcode @param {Buffer} payload */
  function frame(opcode,payload) {
   const length=payload.length;
@@ -247,31 +258,58 @@ export function planBoardServer({key,store}) {
   return Buffer.concat([head,payload]);
  }
  const largestFrame=64*1024;
+ // A page that stopped reading is closed once this much waits for it, so it holds no more of the Add-on's memory; the
+ // page opens another socket and reads the board again.
+ const largestBehind=1024*1024;
+ // A beat every few seconds, so a page whose connection went silent knows it and opens another.
+ const beatEvery=15000;
+ /** @param {import('node:stream').Duplex} socket @param {number} status */
+ const refuse=(socket,status)=>{ socket.end(`HTTP/1.1 ${status} ${status===404?'Not Found':'Service Unavailable'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
  server.on('upgrade',(request,socket)=>{
   socket.on('error',()=>{});
   // An upgraded socket is half-open once its peer stops sending: when gtmworks's gate closes it, this side closes too.
   socket.on('end',()=>socket.end());
   const at=cameThroughGate(request.headers,key);
-  const path=new URL(request.url??'/','http://plan-board').pathname;
+  const asked=new URL(request.url??'/','http://plan-board');
   const offered=request.headers['sec-websocket-key'];
-  if(!at||path!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') {
-   socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-   return;
-  }
-  const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  socket.write(frame(1,Buffer.from(JSON.stringify({kind:'hello',role:at.role}))));
-  // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
-  // nothing else is read yet. A frame larger than `largestFrame` closes the socket with 1009 (too big).
-  const reader=frameReader(largestFrame);
-  socket.on('data',chunk=>{
-   const {frames,tooBig}=reader.read(chunk);
-   for(const {opcode,payload} of frames) {
-    if(opcode===8) { socket.removeAllListeners('data'); socket.end(frame(8,payload.subarray(0,2))); return; }
-    if(opcode===9) socket.write(frame(10,payload));
-   }
-   if(tooBig) { socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); }
-  });
+  if(!at||asked.pathname!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') return refuse(socket,404);
+  const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
+  void (async()=>{
+   // A board's socket opens for a board of the person's Company alone.
+   const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(at.company,boardAsked):null;
+   if(boardAsked!==null&&!board) return refuse(socket,404);
+   if(socket.destroyed) return;
+   const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+   // A socket that would fall more than `largestBehind` behind is closed: its page opens another and reads the board.
+   const send=(/** @type {unknown} */ message)=>{
+    if(socket.destroyed) return;
+    const framed=frame(1,Buffer.from(JSON.stringify(message)));
+    if(socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
+    socket.write(framed);
+   };
+   // Watched before the hello, so no change made after it is missed; one that may have been (a commit whose answer was
+   // lost) closes the socket, so its page reads the board again.
+   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
+    change:({entry,page,spreadOut})=>send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})}),
+    lost:()=>socket.destroy(),
+   }):()=>{};
+   const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
+   socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
+   // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
+   send(board?{kind:'hello',role:at.role,beat:beatEvery}:{kind:'hello',role:at.role});
+   // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
+   // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
+   const reader=frameReader(largestFrame);
+   socket.on('data',chunk=>{
+    const {frames,tooBig}=reader.read(chunk);
+    for(const {opcode,payload} of frames) {
+     if(opcode===8) { socket.removeAllListeners('data'); socket.end(frame(8,payload.subarray(0,2))); return; }
+     if(opcode===9&&socket.writableLength<=largestBehind) socket.write(frame(10,payload));
+    }
+    if(tooBig) { socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); }
+   });
+  })().catch(error=>{ console.error(error); if(!socket.destroyed) refuse(socket,503); });
  });
  return server;
 }
