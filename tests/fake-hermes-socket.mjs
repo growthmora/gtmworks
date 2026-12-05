@@ -263,6 +263,9 @@ export function chatSocket(settings,engine) {
   }
   case 'session.interrupt': {
    const chat=chatOf(); if(!chat) return true;
+   // The pinned Engine drops the messages queued behind the turn with it (`_interrupt_session_turn`,
+   // tui_gateway/session_lifecycle.py: queued_prompt and queued_prompts are cleared on every interrupt).
+   chat.queue=[];
    if(chat.running) {
     chat.interrupted=true; chat.steers=[];
     chat.unhold?.();

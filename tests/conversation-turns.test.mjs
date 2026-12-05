@@ -196,6 +196,21 @@ test('a reader behind while a long reply is kept shorter is told each word once'
  assert.equal(told.join(''),words.join(' '));
 });
 
+test('Stop ends the running Turn and the ones queued behind it, which the Engine lets go with it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ const second=await sendTurn({conversation,text:'REPLY never run'});
+ assert.equal(second.state,'queued');
+ assert.equal(await stopTurn({conversation}),'stopped');
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>[event.turn,event.outcome]).sort(),
+  [[first.turn,'stopped'],[second.turn,'stopped']].sort());
+ assert.equal(openTurn(conversation),null);
+ assert.ok(!fake.settings.sessions.get(session).messages.some(row=>row.content==='never run'));
+});
+
 test('a reader away while its Turn ends and two more begin still reads its Turn\'s end',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
