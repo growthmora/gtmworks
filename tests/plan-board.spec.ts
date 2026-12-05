@@ -21,12 +21,14 @@ const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'ps
 
 test.describe.configure({mode:'serial'});
 // A board of RS Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
-// when it started.
+// when it started; the Viewer and the Manager are its Members (#1370), the Viewer acting as an Observer while a Viewer.
 const board='70000000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001');
-  insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');`);
+  insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');
+  insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('${company}','${board}','${viewer}','member','20000000-0000-0000-0000-000000000001'),
+   ('${company}','${board}','20000000-0000-0000-0000-000000000002','member','20000000-0000-0000-0000-000000000001');`);
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
@@ -48,7 +50,7 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
   await inside(page).getByRole('link',{name:'Content plan'}).click();
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
   await expect(page).toHaveURL(`${frame}/b/${board}`);
-  await expect(inside(page).getByText('Your role here: Viewer')).toBeVisible();
+  await expect(inside(page).getByText('Your role on this board: Observer')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('Live');
   // Back, forward and reload land on the same page.
   await page.goBack();
@@ -65,7 +67,7 @@ test('a Member opens the Plan board inside gtmworks\'s frame, signed in as they 
   const other=await signedIn(browser,'manager@example.com',`${frame}/b/${board}`);
   try {
    await expect(other.page).toHaveURL(`${frame}/b/${board}`);
-   await expect(inside(other.page).getByText('Your role here: Manager')).toBeVisible();
+   await expect(inside(other.page).getByText('Your role on this board: Member')).toBeVisible();
   } finally { await other.context.close(); }
  } finally { await context.close(); }
 });
@@ -155,9 +157,9 @@ test('an open socket closes within five seconds of the person\'s Role changing, 
   const reopened=await page.waitForEvent('websocket',{predicate:socket=>socket.url().endsWith(`${addon}/live`),timeout:3000}).then(()=>true,()=>false);
   expect(reopened).toBe(false);
   await expect(inside(page).locator('#live')).toHaveText('Disconnected');
-  // Loaded again, the page is told the new Role.
+  // Loaded again, the page is told what the new Role lets them be on the board: a Member, no longer held to Observer.
   await page.reload();
-  await expect(inside(page).getByText('Your role here: Contributor')).toBeVisible();
+  await expect(inside(page).getByText('Your role on this board: Member')).toBeVisible();
  } finally {
   query(`update public.members set role='viewer' where company_id='${company}' and person_id='${viewer}'`);
   await context.close();
@@ -215,7 +217,7 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   await expect(page.locator('header.topbar h1')).toHaveText('بورد الخطة');
   await expect(inside(page).locator('html')).toHaveAttribute('dir','rtl');
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
-  await expect(inside(page).getByText('دورك هنا: مشاهد')).toBeVisible();
+  await expect(inside(page).getByText('دورك في البورد ده: مراقب')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('متصل');
   // The page starts from the right: the link back to every board, which is as wide as its words, stands at the right of
   // its page, and its left edge is past the middle.

@@ -542,6 +542,15 @@
     },
     "activity": {
      "why": "Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it."
+    },
+    "members": {
+     "why": "Who is on each Plan board and their role on it, Admin, Member or Observer (#1370): who may see and change a board, about people (ADR 0045)."
+    },
+    "invite_links": {
+     "why": "A Plan board's invite link and the role it gives whoever joins by it (#1370): who may come onto a board."
+    },
+    "join_requests": {
+     "why": "Members of the Company who asked to be on a Plan board, until one of its Admins answers (#1370)."
     }
    }
   }
