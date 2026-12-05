@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, type Page, laneRowsAsync } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -10,7 +10,6 @@ import { signIn } from './sign-in';
 // A message is one Run there, its text under the sender's name in the Engine's own shape; gtmworks keeps one row (the
 // Company, the Agent, the Member and the Engine's delivery id) and the name is read through it, never another's.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[];
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -60,8 +59,8 @@ test('a Member opens an Agent\'s team chat: it is made, one Run carries the word
  expect(sent.input).toBe('Message from Omar: First hello');
  await expect(page.locator('.msg[data-author=person] .bubble').last()).toHaveText('First hello');
  // The row names who wrote it, by the Engine's delivery id.
- await expect.poll(()=>rows(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`).length,{timeout:10000}).toBe(1);
- const held=rows(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`);
+ let held:Record<string,unknown>[]=[];
+ await expect.poll(async()=>(held=await laneRowsAsync(`select delivery_id,person_id,agent_id from public.team_chat_writers where agent_id='${lead}'`)).length,{timeout:10000}).toBe(1);
  expect(held[0].person_id).toBe(omar);
  expect(held[0].delivery_id).toBe((sent as {deliveryId?:string}).deliveryId);
  // A reload finds the same chat, the same message and the same name.

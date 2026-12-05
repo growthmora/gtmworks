@@ -1,1 +1,1 @@
-| `fresh-seed.ts` | browser helper: each spec file starts from the seed (new, #69), with no slowing policy a stopped run left behind (#172) | — | — | helper, kept |
+| `fresh-seed.ts` | browser helper: each spec file starts from the seed (new, #69), with no slowing policy a stopped run left behind (#172); `laneRows` reads the lane's database at once (#746), and `laneRowsAsync` reads it without blocking the worker the fake Engine answers from (#1404) | — | — | helper, kept |
