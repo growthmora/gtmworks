@@ -174,7 +174,7 @@ export function chatSocket(settings,engine) {
   if(name==='tool_call'&&Array.isArray(args?.calls)) {
    const answers=[];
    for(const entry of args.calls) { const ran=await runTool(chat,String(entry?.name??''),entry?.arguments??{}); if(ran.stopped) return ran; answers.push(ran.answer); }
-   return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>({index,response}))}};
+   return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};
   }
   if(name==='skills_list') { const skills=engine.skillsOf(chat.profile); return {answer:{success:true,skills:skills.map(skill=>({name:skill})),count:skills.length}}; }
   if(name==='clarify') {
