@@ -456,6 +456,8 @@ test('a comment\'s Markdown is read into a tree of its own marks, and a link goe
  // Anything else a link might go to stays as it was written; nothing is HTML.
  assert.deepEqual(parse('[x](javascript:alert(1)) <img src=x>'),[{t:'p',c:[{t:'text',text:'[x](javascript:alert(1)) <img src=x>'}]}]);
  assert.deepEqual(parse('snake_case_name'),[{t:'p',c:[{t:'text',text:'snake_case_name'}]}]);
+ // A code block opened by four backticks is closed by four or more alone on a line, not by three that start one.
+ assert.deepEqual(parse('````\n```example\n**x**\n````\nafter'),[{t:'pre',text:'```example\n**x**'},{t:'p',c:[{t:'text',text:'after'}]}]);
 });
 
 test('a comment\'s mentions are read from its text each once, and its reactions are the fixed set the database checks (#1376)',()=>{
@@ -479,4 +481,6 @@ test('a comment box writes each mention as the person\'s name and keeps it as th
  assert.equal(box.kept(`${written} @${box.handle({id:three,name:'Sara Ali'})}`),`${body} <@${three}>`);
  // A name no longer after an @ is text.
  assert.equal(box.kept('Sara (2) was here'),'Sara (2) was here');
+ // An address with the name after its @ is not a mention.
+ assert.equal(box.kept('write to team@Sara.example or @Sara'),`write to team@Sara.example or <@${one}>`);
 });

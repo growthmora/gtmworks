@@ -301,4 +301,3 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .mention-list li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: 4px var(--pb-space-xs); border-radius: var(--pb-radius-sm); cursor: pointer; }
 .mention-list li[aria-selected="true"], .mention-list li:hover { background: var(--pb-hover); }
 .mention-list .face { width: 24px; height: 24px; }
-.comment-editor:not(.active) .toolbar, .comment-editor:not(.active) .row { display: none; }

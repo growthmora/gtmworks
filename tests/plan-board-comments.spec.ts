@@ -54,6 +54,14 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Brief'})).body.id as string;
   expect((await call(admin.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
+  // Its length is counted in characters, however its JSON is written: 16384 Arabic letters each sent as an escape (six
+  // bytes each) are a comment, and one more is refused as too long, not as too large a request.
+  const escaped=(text:string)=>JSON.stringify({body:text}).replace(/[\u0080-\uffff]/g,char=>`\\u${char.charCodeAt(0).toString(16).padStart(4,'0')}`);
+  const sentAs=async(body:string)=>{ const answer=await member.request.fetch(`${addon}/api/cards/${card}/comments`,{method:'POST',headers:{'content-type':'application/json'},data:body}); return [answer.status(),answer.status()===201?null:(await answer.json()).error]; };
+  expect(await sentAs(escaped('ك'.repeat(16384)))).toEqual([201,null]);
+  expect(await sentAs(escaped('ك'.repeat(16385)))).toEqual([400,'commentTooLong']);
+  const long=laneRows(`select id from plan_board.comments where card_id='${card}' and length(body)=16384`)[0].id as string;
+  expect((await call(member.request,'DELETE',`comments/${long}`)).status).toBe(200);
   const before=kinds(board).length;
 
   // A comment in Markdown that mentions a member of the board: kept as written, the mention by the person's id.
@@ -229,7 +237,7 @@ for(const language of ['en','ar'] as const) {
    await expect(theirBox).toBeFocused();
    await expect(theirBox).toHaveValue('@مراجع ');
    await reader.page.keyboard.type('on it');
-   await seen.getByRole('button',{name:t.save}).click();
+   await seen.getByRole('button',{name:t.postComment,exact:true}).click();
    await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
    expect(laneRows(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`)).toEqual([{body:`<@${people.reviewer}> on it`}]);
    // Another's comment offers neither Edit nor Delete.

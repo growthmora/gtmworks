@@ -66,9 +66,12 @@
       const line = lines[i];
       if (!line.trim()) { i++; continue; }
       if (fence.test(line)) {
+        // Closed by a line of at least as many backticks as opened it, and nothing after them.
+        const width = /^\s{0,3}(`+)/.exec(line)[1].length;
+        const closes = said => { const run = /^\s{0,3}(`+)\s*$/.exec(said); return run !== null && run[1].length >= width; };
         const code = [];
         i++;
-        while (i < lines.length && !fence.test(lines[i])) code.push(lines[i++]);
+        while (i < lines.length && !closes(lines[i])) code.push(lines[i++]);
         i++;
         out.push({ t: 'pre', text: code.join('\n') });
         continue;
@@ -126,7 +129,8 @@
       kept: text => {
         let out = String(text).trim();
         for (const [written, id] of [...picked].sort((one, other) => other[0].length - one[0].length)) {
-          out = out.replace(new RegExp(`@${escape(written)}(?![\\p{L}\\p{N}_])`, 'gu'), `<@${id}>`);
+          // A mention starts a word: the @ of an address (team@Sara.example) is not one.
+          out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}_.+\\-])@${escape(written)}(?![\\p{L}\\p{N}_])`, 'gu'), `<@${id}>`);
         }
         return out;
       },

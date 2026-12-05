@@ -280,5 +280,6 @@
   "historyReminderRemoved": "شال التذكير",
   "historyRepeated": "علّم إن ميعاد التسليم خلص، والميعاد الجاي {0}",
   "historyChanged": "غيّر في الكارت ده",
-  "shortcutComment": "احفظ التعليق اللي بتكتبه"
+  "shortcutComment": "احفظ التعليق اللي بتكتبه",
+  "postComment": "علّق"
 }

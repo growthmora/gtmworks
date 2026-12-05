@@ -280,5 +280,6 @@
   "historyReminderRemoved": "removed the reminder",
   "historyRepeated": "marked the due date complete; the next due date is {0}",
   "historyChanged": "changed this card",
-  "shortcutComment": "Save the comment you’re writing"
+  "shortcutComment": "Save the comment you’re writing",
+  "postComment": "Comment"
 }

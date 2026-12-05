@@ -1277,11 +1277,6 @@
     let editingComment = null, deletingComment = null, reactingTo = null, scrollToComment = false;
     let composerEditor = null, editEditor = null;
     const historyBox = el('section', { class: 'card-history', 'aria-labelledby': 'card-activity' });
-    /** Whether a pointer is pressed now (a comment box folds once it is let go). */
-    let pressing = false;
-    addEventListener('pointerdown', () => { pressing = true; }, true);
-    addEventListener('pointerup', () => { pressing = false; }, true);
-    addEventListener('pointercancel', () => { pressing = false; }, true);
     const commentAddress = id => `c/${opened}#comment-${id}`;
     const linkedComment = () => /^#comment-([0-9a-f-]{36})$/i.exec(location.hash)?.[1].toLowerCase() ?? null;
     const mayComment = () => Boolean(board?.you?.mayComment);
@@ -1291,9 +1286,11 @@
     function startHistory(id) {
       historyTurn++;
       cardHistory = null; historyFailed = false; editingComment = null; deletingComment = null; reactingTo = null; editEditor = null;
-      composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(text) }) : null;
+      // The box is the card's: what is typed in it is posted on it, whichever card is open when it is sent.
+      composerEditor = id && mayComment() ? commentEditor({ label: t('writeComment'), save: text => postComment(id, text) }) : null;
       scrollToComment = Boolean(linkedComment());
-      if (id) readHistory(); else historyBox.replaceChildren();
+      // The card just opened shows that its history is on its way, and its own box, never the last card's.
+      if (id) { drawHistory(); readHistory(); } else historyBox.replaceChildren();
     }
     function readHistory() {
       const id = opened;
@@ -1503,17 +1500,22 @@
         tool('1.', t('numberedList'), () => format('1. ', true)), tool('❝', t('quote'), () => format('> ', true)),
         tool('@', t('mentionSomeone'), () => { area.setRangeText(`${area.selectionStart && !/\s/.test(area.value[area.selectionStart - 1]) ? ' ' : ''}@`, area.selectionStart, area.selectionEnd, 'end'); area.focus(); offer(); }));
       let saving = false;
-      const saveButton = el('button', { type: 'button', class: 'primary', text: t('save'), onclick: () => submit() });
+      // A new comment is sent with Comment, an edit kept with Save; neither is offered while the box is empty.
+      const saveButton = el('button', { type: 'button', class: 'primary', text: t(cancel ? 'save' : 'postComment'), disabled: !body.trim(), onclick: () => submit() });
+      const offerSave = () => { saveButton.disabled = saving || !area.value.trim(); };
       const stored = () => mentioned.kept(area.value);
       const submit = async () => {
         if (saving || !area.value.trim()) return;
-        saving = true; saveButton.disabled = true;
+        // What is typed while it is saved is kept: the box empties only when it still holds what was sent.
+        const sent = area.value;
+        saving = true; offerSave();
         const done = await save(stored());
-        saving = false; saveButton.disabled = false;
-        if (done && !cancel) { area.value = ''; mentioned.clear(); fit(); unfold(element.contains(document.activeElement)); }
+        saving = false;
+        if (done && !cancel && area.value === sent) { area.value = ''; mentioned.clear(); fit(); }
+        offerSave();
       };
       const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
-      area.addEventListener('input', () => { fit(); offer(); });
+      area.addEventListener('input', () => { fit(); offer(); offerSave(); });
       area.addEventListener('click', offer);
       area.addEventListener('focus', fit);
       area.addEventListener('blur', () => { offered = []; people.hidden = true; area.setAttribute('aria-expanded', 'false'); });
@@ -1530,19 +1532,8 @@
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); submit(); }
       });
       queueMicrotask(fit);
-      // The box for a new comment opens its formatting bar and its Save once it is pressed or holds text, as it starts
-      // as one line to write in; an edit's are always open.
-      const element = el('div', { class: `comment-editor${cancel ? ' active' : ''}` }, tools, area, people,
+      const element = el('div', { class: 'comment-editor' }, tools, area, people,
         el('div', { class: 'row' }, saveButton, cancel ? el('button', { type: 'button', text: t('cancel'), onclick: () => cancel() }) : null));
-      const unfold = on => { if (!cancel) element.classList.toggle('active', on || Boolean(area.value.trim())); };
-      element.addEventListener('focusin', () => unfold(true));
-      // Folded once the press that took focus away is over: folding while the pointer is down would move what it is on,
-      // and the press would land on nothing.
-      element.addEventListener('focusout', event => {
-        if (element.contains(event.relatedTarget)) return;
-        const fold = () => unfold(element.contains(document.activeElement));
-        if (pressing) addEventListener('pointerup', () => setTimeout(fold), { once: true, capture: true }); else fold();
-      });
       return { element, area,
         /** Opens with a mention of a person at its start, the caret after it. */
         mention(person) {
@@ -1553,8 +1544,7 @@
     }
 
     /** A new comment: on the card's history at once once saved. */
-    async function postComment(text) {
-      const id = opened;
+    async function postComment(id, text) {
       const made = await write('POST', `cards/${id}/comments`, { body: text });
       if (!made) return false;
       if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
@@ -1563,14 +1553,19 @@
     function editComment(comment) {
       editingComment = comment.id;
       deletingComment = null;
-      const stop = () => { editingComment = null; editEditor = null; drawHistory(); historyBox.querySelector(`[data-focus="edit-${comment.id}"]`)?.focus(); };
-      editEditor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, save: async text => {
+      // Closed only while it is still the edit open: a save answered after another edit was opened leaves that one be.
+      const stop = () => {
+        if (editEditor !== editor) return;
+        editingComment = null; editEditor = null; drawHistory(); historyBox.querySelector(`[data-focus="edit-${comment.id}"]`)?.focus();
+      };
+      const editor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, save: async text => {
         const made = await write('PATCH', `comments/${comment.id}`, { body: text });
         if (!made) return false;
         replaceComment(made);
         stop();
         return true;
       } });
+      editEditor = editor;
       drawHistory();
       editEditor.area.focus();
       editEditor.area.setSelectionRange(editEditor.area.value.length, editEditor.area.value.length);

@@ -7,7 +7,7 @@ import { adminsAlone, cameThroughGate, uuid, visitor, visitorPath } from './cont
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
 import { colours } from './labels.mjs';
-import { reactions } from './comments.mjs';
+import { reactions, longestComment } from './comments.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -134,8 +134,16 @@ const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no
 const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 const largestBody=64*1024;
-/** A write's JSON body, at most 64 KiB, or a Refused. @param {import('node:http').IncomingMessage} request @returns {Promise<Record<string,unknown>>} */
-function bodyOf(request) {
+/**
+ * The largest body of a comment's write (#1376): its longest text with every character sent as an escaped surrogate pair
+ * (12 bytes in JSON), and room for the rest of the JSON. Its length in characters is the store's to refuse.
+ */
+const largestComment=longestComment*12+1024;
+/**
+ * A write's JSON body, at most 64 KiB (or the size asked), or a Refused.
+ * @param {import('node:http').IncomingMessage} request @param {number} [largest] @returns {Promise<Record<string,unknown>>}
+ */
+function bodyOf(request,largest=largestBody) {
  return new Promise((resolve,reject)=>{
   if(!/^application\/json\b/i.test(String(request.headers['content-type']??''))) { request.resume(); reject(new Refused(415,'notJson')); return; }
   /** @type {Buffer[]} */
@@ -144,12 +152,12 @@ function bodyOf(request) {
   // Past the limit nothing more is kept and the 413 is answered at once; the rest of the body is read and dropped (Node
   // closes the connection after the answer if too much of it is left), so the caller gets the answer, not a reset.
   request.on('data',(/** @type {Buffer} */ part)=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    size+=part.length;
-   if(size>largestBody) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
+   if(size>largest) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
   });
   request.on('end',()=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    try { const body=JSON.parse(Buffer.concat(parts).toString('utf8')); if(body&&typeof body==='object'&&!Array.isArray(body)) resolve(body); else reject(new Refused(400,'notJson')); }
    catch { reject(new Refused(400,'notJson')); }
   });
@@ -219,8 +227,8 @@ const routes=[
  // A Plan card's comments and history, and watching a card or a board (#1376). Watching is the person's own, so a Viewer
  // watches too; who may comment is the store's to say.
  ['GET',new RegExp(`^/api/cards/${id}/history$`,'i'),async(store,by,[card])=>[200,await store.history(by,card)]],
- ['POST',new RegExp(`^/api/cards/${id}/comments$`,'i'),async(store,by,[card],request)=>[201,await store.addComment(by,card,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/comments/${id}$`,'i'),async(store,by,[comment],request)=>[200,await store.editComment(by,comment,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/cards/${id}/comments$`,'i'),async(store,by,[card],request)=>[201,await store.addComment(by,card,await bodyOf(request,largestComment))]],
+ ['PATCH',new RegExp(`^/api/comments/${id}$`,'i'),async(store,by,[comment],request)=>[200,await store.editComment(by,comment,await bodyOf(request,largestComment))]],
  ['DELETE',new RegExp(`^/api/comments/${id}$`,'i'),async(store,by,[comment])=>[200,await store.deleteComment(by,comment)]],
  ['PUT',new RegExp(`^/api/comments/${id}/reactions$`,'i'),async(store,by,[comment],request)=>[200,await store.react(by,comment,await bodyOf(request))]],
  ['PUT',new RegExp(`^/api/cards/${id}/watching$`,'i'),async(store,by,[card],request)=>[200,await store.watchCard(by,card,await bodyOf(request))],true],
