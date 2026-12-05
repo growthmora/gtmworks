@@ -26,9 +26,12 @@ begin
   if held.person_id<>auth.uid() then raise exception 'conversationImportTaken' using errcode='23505'; end if;
   return held.id;
  end if;
- if exists(select 1 from public.conversations where id=conversation) then raise exception 'conversationNotFound' using errcode='P0002'; end if;
+ -- A Conversation id already taken, by a row of any session, is not this import's: the lock is the session's, so the id
+ -- is settled by the insert itself.
  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,last_message_at)
-  values(conversation,c,auth.uid(),agent,chosen.name,session,now());
+  values(conversation,c,auth.uid(),agent,chosen.name,session,now())
+  on conflict (id) do nothing;
+ if not found then raise exception 'conversationNotFound' using errcode='P0002'; end if;
  return conversation;
 end $$;
 comment on function public.import_engine_conversation(uuid,uuid,uuid,text) is 'A session imported from another app, as the person''s own Conversation with the Agent they chose (#1498).';

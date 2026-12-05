@@ -1715,9 +1715,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const asked=typeof body?.path==='string'?body.path.replace(/\/+$/,''):'';
     settings.deleted.push({path:asked,recursive:body?.recursive===true});
     if(asked.split('/').includes('..')) return send(response,400,{detail:"Path cannot contain '..'"});
-    if(!asked.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
-    const cut=asked.lastIndexOf('/'), listed=(entriesAt(asked.slice(0,cut))||[]).find(entry=>entry.name===asked.slice(cut+1));
-    const path=listed?.resolves&&!listed.broken?listed.resolves:asked;
+    // A relative path is under the locked root, as for an upload (web_server_files.py _resolve_managed_path).
+    const rooted=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
+    if(!rooted.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    const cut=rooted.lastIndexOf('/'), listed=(entriesAt(rooted.slice(0,cut))||[]).find(entry=>entry.name===rooted.slice(cut+1));
+    const path=listed?.resolves&&!listed.broken?listed.resolves:rooted;
     const parent=path.slice(0,path.lastIndexOf('/')), name=path.slice(path.lastIndexOf('/')+1);
     const entry=(entriesAt(parent)||[]).find(item=>item.name===name);
     const folder=settings.files.has(path)||!!entriesAt(path)||entry?.isFolder===true, file=settings.fileBytes.has(path)||(!!entry&&entry.isFolder!==true);

@@ -214,7 +214,7 @@ Nothing of Hermes is changed and gtmworks parses nothing.
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | List | `session.foreign.list {source?, offset?, limit?}` | `{sessions, next_offset, host, unreadable}`; each row `{id, source, label, title, cwd, mtime, turn_count, excerpt}`. Empty on a fresh Engine. |
-| Put the file | `POST /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url, overwrite: false}` on the management listener | `{ok, entry, path}`: `path` is the file's absolute path on the Engine, under the dashboard's home. |
+| Put the file | `POST /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url, overwrite: false}` on the management listener | `{ok, entry, path}`: `path` is the file's absolute path on the Engine, under the dashboard's home. Read in code: the decoded file may be up to 100 MiB (`web_routers/files.py` `_decode_data_url`, `_MANAGED_FILE_MAX_BYTES`), so the importer's 32 MB is the limit a person meets. |
 | Preview | `session.foreign.preview {id, profile}` | `{messages, total, truncated, already_imported, cwd}`: the last 40 turns. |
 | Import | `session.foreign.import {id, profile}` | `{session_id, already_imported}`: a stored session of the profile, `source: claude-code` or `codex-cli`, titled from the log. Its messages read with the session routes as any other's: the person's words and the assistant's, a tool call written as `[ran tool: <name>]`, tool answers and thinking left out. Without `profile` it goes to the default profile. |
 | Continue | `session.resume {session_id, profile}`, then `prompt.submit` | The turn runs on the imported history. **A Run on it is refused**, `409 permission_denied`, as on a session the socket made. |

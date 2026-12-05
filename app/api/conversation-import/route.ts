@@ -28,7 +28,7 @@ export async function POST(request:NextRequest) {
   if(!isUuid(company)||!isUuid(conversation)||!isUuid(agent)||!foreignSources.includes(source as never)||!(file instanceof File)) return reply({error:'conversationImportFailed'},400);
   if(file.size>foreignLogLimit) return reply({error:'conversationImportTooLarge'},413);
   if(!await routeAllowed(db,'app/api/conversation-import/route.ts','POST',company,user.id)) return reply({error:'conversationNotAllowed'},403);
-  const done=await importConversation(db,{company,conversation,agent,source:source as 'claude'|'codex',data:new Uint8Array(await file.arrayBuffer())});
+  const done=await importConversation(db,{company,conversation,agent,source:source as typeof foreignSources[number],data:new Uint8Array(await file.arrayBuffer())});
   return done.state==='imported'?reply({conversation:done.conversation}):reply({error:done.error},done.status);
  } catch { logActionFailure('conversation',new Error('Conversation import failed')); return reply({error:'conversationImportFailed'},500); }
 }

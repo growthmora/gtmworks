@@ -73,7 +73,7 @@ test('a Claude Code session becomes the person\'s own Conversation with the Agen
  const [row]=list(`select person_id::text,agent_id::text,hermes_session_id from public.conversations where id='${conversation}'`);
  expect(row).toMatchObject({person_id:omar,agent_id:agent});
  const stored=String(row.hermes_session_id);
- expect((fake.settings.sessions as Map<string,{profile:string,source:string}>).get(stored)).toMatchObject({profile,source:'claude-code'});
+ expect((fake.settings.sessions as unknown as Map<string,{profile:string,source:string}>).get(stored)).toMatchObject({profile,source:'claude-code'});
  expect(leftOnDisk(),'the uploaded log is not left where the Engine lists it').toEqual([]);
  // It goes on as a Turn on the Engine's socket, with no Run.
  const runs=fake.settings.runs.length;

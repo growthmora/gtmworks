@@ -51,7 +51,7 @@ function ImportDialog({slug,company,agent,done}:{slug:string,company:string,agen
   continuePage(`/c/${slug}/conversations/${to}`);
   router.push(`/c/${slug}/conversations/${to}`);
  };
- const app=(value:Source,label:string)=><button type="button" role="radio" aria-checked={source===value} aria-pressed={source===value} onClick={()=>{ setSource(value); setProblem(''); }}><span>{label}</span></button>;
+ const app=(value:Source,label:string)=><button type="button" role="radio" aria-checked={source===value} onClick={()=>{ setSource(value); setProblem(''); }}><span>{label}</span></button>;
  return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg" aria-labelledby="im-title" aria-describedby="im-lead"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
