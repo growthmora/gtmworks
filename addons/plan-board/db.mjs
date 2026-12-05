@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { adminsAlone, uuid } from './contract.mjs';
 import { Refused } from './refused.mjs';
+import { firstLabels, isColour } from './labels.mjs';
+import { isZone, nextDue, reminders, repeats } from './dates.mjs';
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
 // Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to. So a backup of the install
@@ -101,7 +103,42 @@ async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,
 }
 
 const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
-const cardColumns='c.id,c.list_id as "list",c.name,c.position,c.complete,c.due_at as "due"';
+// A Plan card as the page draws it: its place, its name, its dates, and the people and labels on it (#1372).
+const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
+ c.repeat,c.reminder,
+ coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
+ coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels`;
+const labelColumns='id,name,colour';
+/**
+ * Whether the person `p` (a row of plan_board.people) reads the board $2 (#1370): any board but a private one, which only
+ * its members and the Company's Administrators read. The people a Plan card's members are picked from (#1372).
+ */
+const readsBoard=`(p.role='owner' or exists(select 1 from plan_board.boards b where b.id=$2 and b.visibility<>'private')
+ or exists(select 1 from plan_board.members m where m.board_id=$2 and m.person_id=p.person_id))`;
+/** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
+const iso=at=>at?at.toISOString():null;
+/** A card row with its dates as the API sends them. @param {any} card */
+const cardOf=card=>({...card,start:iso(card.start),due:iso(card.due)});
+/** A date a person set: an ISO 8601 instant with its offset (Z or ±hh:mm, so it names one instant wherever the Add-on runs), or null to take it off. @param {unknown} value @param {string} reason */
+function dateOf(value,reason) {
+ if(value===null) return null;
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) throw new Refused(400,reason);
+ const at=new Date(value);
+ if(Number.isNaN(at.getTime())) throw new Refused(400,reason);
+ return at;
+}
+/** A label's name: trimmed, its lines joined, at most 100 characters; it may be empty. @param {unknown} value */
+function labelName(value) {
+ if(typeof value!=='string') throw new Refused(400,'nameMissing');
+ const name=value.replace(/\s+/g,' ').trim();
+ if([...name].length>100) throw new Refused(400,'nameTooLong');
+ return name;
+}
+/** A label's colour: one of the thirty (labels.mjs). @param {unknown} value */
+function colourOf(value) {
+ if(!isColour(value)) throw new Refused(400,'colourInvalid');
+ return /** @type {string} */(value);
+}
 /** The colours a list may be given (#1380): gtmworks's own hues (DESIGN.md), by their names, as the database checks. */
 const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
 /** The most open Plan cards a list's card limit may name. */
@@ -236,6 +273,47 @@ const lastAdmin=async(db,by,board,person)=>{
 /** A new invite link's address: 32 random bytes, as a URL writes them. */
 const newToken=()=>randomBytes(32).toString('base64url');
 
+/** What a change to a Plan card is about, for its activity entry. @param {{board:string,list:string,id:string}} card */
+const aboutCard=card=>({board:card.board,list:card.list,card:card.id});
+/** Two dates the same instant, or both missing. @param {Date|null} a @param {Date|null} b */
+const sameDate=(a,b)=>(a?.getTime()??null)===(b?.getTime()??null);
+
+/**
+ * A Plan card's dates as the dates popover saves them (#1372): start, due (with its time), repeat and reminder, all four
+ * at once, each one that changed its own activity entry. A repeating rule, a reminder or a done due date needs a due
+ * date, and the start is not after the due; a repeating rule keeps the time zone it was set in. A changed due date is
+ * no longer done.
+ * @param {Connection} db @param {Asker} by @param {any} card the card as read locked @param {unknown} dates
+ */
+async function changeDates(db,by,card,dates) {
+ if(!dates||typeof dates!=='object'||Array.isArray(dates)) throw new Refused(400,'datesInvalid');
+ const asked=/** @type {Record<string,unknown>} */(dates);
+ for(const field of ['start','due','repeat','reminder']) if(!(field in asked)) throw new Refused(400,'datesInvalid');
+ const start=dateOf(asked.start,'startInvalid'), due=dateOf(asked.due,'dueInvalid');
+ const repeat=asked.repeat===null?null:repeats.includes(/** @type {string} */(asked.repeat))?/** @type {string} */(asked.repeat):(()=>{ throw new Refused(400,'repeatInvalid'); })();
+ const reminder=asked.reminder===null?null:reminders.includes(/** @type {number} */(asked.reminder))?/** @type {number} */(asked.reminder):(()=>{ throw new Refused(400,'reminderInvalid'); })();
+ if(!due&&(repeat||reminder!==null)) throw new Refused(400,'dueMissing');
+ if(start&&due&&start>due) throw new Refused(400,'startAfterDue');
+ // A repeat keeps the zone it was set in while it stays as it is: saving the dates from a browser elsewhere moves no
+ // later due date to that browser's clock. A repeat set or changed takes the zone it is set in now.
+ const kept=repeat!==null&&repeat===card.repeat&&card.repeat_zone;
+ if(repeat&&!kept&&!isZone(asked.zone)) throw new Refused(400,'zoneInvalid');
+ const zone=repeat?(kept?card.repeat_zone:/** @type {string} */(asked.zone)):null;
+ const about=aboutCard(card);
+ /** @type {Array<[string,string,unknown,unknown]>} each change's activity kind, field, value before and after */
+ const changed=[];
+ if(!sameDate(start,card.start_at)) changed.push(['card.start_changed','start',iso(card.start_at),iso(start)]);
+ if(!sameDate(due,card.due_at)) changed.push(['card.due_changed','due',iso(card.due_at),iso(due)]);
+ if(repeat!==card.repeat) changed.push(['card.repeat_changed','repeat',card.repeat,repeat]);
+ if(reminder!==card.reminder) changed.push(['card.reminder_changed','reminder',card.reminder,reminder]);
+ if(!changed.length&&zone===card.repeat_zone) return;
+ const complete=sameDate(due,card.due_at)&&card.complete;
+ await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
+ for(const [kind,field,before,after] of changed) {
+  await recordActivity(db,by,{...about,kind,before:before===null?null:{[field]:before},after:after===null?null:{[field]:after}});
+ }
+}
+
 /** @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
 export function boardStore(url) {
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
@@ -323,6 +401,33 @@ export function boardStore(url) {
   if(onBoard!==undefined&&onBoard!==null&&(typeof onBoard!=='string'||onBoard.toLowerCase()!==list.board)) throw new Refused(409,'changed');
   return list;
  };
+ /**
+  * An open Plan card of a board of the Company (in an open list), its board locked for the change and the card read
+  * once it is, so a change that waited for another starts from what that one left.
+  * @param {Connection} db @param {Asker} by @param {string} id
+  */
+ const lockedCard=async(db,by,id)=>{
+  const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
+  if(!found) throw notFound();
+  await lockedBoard(db,by,found.board);
+  const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position,c.start_at,c.due_at,c.complete,c.repeat,c.repeat_zone,c.reminder
+   from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and c.archived_at is null and l.archived_at is null`,[idOf(id)]);
+  if(!card) throw notFound();
+  // Its list moved to another board before the lock was taken: the page reads the board again.
+  if(card.board!==found.board) throw new Refused(409,'changed');
+  return card;
+ };
+ /** A card as the page draws it. @param {Connection} db @param {string} id */
+ const cardRead=async(db,id)=>cardOf((await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[id]))[0]);
+ /** A label of a board of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
+ const lockedLabel=async(db,by,id)=>{
+  const [found]=await db.query('select board_id as board from plan_board.labels where id=$1 and company_id=$2',[idOf(id),by.company]);
+  if(!found) throw notFound();
+  await lockedBoard(db,by,found.board);
+  const [label]=await db.query(`select ${labelColumns},board_id as board from plan_board.labels where id=$1`,[idOf(id)]);
+  if(!label) throw notFound();
+  return label;
+ };
  return {
   /** Applies every migration the database does not hold yet, one Add-on at a time. */
   async migrate() {
@@ -376,8 +481,34 @@ export function boardStore(url) {
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
+   // A board starts with six unnamed labels, as recorded (#1372), in the picker's order.
+   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
+    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
    await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
    return boardOf(row);
+  }),
+  /**
+   * The board a Plan card is on, for the card's own address (#1372), as `board` answers it for the person: any open card
+   * of an open list of a board of the Company, or null.
+   * @param {Asker} by @param {string} card
+   */
+  async cardBoard(by,card) {
+   if(!uuid.test(card)) return null;
+   const [row]=await inCompany(by.company,db=>db.query(`select c.board_id as board from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.id=$1 and c.company_id=$2 and c.archived_at is null and l.archived_at is null`,[card.toLowerCase(),by.company]));
+   return row?this.board(by,row.board):null;
+  },
+  /** A person's own choices on the Plan board (#1372): colour-blind mode. @param {Asker} by */
+  settings:by=>inCompany(by.company,async db=>{
+   const [row]=await db.query('select colour_blind as "colourBlind" from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+   return row??{colourBlind:false};
+  }),
+  /** Colour-blind mode turned on or off, for the person alone. @param {Asker} by @param {{colourBlind?:unknown}} body */
+  changeSettings:(by,body)=>inCompany(by.company,async db=>{
+   if(typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values ($1,$2,$3)
+    on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind,set_at=now() returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
+   return row;
   }),
 
   /**
@@ -393,8 +524,15 @@ export function boardStore(url) {
     from plan_board.lists l where l.board_id=$1 order by l.pinned desc,l.position,l.created_at,l.id`,[board.id,by.person||null]);
    const cards=await db.query(`select ${cardColumns} from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id]);
    const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
-   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id)}));
-   return {...board,visibility,you:{role,member},lists:open,archivedLists:lists.filter(list=>list.archivedAt),lastChange:last};
+   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(cardOf)}));
+   // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
+   // (#1372). A visitor is shown only the names of the people already on its cards.
+   const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
+   const people=by.role==='visitor'
+    ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
+    :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
+   return {...board,visibility,you:{role,member},lists:open,archivedLists:lists.filter(list=>list.archivedAt),labels,people,lastChange:last};
   },{snapshot:true}),
   /**
    * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told
@@ -478,8 +616,27 @@ export function boardStore(url) {
     const position=positionOf(body.position);
     if(to) {
      if(list.archivedAt) throw notFound();
-     // Its Plan cards follow it (their board is the list's, on update cascade); its activity stays the history of both.
+     // Its Plan cards follow it (their board is the list's, on update cascade), with their members and reminders; its
+     // activity stays the history of both. A label is its board's: each card takes the one of the same name and colour on
+     // the board it goes to, made there when there is none (#1372).
+     const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c, plan_board.labels l
+      where c.id=x.card_id and l.id=x.label_id and c.list_id=$1 returning x.card_id as card,l.name,l.colour,l.created_at`,[list.id]);
      await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);
+     /** @type {Map<string,string>} */
+     const there=new Map();
+     for(const {card,name,colour} of labelled.sort((one,other)=>one.created_at-other.created_at)) {
+      const key=`${colour}\n${name}`;
+      if(!there.has(key)) {
+       const [found]=await db.query('select id from plan_board.labels where board_id=$1 and colour=$2 and name=$3 order by created_at,id limit 1',[to,colour,name]);
+       if(found) there.set(key,found.id);
+       else {
+        const [made]=await db.query('insert into plan_board.labels(company_id,board_id,name,colour,created_by) values ($1,$2,$3,$4,$5) returning id',[by.company,to,name,colour,by.person]);
+        await recordActivity(db,by,{board:to,kind:'label.created',after:{label:made.id,name,colour}});
+        there.set(key,made.id);
+       }
+      }
+      await db.query('insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4) on conflict do nothing',[by.company,to,card,there.get(key)]);
+     }
      const moved={before:{board:list.board,position:list.position},after:{board:to,position}};
      await recordActivity(db,by,{...about,kind:'list.moved',...moved});
      await recordActivity(db,by,{board:to,list:list.id,kind:'list.moved',...moved});
@@ -534,8 +691,14 @@ export function boardStore(url) {
    // Each card copied on its own, so its entry names the very card it was copied from.
    const cards=[];
    for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
-    const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
-     select company_id,board_id,$2,name,position,due_at,complete,$3 from plan_board.cards where id=$1 returning ${cardColumns}`,[source.id,copy.id,by.person]);
+    // With its dates, its members and its labels (#1372).
+    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,created_by)
+     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
+    await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
+     select company_id,board_id,$2,person_id,$3,added_at from plan_board.card_members where card_id=$1`,[source.id,made.id,by.person]);
+    await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+     select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
+    const card=await cardRead(db,made.id);
     await recordActivity(db,by,{board:list.board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:source.id}});
     cards.push(card);
    }
@@ -626,30 +789,51 @@ export function boardStore(url) {
   }),
 
   /**
-   * One change to a Plan card: its name (#1369), or a move to a position in its own list or in another open list of its
-   * board. A card in an archived list is out of the board, and is neither changed nor moved out of it. A change to what
-   * it already is writes nothing.
-   * @param {Asker} by @param {string} cardId @param {{name?:unknown,list?:unknown,position?:unknown}} body
+   * One change to a Plan card (#1368, #1372), each its own activity entry, and a change to what it already is writes
+   * nothing:
+   * - `{list?, position}`: moved to a position in its own list or in another open list of its board;
+   * - `{name}`: its title;
+   * - `{dates:{start, due, repeat, reminder, zone}}`: its dates as the dates popover saves them, all four at once, each
+   *   one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in;
+   * - `{complete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
+   *   done is not left done: its due date (and its start, by as much) moves to the next one, written as `card.repeated`.
+   *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
+   *   answer) changes nothing, so no occurrence is skipped.
+   * A card in an archived list is out of the board, and is not changed.
+   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown}} body
    */
   changeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
-   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(cardId),by.company]);
-   if(!found) throw notFound();
-   await lockedBoard(db,by,found.board);
-   // Read once the board is locked, so a change that waited for another starts from what that one left.
-   const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-    where c.id=$1 and c.archived_at is null and l.archived_at is null`,[idOf(cardId)]);
-   if(!card) throw notFound();
-   // Its list moved to another board before the lock was taken.
-   if(card.board!==found.board) throw new Refused(409,'changed');
+   const card=await lockedCard(db,by,cardId);
+   const asked=['position','name','dates','complete'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
+   if(asked.length!==1||(body.list!==undefined&&asked[0]!=='position')||(body.due!==undefined&&asked[0]!=='complete')) throw new Refused(400,'oneChange');
+   const about=aboutCard(card);
    if(body.name!==undefined) {
-    if(body.list!==undefined||body.position!==undefined) throw new Refused(400,'oneChange');
     const name=nameOf(body.name,16384);
     if(name!==card.name) {
      await db.query('update plan_board.cards set name=$2 where id=$1',[card.id,name]);
-     await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.renamed',before:{name:card.name},after:{name}});
+     await recordActivity(db,by,{...about,kind:'card.renamed',before:{name:card.name},after:{name}});
     }
-    const [renamed]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
-    return renamed;
+    return cardRead(db,card.id);
+   }
+   if(body.dates!==undefined) {
+    await changeDates(db,by,card,body.dates);
+    return cardRead(db,card.id);
+   }
+   if(body.complete!==undefined) {
+    if(typeof body.complete!=='boolean') throw new Refused(400,'completeInvalid');
+    if(!card.due_at) throw new Refused(400,'dueMissing');
+    const seen=dateOf(body.due??'','dueInvalid');
+    if(body.complete===card.complete||seen?.getTime()!==card.due_at.getTime()) return cardRead(db,card.id);
+    if(body.complete&&card.repeat) {
+     const due=nextDue(card.due_at,card.repeat,card.repeat_zone);
+     const start=card.start_at?new Date(card.start_at.getTime()+due.getTime()-card.due_at.getTime()):null;
+     await db.query('update plan_board.cards set due_at=$2,start_at=$3 where id=$1',[card.id,due,start]);
+     await recordActivity(db,by,{...about,kind:'card.repeated',before:{start:iso(card.start_at),due:iso(card.due_at)},after:{start:iso(start),due:iso(due),repeat:card.repeat}});
+    } else {
+     await db.query('update plan_board.cards set complete=$2 where id=$1',[card.id,body.complete]);
+     await recordActivity(db,by,{...about,kind:'card.completed',before:{complete:card.complete},after:{complete:body.complete}});
+    }
+    return cardRead(db,card.id);
    }
    const position=positionOf(body.position);
    const target=body.list===undefined?card.list:typeof body.list==='string'?idOf(body.list):(()=>{ throw new Refused(400,'listInvalid'); })();
@@ -662,8 +846,115 @@ export function boardStore(url) {
     const change=await recordActivity(db,by,{board:card.board,list:target,card:card.id,kind:'card.moved',before:{list:card.list,position:card.position},after:{list:target,position}});
     spreadOut=await spreadAfter(db,change,'cards',target);
    }
-   const [moved]=await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]);
+   const moved=await cardRead(db,card.id);
    return spreadOut?{...moved,spreadOut}:moved;
+  }),
+
+  /**
+   * A person made a member of a Plan card (#1372): one of the people of the Company the board is in. Already a member,
+   * nothing is written.
+   * @param {Asker} by @param {string} cardId @param {{person?:unknown}} body
+   */
+  addCardMember:(by,cardId,body)=>inCompany(by.company,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
+   const person=body.person.toLowerCase();
+   // One who reads the board (#1370): a private board's cards are for its own people.
+   const [known]=await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,person]);
+   if(!known) throw new Refused(400,'personInvalid');
+   const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
+    on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
+   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});
+   return cardRead(db,card.id);
+  }),
+  /** A member taken off a Plan card. Not a member, nothing is written. @param {Asker} by @param {string} cardId @param {string} person */
+  removeCardMember:(by,cardId,person)=>inCompany(by.company,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
+   if(gone.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_removed',before:{person:gone[0].person_id}});
+   return cardRead(db,card.id);
+  }),
+
+  /** A label of the card's board put on a Plan card. Already on it, nothing is written. @param {Asker} by @param {string} cardId @param {{label?:unknown}} body */
+  addCardLabel:(by,cardId,body)=>inCompany(by.company,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(typeof body.label!=='string'||!uuid.test(body.label)) throw new Refused(400,'labelInvalid');
+   const [label]=await db.query(`select ${labelColumns} from plan_board.labels where id=$1 and board_id=$2`,[body.label.toLowerCase(),card.board]);
+   if(!label) throw new Refused(400,'labelInvalid');
+   const added=await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4)
+    on conflict do nothing returning label_id`,[by.company,card.board,card.id,label.id]);
+   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.label_added',after:{label:label.id,name:label.name,colour:label.colour}});
+   return cardRead(db,card.id);
+  }),
+  /** A label taken off a Plan card. Not on it, nothing is written. @param {Asker} by @param {string} cardId @param {string} labelId */
+  removeCardLabel:(by,cardId,labelId)=>inCompany(by.company,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   const [label]=await db.query(`select ${labelColumns} from plan_board.labels l join plan_board.card_labels x on x.label_id=l.id where x.card_id=$1 and l.id=$2`,[card.id,idOf(labelId)]);
+   if(label) {
+    await db.query('delete from plan_board.card_labels where card_id=$1 and label_id=$2',[card.id,label.id]);
+    await recordActivity(db,by,{...aboutCard(card),kind:'card.label_removed',before:{label:label.id,name:label.name,colour:label.colour}});
+   }
+   return cardRead(db,card.id);
+  }),
+
+  /** A new label of a board: one of the thirty colours and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
+  makeLabel:(by,boardId,body)=>inCompany(by.company,async db=>{
+   const board=await lockedBoard(db,by,boardId);
+   const name=labelName(body.name??''), colour=colourOf(body.colour);
+   const [label]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by) values ($1,$2,$3,$4,$5) returning ${labelColumns}`,[by.company,board,name,colour,by.person]);
+   await recordActivity(db,by,{board,kind:'label.created',after:{label:label.id,name,colour}});
+   return label;
+  }),
+  /** A label's name or colour changed, on every card it is on. @param {Asker} by @param {string} labelId @param {{name?:unknown,colour?:unknown}} body */
+  changeLabel:(by,labelId,body)=>inCompany(by.company,async db=>{
+   const label=await lockedLabel(db,by,labelId);
+   if(body.name===undefined&&body.colour===undefined) throw new Refused(400,'oneChange');
+   const name=body.name===undefined?label.name:labelName(body.name), colour=body.colour===undefined?label.colour:colourOf(body.colour);
+   if(name!==label.name||colour!==label.colour) {
+    await db.query('update plan_board.labels set name=$2,colour=$3 where id=$1',[label.id,name,colour]);
+    await recordActivity(db,by,{board:label.board,kind:'label.changed',before:{label:label.id,name:label.name,colour:label.colour},after:{label:label.id,name,colour}});
+   }
+   return {id:label.id,name,colour};
+  }),
+  /** A label deleted from its board and every card it was on. @param {Asker} by @param {string} labelId */
+  deleteLabel:(by,labelId)=>inCompany(by.company,async db=>{
+   const label=await lockedLabel(db,by,labelId);
+   await db.query('delete from plan_board.labels where id=$1',[label.id]);
+   await recordActivity(db,by,{board:label.board,kind:'label.deleted',before:{label:label.id,name:label.name,colour:label.colour}});
+   return {id:label.id};
+  }),
+
+  /**
+   * The reminders that came due (#1372), for each Company with boards, each in a transaction that names it: a card with
+   * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members. It reaches
+   * them as a notification once notifications come (#1377); until then it is recorded. A due date more than a day gone
+   * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
+   * to be done soon, and a day late it is noise. One Company that fails is written to the log and the next ones are
+   * still visited. @returns {Promise<number>} reminders recorded
+   */
+  async remind() {
+   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
+   let recorded=0;
+   for(const company of companies) {
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
+     select c.company_id,c.board_id,c.id,c.due_at,c.reminder,
+      coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')
+     from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+     where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
+      and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+    catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
+   }
+   return recorded;
+  },
+  /** A card's recorded reminders, newest first. @param {Asker} by @param {string} cardId */
+  reminders:(by,cardId)=>inCompany(by.company,async db=>{
+   const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
+   if(!card) throw notFound();
+   // Read by whoever reads the board (#1370).
+   await readBoard(db,by,card.board);
+   return (await db.query(`select r.due_at as "due",r.reminder,r.people,r.at from plan_board.reminders r
+    where r.card_id=$1 order by r.id desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
   }),
 
   /**
@@ -893,6 +1184,14 @@ export function boardStore(url) {
      // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
+     // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
+     await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[row.id]);
+     // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
+     // too; a board made later lists it again.
+     if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[row.id])).rowCount) {
+      await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[row.id]);
+     }
      await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
     }
     await client.query('commit');
