@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, heldSession, openTurn, openTurns, readCommands, runCommand, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -391,4 +391,39 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// "/" (#1490): the Conversation's commands and Skills in gtmworks's words, and one run, as the probe ran them (section 5).
+test('the commands and Skills of a Conversation are read from its session, a Skill added at once, before and after its session opens',async()=>{
+ fake.settings.skills.set(PROFILE,new Map([['launch-report','---\nname: launch-report\ndescription: Write the launch report\n---\n\nWrite it.\n']]));
+ const conversation=randomUUID();
+ // A Conversation not sent to yet is read on its Agent's profile.
+ const before=await readCommands(connection,{conversation});
+ assert.equal(before.state,'read');
+ assert.equal(before.catalogue.commands.length,98);
+ assert.deepEqual(before.catalogue.commands.find(command=>command.name==='/steer'),{name:'/steer',category:'Session',description:before.catalogue.commands.find(command=>command.name==='/steer').description});
+ assert.equal(before.catalogue.aliases['/snap'],'/snapshot');
+ assert.deepEqual(before.catalogue.skills,[{name:'/launch-report',description:'Write the launch report',usage:0}]);
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.skills.get(PROFILE).set('brand-voice-check','---\nname: brand-voice-check\ndescription: Check copy\n---\n');
+ const after=await readCommands(connection,{conversation});
+ assert.deepEqual(after.catalogue.skills.map(skill=>skill.name),['/launch-report','/brand-voice-check']);
+});
+
+test('a Skill run gives the message its Turn sends, a built-in its words, and the Engine\'s refusal its own words',async()=>{
+ fake.settings.skills.set(PROFILE,new Map([['launch-report','---\nname: launch-report\n---\n\nWrite it.\n']]));
+ const conversation=randomUUID();
+ assert.deepEqual(await runCommand({conversation,name:'/whoami',arg:''}),{state:'notOpen'});
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const skill=await runCommand({conversation,name:'/launch-report',arg:'for week 2',dispatch:true});
+ assert.equal(skill.state,'send');
+ assert.equal(skill.display,'/launch-report for week 2');
+ assert.ok(skill.message.includes('Write it.')&&skill.message.includes('for week 2'));
+ const sent=await sendTurn({conversation,text:skill.message});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ fake.settings.chat.outputs.set('history','Your conversation so far');
+ assert.deepEqual(await runCommand({conversation,name:'/history',arg:''}),{state:'output',output:'Your conversation so far'});
+ assert.equal((await runCommand({conversation,name:'/plan',arg:'a launch week'})).state,'send');
+ assert.deepEqual(await runCommand({conversation,name:'/queue',arg:'',dispatch:true}),{state:'refused',message:'usage: /queue <prompt>'});
 });

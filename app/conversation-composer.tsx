@@ -22,6 +22,7 @@ import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
+import { commandUses, countCommandUse } from '@/lib/command-notes';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -104,22 +105,53 @@ export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null
 // The Commands "/" offers (design-reference: CMDS), the same list the "+" menu names (#159; lib/composer-mentions.mjs
 // commandList): an Administrator's only, read from the composer's place (#1202).
 type Command={command:string,label:string,agent?:string};
+// The Engine's commands and the Agent's Skills a private Conversation's "/" offers (#1490): read from gtmworks each time
+// the list opens (`SlashSource`), already filtered by the person's Role, so a Skill added to the Agent is there with no
+// restart and nothing the person may not run reaches the page. Each name begins with "/".
+type SlashEntry={name:string,description:string};
+export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
+export type SlashSource={read:()=>Promise<SlashList|null>};
+// What a send answers beyond a refusal's key (#1490): a command the person's Role does not allow (`blocked`, the line
+// that says who can run it, the message back in the box with Send off until the command is taken out), or words the
+// Engine gave for the box (`fill`).
+export type SendAnswer=string|null|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
-export type Suggestion={kind:'agents'|'commands',insert:string,agent?:CallableAgent,command?:Command,named?:boolean};
+// `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
+export type Suggestion={kind:'agents'|'commands'|'used'|'skills',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string};
 // design-reference: mentionMenu. A Conversation's "@" offers the Agents the Member sees, "/" their Commands. Each name
 // and command is narrowed by what follows the token.
-function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{type:string,q:string}):Suggestion[] {
+// With the Engine's list (#1490; design-reference-conversation: 2-commands-skills-search): commands only at the start of
+// the message, so a later "/" offers Skills alone; each narrowed by the start of its code; the person's most used first
+// while nothing is typed after the "/".
+function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{type:string,q:string},engine?:{list:SlashList,atStart:boolean,uses:Record<string,number>}):Suggestion[] {
  const agents=token.type==='@'?callable.filter(agent=>agent.name.toLowerCase().includes(token.q)):[];
- const matches=token.type==='/'?commands.filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
+ const atStart=engine?engine.atStart:true;
+ const matches=token.type==='/'&&atStart?commands.filter(item=>item.command.slice(1).toLowerCase().startsWith(token.q)):[];
+ const starts=(entry:SlashEntry)=>entry.name.slice(1).toLowerCase().startsWith(token.q);
+ const own=new Set(commands.map(item=>item.command));
+ const engineCommands=token.type==='/'&&engine&&atStart?engine.list.commands.filter(entry=>!own.has(entry.name)&&starts(entry)).map(entry=>({...entry,skill:false})):[];
+ const skills=token.type==='/'&&engine?engine.list.skills.filter(starts).map(entry=>({...entry,skill:true})):[];
+ const uses=engine?.uses??{};
+ const used=token.type==='/'&&!token.q?[...engineCommands,...skills].filter(entry=>(uses[entry.name]??0)>0).sort((one,other)=>uses[other.name]-uses[one.name]).slice(0,3):[];
+ const entry=(kind:'used'|'commands'|'skills')=>(each:SlashEntry&{skill:boolean})=>({kind,insert:each.skill?'':`${each.name} `,entry:each,q:token.q});
  return [
   ...agents.map(agent=>({kind:'agents' as const,insert:`@${agent.name} `,agent,named:!!token.q&&[agent.name,agent.name.split(/\s/)[0]].some(name=>name.toLowerCase()===token.q)})),
+  ...used.map(entry('used')),
   ...matches.map(command=>({kind:'commands' as const,insert:`${command.command} `,command})),
+  ...engineCommands.filter(each=>!used.includes(each)).map(entry('commands')),
+  ...skills.filter(each=>!used.includes(each)).map(entry('skills')),
  ];
 }
-const sectionLabels={agents:'plusCallAgent',commands:'plusCommands'} as const;
+const sectionLabels={agents:'plusCallAgent',used:'slashMostUsed',commands:'plusCommands',skills:'slashSkills'} as const;
+// The letters typed after "/" marked at the start of the code (design-reference-conversation: hl).
+function marked(code:string,q:string) {
+ return q?<>{'/'}<mark className="hl">{code.slice(1,1+q.length)}</mark>{code.slice(1+q.length)}</>:code;
+}
 // design-reference: updatePop's listbox. A label starts each section; the marked entry carries aria-selected, since the
 // field keeps the keyboard and points at it with aria-activedescendant.
-function MentionPop({listId,label,items,index,pick}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void}) {
+// The "/" list of a private Conversation (`slash`, #1490) is the wider one, with the line when nothing starts with the
+// typed letters and the keys at its foot (design-reference-conversation: .menu.sugg, .menu__empty, .menu__foot).
+function MentionPop({listId,label,items,index,pick,slash}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string}}) {
  const {t}=useI18n();
  // Each Agent's state as the sidebar last read it (app/sidebar-live), else the one it was listed with.
  const stateOf=useAgentStates();
@@ -133,9 +165,15 @@ function MentionPop({listId,label,items,index,pick}:{listId:string,label:string,
    {item.agent&&<><PerkingFace agent={item.agent.id} state={status} named={!!item.named}/>
     <span className="menu__t"><bdi>{item.agent.name}</bdi>{(status||item.agent.speciality)&&<span className="menu__d">{status&&t(faceStateWords[status])}{status&&item.agent.speciality&&' · '}{item.agent.speciality&&<bdi>{item.agent.speciality}</bdi>}</span>}</span></>}
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
+   {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
+    <span className="menu__t"><span dir="auto">{item.entry.description||item.entry.name}</span></span><span className="menu__hint menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></>}
   </button>);
  });
- return <div className="menu" role="listbox" id={listId} aria-label={label}>{rows}</div>;
+ if(!slash) return <div className="menu" role="listbox" id={listId} aria-label={label}>{rows}</div>;
+ return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashLabel')}>
+  {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong><span>{t('slashNoneHint')}</span></div>}
+  <div className="menu__foot" aria-hidden="true"><span>{t('slashKeys')}</span></div>
+ </div>;
 }
 // design-reference-orb: perk. The Agent in the @ list perks up each time its name comes to be written after the @.
 function PerkingFace({agent,state,named}:{agent:string,state?:AgentFaceState,named:boolean}) {
@@ -159,7 +197,12 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,ref?:Ref<MessageBoxHandle>}) {
+// `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
+// person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
+// .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
+// that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
+// a command with an attachment is not sent: the line says so, with the press that takes the files off.
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,slash,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<SendAnswer>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
@@ -169,12 +212,21 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const commands=commandList({administrator:!!place?.owner});
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
+ // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
+ const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const slashReads=useRef(0);
+ const [chips,setChips]=useState<string[]>([]); const [blocked,setBlocked]=useState<{name:string,line:string}|null>(null);
+ const usesOf=()=>place?.person?commandUses(place.person):{};
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
  const field=useRef<HTMLTextAreaElement>(null);
  const box=useRef<HTMLDivElement>(null);
  // The reference's one picker (#file-input): opened from the menu, it appends to what is already chosen.
  const picker=useRef<HTMLInputElement>(null);
- const canSend=!!text.trim()||files.length>0;
+ // A refused command stays refused while the message still starts with it; a command (or a Skill) with an attachment is
+ // not sent at all (design-reference-conversation: the line inside the box).
+ const leading=(chips[0]??text.trim().split(/\s/)[0])||'';
+ const stillBlocked=!!blocked&&leading===blocked.name;
+ const clash=!!slash&&files.length>0&&!!slashList&&[...slashList.commands,...slashList.skills].some(entry=>entry.name===leading);
+ const canSend=(!!text.trim()||files.length>0||chips.length>0)&&!stillBlocked&&!clash;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
  // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
@@ -375,11 +427,23 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
- function updateList(value:string,at:number) {
+ function updateList(value:string,at:number,known=slashList) {
   const token=tokenAtCaret(value,at);
+  if(!token||token.type!=='/') slashRead.current=false;
   if(!token) { setList(null); return; }
-  const items=mentionSuggestions(callable,commands,token);
-  if(!items.length) { setList(null); return; }
+  // "/" in a private Conversation (#1490): its list is read again each time it opens, and drawn again as it lands.
+  if(token.type==='/'&&slash&&!slashRead.current) {
+   slashRead.current=true; const read=++slashReads.current;
+   void slash.read().then(fresh=>{
+    if(read!==slashReads.current||!fresh) return;
+    setSlashList(fresh);
+    const box=field.current; if(box&&slashRead.current) updateList(box.value,box.selectionStart??box.value.length,fresh);
+   });
+  }
+  const engine=token.type==='/'&&slash&&known?{list:known,atStart:!value.slice(0,token.start).trim()&&!chips.length,uses:usesOf()}:undefined;
+  const items=mentionSuggestions(callable,commands,token,engine);
+  // With the Engine's list, a "/" nothing matches keeps the list open with the line that says so; Enter then sends.
+  if(!items.length&&!engine) { setList(null); return; }
   setPlusOpen(false); setList({token,items,index:0});
  }
  // design-reference: pickPop. The chosen entry takes the token's place, one space after, and the list closes.
@@ -387,16 +451,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
   const next=insertToken(text,list.token,chosen.insert);
+  // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
+  if(chosen.entry?.skill) setChips([chosen.entry.name]);
   put(next.value,next.caret);
  }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
   if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
-  if(list) {
+  if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
    if(event.key==='ArrowUp') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index-1+current.items.length)%current.items.length}); return; }
    if(event.key==='Enter'||event.key==='Tab') { event.preventDefault(); pickEntry(list.index); return; }
    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
   }
+  if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); setList(null); return; }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
    event.preventDefault(); recall(event.key==='ArrowUp'); return;
@@ -433,7 +500,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
+  // The chosen Skill goes first, as the message's "/skill" (#1490).
+  const fromBox=said===text; const chip=fromBox?chips[0]:undefined;
+  if(chip) said=[chip,said.trim()].filter(Boolean).join(' ');
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
+  if(fromBox&&(stillBlocked||clash)) return;
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
@@ -445,8 +516,15 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const rest=after||heldAfter.current; heldAfter.current='';
   if(drawn) { setText(rest); setFiles([]); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
-  const failure=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
+  if(chip) setChips([]);
+  setBlocked(null);
+  const answered=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);
+  const failure=typeof answered==='string'?answered:null;
+  // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
+  if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
+  if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList&&[...slashList.commands,...slashList.skills].some(entry=>entry.name===name)) countCommandUse(place.person,name); }
+  if(answered&&typeof answered==='object'&&'fill' in answered) { heldAfter.current=''; setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
   if(failure) { setError(failure); refused.current={text:said,files:carried,key}; heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest,key); }
@@ -467,14 +545,22 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
     {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
    {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}
   </div>}
+  {/* A command the Role does not allow, or a command with an attachment (#1490; design-reference-conversation: the line
+     inside the box): why Send is off, and the one press that clears it. */}
+  {(stillBlocked||clash)&&<div className="composer__lines" role="status">{stillBlocked&&blocked?<p className="composer__ctx composer__ctx--block"><ShellIcon name="lock"/><span>{blocked.line}</span>
+    <button type="button" className="link-btn" onClick={()=>{ const rest=chips.length?text:text.replace(/^\s*\S+\s*/,''); setChips([]); setBlocked(null); put(rest,0); }}>{t('commandRemove',blocked.name)}</button></p>
+   :<p className="composer__ctx composer__ctx--block"><ShellIcon name="alert"/><span>{t('commandWithAttachment')}</span>
+    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); touched(); field.current?.focus(); }}>{t(files.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
+  {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
+   <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
-  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry}/>}
+  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
-   <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&!dictation.recording?`${listId}-${list.index}`:undefined}
+   <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
     onChange={typed} onSelect={event=>{ selected.current=event.currentTarget.selectionStart; }} onKeyDown={typeKeys} onFocus={()=>void loadEmojiTable()}/>
    {dictation.recording&&dictation.wave}
    {dictation.recording&&dictation.clock}

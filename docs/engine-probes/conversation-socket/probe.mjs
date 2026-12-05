@@ -4,6 +4,7 @@
 // Team chat's marking already open, with the key gtmworks already holds. It prints one line per answer, with nothing in it
 // that changes from one run to the next (no ids, no times), so two runs print the same lines.
 import {randomUUID} from 'node:crypto';
+import {writeFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,restartEngine,docker} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
 
@@ -302,6 +303,38 @@ await main(async()=>{
  answer('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
  const ranSkill=await approving.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  answer('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
+ // #1490: the whole catalogue of built-in commands, kept as commands.json beside this probe, which
+ // tests/engine-commands.test.mjs holds lib/engine-commands.mjs to. A plugin's and a profile's own quick commands are not
+ // built-ins, and a Skill is listed only in `pairs`, never in a category.
+ const builtIns=catalog.categories.filter(category=>!['Plugin commands','User commands'].includes(category.name))
+  .flatMap(category=>category.pairs.map(([name,description])=>({name,category:category.name,description})));
+ const builtInNames=new Set(builtIns.map(command=>command.name));
+ const snapshot={engine:engine.image,commands:builtIns,
+  aliases:Object.fromEntries(Object.entries(catalog.canon).filter(([alias,name])=>alias!==name.toLowerCase()&&builtInNames.has(name)).sort(([a],[b])=>a<b?-1:a>b?1:0)),
+  sub:Object.fromEntries(Object.entries(catalog.sub).filter(([name])=>builtInNames.has(name)).sort(([a],[b])=>a<b?-1:a>b?1:0))};
+ writeFileSync(new URL("./commands.json",import.meta.url),`${JSON.stringify(snapshot,null,1)}\n`);
+ const {commandRoles}=await import('../../../lib/engine-commands.mjs');
+ const noRole=builtIns.map(command=>command.name).filter(name=>!Object.hasOwn(commandRoles,name.toLowerCase()));
+ answer('5.6','the catalogue\'s built-in commands, kept in commands.json',`${builtIns.length} in ${new Set(builtIns.map(command=>command.category)).size} categories, ${Object.keys(snapshot.aliases).length} aliases; with no Role in lib/engine-commands.mjs: ${noRole.join(', ')||'none'}`);
+ const skillMarker=mark();
+ const dispatched=await approving.call('command.dispatch',{session_id:listed.session_id,name:skill,arg:`on this request ${skillMarker}`});
+ const directive=dispatched.result??{};
+ answer('5.7','command.dispatch {name: the Skill, arg} answers',dispatched.error?`error ${dispatched.error.code}: ${short(dispatched.error.message)}`
+  :`${Object.keys(directive).join(', ')}; type ${directive.type}; display ${short(directive.display)}; the message holds the Skill's words: ${String(directive.message).includes('Say that the Skill was read.')}, the request: ${String(directive.message).includes(skillMarker)}`);
+ const skillTurn=await turn(approving,listed.session_id,directive.message);
+ const skillAsked=await modelRequest(skillMarker);
+ answer('5.8','prompt.submit of that message runs a turn',`submit ${Object.keys(skillTurn.submitted).join(', ')}; reply ${short(skillTurn.complete.text)}; the model was asked with the Skill's words: ${skillAsked.users.some(text=>text.includes('Say that the Skill was read.'))}`);
+ const skillRows=await storedMessages(listed.stored_session_id);
+ const skillRow=skillRows.findLast(row=>row.role==='user');
+ answer('5.9','its stored message, as GET /api/sessions/<id>/messages gives it',`fields ${Object.keys(skillRow).sort().join(', ')}; content ${String(skillRow.content).includes('Say that the Skill was read.')?'the Skill\'s whole message':short(skillRow.content)}; starts ${short(String(skillRow.content).slice(0,60))}`);
+ const skillHistory=(await approving.must('session.history',{session_id:listed.session_id})).messages.findLast(row=>row.role==='user');
+ answer('5.10','the same message in session.history',`text ${String(skillHistory?.text).includes('Say that the Skill was read.')?'the Skill\'s whole message':short(skillHistory?.text)}`);
+ const dispatchedHelp=await approving.call('command.dispatch',{session_id:listed.session_id,name:'help',arg:''});
+ answer('5.11','command.dispatch of a built-in (/help) answers',dispatchedHelp.error?`error ${dispatchedHelp.error.code}: ${short(dispatchedHelp.error.message)}`:short(JSON.stringify(dispatchedHelp.result)));
+ const planned=await approving.call('slash.exec',{session_id:listed.session_id,command:'/plan a launch week'});
+ answer('5.12','slash.exec {command: /plan a launch week} answers',planned.error?`error ${planned.error.code}: ${short(planned.error.message)}`:`${Object.keys(planned.result).join(', ')}; type ${planned.result.type??'none'}`);
+ const whoami=await approving.call('slash.exec',{session_id:listed.session_id,command:'/whoami'});
+ answer('5.13','slash.exec {command: /whoami} answers',whoami.error?`error ${whoami.error.code}: ${short(whoami.error.message)}`:`${Object.keys(whoami.result).join(', ')}; ${short(whoami.result.output)}`);
 
  // --- 6. Read-outs ------------------------------------------------------------------------------------------------------
  say('--- 6. read-outs');

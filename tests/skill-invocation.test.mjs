@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { skillInvocationText } from '../lib/skill-invocation.mjs';
+
+// A Skill run from "/" (#1490) is stored by the Engine as the Skill's whole expanded message (the probe's line 5.9); its
+// socket's history and Hermes Desktop show the invocation the person typed instead (5.10, apps/shared/src/skill-scaffold.ts).
+// gtmworks reads the session through REST, so it projects the row the same way.
+const head=(name)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]`;
+
+test('a single Skill with its instruction is the invocation typed, and one with none is its name',()=>{
+ assert.equal(skillInvocationText(`${head('launch-report')}\n\n---\nname: launch-report\n---\nWrite it.\n\nThe user has provided the following instruction alongside the skill invocation: for\n March`),'/launch-report for March');
+ assert.equal(skillInvocationText(`${head('launch-report')}\n\nWrite it.`),'/launch-report');
+ // The Engine's runtime note after the instruction is not part of it.
+ assert.equal(skillInvocationText(`${head('x')}\n\nBody quoting The user has provided the following instruction alongside the skill invocation: not this\n\nThe user has provided the following instruction alongside the skill invocation: this one\n\n[Runtime note: the skill dir is /opt]`),'/x this one');
+});
+
+test('a bundle of Skills names its typed keys and its instruction',()=>{
+ const bundle='[IMPORTANT: The user has invoked the "/clean /work" skill bundle, loading 2 skills.]\nUser instruction: fix the leak\n\n[Loaded as part of the bundle: clean]';
+ assert.equal(skillInvocationText(bundle),'/clean /work fix the leak');
+});
+
+test('words that are not a Skill\'s message are none',()=>{
+ for(const text of ['hello','[IMPORTANT: something else]','[IMPORTANT: The user has invoked the "" skill']) assert.equal(skillInvocationText(text),null);
+});
+
+test('the probe\'s recorded row starts with the header this reads',()=>{
+ const probe=readFileSync('docs/engine-probes/conversation-socket.md','utf8');
+ assert.match(probe,/^5\.9 .*starts \[IMPORTANT: The user has invoked the "probe-socket-skill" sk/m);
+ assert.match(probe,/^5\.10 .*text \/probe-socket-skill on this request/m);
+});
