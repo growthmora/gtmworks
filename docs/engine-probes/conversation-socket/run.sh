@@ -15,11 +15,12 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 MANAGED=$(mktemp)
 trap 'rm -f "$MANAGED"' EXIT
-# The install's managed file, with the probe's plugin enabled and offered beside gtmworks's.
+# The install's managed file, with the probe's plugin enabled and offered beside gtmworks's, in every toolset list that
+# offers gtmworks's.
 sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connections, gtmworks, gtmprobe]/' \
     -e 's/^  enabled: \[gtmworks\]$/  enabled: [gtmworks, gtmprobe]/' \
     "$REPO/scripts/engine-managed.yml" > "$MANAGED"
-[ "$(grep -c 'connections, gtmworks, gtmprobe\]' "$MANAGED")" = 2 ] && grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
+[ "$(grep -c 'connections, gtmworks, gtmprobe\]' "$MANAGED")" = "$(grep -c 'connections, gtmworks\]' "$REPO/scripts/engine-managed.yml")" ] && grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
   || { echo "scripts/engine-managed.yml changed shape: the probe could not enable its plugin" >&2; exit 1; }
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro

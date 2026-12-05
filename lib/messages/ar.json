@@ -2143,5 +2143,6 @@
   "conversationsTokensTwo": "رمزين",
   "conversationsTokensFew": "{0} رموز",
   "conversationsTokensMany": "{0} رمز",
-  "conversationArchivedMark": "متأرشفة"
+  "conversationArchivedMark": "متأرشفة",
+  "conversationBranchFailed": "ماقدرناش نفرّع المحادثة. جرّب تاني."
 }

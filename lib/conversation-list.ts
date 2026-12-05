@@ -158,6 +158,17 @@ export async function sessionFor(db:Database,company:string,agent:string|null,se
  return kept?.sessions.get(session)??null;
 }
 
+/** Several sessions of one Agent as the lists' last good read holds them (#1491: which one each was branched from and
+ * when it started), read again as a list is when it is stale or lacks one, waiting no longer than a list does. Null when
+ * the Engine has never been read well for that Agent. */
+export async function listedSessions(db:Database,company:string,agent:string,sessions:string[]):Promise<Map<string,SessionListed>|null> {
+ const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company).catch(()=>null)]);
+ const profile=seen?.find(row=>row.agent===agent)?.profile;
+ if(!profile) return null;
+ const kept=await profileSessions(company,profile,engine?.on(profile)??null,sessions,Date.now());
+ return kept?new Map(sessions.flatMap(id=>{ const held=kept.sessions.get(id); return held?[[id,held] as const]:[]; })):null;
+}
+
 // Every row of the person's in the Company, read as them a page of 1,000 at a time (the API's own cap per read), so a
 // Conversation made long ago and used today is never left out before the lists sort by the Engine's activity. Null when
 // a page could not be read.

@@ -1,0 +1,84 @@
+'use client';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ShellIcon } from '@/components/shell-icon';
+import { useI18n } from '@/lib/i18n-client';
+import { toast } from '@/app/toast';
+import { useSidebarRefresh } from '@/app/sidebar-live';
+import { useConversationText } from '@/app/conversation-thread';
+import { clockOf, useZone } from '@/app/agent-made';
+import type { ConversationMessage } from '@/lib/conversations';
+import type { ConversationBranches } from '@/lib/conversation-branch';
+
+// Branch into a new Conversation (#1491; design-reference-conversation/6-acting-on-a-message.html: morePop, branchDlg,
+// doBranch, the branch note and .bnote). The Conversation's page reads where it parts from its person's other
+// Conversations on a request of its own after its messages (ADR 0030), and the thread draws the two lines from it.
+export type Branching={lines:ConversationBranches|null,ask:(reply:ConversationMessage)=>void};
+
+const empty:ConversationBranches={may:false,from:null,branches:[]};
+export function useConversationBranches(company:string,conversation:string) {
+ const [lines,setLines]=useState<ConversationBranches|null>(null);
+ const read=async()=>{
+  try {
+   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=branches`,{cache:'no-store'});
+   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return; }
+   const body=await response.json() as Partial<ConversationBranches>;
+   setLines({...empty,...body,may:body.may===true});
+  } catch { /* The last lines read stay. */ }
+ };
+ return {lines,read};
+}
+
+type Asked={reply:ConversationMessage,branch:string,count:number|null,files:string[]};
+// What the confirm says the new Conversation starts with: the messages drawn up to the reply (their number only when the
+// whole Conversation is drawn) and the files its Agent wrote in them.
+export function branchAsked(messages:readonly ConversationMessage[],reply:ConversationMessage,whole:boolean):Asked {
+ const upTo=messages.slice(0,messages.indexOf(reply)+1).filter(message=>(message.author==='person'||message.author==='agent')&&!message.kind&&message.body.trim());
+ const files=[...new Set(upTo.flatMap(message=>message.author==='agent'?(message.files??[]).flatMap(file=>file.name&&!('image' in file&&file.image)?[file.name]:[]):[]))];
+ return {reply,branch:crypto.randomUUID(),count:whole?upTo.length:null,files};
+}
+
+/** The confirm before a branch is made (design: branchDlg): what the new Conversation starts with, that this one stays
+ * as it is, and Branch, which has the keyboard first. Cancel, Escape or a press outside makes nothing. The same press
+ * asked again names the same branch, so it never makes a second one. */
+export function BranchConfirm({company,slug,conversation,asked,agent,close}:{company:string,slug:string,conversation:string,asked:Asked,agent:string,close:()=>void}) {
+ const {t,language}=useI18n(); const zone=useZone(); const {c:own}=useConversationText();
+ const router=useRouter(); const refreshList=useSidebarRefresh();
+ const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false);
+ const [busy,setBusy]=useState(false); const [failed,setFailed]=useState<string|null>(null);
+ const branchButton=useRef<HTMLButtonElement>(null);
+ // Branch has the keyboard first (design: focus = 'br-go'), once the dialog is open over the page.
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); branchButton.current?.focus(); },[]);
+ const at=clockOf(asked.reply.created_at,language,zone,'2-digit');
+ const go=async()=>{
+  setBusy(true); setFailed(null);
+  try {
+   const response=await fetch('/api/conversations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({company,intent:'branch',conversation,reply:asked.reply.id,branch:asked.branch})});
+   const body=await response.json().catch(()=>({})) as {state?:string,conversation?:string,error?:string};
+   if(!response.ok||body.state!=='branched'||body.conversation!==asked.branch) { setFailed(typeof body.error==='string'?body.error:'conversationBranchFailed'); setBusy(false); return; }
+  } catch { setFailed('conversationBranchFailed'); setBusy(false); return; }
+  toast(own('conversationBranched'),{icon:'branch',opensPage:true});
+  refreshList?.();
+  router.push(`/c/${slug}/conversations/${asked.branch}`);
+ };
+ return <dialog ref={box} className="gw dlg" aria-labelledby="branch-title" aria-describedby="branch-body"
+  onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
+  onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}
+  onCancel={event=>{ if(busy) event.preventDefault(); }}
+  onClose={close}>
+  <div className="dlg__h"><span className="tile" aria-hidden="true"><ShellIcon name="branch"/></span><h2 className="dlg__t" id="branch-title">{own('conversationBranchAsk')}</h2></div>
+   <div className="dlg__b" id="branch-body"><p>{own('conversationBranchBody',agent)}</p>
+    <ul className="dlg__list">
+     <li><ShellIcon name="chat"/><span>{asked.count===1?own('conversationBranchOneMessage',agent,at):asked.count===null?own('conversationBranchAllMessages',agent,at):own('conversationBranchMessages',asked.count,agent,at)}</span></li>
+     {asked.files.map(file=><li key={file}><ShellIcon name="file"/><span>{own('conversationBranchFile',file,agent)}</span></li>)}
+    </ul>
+    <p className="dlg__m">{own('conversationBranchStays')}</p>
+    {failed&&<p className="dlg__m" role="alert" data-outcome="failed">{t(failed)}</p>}
+   </div>
+   <div className="dlg__acts">
+    <button type="button" className="sbtn sbtn--quiet" disabled={busy} onClick={()=>box.current?.close()}>{own('conversationBranchCancel')}</button>
+    <button type="button" ref={branchButton} className="sbtn sbtn--primary" aria-busy={busy||undefined} disabled={busy} onClick={()=>void go()}>{own('conversationBranchGo')}</button>
+   </div>
+ </dialog>;
+}
+

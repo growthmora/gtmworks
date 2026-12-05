@@ -1,0 +1,115 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1491: from a reply in their own private Conversation on the Engine's socket, the person branches a new Conversation of
+// their own with the same Agent, which starts with the messages up to that reply (the Engine's session.branch, faked in
+// tests/fake-hermes-socket.mjs as the probe's section 10 read it). The original stays as it was; each draws where they
+// part (design-reference-conversation/6-acting-on-a-message.html). Every step waits on what the page shows, never a time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const agent=randomUUID();
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en' where id='${omar}'`);
+ query(`do $$ begin
+  update public.companies set conversation_socket=true where id='${company}';
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+
+const fresh=()=>{
+ const conversation=randomUUID();
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ return conversation;
+};
+const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+const replies=(page:Page)=>page.locator('.msg[data-author=agent]');
+
+test('a reply branches into a new Conversation of the person\'s own that ends at it, and the original stays as it was',async({page,browser})=>{
+ test.setTimeout(150000);
+ const original=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${original}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY First answer.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ await send(page,'REPLY Second answer.');
+ await expect(replies(page)).toHaveCount(2,{timeout:20000});
+ await send(page,'REPLY Third answer.');
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ const stored=String(list(`select hermes_session_id from public.conversations where id='${original}'`)[0].hermes_session_id);
+
+ // ⋯ under the second reply holds the one choice, with its line.
+ const second=replies(page).nth(1);
+ const more=second.getByRole('button',{name:/^More for Ads’s .+ reply$/});
+ await expect(more).toBeVisible({timeout:20000});
+ await more.click();
+ const choice=page.getByRole('menuitem',{name:/Branch into a new Conversation/});
+ await expect(choice).toContainText('Goes on from this reply, in a new Conversation');
+ await choice.click();
+ // The confirm says what the new Conversation starts with; Branch has the keyboard first, and Escape makes nothing.
+ const ask=page.getByRole('dialog',{name:'Branch into a new Conversation?'});
+ await expect(ask).toContainText('A new Conversation with Ads goes on from this reply. It starts with:');
+ await expect(ask).toContainText(/The 4 messages up to Ads’s .+ reply/);
+ await expect(ask).toContainText('This Conversation stays as it is.');
+ await expect(ask.getByRole('button',{name:'Branch',exact:true})).toBeFocused();
+ await page.keyboard.press('Escape');
+ await expect(ask).toBeHidden();
+ expect(list(`select count(*)::int as n from public.conversations where person_id='${omar}' and agent_id='${agent}'`)[0].n).toBe(1);
+ await more.click();
+ await page.getByRole('menuitem',{name:/Branch into a new Conversation/}).click();
+ await page.getByRole('dialog',{name:'Branch into a new Conversation?'}).getByRole('button',{name:'Branch',exact:true}).click();
+
+ // The new Conversation opens at once, with the note at the top, its messages up to the reply and the line after it.
+ await expect(page).not.toHaveURL(new RegExp(original),{timeout:20000});
+ const branch=new URL(page.url()).pathname.split('/').at(-1)!;
+ await expect(page.locator('.toast')).toContainText('Branched. This is the new Conversation');
+ await expect(replies(page)).toHaveCount(2,{timeout:20000});
+ await expect(replies(page).nth(1)).toContainText('Second answer.');
+ await expect(page.getByText('Third answer.')).toHaveCount(0);
+ const note=page.locator('li[data-kind=branched]');
+ await expect(note).toContainText(/Branched from .+ · at Ads’s .+ reply/,{timeout:20000});
+ // It is the person's own, with the same Agent, on a session of its own, and it shows in their list.
+ const [row]=list(`select person_id,agent_id,agent_name,hermes_session_id from public.conversations where id='${branch}'`);
+ expect(row).toMatchObject({person_id:omar,agent_id:agent,agent_name:'Ads'});
+ expect(row.hermes_session_id).not.toBe(stored);
+ await expect(page.locator(`a[href="/c/rs-learning/conversations/${branch}"]`).first()).toBeVisible({timeout:20000});
+ // A message sent there is the branch's alone.
+ await send(page,'REPLY In the branch.');
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ await expect(replies(page).nth(2)).toContainText('In the branch.');
+
+ // Another Member cannot branch the person's Conversation.
+ const other=await browser.newPage();
+ await signIn(other,'reviewer@example.com','/c/rs-learning');
+ const refused=await other.request.post('/api/conversations',{data:{company,intent:'branch',conversation:original,reply:0,branch:randomUUID()}});
+ expect(refused.status()).toBe(404);
+ await other.close();
+
+ // Back in the original: all three replies, nothing from the branch, and the quiet line under the reply it came from.
+ await note.getByRole('link',{name:'Open the original'}).click();
+ await expect(page).toHaveURL(new RegExp(original),{timeout:20000});
+ await expect(replies(page)).toHaveCount(3,{timeout:20000});
+ await expect(page.getByText('In the branch.')).toHaveCount(0);
+ const made=replies(page).nth(1).locator('.bnote');
+ await expect(made).toContainText('A branch was made from this reply',{timeout:20000});
+ await expect(replies(page).nth(0).locator('.bnote')).toHaveCount(0);
+ await expect(replies(page).nth(2).locator('.bnote')).toHaveCount(0);
+ await made.getByRole('link',{name:'Open the branch'}).click();
+ await expect(page).toHaveURL(new RegExp(branch),{timeout:20000});
+});

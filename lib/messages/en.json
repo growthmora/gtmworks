@@ -2143,5 +2143,6 @@
   "conversationsTokensTwo": "Two tokens",
   "conversationsTokensFew": "{0} tokens",
   "conversationsTokensMany": "{0} tokens",
-  "conversationArchivedMark": "Archived"
+  "conversationArchivedMark": "Archived",
+  "conversationBranchFailed": "Couldn’t branch this Conversation. Try again."
 }
