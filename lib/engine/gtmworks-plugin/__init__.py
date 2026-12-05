@@ -27,8 +27,9 @@ they refuse with a reason the Agent can say. Each act a team tool carried out is
 reads it through the same route and writes the Activity log entry with the Administrator's name.
 
 Hermes's own ``connections`` tool (#1133) is on for every Agent, and is gtmworks's in two ways: a ``pre_tool_call`` hook
-refuses it in a session no Administrator asked in, with the Apps screen's own words, and a ``post_tool_call`` hook keeps
-the port of each sign-in it left waiting, so the person's way back finishes it (connections.py).
+refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in of an App on the Apps screen in a
+session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
+sign-in it left waiting, so the person's way back finishes it (connections.py).
 
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
@@ -65,7 +66,8 @@ INSTRUCTIONS_LIMIT = 20000
 MAIN_PROFILE = re.compile(r"^co-[0-9a-f]{32}$")
 # The rules every Agent keeps, as one section of the system prompt every session gets (#1056): publishing and spending
 # (#711, ADR 0020), doing the work in the conversation with a Card only when a person asks or a Card needs more Cards
-# (#1128), and connecting an App only for an Administrator, only one already on the Apps screen (#1133). No profile's own
+# (#1128), and connecting an App only for an Administrator, only one already on the Apps screen, never a hosted connector
+# (#1133, #1361). No profile's own
 # settings or instructions remove them.
 RULE_SECTION = "gtmworks-rule"
 RULE = ("## Publishing and spending\n"
@@ -77,7 +79,9 @@ RULE = ("## Publishing and spending\n"
         "\n\n## Connecting an app\n"
         "Start an App's connection only for an App already on your Apps screen, with manage_connections action "
         "\"authorize\" and \"mcp\": true, and only when an Administrator is in this conversation. Only an Administrator "
-        "connects apps. For any other App, ask an Administrator to add it on the Apps screen.")
+        "connects apps, and only on the Apps screen. Never use a hosted connector: no name without \"mcp\": true, and no "
+        "action but \"authorize\" (not \"status\", \"connect\" or \"reconnect\"). For any other App, ask an Administrator "
+        "to add it on the Apps screen.")
 HANDLED_TOOL = connections.TOOL
 
 # The main Agent's team tools, named in a section of its own prompt so it finds them whatever its instructions say
@@ -900,12 +904,20 @@ def _turn_ended(**kwargs) -> None:
 
 
 def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
-    """Hermes's connections tool starts a sign-in only where an Administrator asked for it (#1133): in a session marked as
-    an Owner's, the way the make tool is allowed (marks.read). Anywhere else — a Team chat, a Routine or a board worker,
-    where no one person can finish the sign-in, and a Member who is not an Administrator — it is refused with the words
-    the Apps screen uses, so the Agent says why plainly. Reading what is connected needs no mark."""
-    if tool_name != HANDLED_TOOL or not connections.starting(args):
+    """Hermes's connections tool starts nothing on the Nous portal, whoever asks (#1361): a hosted connector, or an App not
+    on the Agent's Apps screen, is refused by what the call asks for (connections.refusal). The sign-in of an App on the
+    screen starts only where an Administrator asked for it (#1133): in a session marked as an Owner's, the way the make
+    tool is allowed (marks.read). Anywhere else — a Team chat, a Routine or a board worker, where no one person can finish
+    the sign-in, and a Member who is not an Administrator — it is refused with the words the Apps screen uses, so the
+    Agent says why plainly."""
+    if tool_name != HANDLED_TOOL:
         return None
+    try:
+        refused = connections.refusal(args, _home())
+    except Exception:  # noqa: BLE001 - a call that cannot be read is refused: the Engine goes on after a hook's fault
+        refused = connections.NOT_HERE
+    if refused:
+        return {"action": "block", "message": refused}
     try:
         if marks.allows(marks.read(str(session_id or "")), "connections"):
             return None

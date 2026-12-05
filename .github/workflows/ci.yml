@@ -812,10 +812,10 @@ jobs:
   # the first install and its repeat; Companies and their Engines; Agents on their Engines; an Agent's work in its
   # Company's sandbox (`./ci.sh install agents-sandbox`, split from the agents area by #553); backup and restore; every
   # Company's Engine backed up and restored (`./ci.sh install backup-engines`, split from the backup area by #553); the
-  # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
+  # public address behind a proxy; the update between releases (`./ci.sh install update`); the previous release's own archive restored (`./ci.sh install previous-archive`, split from the update area by #389); the latest published release, read from the releases list, updated to this one (`./ci.sh install release-update`, #483); an install the release before the work sandbox made, with two Companies, updated to this one (`./ci.sh install sandbox-update`, #397), and its updates that fail (`./ci.sh install sandbox-update-failed`, split from it by #1446); the staged removal of Agent levels (`./ci.sh install staged-update`) and its updates that fail (`./ci.sh install staged-update-failed`, split from it by #1446); the measured sizes and the default sandbox limits a render finishes within (`./ci.sh install sizes`, #400); a release that pins another Engine image (`./ci.sh install engines-update`); the one-line install; and Update now's updater (#443). A fault in one area cannot
   # hide or cause another's: fail-fast is off, so one red area leaves the others running to their end, and the job's name
-  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, nothing
-  # else (#407–#409).
+  # is the area that failed. An area adds its name to `matrix.area` and a case to scripts/ci-install-check.sh, and one
+  # that updates from a fixed release its name to area_release_commit and the checkout's fetch-depth too (#407–#409, #1446).
   # Every entry loads the one app image the `image` job built (#403), under the tag a source install's compose file names,
   # and the installer skips its build because the image is already there (GTMWORKS_IMAGE_PREBUILT, tests only). The
   # isolated machine and that image are one composite action (.github/actions/install-machine, #411) the measurement also
@@ -831,7 +831,7 @@ jobs:
       # Every area runs to its end, so one red area still shows the others' faults (#406).
       fail-fast: false
       matrix:
-        area: [first-install, companies, agents, agents-sandbox, backup, backup-engines, proxy, rollback, update, previous-archive, release-update, sandbox-update, staged-update, sandbox-rollback, sizes, engines-update, one-line, updater]
+        area: [first-install, companies, agents, agents-sandbox, backup, backup-engines, proxy, rollback, update, previous-archive, release-update, sandbox-update, sandbox-update-failed, staged-update, staged-update-failed, sandbox-rollback, sizes, engines-update, one-line, updater]
     # 10.0 min measured for its slowest area, updater, on run 44967491326, once #553 split agents and backup in two (from
     # 11.3 min for backup, run 44897434186).
     permissions:
@@ -840,26 +840,45 @@ jobs:
       - uses: actions/checkout@v4
         with:
           # Only the update and previous-archive areas install the last release before the Engines, a fixed commit
-          # (#378, C1), and the sandbox-update area the last release before the work sandbox, another fixed commit (#397).
-          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'staged-update') && '0' || '1' }}
-      # The isolated Docker machine and the image the run built once, as one action the measurement also uses (#403,
-      # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
-      # after a failure, on a runner that is reused.
+          # (#378, C1), and the sandbox-update and staged-update areas and their -failed halves the last release before the
+          # work sandbox, another fixed commit (#397).
+          fetch-depth: ${{ (matrix.area == 'update' || matrix.area == 'previous-archive' || matrix.area == 'sandbox-update' || matrix.area == 'sandbox-update-failed' || matrix.area == 'staged-update' || matrix.area == 'staged-update-failed') && '0' || '1' }}
       # The fixed commit of main the area updates from, if any (area_release_commit, scripts/ci-install-lib.sh), and that
       # commit's image kept in the Actions cache under it (#423): the image of a fixed commit is the same on every run, so
-      # the area loads it instead of spending about three minutes building it again; on a miss it builds and saves it.
+      # the area loads it instead of spending about three minutes building it again.
       - name: the fixed release this area updates from
         id: release
         run: bash -c '. scripts/ci-install-lib.sh; printf "commit=%s\n" "$(area_release_commit "${{ matrix.area }}")"' >> "$GITHUB_OUTPUT"
+      # Only read here, never saved by this step: a pull request's or a queue group's entry is readable by that ref alone,
+      # so their copies only filled the cache past its limit and pushed main's out, and every later run missed (#1446).
       - name: the fixed release image
+        id: release-cache
         if: ${{ steps.release.outputs.commit != '' }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/release-images
           key: install-release-image-${{ steps.release.outputs.commit }}
+      # The isolated Docker machine and the image the run built once, as one action the measurement also uses (#403,
+      # #411): the area of scripts/ci-install-check.sh the matrix names runs on it, and the last step removes it, also
+      # after a failure, on a runner that is reused.
       - uses: ./.github/actions/install-machine
         with:
           sandbox-key: ${{ needs.image.outputs.sandbox-key }}
+      # On a miss the fixed release's image is built in a step of its own, before the proof, and a run on main keeps it at
+      # once (#1446): every pull request and queue group reads main's entry, and a proof that fails or is cut off at the
+      # job's limit can no longer lose the build, as the cache's post step it once waited for never ran then.
+      - name: build the fixed release image
+        if: ${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' }}
+        env:
+          DOCKER_HOST: tcp://127.0.0.1:2375
+          GTMWORKS_RELEASE_IMAGES: ${{ runner.temp }}/release-images
+        run: bash -c '. scripts/ci-install-lib.sh; keep_release_image "${{ matrix.area }}"'
+      - name: keep the fixed release image
+        if: ${{ steps.release.outputs.commit != '' && steps.release-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/release-images
+          key: install-release-image-${{ steps.release.outputs.commit }}
       # Only the browser check of the sign-in rate limit, in the proxy area, uses these, inside the Playwright image; the
       # install itself is Docker only. No install scripts: the image already has the browsers.
       - uses: actions/setup-node@v4

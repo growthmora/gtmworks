@@ -7,6 +7,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { unseenEntries, type WhatsNewEntry } from '@/lib/updates.mjs';
 import { CopyCommand } from './settings-backup-copy';
 import InstallUpdate from './install-update';
+import { counted } from '@/lib/i18n.mjs';
 
 type Entry=WhatsNewEntry;
 type Update={version:string,date:string,entries:Entry[]};
@@ -27,7 +28,7 @@ function Lines({entries,limit=shownLines}:{entries:Entry[],limit?:number}) {
  return <ul className="upd-lines">
   {entries.slice(0,limit).map(item=><li key={item.issue}><b>{item[language].title}</b> {item[language].body}</li>)}
   {!entries.length&&<li>{t('updateReadyFixes')}</li>}
-  {rest>0&&<li className="upd-more">{rest===1?t('updateReadyMoreOne'):t('updateReadyMore',rest)}</li>}
+  {rest>0&&<li className="upd-more">{t(...counted('updateReadyMore',rest))}</li>}
  </ul>;
 }
 
