@@ -2169,6 +2169,10 @@ if ! grep -Fxq 20270509000000_good_morning_routine.sql <<< "$applied"; then
     -d '{"name":"Good morning","prompt":"[gtmworks: good morning]\nWrite the morning summary for the team: what is waiting on people today and what ran overnight.","schedule":"30 8 * * *","deliver":"local","timezone":"Africa/Cairo"}' \
     "$engine_management/api/cron/jobs?profile=$profile" > /dev/null || fail "stage the Good morning job of $stable"
 fi
+# #1483: the Company's profile holds "Asks first" from before it, both write approvals on, and a held note waits in its
+# pending/ folder. After the update both gates are off and the note is left byte for byte.
+engine_learning_step() { docker exec -i -u hermes -e HERMES_HOME="/opt/data/profiles/$profile" "$1" /opt/hermes/.venv/bin/python - "${@:2}" < "$root/scripts/check-install-learning.py"; }
+held_sha=$(engine_learning_step "$engine_before" stage) || fail "stage \"Asks first\" and a held note in the Company profile on $stable"
 # The update to this release, as a stable install takes it: this release's two files in place of the old ones, then update.
 cp "$root/release-first/docker-compose.install.yml" "$root/release-first/install.sh" . || fail 'this release files in place'
 gateway_before=$(gateway_starts_count "$engine_before") || fail "the previous Engine's gateway starts are read before the update"
@@ -2214,6 +2218,7 @@ gateway_after=$(gateway_starts_count "$(first_engine_id)") || fail "the updated 
 plugin_gateway_no_restart "$gateway_before" "$gateway_after" "$(backed_up_before_drop stable-update.log)" || fail "gtmworks restarts no gateway after the update"
 EXPECTED_SOUL_B64="$staged_soul_b64" engine_node "$(first_engine_key)" - < "$root/scripts/check-install-update-first-start.mjs" \
   || fail "the update's first start takes out the old plugin copy, the line enabling it and the section, and keeps the person's instructions byte for byte"
+engine_learning_step "$(first_engine_id)" verify "$held_sha" || fail "after the update from $stable every Agent learns by itself and the held note is untouched"
 # The Engine the update brought up has gtmworks's theme as its dashboard's default (#872), read before the Good morning
 # check points the main Agent's profile at the fake model. Moved here from the update area (#1349).
 [[ $(dashboard_theme "$(first_engine_key)") == gtmworks ]] || fail "the Engine the update from $stable brought up shows gtmworks's theme by default"

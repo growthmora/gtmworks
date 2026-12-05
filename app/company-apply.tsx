@@ -6,8 +6,8 @@ import { toast } from './toast';
 import { holdSaved, savedAt, send, useSavedEach } from './settings-saved';
 import { ArchiveConfirm } from './archive-confirm';
 
-// A Company-wide setting is applied, not stored (spec #935; GLOSSARY: Fallback model, Default model, Learning mode): the Company
-// section of the Fallback model (#937), the default model and the learning mode (#938). Each Agent's profile holds its own
+// A Company-wide setting is applied, not stored (spec #935; GLOSSARY: Fallback model, Default model): the Company
+// section of the Fallback model (#937) and the default model (#938). Each Agent's profile holds its own
 // value, read from the Engine; the section says whether they all hold one, or how many hold another. An Administrator
 // picks a value and presses "Apply to every agent": when some Agent holds another value, or was not read, a confirmation
 // names them and says they will be written over. After the apply, each Agent that was not written is named, and

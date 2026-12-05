@@ -1,44 +1,34 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import { personConversations, type PersonConversation } from './conversation-list';
-import { searchFold } from './arabic-search.mjs';
+import { conversationViewPage, type ConversationChoices, type ConversationShow, type ConversationStatus, type ConversationView, type ConversationViewCursor } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
 
-// All conversations (#673): the reader's own Conversations, newest activity first. Channels were switched off (#923,
-// spec #921): their rows stay in the database, unread. `tab` is which list: `current`, or `archived` (#674).
-export type ConversationTab='current'|'archived';
-export type ListedChat={id:string,title:string,line:string,at:string,face:{id:string,name:string}};
-export type ConversationCursor={at:string,id:string};
-export type ConversationPage={items:ListedChat[],next:ConversationCursor|null};
+// All conversations (#673): the reader's own Conversations. Channels were switched off (#923, spec #921): their rows stay
+// in the database, unread. `tab` is which list: `current`, `archived` (#674), or `both` (#1495).
+// Filtered by Status and Agent, searched by title, and ordered by last activity, start or tokens used (#1495,
+// lib/conversation-filter.mjs), fifty at a time.
+export type ConversationTab=ConversationShow;
+export type ListedChat={id:string,title:string,line:string,at:string,created:string,tokens:number|null,status:ConversationStatus,archived:boolean,face:{id:string,name:string}};
+export type ConversationCursor=ConversationViewCursor;
+export type ConversationAsked=Partial<Omit<ConversationChoices,'show'>>;
+export type ConversationPage=Omit<ConversationView<ListedChat>,'items'>&{items:ListedChat[],next:ConversationCursor|null};
 export type ConversationCounts={current:number,archived:number};
 const conversationPageSize=50;
 
 const oneLine=(text:string|null|undefined)=>(text||'').replace(/\s+/g,' ').trim();
-const listedOf=(chat:PersonConversation):ListedChat=>({id:chat.id,title:chat.title,line:oneLine(chat.line),at:chat.at,face:{id:chat.agent,name:chat.agentName}});
-const newestFirst=(a:ConversationCursor,b:ConversationCursor)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id);
+const listedOf=(chat:PersonConversation)=>({id:chat.id,title:chat.title,line:oneLine(chat.line),at:chat.at,created:chat.created,tokens:chat.tokens,
+ status:chat.status,archived:chat.archived,agent:chat.agent,agentName:chat.agentName});
 
-// The whole of one list: the person's Conversations from their rows and their sessions in the Engine
-// (lib/conversation-list.ts), narrowed by a search of titles and previews in the reader's own folding
-// (lib/arabic-search.mjs). Null when they could not be read.
-async function listOf(db:Database,company:string,tab:ConversationTab,q:string,t:Translate,language:string):Promise<ListedChat[]|null> {
- const archived=tab==='archived';
- const conversations=await personConversations(db,company,t,language).catch(()=>null);
+// One page of fifty of the list the choices show, the next after `after`, with the counts its panel gives. A failed read
+// is null. Whether a held Run waits on its person is read behind it (lib/conversation-list.ts), never waited for.
+export async function conversationPage(db:Database,company:string,{tab='current',after=null,...asked}:ConversationAsked&{tab?:ConversationTab,after?:ConversationCursor|null},t:Translate,language:string):Promise<ConversationPage|null> {
+ const conversations=await personConversations(db,company,t,language,{waits:true}).catch(()=>null);
  if(!conversations) return null;
- const wanted=searchFold(q);
- const found=(chat:ListedChat)=>!wanted||searchFold(chat.title).includes(wanted)||searchFold(chat.line).includes(wanted);
- return conversations.filter(chat=>chat.archived===archived).map(listedOf).filter(found).sort(newestFirst);
-}
-
-// One page of fifty, the next after `after`. A failed read is null.
-export async function conversationPage(db:Database,company:string,{tab='current',q='',after=null}:{tab?:ConversationTab,q?:string,after?:ConversationCursor|null},t:Translate,language:string):Promise<ConversationPage|null> {
- const list=await listOf(db,company,tab,q,t,language);
- if(!list) return null;
- const from=after?list.findIndex(chat=>newestFirst(chat,after)>0):0;
- const rest=from<0?[]:list.slice(from);
- const items=rest.slice(0,conversationPageSize); const last=items.at(-1);
- return {items,next:rest.length>conversationPageSize&&last?{at:last.at,id:last.id}:null};
+ const {items,...view}=conversationViewPage(conversations.map(listedOf),{...asked,show:tab},after,conversationPageSize);
+ return {...view,items:items.map(({agent,agentName,...chat})=>({...chat,face:{id:agent,name:agentName}}))};
 }
 
 // The two lists' counts, or null when they could not be read: the toolbar then shows none rather than a zero.

@@ -2,6 +2,7 @@ import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { hydrated } from './hydrated';
 import { i18n } from '../lib/i18n.mjs';
 
 // #1211, on the app: an Administrator opens an Agent's Advanced settings and reads every setting the Engine publishes for
@@ -241,13 +242,22 @@ test('a refused family and a held key asked for directly are refused by the rout
 });
 
 test('a setting with a control elsewhere still changes from its own screen, and the change shows on the tab', async({page})=>{
- startWith({memory:{memory_enabled:false,write_approval:false},skills:{write_approval:false}});
- await signIn(page,'omar@example.com','/c/rs-learning/settings?section=learning');
- await page.locator(`#ln-${writer}-ask`).click({timeout:30000});
- await expect(page.locator(`#ln-${writer}-ask`)).toHaveAttribute('aria-checked','true');
- await expect.poll(()=>writerConfig().memory?.write_approval).toBe(true);
+ // The sub-agents' limit is drawn on the Models screen (#1055); the learning mode was this case's example until every
+ // Agent learned by itself (#1483), and its two write approvals now read as held on the tab.
+ startWith({delegation:{max_concurrent_children:3}});
+ fake.settings.configSchema={...editable,fields:{...editable.fields,'delegation.max_concurrent_children':{type:'number',description:'Delegation → Max Concurrent Children',category:'delegation'}}};
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=models');
+ const limit=page.locator(`#mdl-sub-${writer}-max_concurrent_children`);
+ await expect(limit).toHaveValue('3',{timeout:30000});
+ await hydrated(limit);
+ // It waits under the Agent's sub-agent Advanced, closed until opened (#614).
+ await page.locator(`#mdl-sub-${writer}-advanced`).getByText('Advanced',{exact:true}).click();
+ await expect(limit).toBeVisible();
+ await limit.fill('4');
+ await limit.blur();
+ await expect.poll(()=>writerConfig().delegation?.max_concurrent_children).toBe(4);
  await page.goto(advanced);
- await expect(row(page,'memory.write_approval').getByRole('switch')).toHaveAttribute('aria-checked','true',{timeout:30000});
+ await expect(row(page,'delegation.max_concurrent_children').locator('input')).toHaveValue('4',{timeout:30000});
 });
 
 // #1213 (ADR 0036 item 8): once a change is kept, the row offers to apply that value to every Agent of the Company: one
