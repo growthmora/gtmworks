@@ -2,7 +2,7 @@
 // private bucket, at most 10 MiB; a file sent is listed before it is stored, and the worker deletes what is listed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, storeFile } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, storeFile, uploadStored } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -72,18 +72,40 @@ test('a file is read and deleted only in its Company\'s folder, by ids alone', a
 });
 
 /**
- * A fake of the server's database client for public.plan_board_file_drops: its rows, every call made of it, and the
- * worker's take (plan_board_files_to_drop), which hands over every row it is given as due.
+ * A fake of the server's database client for public.plan_board_file_drops: its rows, every call made of it, the
+ * worker's take (plan_board_files_to_drop), which takes every row `due` says is, and the gate's check after a write
+ * (plan_board_file_stored), as the migration has them.
  */
-function fakeDrops(rows=/** @type {{company_id:string,file:string,upload?:boolean}[]} */([]),{failInsert=false,due=/** @type {(row:any)=>boolean} */(()=>true)}={}) {
+function fakeDrops(rows=/** @type {{company_id:string,file:string,upload?:boolean,taken_at?:string|null}[]} */([]),{failInsert=false,due=/** @type {(row:any)=>boolean} */(()=>true)}={}) {
  /** @type {string[]} */
  const calls=[];
+ const remove=(/** @type {string} */ company,/** @type {string[]} */ files,/** @type {boolean} */ takenOnly)=>{
+  calls.push('delete');
+  for(let index=rows.length-1;index>=0;index--) {
+   const row=rows[index];
+   if(row.company_id===company&&files.includes(row.file)&&(!takenOnly||row.taken_at)) rows.splice(index,1);
+  }
+  return {error:null};
+ };
  const table={
   insert:async(/** @type {any} */ row)=>{ calls.push('insert'); if(failInsert) return {error:{message:'down'}}; rows.push(row); return {error:null}; },
-  delete:()=>({eq:(/** @type {string} */ _c,/** @type {string} */ company)=>({in:async(/** @type {string} */ _f,/** @type {string[]} */ files)=>{ calls.push('delete'); for(let index=rows.length-1;index>=0;index--) if(rows[index].company_id===company&&files.includes(rows[index].file)) rows.splice(index,1); return {error:null}; }})}),
+  delete:()=>({eq:(/** @type {string} */ _c,/** @type {string} */ company)=>({in:(/** @type {string} */ _f,/** @type {string[]} */ files)=>({
+   then:(/** @type {(value:any)=>void} */ done)=>done(remove(company,files,false)),
+   not:async()=>remove(company,files,true)})})}),
  };
  return {rows,calls,db:{from:(/** @type {string} */ name)=>{ assert.equal(name,'plan_board_file_drops'); return table; },
-  rpc:async(/** @type {string} */ name)=>{ calls.push(name); return {data:rows.filter(due).map(row=>({company_id:row.company_id,file:row.file})),error:null}; }}};
+  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+   calls.push(name);
+   if(name==='plan_board_file_stored') {
+    const row=rows.find(one=>one.company_id===args.company&&one.file===args.stored);
+    if(row?.upload&&!row.taken_at) return {data:true,error:null};
+    if(row) Object.assign(row,{upload:false,taken_at:null}); else rows.push({company_id:args.company,file:args.stored,upload:false,taken_at:null});
+    return {data:false,error:null};
+   }
+   const taken=rows.filter(due);
+   for(const row of taken) row.taken_at??='now';
+   return {data:taken.map(row=>({company_id:row.company_id,file:row.file})),error:null};
+  }}};
 }
 const one='0b0a0000-0000-4000-8000-000000000001', two='0b0a0000-0000-4000-8000-000000000002';
 
@@ -146,8 +168,44 @@ test('a delete the storage refuses keeps its row for the next pass, and holds up
  const drops=fakeDrops([{company_id:company,file:one},{company_id:other,file:two}]);
  const {fetching}=fakeStorage((_url,init)=>JSON.parse(String(init.body)).prefixes[0].startsWith(company)?new Response('no',{status:500}):new Response('[]'));
  await assert.rejects(dropForgottenFiles(drops.db,{storage,fetching}),/failed/);
- assert.deepEqual(drops.rows,[{company_id:company,file:one}]);
+ assert.deepEqual(drops.rows.map(row=>row.file),[one]);
  // Taken again on the next pass, it goes.
  assert.equal(await dropForgottenFiles(drops.db,{storage,fetching:fakeStorage().fetching}),1);
  assert.deepEqual(drops.rows,[]);
+});
+
+test('an upload the worker took while the gate was held up after listing it is listed again once written, and outlives the worker\'s pass that took it', async () => {
+ const drops=fakeDrops();
+ /** @type {string} */
+ let id='';
+ // The gate lists the upload, then is held up past ten minutes: the worker takes it and deletes a file not yet written.
+ let release=()=>{};
+ const held=new Promise(resolve=>{ release=()=>resolve(undefined); });
+ let deletes=0;
+ const {fetching}=fakeStorage((_url,init)=>{ if(init.method==='DELETE') deletes++; return new Response('{}'); });
+ const storing=storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,listing:async()=>{
+  id=/** @type {string} */(await listUpload(company,{db:drops.db}));
+  await held;
+  return id;
+ }});
+ await new Promise(resolve=>setTimeout(resolve,5));
+ // A worker's pass takes the upload, ten minutes old, and deletes its file, not yet written; it has not yet taken the
+ // row off the list.
+ drops.rows[0].taken_at='then';
+ // The gate goes on: the write lands, and the check finds the upload taken.
+ release();
+ const kept=await storing;
+ assert.ok(kept&&'id' in kept);
+ assert.equal(await uploadStored(company,id,{db:drops.db}),false);
+ // Listed again, untaken: the worker's pass that took it now leaves the row, and its next pass deletes the file.
+ assert.deepEqual(drops.rows,[{company_id:company,file:id,upload:false,taken_at:null}]);
+ await drops.db.from('plan_board_file_drops').delete().eq('company_id',company).in('file',[id]).not('taken_at','is',null);
+ assert.equal(drops.rows.length,1);
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
+ assert.equal(deletes,1);
+ assert.deepEqual(drops.rows,[]);
+ // An upload still listed and untaken is the Add-on's to take.
+ const fresh=fakeDrops([{company_id:company,file:two,upload:true,taken_at:null}]);
+ assert.equal(await uploadStored(company,two,{db:fresh.db}),true);
+ assert.equal(await uploadStored(company,two,{db:null}),false);
 });

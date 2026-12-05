@@ -14,8 +14,9 @@ insert into storage.buckets(id,name,public,file_size_limit) values ('plan-board'
 -- in that row's transaction. So a file no row names is always listed, and a listed file is never named by a row: no
 -- clock and no listing of the bucket decides what goes. The worker deletes what is listed: a deleted row's file at once,
 -- a stored file no row took (its request refused, or its answer lost) after ten minutes, once it is taken, so the
--- Add-on's transaction can no longer take it. The gate lists a file once it has read it whole, and gives its write to
--- storage up after a minute, so no write lands after the worker's delete. Only the server's own key and the Add-on's role, in the Company it acts for, reach
+-- Add-on's transaction can no longer take it. The gate lists a file once it has read it whole, and confirms after its
+-- write to storage that the worker has not taken it meanwhile (plan_board_file_stored); one taken is listed again for
+-- the worker, so no write lands untracked after the worker's delete. Only the server's own key and the Add-on's role, in the Company it acts for, reach
 -- the list: a person who could name a file here could have another person's file deleted.
 create table public.plan_board_file_drops (
  company_id uuid not null references public.companies(id) on delete cascade,
@@ -48,3 +49,19 @@ language sql volatile security definer set search_path='' as $$
 $$;
 revoke all on function public.plan_board_files_to_drop() from public;
 grant execute on function public.plan_board_files_to_drop() to service_role;
+
+-- After the gate's write to storage: whether the upload is still listed and not taken, so the Add-on may take it. One the
+-- worker took meanwhile (the gate held up past ten minutes) may have been deleted before the write landed: it is listed
+-- again as a file no row names, untaken, so the worker's next pass deletes what the write left. The worker takes a row
+-- off the list only while it is still taken (lib/plan-board-files.mjs), so a row listed again here outlives that pass.
+create function public.plan_board_file_stored(company uuid, stored uuid) returns boolean
+language plpgsql volatile security definer set search_path='' as $$
+begin
+ perform 1 from public.plan_board_file_drops where company_id=company and file=stored and upload and taken_at is null for update;
+ if found then return true; end if;
+ insert into public.plan_board_file_drops(company_id,file) values (company,stored)
+  on conflict (company_id,file) do update set upload=false, taken_at=null, asked_at=now();
+ return false;
+end $$;
+revoke all on function public.plan_board_file_stored(uuid,uuid) from public;
+grant execute on function public.plan_board_file_stored(uuid,uuid) to service_role;

@@ -8152,6 +8152,24 @@ end $$;
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_file_stored(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_file_stored(company uuid, stored uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform 1 from public.plan_board_file_drops where company_id=company and file=stored and upload and taken_at is null for update;
+ if found then return true; end if;
+ insert into public.plan_board_file_drops(company_id,file) values (company,stored)
+  on conflict (company_id,file) do update set upload=false, taken_at=null, asked_at=now();
+ return false;
+end $$;
+
+ALTER FUNCTION public.plan_board_file_stored(company uuid, stored uuid) OWNER TO postgres;
+
+--
 -- Name: plan_board_files_to_drop(); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20176,6 +20194,13 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 --
 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION plan_board_file_stored(company uuid, stored uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_file_stored(company uuid, stored uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_file_stored(company uuid, stored uuid) TO service_role;
 
 --
 -- Name: FUNCTION plan_board_files_to_drop(); Type: ACL; Schema: public; Owner: postgres
