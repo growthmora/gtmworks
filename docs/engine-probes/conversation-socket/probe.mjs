@@ -6,6 +6,7 @@
 import {randomUUID} from 'node:crypto';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,restartEngine,docker} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
+import {docx,pdf,png,xlsx} from './attach-files.mjs';
 
 const PROFILE='chat';
 const connection={address:engine.run,key:engine.key,managementAddress:engine.manage};
@@ -86,11 +87,90 @@ const mark=()=>`m-${randomUUID().slice(0,8)}`;
 const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').replace(/"session_id": "[^"]*"/g,'"session_id": "<id>"')
  .replace(/\s+/g,' ').trim().slice(0,140);
 
+// --- 10. Attachments (#1494) ---------------------------------------------------------------------------------------------
+// A person's files on a socket turn, as Hermes Desktop attaches them (apps/desktop/src/app/session/hooks/use-prompt-actions):
+// an image's bytes with image.attach_bytes, a PDF's with pdf.attach, any other file's with file.attach as a data URL,
+// whose `@file:` reference goes at the head of the turn's text, and a link as an `@url:` reference there
+// (use-composer-url-dialog.ts). A large paste is a text file attached the same way (large-paste.ts). What the model was
+// then asked is read from the fake model's own record.
+async function attachments() {
+ say('--- 10. attachments');
+ const socket=openSocket(); await socket.ready;
+ const made=await create(socket); const live=made.session_id;
+ const lastUser=async marker=>{
+  const kept=await (await fetch(`${modelAddress}/requests`)).json();
+  const found=kept.findLast(request=>request.users.some(text=>text.includes(marker)));
+  if(!found) fail(`the fake model was asked for ${marker}`,'no request holds it');
+  const content=found.last?.role==='user'?found.last.content:null;
+  const parts=Array.isArray(content)?content:[{type:'text',text:String(content??'')}];
+  return {text:found.users.at(-1)??'',images:parts.filter(part=>part?.type==='image_url').length};
+ };
+ const keys=value=>Object.keys(value).join(', ');
+ const dataUrl=(type,bytes)=>`data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
+ const sheetMarker=`cell-${mark()}`;
+ /** @type {[string,string,string,string,string|Buffer][]} */
+ const files=[];
+ // An image.
+ const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'shot.png'});
+ answer('10.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ const imageMarker=mark();
+ await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
+ const seen=await lastUser(imageMarker);
+ const imageNote=text=>short(text.slice(0,text.indexOf(imageMarker)).replace(/upload_\w+\.png/g,'upload_<name>.png'));
+ answer('10.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
+ const nextMarker=mark(); await turn(socket,live,`${nextMarker}\nREPLY the turn after`);
+ const nextSeen=await lastUser(nextMarker);
+ answer('10.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
+ // A PDF of two pages.
+ const brief=pdf(['Brief page one: tidewater cold brew','Brief page two: launch in May']);
+ // pdf.attach renders the pages to pictures with poppler's pdftoppm (methods_prompt.py), when the image holds it.
+ const paged=await socket.call('pdf.attach',{session_id:live,content_base64:brief.toString('base64'),filename:'brief.pdf'},180000);
+ answer('10.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
+ if(!paged.error) await turn(socket,live,`${paged.result.text}\n\n${mark()}\nREPLY read the brief`);
+ // So a PDF goes as any other file, below (10.8 on), and the Agent reads it with its own tools.
+ files.unshift(['10.5','a PDF','brief.pdf','application/pdf',brief]);
+ // Any other file: a spreadsheet as CSV and as a workbook, a Word document, a large paste.
+ files.push(
+  ['10.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
+  ['10.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
+  ['10.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
+  ['10.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
+ );
+ for(const [line,label,name,type,bytes] of files) {
+  const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,bytes)});
+  answer(line,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
+  const marker=mark();
+  await turn(socket,live,`${staged.ref_text}\n\n${marker}\nREPLY read ${name}`);
+  const read=await lastUser(marker);
+  const said=read.text.includes(sheetMarker)||read.text.includes('tidewater cold brew')?'its words, inlined':read.text.includes('binary file, not inlined')?`a note: "${short(read.text.slice(read.text.indexOf('binary file')).split('.')[0])}." and where it is on disk, for its tools`:short(read.text);
+  answer(String(Number(line.split('.')[1])+1).replace(/^/,'10.'),`the turn whose text starts with its ref_text gives the model`,said);
+ }
+ const python=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c','import importlib.util as u; print(",".join(m for m in ["openpyxl","docx","pandas","pypdf","fitz"] if u.find_spec(m)))');
+ answer('10.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
+ // A link.
+ const page=`${modelAddress.replace(/:\d+$/,':8080')}/probe-page`;
+ const linkMarker=mark();
+ await turn(socket,live,`@url:${page}\n\n${linkMarker}\nREPLY read the link`);
+ const linked=await lastUser(linkMarker);
+ answer('10.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
+ // Past the Engine's limits.
+ const big=Buffer.alloc(26*1024*1024,1);
+ const bigImage=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png(),big]).toString('base64'),filename:'big.png'},120000);
+ answer('10.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
+ // The stored record of a turn that carried an image: what the session's messages route gives back.
+ const stored=await storedMessages(made.stored_session_id);
+ const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
+ answer('10.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ await socket.close();
+}
+
 await main(async()=>{
  say(`engine ${engine.image}`);
  // A stack kept up for another try (KEEP=1) already has the profile.
  const have=await must('list profiles',manage('/api/profiles'));
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
+ // PROBE_ONLY=10 runs section 10 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
+ if(process.env.PROBE_ONLY==='10') { await attachments(); return; }
 
  // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
  say('--- 1. a turn, start to end');
@@ -405,6 +485,7 @@ await main(async()=>{
   'import os,sys,tempfile; os.environ["HERMES_HOME"]=tempfile.mkdtemp(); import tui_gateway.server as s; sys.__stdout__.write(str(len(s._methods)))');
  answer('9.2','the socket\'s method table in the pinned Engine holds (read in its own table)',`${table.trim().split('\n').at(-1)} methods`);
  answer('9.3','the methods this probe called, each answered',[...methodsCalled].filter(name=>!['session.model','session.rewind'].includes(name)).sort().join(', '));
+ await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);

@@ -8,6 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
+import { pastedContent } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -64,17 +65,38 @@ const imageHint=/^\[Image attached at: (.+)\]$/;
 const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
+// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 10) keeps the person's row as it
+// was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
+// image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py). Those lines are taken
+// out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
+// of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
+const refLine=/^@(file|url):(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
+const socketImage=/^@image:(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)$/;
+const unquoted=(value:string)=>/^([`"']).*\1$/.test(value)?value.slice(1,-1):value;
+export type MessageRef={kind:'file'|'url',value:string};
+function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
+ const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
+ for(let found=socketImage.exec(lines.at(-1)??'');found;found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
+ let head=0;
+ for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { refs.push({kind:found[1] as 'file'|'url',value:unquoted(found[2])}); head++; }
+ if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
+ if(!images.length&&!refs.length) return null;
+ const body=lines.slice(head?head+1:0).join('\n');
+ return {body:body===engineQuestion&&images.length?'':body,images,refs};
+}
 /** @param {SessionMessage} [message] */
-function messageParts(message:SessionMessage|undefined,profile:string):{body:string,paths:string[],images:string[]} {
+function messageParts(message:SessionMessage|undefined,profile:string):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
  const text=textOf(message?.content);
- if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[]}; }
+ if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[],refs:[]}; }
+ const socket=socketParts(text);
+ if(socket) return {body:socket.body,paths:[],images:socket.images,refs:socket.refs};
  const lines=text.split('\n'); let markers=0; const images:string[]=[];
  while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
  for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
- if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[]};
+ if(!images.length||markers!==images.length||lines.length<2||lines.at(-1)!=='') return {body:text,paths:[],images:[],refs:[]};
  lines.pop();
  const body=lines.join('\n');
- return {body:body===engineQuestion?'':body,paths:[],images};
+ return {body:body===engineQuestion?'':body,paths:[],images,refs:[]};
 }
 const replyText=(message:SessionMessage|undefined,profile:string)=>messageParts(message,profile).body;
 // Every part of a turn's words in order (#1477): what the Agent wrote beside its steps, then its reply, for "Copy full
@@ -112,8 +134,12 @@ const fileKey=/^([if])(\d{1,15})-(\d{1,2})$/;
 type NamedFile=MessageFile&{work?:true};
 /** @param {SessionMessage} message @param {number} id @param {string} profile */
 function namedFiles(message:SessionMessage,id:number,profile:string):{files:NamedFile[],missed:string[]} {
- const {paths,images}=messageParts(message,profile);
+ const {paths,images,refs}=messageParts(message,profile);
  const files:NamedFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
+ // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
+ // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
+ refs.forEach((ref,n)=>files.push(ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value}
+  :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
   if(!at) { missed.push(name); return; }

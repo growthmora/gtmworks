@@ -392,3 +392,62 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
+
+// Attachments (#1494, the probe's section 10): what a person attached reaches the Engine its own way, and the Agent's
+// Turn reads it. Every file is given as gtmworks gives it, its own bytes in base64.
+const fileOf=(name,type,text)=>({name,type,base64:Buffer.from(text).toString('base64')});
+const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
+
+test('a message\'s files and link go with its Turn: an image staged, any other file named by its reference, the link by its own',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (10.8).
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY Harbour Deli sold 41 cans\n');
+ const sent=await sendTurn({conversation,text:'What sold best?',files:[pixel,sheet,fileOf('brief.pdf','application/pdf','%PDF-1.4 brief')],links:['https://tidewater.example/launch']});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).filter(each=>!each.startsWith('end')&&each!=='turn').join(''),'Harbour Deli sold 41 cans');
+ // The row keeps the message as it was sent: the references at its head, the words, then the image the Engine took.
+ const row=fake.settings.sessions.get(session).messages.find(each=>each.role==='user').content;
+ assert.match(row,/^@file:attachments\/week1\.csv\n@file:attachments\/brief\.pdf\n@url:https:\/\/tidewater\.example\/launch\n\nWhat sold best\?\n@image:\/opt\/data\/profiles\/chat\/images\/upload_\w+\.png$/);
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>`${each.kind} ${each.name}`),['image shot.png','file week1.csv','file brief.pdf']);
+});
+
+test('images alone go with the Engine\'s own words for them, and a file alone with its reference',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'',files:[pixel]});
+ await ended(conversation);
+ await sendTurn({conversation,text:'',files:[fileOf('plan.txt','text/plain','REPLY read the plan')]});
+ await ended(conversation,2);
+ const rows=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content.replace(/upload_\w+/,'upload'));
+ assert.deepEqual(rows,['What do you see in this image?\n@image:/opt/data/profiles/chat/images/upload.png','@file:attachments/plan.txt']);
+});
+
+test('a file the Engine refuses sends nothing, and the images staged for that message are taken back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const tooLarge={name:'huge.png',type:'image/png',base64:Buffer.alloc(25*1024*1024+1,1).toString('base64')};
+ const sent=await sendTurn({conversation,text:'two images',files:[pixel,tooLarge]});
+ assert.equal(sent.state,'fileRefused');
+ assert.deepEqual(liveOf(session).images,[],'the first image is no longer staged');
+ assert.equal(fake.settings.sessions.get(session).messages.length,0);
+ // The next message goes alone.
+ await sendTurn({conversation,text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
+});
+
+test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const [queued,after]=await Promise.all([sendTurn({conversation,text:'REPLY second',files:[pixel]}),sendTurn({conversation,text:'REPLY third'})]);
+ assert.equal(queued.state,'queued'); assert.equal(after.state,'queued');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
+ await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
+ const rows=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content.replace(/upload_\w+/,'upload'));
+ assert.deepEqual(rows,['DELAY 1\nREPLY first','REPLY second\n@image:/opt/data/profiles/chat/images/upload.png','REPLY third']);
+});
