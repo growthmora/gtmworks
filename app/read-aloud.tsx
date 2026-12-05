@@ -14,14 +14,15 @@ import Link from '@/lib/link';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { overlayHref } from '@/lib/settings-overlay.mjs';
-import { clockOf } from '@/app/agent-made';
+import { clockOf, useZone } from '@/app/agent-made';
 import { toast } from '@/app/toast';
 
 type Text=(key:string,...values:unknown[])=>string;
-function useText():Text {
- const {language}=useI18n(); const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
- return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? ''));
-}
+type Language='en'|'ar';
+// The Conversation's own catalogue in a language, each {n} filled with its value.
+const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
+ return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? '')); };
+const useText=()=>textOf(useI18n().language);
 
 /** Where Read aloud works: a person's own Conversation with an Agent (its view sets it; a Card's sheet and a Team chat
  * do not). `person` keys the switch, so it is that person's own in a browser two people share. */
@@ -63,12 +64,13 @@ export function stopReading({quiet=false,said=''}:{quiet?:boolean,said?:string}=
  const was=state.reading;
  silence();
  if(!was) return;
- set({reading:null,said});
- if(!quiet) toast(said||'',{icon:'stop'});
+ // A toast is its own status line: the bar's line says nothing more, or a screen reader would hear it twice.
+ set({reading:null,said:quiet?said:''});
+ if(!quiet) toast(said,{icon:'stop'});
  giveFocusBack(was.reply);
 }
 
-type Part={state:'spoken',dataUrl:string,part:number,parts:number}|{state:'unavailable',admin:boolean}|{state:'missing'|'notNow'|'failed'|'blocked'};
+type Part={state:'spoken',dataUrl:string,part:number,parts:number}|{state:'unavailable',admin:boolean}|{state:'missing'|'notNow'|'failed'};
 async function part(where:ReadAloudWhere,reply:number,at:number,signal:AbortSignal):Promise<Part> {
  try {
   const response=await fetch('/api/conversation-speak',{method:'POST',headers:{'Content-Type':'application/json'},signal,
@@ -76,10 +78,11 @@ async function part(where:ReadAloudWhere,reply:number,at:number,signal:AbortSign
   const answer=await response.json().catch(()=>null) as Record<string,unknown>|null;
   if(response.ok&&answer?.state==='spoken'&&typeof answer.dataUrl==='string'&&typeof answer.parts==='number') return {state:'spoken',dataUrl:answer.dataUrl,part:at,parts:answer.parts};
   if(answer?.state==='unavailable') return {state:'unavailable',admin:answer.admin===true};
-  return {state:response.status===503?'notNow':response.status===404?'missing':'failed'};
+  // The route names its state; an answer that names none (a refused sign-in, a proxy's page) is a failed one.
+  return {state:answer?.state==='notNow'||answer?.state==='missing'?answer.state:'failed'};
  } catch { return {state:'notNow'}; }
 }
-// One part played to its end; false when the browser refused to play it or it could not be played.
+// One part played: to its end, stopped by a later reading or Stop, refused by the browser (no gesture yet), or failed.
 function play(dataUrl:string,mine:number):Promise<'ended'|'stopped'|'blocked'|'failed'> {
  return new Promise(resolve=>{
   const audio=new Audio(dataUrl);
@@ -91,11 +94,12 @@ function play(dataUrl:string,mine:number):Promise<'ended'|'stopped'|'blocked'|'f
  });
 }
 
-/** Read one reply aloud from the top, stopping any other. `words` names it for the person: whose reply and when. */
-export async function readAloud(where:ReadAloudWhere,{reply,at,language,announce}:{reply:number,at:string,language:'en'|'ar',announce:(time:string)=>string}) {
+/** Read one reply aloud from the top, stopping any other. `at` is when the reply was written, drawn in the reader's
+ * `zone` as the row names it; `announce` is the line a screen reader hears as it starts, given that time. */
+async function readAloud(where:ReadAloudWhere,{reply,at,language,zone,announce}:{reply:number,at:string,language:Language,zone:string|undefined,announce:(time:string)=>string}) {
  silence();
- const mine=turn; fetching=new AbortController(); const {signal}=fetching;
- const time=clockOf(at,language,undefined,'numeric');
+ const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf(language);
+ const time=clockOf(at,language,zone,'numeric');
  set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time},notSetUp:null,said:announce(time)});
  const end=(said='')=>{ if(turn!==mine) return; fetching=null; set({reading:null,said}); giveFocusBack(reply); };
  let next=part(where,reply,0,signal);
@@ -104,29 +108,28 @@ export async function readAloud(where:ReadAloudWhere,{reply,at,language,announce
   if(turn!==mine) return;
   if(got.state!=='spoken') {
    if(got.state==='unavailable') { set({notSetUp:{conversation:where.conversation,admin:got.admin}}); end(); return; }
-   end(); toast(got.state==='notNow'?textOf(language)('readAloudNotNow'):textOf(language)('readAloudFailed'),{icon:'alert'}); return;
+   end(); toast(say(got.state==='notNow'?'readAloudNotNow':'readAloudFailed'),{icon:'alert'}); return;
   }
   // The next part is asked for while this one plays, so the reading goes on without a gap.
   next=got.part+1<got.parts?part(where,reply,got.part+1,signal):Promise.resolve({state:'missing'} as Part);
   const played=await play(got.dataUrl,mine);
   if(turn!==mine) return;
-  if(played==='blocked') { end(); toast(textOf(language)('readAloudBlocked'),{icon:'alert'}); return; }
-  if(played==='failed') { end(); toast(textOf(language)('readAloudFailed'),{icon:'alert'}); return; }
-  if(got.part+1>=got.parts) { end(textOf(language)('readAloudFinished')); return; }
+  if(played==='blocked') { end(); toast(say('readAloudBlocked'),{icon:'alert'}); return; }
+  if(played==='failed') { end(); toast(say('readAloudFailed'),{icon:'alert'}); return; }
+  if(got.part+1>=got.parts) { end(say('readAloudFinished')); return; }
  }
 }
-const textOf=(language:'en'|'ar'):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn; return key=>own[key]; };
 
 /** Read aloud in the row under a reply (group 6's row, after Copy), Stop while it reads. One element, so the focus stays
  * on it as it turns. */
 export function ReadAloudButton({reply,at}:{reply:number,at:string}) {
- const where=useReadAloudPlace(); const c=useText(); const {language}=useI18n();
+ const where=useReadAloudPlace(); const c=useText(); const {language}=useI18n(); const zone=useZone();
  const {reading}=useReadAloud();
  if(!where) return null;
  const on=reading?.conversation===where.conversation&&reading.reply===reply;
  const label=on?c('readAloudStopLabel'):c('readAloud');
  return <button type="button" className={`mact${on?' mact--label is-on':''}`} data-read-aloud={reply} aria-label={label} title={label}
-  onClick={()=>{ if(on) stopReading({said:c('readAloudStopped')}); else void readAloud(where,{reply,at,language,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
+  onClick={()=>{ if(on) stopReading({said:c('readAloudStopped')}); else void readAloud(where,{reply,at,language,zone,announce:time=>c('readAloudSaying',where.agent.name,time)}); }}>
   <ShellIcon name={on?'stop':'speaker'}/>{on&&<span className="mact__t">{c('readAloudStop')}</span>}</button>;
 }
 /** Whether this reply is the one being read: its sender line says so, and the reply has its ring. */
@@ -134,7 +137,7 @@ export function useReadingReply(reply:number) {
  const where=useReadAloudPlace(); const {reading}=useReadAloud();
  return !!where&&reading?.conversation===where.conversation&&reading.reply===reply;
 }
-export function Bars({large=false}:{large?:boolean}) {
+function Bars({large=false}:{large?:boolean}) {
  return <span className={`sbars${large?' sbars--lg':''}`} aria-hidden="true"><i/><i/><i/></span>;
 }
 export function ReadingTag() {
@@ -183,35 +186,38 @@ function writeSwitch(person:string,on:boolean) {
 }
 // What the switch says for this page alone when the browser keeps nothing (a private window that refuses storage).
 const kept=new Map<string,boolean>();
-export function useReadRepliesAloud() {
+function useReadRepliesAloud() {
  const where=useReadAloudPlace(); const person=where?.person??'';
  const on=useSyncExternalStore(subscribeSwitch,()=>!!person&&(kept.get(person)??readSwitch(person)),()=>false);
- return {on:!!where&&on,set:(next:boolean)=>{ if(person) writeSwitch(person,next); }};
+ return {on:!!where&&on};
 }
 
+// The switch turned on or off, said to a screen reader; turning it off stops what this Conversation reads.
+function chooseSwitch(where:ReadAloudWhere,on:boolean,c:Text) {
+ writeSwitch(where.person,on); set({said:c(on?'readRepliesAloudOnSaid':'readRepliesAloudOffSaid')});
+ if(!on&&state.reading?.conversation===where.conversation) stopReading({quiet:true});
+}
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
 export function ReadRepliesSwitch({close}:{close:()=>void}) {
- const where=useReadAloudPlace(); const c=useText(); const {on,set:choose}=useReadRepliesAloud();
+ const where=useReadAloudPlace(); const c=useText(); const {on}=useReadRepliesAloud();
  if(!where) return null;
  return <><div className="menu__sep" role="separator"/>
   <button type="button" className="menu__item menu__item--sw" role="menuitemcheckbox" aria-checked={on} onClick={()=>{
-   choose(!on); set({said:c(on?'readRepliesAloudOffSaid':'readRepliesAloudOnSaid')});
-   if(on&&state.reading?.conversation===where.conversation) stopReading({quiet:true});
-   close();
+   chooseSwitch(where,!on,c); close();
   }}><ShellIcon name="speaker"/><span className="menu__t"><span>{c('readRepliesAloud')}</span><span className="menu__d"><bdi>{c('readRepliesAloudSub',where.agent.name)}</bdi></span></span><span className="switch" aria-hidden="true"/></button></>;
 }
 /** The quiet line at the top of the box while the switch is on, with Turn off. */
 export function ReadRepliesLine({off}:{off?:()=>void}) {
- const c=useText(); const where=useReadAloudPlace(); const {on,set:choose}=useReadRepliesAloud();
+ const c=useText(); const where=useReadAloudPlace(); const {on}=useReadRepliesAloud();
  if(!on||!where) return null;
  return <p className="composer__ctx composer__ctx--auto"><ShellIcon name="speaker"/><span className="od-fill">{c('readRepliesAloudOn')}</span>
-  <button type="button" className="link-btn" onClick={()=>{ choose(false); set({said:c('readRepliesAloudOffSaid')}); if(state.reading?.conversation===where.conversation) stopReading({quiet:true}); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
+  <button type="button" className="link-btn" onClick={()=>{ chooseSwitch(where,false,c); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
 }
 
 /** With the switch on, each new reply is read as it lands, never one already there: a reply is new when it is the
  * newest after the Agent was seen working. A newer reply takes over from one being read. */
 export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}|null,working:boolean}) {
- const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n();
+ const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
  // The newest reply when the Agent was last seen working; undefined while nothing is awaited.
  const awaited=useRef<number|null|undefined>(undefined);
  const id=newest?.id??null;
@@ -219,6 +225,6 @@ export function useReadNewReplies({newest,working}:{newest:{id:number,at:string}
   if(working) { if(awaited.current===undefined) awaited.current=id; return; }
   if(awaited.current===undefined||id===awaited.current||!newest) return;
   awaited.current=undefined;
-  if(on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,announce:()=>c('readAloudNewReply',where.agent.name)});
+  if(on&&where) void readAloud(where,{reply:newest.id,at:newest.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
  },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
 }

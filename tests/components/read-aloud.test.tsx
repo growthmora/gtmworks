@@ -150,7 +150,7 @@ test('with no voice engine, Read aloud says an Administrator sets it up and wher
  const screen = await page();
  await screen.getByRole('button', { name: 'Read aloud' }).click();
  const note = () => screen.container.querySelector('[data-read-aloud-note]')?.textContent;
- await expect.poll(note).toBe('Reading aloud isn’t set up yet. An Administrator sets up Mira’s voice in Settings, under Agents, Mira, Advanced.');
+ await expect.poll(note).toBe('Reading aloud isn’t set up yet. An Administrator sets up Mira’s voice in Settings, under Agents, Mira, Advanced, and its key in Providers.');
  expect(screen.container.querySelector('.vbar')).toBeNull();
  expect(Sound.made).toHaveLength(0);
  await screen.unmount();

@@ -49,7 +49,7 @@
   "readAloudNewReply": "A new reply from {0}. Reading it aloud.",
   "readAloudFinished": "Finished reading aloud.",
   "readAloudNotSetUp": "Reading aloud isn’t set up yet.",
-  "readAloudAskAdmin": "An Administrator sets up {0}’s voice in Settings, under Agents, {0}, Advanced.",
+  "readAloudAskAdmin": "An Administrator sets up {0}’s voice in Settings, under Agents, {0}, Advanced, and its key in Providers.",
   "readAloudSetUp": "Set it up in Settings",
   "readAloudFailed": "Couldn’t read this reply aloud. Try again.",
   "readAloudNotNow": "Couldn’t reach the agent engine. Try again in a moment.",

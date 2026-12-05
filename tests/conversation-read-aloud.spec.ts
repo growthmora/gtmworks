@@ -130,7 +130,7 @@ test('with Read replies aloud on, the next reply is spoken when it ends, and non
  await openConversation(page);
  await page.locator('.composer .composer__btn[aria-haspopup=menu]').click();
  await page.getByRole('menuitemcheckbox',{name:/Read replies aloud/}).click();
- await expect(page.getByText('Replies are read aloud as they land')).toBeVisible();
+ await expect(page.getByText('Replies are read aloud as they land',{exact:true})).toBeVisible();
  const asked=speaks().length;
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('Add the two new shops'); await box.press('Enter');
@@ -139,5 +139,5 @@ test('with Read replies aloud on, the next reply is spoken when it ends, and non
  await expect.poll(async()=>(await sounds(page)).filter(sound=>sound.state==='playing')).toHaveLength(1);
  // The switch is kept for Omar after a reload.
  await page.reload();
- await expect(page.getByText('Replies are read aloud as they land')).toBeVisible({timeout:20000});
+ await expect(page.getByText('Replies are read aloud as they land',{exact:true})).toBeVisible({timeout:20000});
 });

@@ -236,7 +236,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${rise(index)}`} data-author="agent" data-kind={message.kind}>
-   <div className="sender">{face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
+   <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {readAloudable(message)&&<SenderReading reply={message.id}/>}
     {/* Another Agent's message or reply in a team chat, and this Agent's own message to another (#1031): the other side
         named on the sender line, as the Engine's head names it, never the head itself. */}
@@ -281,6 +281,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
 // A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
 // the main Agent's opening (no message of the session) and a question's card are not.
 const readAloudable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
+// The reply's face is awake while it is read aloud (design-reference-conversation/NOTES.md, "While it reads").
+function ReplyFace({reply,agent,name}:{reply:number,agent:string,name:string}) {
+ const reading=useReadingReply(reply);
+ return <span aria-hidden="true"><AgentFace agent={agent} name={name} size={20} state={reading?'working':undefined}/></span>;
+}
 // The sender line says "Reading aloud" while this reply is read (design-reference-conversation/4-voice.html: .read-tag).
 function SenderReading({reply}:{reply:number}) {
  return useReadingReply(reply)?<ReadingTag/>:null;
