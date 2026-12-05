@@ -3,10 +3,11 @@ import { type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import type { AgentAbout as AboutRead } from '@/lib/agent-about.mjs';
 import type { AgentVoice as VoiceRead } from '@/lib/agent-voice.mjs';
+import type { AgentArchive as ArchiveRead } from '@/lib/agent-archive.mjs';
 import type { StandingPermission } from '@/lib/standing-permissions.mjs';
 import type { AgentSkillRow } from './settings-agent-form';
 import { StandingPermissions } from './standing-permissions';
-import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel } from './settings-lazy';
+import { AgentAbout, AgentInstructions, AgentInstructionsReadOnly, AgentSkills, AgentVoice, AgentEffort, AgentVoiceSpeed, AgentModel, AgentFallbackModel, AgentArchive } from './settings-lazy';
 import { partUrl, useSettingsPart, foundRead as found, firstReading as reading, PartReading, type PartRead } from './settings-part-read';
 
 // The parts of an Agent's page in Settings that its own Engine profile keeps (#161, #162, #166, #176, #179, #180, #182,
@@ -75,6 +76,19 @@ export function VoiceSpeedPart({company,agent,canManage,asked}:{company:string,a
  const read=useAgentPart<VoiceRead|null>(company,agent,'voice',asked);
  const voice=read.data;
  return <AgentVoiceSpeed agent={agent} speed={voice?.state==='found'?voice.speed:null} editable={canManage&&voice?.state==='found'&&voice.own}/>;
+}
+
+// Archiving the Agent's idle Conversations (#1470): the Engine's own sweep, read and drawn for a Manager and up alone (the
+// overlay draws no part for anyone else, and the read refuses them). An Agent on another Agent's profile, or an Engine
+// that cannot be read, shows the line that says so instead of the switch.
+export function ArchivePart({company,agent,asked}:{company:string,agent:string,asked:number}) {
+ const {t}=useI18n();
+ const read=useAgentPart<ArchiveRead|null>(company,agent,'archive',asked);
+ if(reading(read)) return <PartReading/>;
+ const archive=read.data;
+ if(archive?.state!=='found') return <Line>{t('settingsArchiveUnread')}</Line>;
+ if(!archive.own) return <Line>{t('settingsArchiveShared')}</Line>;
+ return <AgentArchive agent={agent} on={archive.on} days={archive.days}/>;
 }
 
 // What the Agent may do without asking again (#166): «Reading…» while its first read is on its way; an Engine that cannot

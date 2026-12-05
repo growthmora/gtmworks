@@ -89,6 +89,7 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  const {locale}=useI18n(); const router=useRouter();
  const [pending,startTransition]=useTransition();
  const [running,setRunning]=useState(false);
+ const [following,setFollowing]=useState(false);
  const [failed,setFailed]=useState<string|null>(null);
  const [editing,setEditing]=useState(false);
  const [editingText,setEditingText]=useState(false);
@@ -107,23 +108,47 @@ export function RoutineRow({t,company,agent,agentName,routine,canManage,now,onCh
  // A run still going is read again until it ends, so the result it promises shows without reopening.
  const stillRunning=lastResult?.state==='found'&&lastResult.result?.outcome==='running';
  useEffect(()=>{
-  if(!stillRunning) return;
+  if(!stillRunning||following) return;
   let live=true;
   const timer=setTimeout(()=>{ void readLast().then(read=>{ if(live) setLastResult(current=>current?read:current); }); },5000);
   return ()=>{ live=false; clearTimeout(timer); };
- },[stillRunning,lastResult,readLast]);
+ },[stillRunning,following,lastResult,readLast]);
+ // Run now (#1356): "Running" is drawn the moment it is pressed, outside the transition (whose updates draw only when it
+ // ends). The press is answered once the Engine has started the run, which goes on: the row follows it from the Engine's
+ // run history until it ends (the open "Last result" with it), then reads the Routine again, so its "Last run" shows. A
+ // read that fails is tried again on the next pass, three times at most, so a blip does not offer "Run now" mid-run.
+ const changed=useRef(onChanged);
+ useEffect(()=>{ changed.current=onChanged; });
+ useEffect(()=>{
+  if(!following) return;
+  let live=true; let timer:ReturnType<typeof setTimeout>|undefined; let missed=0;
+  const look=async()=>{
+   const read=await readLast();
+   if(!live) return;
+   if(read.state==='unread'&&++missed<3) { timer=setTimeout(()=>void look(),5000); return; }
+   setLastResult(current=>current?read:current);
+   if(read.state==='found'&&read.result?.outcome==='running') { missed=0; timer=setTimeout(()=>void look(),5000); return; }
+   setFollowing(false); setRunning(false);
+   if(changed.current) changed.current(); else router.refresh();
+  };
+  timer=setTimeout(()=>void look(),2000);
+  return ()=>{ live=false; clearTimeout(timer); };
+ },[following,readLast,router]);
  const id=`${idPrefix}-${routine.id}`;
  const at=new Date(now);
- const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>startTransition(async()=>{
+ const act=(action:RoutineAction,fields:Record<string,unknown>={},done?:()=>void)=>{
   setFailed(null);
   if(action==='run') setRunning(true);
-  const {error,unlogged}=await send(company,agent,action,fields);
-  setRunning(false);
-  if(error) { setFailed(error); return; }
-  done?.();
-  warnUnlogged(t,unlogged);
-  if(onChanged) onChanged(); else router.refresh();
- });
+  startTransition(async()=>{
+   const {error,unlogged}=await send(company,agent,action,fields);
+   // Another change that fails while a run is followed leaves "Running" as it is.
+   if(error) { if(action==='run') setRunning(false); setFailed(error); return; }
+   done?.();
+   warnUnlogged(t,unlogged);
+   if(action==='run') { setFollowing(true); return; }
+   if(onChanged) onChanged(); else router.refresh();
+  });
+ };
  const next=!routine.on?t('routinePausedNext'):routine.nextRunAt?t('routineNext',whenOf(t,locale,routine.nextRunAt,routine.timezone,at)):'';
  const last=routine.lastRunAt?t(routine.lastStatus==='failed'?'routineLastFailed':'routineLast',whenOf(t,locale,routine.lastRunAt,routine.timezone,at)):'';
  return <li className={`panel-row rt-row${flash?' is-flash':''}`} data-rt={routine.id}><span className="panel-row__icon"><SettingsIcon name="repeat"/></span>

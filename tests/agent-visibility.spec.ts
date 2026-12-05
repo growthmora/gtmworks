@@ -51,10 +51,25 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
   expect(refused.status()).toBe(404);
   expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(200);
 
-  // Hidden again: gone from the list at the next page, and its address is not found.
+  // Hidden again while the Member's page stays open (#1433): its tile leaves their sidebar within the poll's 5 seconds,
+  // with no reload, and its address is not found.
+  await member.goto('/c/rs-learning/chat');
+  await openNavigation(member);
+  const tiles=member.locator('.sidebar .agent-tile:not(.agent-tile--new) .agent-tile__name');
+  await expect(tiles).toHaveText(['Lead','Meta Ads']);
+  const loaded=await member.evaluate(()=>performance.timeOrigin);
   await row.getByRole('switch',{name:'مراجع · Meta Ads'}).click();
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toHaveAttribute('aria-checked','false');
   await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · Meta Ads'})).toBeEnabled();
+  await expect(tiles).toHaveText(['Lead'],{timeout:10_000});
+  // Shown while the page stays open: its tile arrives the same way.
+  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','true');
+  await expect(tiles).toHaveText(['Lead','SEO'],{timeout:10_000});
+  expect(await member.evaluate(()=>performance.timeOrigin)).toBe(loaded);
+  await row.getByRole('switch',{name:'مراجع · SEO'}).click();
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('.ta-table tbody tr').filter({hasText:'مراجع'}).getByRole('switch',{name:'مراجع · SEO'})).toBeEnabled();
   expect((await member.goto(`/c/rs-learning/chat/${ads}`))!.status()).toBe(404);
   await member.goto('/c/rs-learning/chat');
   await openNavigation(member);
@@ -100,6 +115,34 @@ test('a switch\'s thumb springs to the end side and fades its colour, in English
   // Whatever failed, the board test below starts with Omar in English and SEO shown to nobody.
   query(`do $$ begin update public.people set language='en' where id='${omar}'; delete from public.member_agent_access where agent_id='${seo}'; end $$;`);
  }
+});
+
+// #1406: the connection drops as the Owner turns a switch. The save cannot be sent, so the server action throws instead
+// of answering: the switch turns back and says so in its own line, the Members table and the sidebar stay, and the
+// database keeps the earlier value.
+test('a switch whose save cannot be sent turns back and says so, and the page stays',async({page})=>{
+ await signIn(page,'omar@example.com','/c/rs-learning/settings?section=members');
+ const row=page.locator('.ta-table tbody tr').filter({hasText:'مراجع'});
+ const toggle=row.getByRole('switch',{name:'مراجع · SEO'});
+ await expect(toggle).toHaveAttribute('aria-checked','false');
+ await page.context().setOffline(true);
+ try {
+  await toggle.click();
+  await expect(row.getByRole('alert')).toHaveText('Not saved: no connection. Try again.');
+  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await expect(toggle).toBeEnabled();
+  await expect(page.getByText('Could not load this page')).toHaveCount(0);
+  await expect(page.locator('.ta-table')).toBeVisible();
+ } finally { await page.context().setOffline(false); }
+ expect(JSON.parse(query(`select count(*)::int as n from public.member_agent_access where agent_id='${seo}';`))[0].n).toBe(0);
+ // Back online, the same switch saves.
+ await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-checked','true');
+ await expect(toggle).toBeEnabled();
+ await expect(row.getByRole('alert')).toHaveCount(0);
+ // The save has landed before the row is removed, so the board test below starts with SEO shown to nobody.
+ await expect.poll(()=>JSON.parse(query(`select count(*)::int as n from public.member_agent_access where agent_id='${seo}';`))[0].n).toBe(1);
+ query(`delete from public.member_agent_access where agent_id='${seo}';`);
 });
 
 // #190 on the Engine's own board (spec #831, #834): a Card given to an Agent hidden from a reader is not on their board.

@@ -21,7 +21,7 @@ import { readProviderNames } from '@/lib/provider-names.mjs';
 import { readProviderOrder } from '@/lib/provider-order.mjs';
 import { ModelsParts } from './settings-models-parts';
 import { MemberNote, AgentSaveBar, VoiceSettings, ToolKeys } from './settings-lazy';
-import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart } from './settings-agent-parts';
+import { AboutPart, HowPart, ThinkingPart, VoicePart, VoiceSpeedPart, PermissionsPart, SkillsPart, ArchivePart } from './settings-agent-parts';
 import { SandboxNote, UsagePart, LearningPart, SkillPagePart, RoutinesPart } from './settings-section-parts';
 import { AgentMemoryPart } from './agent-details-parts';
 import { AgentMissingMeta, AgentMissingNote } from './agent-missing';
@@ -263,6 +263,10 @@ function AgentPage({t,rtl,slug,company,userId,personName,agent,tab,status,readAt
     <Group id="set-h-voice" title={t('settingsVoice')}>
      <VoicePart company={company} agent={agent.id} personName={personName} canManage={canManage} asked={readAt}/>
     </Group>
+    {/* Archiving its idle Conversations (#1470): the Engine's own sweep, for a Manager and up alone; no one else sees it. */}
+    {canManage&&<Group id="set-h-conversations" title={t('settingsGroupConversations')}>
+     <ArchivePart company={company} agent={agent.id} asked={readAt}/>
+    </Group>}
     <Group id="set-h-tools" title={t('settingsGroupTools')}>
      <SoonSec t={t} id="set-h-settingsTools" label={t('settingsTools')}/>
      {/* design-reference: settingsHTML, permsHTML after Tools (#166). */}

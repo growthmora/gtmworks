@@ -57,7 +57,7 @@ const driver=fake=>({
 const requestsOf=(fake,method)=>fake.settings.managementRequests.filter(request=>request.method===method);
 
 test('every listed setting is in the pinned Engine schema, or names the source line that has it', () => {
- assert.equal(engineSettings.length,13,'the ticket\'s list, without the two write approvals the managed configuration holds (#1483)');
+ assert.equal(engineSettings.length,15,'the ticket\'s list, #1470\'s two keys of the Engine\'s stale-session sweep, and not the two write approvals the managed configuration holds (#1483)');
  assert.deepEqual(settingsSchemaProblems(engineSettings,{fields:fixture.schema},fixture.defaults),[],'the list and the pinned fixture agree');
  const keys=engineSettings.map(entry=>entry.key);
  assert.equal(new Set(keys).size,keys.length,'no setting is listed twice');
@@ -206,7 +206,7 @@ test('a Company-wide write reaches every Agent profile and the shared space, nam
   fake.settings.configWriteFail=new Set([agentProfile(writer)]);
   const {db,logged}=database();
   const read=await withDriver(DRIVER,driver(fake),()=>readAgentSettings(db,{company,agent:lead}));
-  assert.deepEqual(read.agents.map(agent=>[agent.id,agent.settings.length]),[[lead,13]],'the service reads one Agent\'s profile');
+  assert.deepEqual(read.agents.map(agent=>[agent.id,agent.settings.length]),[[lead,15]],'the service reads one Agent\'s profile');
   const before=requestsOf(fake,'PUT').length;
   const changed=await withDriver(DRIVER,driver(fake),()=>changeCompanySetting(db,{company,setting:'memory.memory_char_limit',value:2400}));
   assert.equal(changed.state,'written',JSON.stringify(changed));
