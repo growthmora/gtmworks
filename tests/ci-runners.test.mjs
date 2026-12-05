@@ -171,12 +171,12 @@ test('a stack that does not start says what holds the stack\'s ports (#1621)', t
  const bin = mkdtempSync(join(tmpdir(), 'gtmworks-holders-'));
  t.after(() => rmSync(bin, { recursive: true, force: true }));
  const tool = (name, body) => { writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
- tool('npx', 'echo \'failed to bind host port 0.0.0.0:24322/tcp: address already in use\' >&2; exit 1');
+ tool('npx', 'echo \'failed to bind host port 0.0.0.0:24322/tcp: address already in use\' >&2; exit 3');
  tool('sudo', 'exit 1');
  tool('ss', '[[ $* == -Htanpu ]] && echo \'tcp ESTAB 0 0 10.1.0.20:24322 140.82.112.21:443 users:(("Runner.Worker",pid=2215,fd=310))\'');
  tool('docker', 'case $1 in volume) exit 1;; ps) echo \'other 0.0.0.0:24324->8025/tcp\';; esac');
  const run = spawnSync('bash', ['scripts/local-db.sh'], { env: { ...process.env, LANE: '0', PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
- assert.notEqual(run.status, 0);
+ assert.equal(run.status, 3, 'the CLI\'s own exit status');
  assert.match(run.stderr, /address already in use/);
  assert.match(run.stdout, new RegExp([
   `what holds a port in ${stackPortRange}:`, 'sockets:',
