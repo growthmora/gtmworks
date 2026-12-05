@@ -144,6 +144,26 @@ test('a prompt pressed while the messages before the oldest are read is where th
  expect(Math.abs(below(view, 50) - pad), 'kept where it landed, to the whole pixel the page is put back by').toBeLessThanOrEqual(1);
 });
 
+test('Scroll to bottom pressed while the messages before the oldest are read keeps the reader at the end once they land', async () => {
+ pageSize = 8;
+ let release = () => {};
+ held = new Promise(resolve => { release = resolve; });
+ const { screen, transcript } = await open(talk(6));
+ const view = transcript();
+ const marks = screen.getByRole('navigation', { name: 'Your prompts in this Conversation' }).getByRole('button');
+ scrollTo(view, view.scrollHeight / 2);
+ await marks.first().click();
+ await expect.poll(() => reads).toEqual([0, 8]);
+ await screen.getByRole('button', { name: 'Scroll to bottom', exact: true }).click();
+ const fromEnd = () => view.scrollHeight - view.scrollTop - view.clientHeight;
+ await expect.poll(fromEnd, { timeout: landing }).toBeLessThan(2);
+ release();
+ await expect.poll(() => marks.all().length).toBe(6);
+ await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+ expect(screen.container.querySelector('.transcript-pane > [aria-live]')?.textContent).not.toMatch(/Prompt 3/);
+ expect(fromEnd()).toBeLessThan(2);
+});
+
 test('up from the oldest mark reads the messages before it and moves to the mark just above, without moving the thread', async () => {
  pageSize = 8;
  const { screen, transcript } = await open(talk(6));

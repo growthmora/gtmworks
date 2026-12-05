@@ -123,8 +123,10 @@ export function TranscriptMoves({box,messages,hasOlder,older,children}:{box:RefO
   } else land(id);
  };
 
+ // The end is where the reader means to be now: a jump still waiting for older messages is dropped.
  const toBottom=()=>{
   const view=box.current; if(!view) return;
+  settle();
   view.scrollTo({top:view.scrollHeight,behavior:glide()});
   seen.current=null; setFresh(0);
  };
