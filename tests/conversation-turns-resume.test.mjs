@@ -17,7 +17,7 @@ async function until(/** @type {()=>unknown} */ check,/** @type {string} */ what
 
 // The server's own database as the sweep reads it: the Companies switched onto the socket, and the Conversations on
 // the sessions the Engine names, each with its Agent's profile.
-const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversations)=>{
+const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversations,company=rs)=>{
  const asked=/** @type {string[][]} */([]);
  const chain=(/** @type {string} */ table)=>{
   const filters=/** @type {Record<string,unknown>} */({});
@@ -26,7 +26,7 @@ const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversati
    eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ filters[column]=value; return query; },
    in:(/** @type {string} */ column,/** @type {string[]} */ values)=>{ asked.push(values); filters[column]=values; return query; },
    then:(/** @type {(value:unknown)=>unknown} */ resolve)=>resolve(table==='companies'
-    ?{data:filters.conversation_socket===true?[{id:rs}]:[],error:null}
+    ?{data:filters.conversation_socket===true?[{id:company}]:[],error:null}
     :{data:conversations.filter(row=>/** @type {string[]} */(filters.hermes_session_id).includes(row.hermes_session_id)).map(row=>({...row,hermes_agents:{profile}})),error:null}),
   };
   return query;
@@ -58,4 +58,8 @@ test('a Turn running when gtmworks starts again is followed from its start with 
   await until(()=>turnEvents(working,0).some(event=>event.kind==='end'),'the Turn to end');
   assert.deepEqual(turnEvents(working,0).map(event=>event.kind==='delta'?event.text:event.kind),['turn','after ','the ','start','end']);
  } finally { forgetTurns(); await fake.close(); }
+});
+
+test('a Company whose Engine is not known yet is counted unread, so the sweep asks again later',async()=>{
+ assert.deepEqual(await resumeConversationTurns(database([],randomUUID())),{resumed:0,unread:1});
 });
