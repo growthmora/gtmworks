@@ -11,6 +11,7 @@ import { LogDays, LogFilters } from './log-client';
 import { LogEntry, logColumns, logPeople } from './entries';
 import { PageIcon } from './icons';
 import { LogEmpty } from './parts';
+import { counted } from '@/lib/i18n.mjs';
 
 // A page shows logPageSize rows, newest first; "Older entries" opens the next page. The count names every row that matches.
 const shown=logPageSize;
@@ -59,7 +60,7 @@ export default async function ActivityLogPage({params,searchParams}:{params:Prom
      {entries.length?<LogDays items={entries.map(row=>({id:row.id,at:row.created_at,node:<LogEntry row={row} people={people} me={user.id} t={t} language={language}/>}))}/>
       :<LogEmpty t={t} slug={slug} note={logEmptyNote({companyRows:total})}/>}
      {(older||before)&&<nav className="lg-pages" aria-label={t('logPages')}>
-      <p className="lg-more">{t(before?'logShowingOlder':'logShowing',entries.length)}</p>
+      <p className="lg-more">{before?t(...counted('logShowingOlder',entries.length)):t('logShowing',entries.length)}</p>
       {before&&<Link className="btn btn--secondary btn--sm" href={pageLink(null)}>{t('logNewest')}</Link>}
       {older&&<Link className="btn btn--secondary btn--sm lg-older" rel="next" href={pageLink(logCursor(entries[entries.length-1]))}>{t('logOlder')}</Link>}
      </nav>}

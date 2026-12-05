@@ -6,6 +6,7 @@ import { AgentFace } from '@/components/agent-face';
 import type { CardSymbol } from '@/lib/board-columns.mjs';
 import type { BoardCard } from '@/app/board-read';
 import { CardLineName, useLineWords } from '@/app/card-line';
+import { counted } from '@/lib/i18n.mjs';
 
 // One shape, one colour and one name for each state (design-reference-card: SYMS); the name is the tooltip and what
 // assistive technology reads. "On you" (the hand) marks a Card that waits on the reader (#841).
@@ -16,7 +17,7 @@ const symbols:{[kind in SymbolKind]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|
  sentBack:{icon:'sendBack',tone:'mute'},passed:{icon:'passed',tone:'ok'},
  onYou:{icon:'hand',tone:'wait'},
 };
-const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',waits:'symWaits',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
+const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed',onYou:'symOnYou'} as const;
 
 /** A Card's own address: it opens over the board (#835). */
 export const cardAddress=(slug:string,id:string)=>`/c/${slug}/work/board?card=${encodeURIComponent(id)}`;
@@ -34,13 +35,13 @@ export function useCardLabel(columnName:(column:string)=>string) {
  const lineWords=useLineWords();
  return (card:BoardCard)=>{
   const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
-  const comments=card.comments===1?t('boardCardComment'):t('boardCardComments',card.comments);
+  const comments=t(...counted('boardCardComments',card.comments));
   const waitsOn=card.column==='waiting'&&card.waits&&!card.waits.mine?card.waits.person?t('boardWaitingOn',card.waits.person.name.trim().split(/\s+/)[0]||card.waits.person.name):t('boardWaitingLeads'):'';
   return [card.title,columnName(card.column),...symbolsOf(card).map(symbol=>symbolName(t,symbol)),waitsOn,t('boardCardAssignee',who),card.line?`${t('businessLine')}: ${lineWords(card.line)}`:'',card.comments?comments:''].filter(Boolean).join(' · ');
  };
 }
 const symbolsOf=(card:BoardCard):(CardSymbol|{kind:'onYou'})[]=>[...card.symbol?[card.symbol]:[],...card.waits?.mine?[{kind:'onYou'} as const]:[]];
-const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{kind:'onYou'})=>symbol.kind==='waits'&&symbol.count>1?t('symWaitsN',symbol.count):t(symbolKey[symbol.kind]);
+const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{kind:'onYou'})=>symbol.kind==='waits'?t(...counted('symWaitsN',symbol.count)):t(symbolKey[symbol.kind]);
 
 /**
  * What a tile of the Engine's board draws inside it (spec #831, #834; design-reference-card: kcardHTML): its title, which
@@ -51,7 +52,7 @@ const symbolName=(t:(key:string,...values:unknown[])=>string,symbol:CardSymbol|{
 export function BoardCardBody({card,href,open,selecting=null,link}:{card:BoardCard,href:string,open?:(event:MouseEvent<HTMLAnchorElement>)=>void,selecting?:Selecting,link?:LinkProps}) {
  const {t}=useI18n();
  const who=card.agent?.name||card.person?.name||t('boardCardNoOne');
- const comments=card.comments===1?t('boardCardComment'):t('boardCardComments',card.comments);
+ const comments=t(...counted('boardCardComments',card.comments));
  const shown=symbolsOf(card);
  return <>
   <span className="kt-head">{selecting?<button type="button" className="authored-title kcard__title kcard__pick" dir="auto" aria-pressed={selecting.chosen} onClick={selecting.flip}><strong>{card.title}</strong></button>
