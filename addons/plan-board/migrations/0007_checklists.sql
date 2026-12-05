@@ -41,10 +41,25 @@ create index checklist_items_checklist on plan_board.checklist_items(checklist_i
 -- The items whose reminder is still to come, for the loop that looks for those due.
 create index checklist_items_due on plan_board.checklist_items(company_id,due_at) where due_at is not null and not checked;
 
--- A reminder that came due is a card's, or one of its items' (item_id), once for each due date of either.
-alter table plan_board.reminders add column item_id uuid references plan_board.checklist_items(id) on delete cascade;
-alter table plan_board.reminders drop constraint reminders_card_id_due_at_key;
-alter table plan_board.reminders add constraint reminders_once unique nulls not distinct (card_id,item_id,due_at);
+-- A checklist item's reminder that came due, once for each due date of the item, with the people it is for: its own
+-- table beside a card's (0006), so the version before this one still records a card's against plan_board.reminders as it
+-- is (ADR 0023). It names its item by id with no key to it, so it stays recorded once the item is deleted or turned into
+-- a card; it goes with its card.
+create table plan_board.item_reminders (
+ id bigint generated always as identity primary key,
+ company_id uuid not null,
+ board_id uuid not null,
+ card_id uuid not null,
+ item_id uuid not null,
+ due_at timestamptz not null,
+ reminder integer not null,
+ people uuid[] not null,
+ at timestamptz not null default now(),
+ unique (item_id,due_at),
+ foreign key (card_id,board_id) references plan_board.cards(id,board_id) on update cascade on delete cascade,
+ foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
+);
+create index item_reminders_card on plan_board.item_reminders(card_id);
 
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
@@ -59,7 +74,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted'));
 
 do $$ declare t text; begin
- foreach t in array array['checklists','checklist_items'] loop
+ foreach t in array array['checklists','checklist_items','item_reminders'] loop
   execute format('alter table plan_board.%I enable row level security',t);
   execute format('alter table plan_board.%I force row level security',t);
   execute format($p$create policy own_company on plan_board.%I using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)

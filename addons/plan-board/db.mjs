@@ -1168,14 +1168,14 @@ export function boardStore(url) {
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,item_id,due_at) do nothing returning id`,[company])).length
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length
      // A checklist item's due date (#1374), not ticked, a day before: for its own member, or the card's when it has none.
-     +(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
+     +(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
      select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when i.person_id is null then ${cardMembers} else array[i.person_id] end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
-     where i.company_id=$1 and i.due_at is not null and not i.checked and c.archived_at is null and l.archived_at is null
+     where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
-     on conflict (card_id,item_id,due_at) do nothing returning id`,[company,itemReminder])).length); }
+     on conflict (item_id,due_at) do nothing returning id`,[company,itemReminder])).length); }
     catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
    }
    return recorded;
@@ -1186,8 +1186,9 @@ export function boardStore(url) {
    if(!card) throw notFound();
    // Read by whoever reads the board (#1370).
    await readBoard(db,by,card.board);
-   return (await db.query(`select r.item_id as item,r.due_at as "due",r.reminder,r.people,r.at from plan_board.reminders r
-    where r.card_id=$1 order by r.id desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
+   return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
+    union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
+    order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
   }),
 
   /**

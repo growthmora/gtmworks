@@ -281,7 +281,7 @@ a.button { display: inline-block; text-decoration: none; padding: 4px var(--pb-s
 .item-due, .item-actions { border: 0; background: none; padding: 2px var(--pb-space-xs); font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
 .item-due.set { background: var(--pb-btn2); border-radius: var(--pb-radius-sm); }
 .item-due.overdue { color: var(--pb-danger); }
-.face.small { width: 24px; height: 24px; font-size: 10px; }
+.face.small { width: 24px; height: 24px; font-size: var(--pb-fs-xs); }
 .all-checked { padding: var(--pb-space-xs); font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
 .item-composer { display: grid; gap: var(--pb-space-xs); }
 .item-composer .row { margin: 0; }

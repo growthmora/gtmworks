@@ -1517,7 +1517,9 @@
           if (!named) return name.focus();
           const source = copy.value ? board.lists.flatMap(one => one.cards).flatMap(one => one.checklists).find(one => one.id === copy.value) : null;
           const made = { id: `pending-${++pending}`, name: named, position: undefined,
-            items: (source?.items ?? []).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
+            // Its saved items only, as the server copies; the answer gives them their ids.
+            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
+          const copies = made.items.length;
           card.checklists.push(made);
           popover = null; popoverFor = null;
           // The item composer opens in it, for its first item.
@@ -1526,7 +1528,10 @@
             if (addingItem?.checklist === made.id) addingItem.checklist = answer.made.id;
             savedAs.set(made.id, answer.made.id);
             made.id = answer.made.id;
-            answer.made.items.forEach((id, index) => { if (made.items[index]) { savedAs.set(made.items[index].id, id); made.items[index].id = id; } });
+            // The copied items as the server made them, in its order: a pending one of the page is not matched by its place.
+            const copied = answer.checklists.find(one => one.id === answer.made.id)?.items ?? [];
+            made.items.slice(0, copies).forEach((one, index) => { if (copied[index]) savedAs.set(one.id, copied[index].id); });
+            made.items.splice(0, copies, ...copied.map(one => ({ ...one })));
           } });
           cardWindow.querySelector(`[data-focus="new-${made.id}"]`)?.focus();
         };

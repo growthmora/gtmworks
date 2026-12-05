@@ -157,6 +157,9 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   expect(briefCopy.checklists.map(one=>[one.name,one.items.map(each=>[each.name,each.checked,each.member,each.due])])).toEqual([
    ['Sign-off',[['Shoot video',true,null,null],['Approve',false,reviewer,soon],['Archive',false,null,soon],['Done already',true,null,soon]]]]);
   expect(briefCopy.checklists[0].id).not.toBe(review);
+  // A reminder recorded stays recorded once its item is deleted.
+  expect((await call(request,'DELETE',`items/${nobodys}`)).status).toBe(200);
+  expect(((await call(request,'GET',`cards/${brief.id}/reminders`)).body as {item:string}[]).map(one=>one.item).sort()).toEqual([mine,nobodys].sort());
 
   // Refused: an empty or too long text, a copy from another board's checklist, two changes at once, a tick that is not
   // one, a member who is nobody of the Company, a due date without its offset, a move to another card's checklist.
