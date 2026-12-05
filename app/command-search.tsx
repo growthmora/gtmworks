@@ -61,8 +61,10 @@ export function CommandSearch(who:Who) {
  const show=useCallback(()=>{
   const dialog=box.current; if(!dialog||dialog.open) return;
   if(anchor.current?.closest('[inert]:not([data-workspace])')) return;
-  // Another modal sheet (the Apps sheet, a Card) holds the page: nothing is opened under it, as "N" waits for it too.
-  if(document.querySelector('dialog:modal')) return;
+  // Another dialog holds the page (the Apps sheet, a Card, Paperclip's Update ready or What's new): nothing is opened
+  // under it, as "N" waits for it too. The Settings overlay (.sov) and the phone drawer (#sidebar) are the two the box
+  // opens over.
+  if(document.querySelector('dialog:modal, [role="dialog"]:not(.sov):not(#sidebar), [role="alertdialog"]')) return;
   returnTo.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setQuery(''); setSelected(0); setConversations(undefined);
   try { setKept(JSON.parse(localStorage.getItem(recentKey)||'[]')); } catch { setKept([]); }

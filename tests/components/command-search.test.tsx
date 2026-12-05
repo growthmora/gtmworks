@@ -220,3 +220,18 @@ test('Ctrl K opens nothing while another modal sheet is open', async () => {
  await userEvent.keyboard('{Control>}k{/Control}');
  await expect.element(screen.getByRole('combobox')).toHaveFocus();
 });
+
+// A dialog drawn by Paperclip's Radix wrapper (Update ready, What's new) holds the page as a native one does; the Settings
+// overlay is the one dialog the box opens over.
+test('Ctrl K opens nothing over a Radix dialog, and opens over the Settings overlay', async () => {
+ const screen = await drawn('owner', true);
+ const radix = document.createElement('div'); radix.setAttribute('role', 'dialog'); radix.setAttribute('aria-label', 'Update ready'); document.body.append(radix);
+ onTestFinished(() => radix.remove());
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).not.toBeInTheDocument();
+ radix.remove();
+ const settings = document.createElement('div'); settings.className = 'sov'; settings.setAttribute('role', 'dialog'); settings.setAttribute('aria-modal', 'true'); document.body.append(settings);
+ onTestFinished(() => settings.remove());
+ await userEvent.keyboard('{Control>}k{/Control}');
+ await expect.element(screen.getByRole('combobox')).toHaveFocus();
+});
