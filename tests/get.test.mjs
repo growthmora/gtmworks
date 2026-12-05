@@ -61,6 +61,8 @@ case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
   mkdir -p "$2"; : > "$2/gtmworks-test.tgz"; echo 'Stopping...'; echo "Backup: $2/gtmworks-test.tgz"; exit 0;;
  restore) exit 0;;
+ # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails.
+ addon) [ -z "\${ADDON_FAILS:-}" ] || exit 4; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 rm -f .install-release
@@ -146,6 +148,13 @@ case "$*" in
    ignore) state=idle;; updating) state=updating due=f;; checked) due=f;; updated|failed|current) state=$step due=f;;
   esac
   printf 'button=%s auto=%s state=%s due=%s\n' "$button" "$auto" "$state" "$due" > "$UPDATES_FILE";;
+ *'exec -T db psql'*' -v addon='*)
+  # The Add-ons' rows (#1367): the waiting requests come from ADDON_ROWS, every write is logged with its values.
+  sql=$(cat)
+  case "$sql" in
+   *"select addon||"*) [ -z "\${ADDON_ROWS:-}" ] || printf '%s\n' $ADDON_ROWS;;
+   *) for arg; do case "$arg" in addon=*|version=*) sql="$sql $arg";; esac; done; printf '%s' "$sql" | tr '\\n' ' ' >> "$ADDONS_LOG"; echo >> "$ADDONS_LOG";;
+  esac;;
  *'exec -T db psql'*) [ ! -f "$DB_FILE" ] || cat "$DB_FILE";;
  *'config --services') printf 'db\\nweb\\nworker\\n';;
  *' ps -aq '*) eval "service=\\\${$#}"; echo "id-$service";;
@@ -221,7 +230,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
  writeFileSync(join(bin,'loginctl'),fakeLoginctl,{mode:0o755});
  if(cron) writeFileSync(join(bin,'crontab'),fakeCrontab,{mode:0o755});
  const logs={DOCKER_LOG:join(root,'docker.log'),CURL_LOG:join(root,'curl.log'),INSTALLER_LOG:join(root,'installer.log'),RESTORE_LOG:join(root,'restore.log'),DB_FILE:join(root,'database'),
-  UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab')};
+  UPDATES_LOG:join(root,'updates.log'),UPDATES_FILE:join(root,'updates'),SCHEDULER_LOG:join(root,'scheduler.log'),CRONTAB_FILE:join(root,'crontab'),ADDONS_LOG:join(root,'addons.log')};
  const env={HOME:home,PATH:`${bin}:${tools}`,REAL_MV:join(tools,'mv'),FIXTURE:fixture,GET_SOURCE:getScript,MAIN_HEX:mainHex,SANDBOX_HEX:sandboxHex,...logs};
  const spawn=(args,{extra={},input,cwd=work}={})=>spawnSync('/bin/sh',args,{cwd,env:{...env,...extra},encoding:'utf8',input});
  const read=path=>existsSync(path)?readFileSync(path,'utf8'):'';
@@ -239,7 +248,7 @@ function machine(t,{list=['v1.2.3','nightly','v1.10.0','v2.0.0-rc1','v1.3.0','v1
   restoreLog:()=>read(logs.RESTORE_LOG),
   updates:()=>read(logs.UPDATES_LOG).split('\n').filter(Boolean),row:()=>read(logs.UPDATES_FILE).trim(),
   setRow:row=>writeFileSync(logs.UPDATES_FILE,row+'\n'),crontab:()=>read(logs.CRONTAB_FILE),scheduler:()=>read(logs.SCHEDULER_LOG),
-  clearUpdates:()=>rmSync(logs.UPDATES_LOG,{force:true})};
+  clearUpdates:()=>rmSync(logs.UPDATES_LOG,{force:true}),addons:()=>read(logs.ADDONS_LOG).split('\n').filter(Boolean)};
 }
 const ok=(result,label='')=>assert.equal(result.status,0,`${label}\n${result.stdout}\n${result.stderr}`);
 
@@ -1519,7 +1528,32 @@ test('every updater run asks the installer to mount the work disks first, with n
  ok(m.gtmworks(['updater']));
  assert.deepEqual(m.disks(),[`${hex('a')} disks`]);
  assert.deepEqual(m.installer(),[]);
- assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n  # No database/);
+ assert.match(getText,/flock -n 7 \|\| return 0\n(  #.*\n)+  run_installer disks > "\$dir\/\.gtmworks-disks\.log" 2>&1 \|\| true\n(  #.*\n)+  addon_requests\n  # No database/);
+});
+
+test('the updater carries out an Add-on an Administrator asked for, and writes how it ended (#1367)', t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ // Each run first drops a request no Company wants any more (each removed it while it waited).
+ const dropped=/^update public\.install_addons i set state='idle'.*not exists\(select 1 from public\.company_addons c where c\.addon=i\.addon and c\.turned_on\);/;
+ const after=extra=>{
+  m.clear(); rmSync(m.env.ADDONS_LOG,{force:true}); ok(m.gtmworks(['updater'],{extra}));
+  const [first,...rest]=m.addons();
+  assert.match(first,dropped);
+  return rest;
+ };
+ // A first install: working while the installer builds or pulls it, then done with the version that runs.
+ assert.deepEqual(after({ADDON_ROWS:'plan-board|'}),["update public.install_addons set state='working', changed_at=now() where addon=:'addon'; addon=plan-board version=",
+  "update public.install_addons set state='done', version=:'version', changed_at=now() where addon=:'addon'; addon=plan-board version=0.2.0"]);
+ assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
+ assert.match(m.file('.gtmworks-addon.log'),/Building/);
+ // An update that finds the version already running is current; one the installer could not finish is failed.
+ assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0$/);
+ assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:'1'}).at(-1),/state='failed'/);
+ // Nothing asked: nothing done; an Add-on outside the catalogue is never passed to the installer.
+ assert.deepEqual(after({}),[]);
+ assert.deepEqual(after({ADDON_ROWS:'evil;rm|'}),[]);
+ assert.deepEqual(m.installer(),[]);
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {

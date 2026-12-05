@@ -131,6 +131,48 @@ test('each reply lists the tool calls its own turn holds, with no matching by ti
  await expect(replies.first().locator('.steps__list .step')).toHaveText(['web_search · accounting courses CairoDone']);
 });
 
+// #1477: Copy puts the reply's words as written on the clipboard, its Markdown source; "Copy full response" puts every
+// part of the Turn's words in order, the narration beside its steps first and the steps' labels left out. A reply in one
+// part has Copy alone, and a person's message has Copy too.
+test('Copy takes the reply as written, and "Copy full response" every part of its Turn in order',async({page})=>{
+ test.setTimeout(120000);
+ const call=(id:string,name:string,args:object)=>({id,type:'function',function:{name,arguments:JSON.stringify(args)}});
+ const plan='## The plan\n\n- **Monday:** the teaser\n- [The post](https://example.com/post)';
+ const {conversation}=talk([
+  user(100,'Plan the *launch*'),
+  {role:'assistant',content:'Let me check last year first.',tool_calls:[call('call_1','web_search',{query:'launch week'})],timestamp:101},
+  {role:'tool',tool_call_id:'call_1',tool_name:'web_search',content:'{"results":[]}',timestamp:102},
+  {role:'assistant',content:'Up 12% then. Now the plan.',tool_calls:[call('call_2','web_search',{query:'teaser'})],timestamp:103},
+  {role:'tool',tool_call_id:'call_2',tool_name:'web_search',content:'{"results":[]}',timestamp:104},
+  replied(105,plan),
+  user(200,'And the budget?'),replied(201,'15,000 a month.'),
+  // Words beside a step, then a reply that is a file alone: those words are still copied.
+  user(300,'Send the report'),
+  {role:'assistant',content:'Here is the report.',tool_calls:[call('call_3','web_search',{query:'report'})],timestamp:301},
+  {role:'tool',tool_call_id:'call_3',tool_name:'web_search',content:'{"results":[]}',timestamp:302},
+  replied(303,'MEDIA:/work/co-rs-learning/report.pdf')]);
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ const clipboard=()=>page.evaluate(()=>navigator.clipboard.readText());
+ const replies=page.locator('.msg[data-author=agent]');
+ await expect(replies).toHaveCount(3);
+ const first=replies.first().getByRole('toolbar');
+ await first.getByRole('button',{name:'Copy full response'}).click();
+ await expect(first.getByRole('button',{name:'Full response copied'})).toBeVisible();
+ expect(await clipboard()).toBe(`Let me check last year first.\n\nUp 12% then. Now the plan.\n\n${plan}`);
+ await first.getByRole('button',{name:'Copy the last part'}).click();
+ await expect(first.getByRole('button',{name:'Copied'})).toBeVisible();
+ await expect.poll(clipboard).toBe(plan);
+ await expect(replies.nth(1).getByRole('button',{name:'Copy full response'})).toHaveCount(0);
+ await replies.nth(1).getByRole('button',{name:'Copy'}).click();
+ await expect.poll(clipboard).toBe('15,000 a month.');
+ await page.locator('.msg[data-author=person]').first().getByRole('button',{name:'Copy'}).click();
+ await expect.poll(clipboard).toBe('Plan the *launch*');
+ await replies.nth(2).getByRole('button',{name:'Copy full response'}).click();
+ await expect.poll(clipboard).toBe('Here is the report.');
+});
+
 test('a newest page of only tool calls loads the messages before it, and a page with nothing to draw is passed over',async({page})=>{
  test.setTimeout(120000);
  const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
@@ -142,6 +184,23 @@ test('a newest page of only tool calls loads the messages before it, and a page 
  // The newest 50 are tool calls alone, so the first page has nothing to draw and no scrollbar: the read goes on to the
  // page that holds the person's message and the reply, without the person scrolling.
  const drawn=page.getByRole('list',{name:'Messages'});
+ await expect(drawn.getByText('The older message')).toBeVisible({timeout:15000});
+ await expect(drawn.getByText('The older reply')).toBeVisible();
+});
+
+// A newest page that scrolls only until its long reply folds (#1474): once it is folded the transcript has no scrollbar,
+// so the read goes on to the page before it, without the person scrolling.
+test('a newest page that stops scrolling once its long reply folds loads the messages before it',async({page})=>{
+ test.setTimeout(120000);
+ const call=(id:string)=>({id,type:'function',function:{name:'web_search',arguments:JSON.stringify({query:id})}});
+ const messages:Record<string,unknown>[]=[user(1,'The older message'),replied(2,'The older reply'),user(3,'Plan the quarter')];
+ for(let n=0;n<48;n++) messages.push({role:'assistant',content:'',tool_calls:[call(`tool_${n}`)],timestamp:10+n});
+ messages.push(replied(60,['Here is the quarter.',...Array.from({length:60},(_,n)=>`Week ${n+1}: one more line of the plan.`)].join('\n\n')));
+ const {conversation}=talk(messages);
+ await signIn(page,'omar@example.com','/c/rs-learning/home');
+ await open(page,conversation);
+ const drawn=page.getByRole('list',{name:'Messages'});
+ await expect(drawn.getByRole('button',{name:'Expand message'})).toBeVisible({timeout:15000});
  await expect(drawn.getByText('The older message')).toBeVisible({timeout:15000});
  await expect(drawn.getByText('The older reply')).toBeVisible();
 });

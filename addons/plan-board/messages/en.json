@@ -1,10 +1,8 @@
 {
   "planBoards": "Plan boards",
-  "noBoards": "No Plan boards yet",
-  "createBoard": "Create board",
-  "boardTitle": "Board title",
-  "create": "Create",
+  "noBoards": "No Plan boards yet.",
   "cancel": "Cancel",
+  "openBoard": "Open {0}",
   "allBoards": "All Plan boards",
   "yourRole": "Your role here: {0}",
   "roleOwner": "Administrator",
@@ -42,5 +40,8 @@
   "shortcutsHint": "Press ? for keyboard shortcuts",
   "shortcutsTitle": "Keyboard shortcuts",
   "shortcutHelp": "Show or hide the keyboard shortcuts",
-  "close": "Close"
+  "close": "Close",
+  "boardName": "Board name",
+  "makeBoard": "Make a board",
+  "boardNameNeeded": "Give the board a name."
 }

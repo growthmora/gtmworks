@@ -43,42 +43,6 @@
     : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
   const failedWith = error => t(error?.reason === 'nameTooLong' ? 'nameTooLong' : error?.reason === 'nameMissing' ? 'nameMissing' : 'saveFailed');
 
-  // ---------- the Company's boards ----------
-  const home = document.getElementById('home');
-  if (home) {
-    const boards = document.getElementById('boards');
-    let making = false;
-    const drawBoards = list => {
-      boards.removeAttribute('aria-busy');
-      boards.replaceChildren(...list.map(board => el('li', {}, el('a', { href: `b/${board.id}`, dir: 'auto', text: board.name }))));
-      if (!list.length) boards.append(el('li', { class: 'empty' }, t('noBoards')));
-    };
-    const maker = el('div', { class: 'maker' });
-    const drawMaker = () => {
-      if (!canChange) return maker.replaceChildren();
-      if (!making) return maker.replaceChildren(el('button', { type: 'button', class: 'primary', text: t('createBoard'), onclick: () => { making = true; drawMaker(); } }));
-      const name = el('input', { type: 'text', id: 'board-title', maxlength: '512', autocomplete: 'off', required: true });
-      // One board per press: the button waits for the answer, and is pressed again only after a refusal.
-      const form = el('form', { class: 'board-maker', onsubmit: async event => {
-        event.preventDefault();
-        if (!name.value.trim()) return name.focus();
-        const submit = form.querySelector('[type="submit"]');
-        if (submit.disabled) return;
-        submit.disabled = true;
-        try { const board = await api('POST', 'boards', { name: name.value }); window.location.assign(`b/${board.id}`); }
-        catch (error) { submit.disabled = false; say(failedWith(error)); }
-      } },
-      el('label', { for: 'board-title', text: t('boardTitle') }), name,
-      el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', text: t('create') }),
-        el('button', { type: 'button', text: t('cancel'), onclick: () => { making = false; drawMaker(); } })));
-      maker.replaceChildren(form);
-      name.focus();
-    };
-    home.querySelector('header').append(maker);
-    drawMaker();
-    api('GET', 'boards').then(drawBoards, () => { boards.removeAttribute('aria-busy'); say(t('loadFailed')); });
-  }
-
   // ---------- one board ----------
   const boardPage = document.getElementById('board');
   const canvas = document.getElementById('canvas');
@@ -152,10 +116,6 @@
     function draw(focus) {
       // Typing in a composer goes on in the one drawn in its place.
       focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
-      const name = document.getElementById('board-name');
-      name.textContent = board.name;
-      name.dir = 'auto';
-      document.title = board.name;
       const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
       const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, board.lists.map(drawList));
       if (canChange) lists.append(drawAddList());

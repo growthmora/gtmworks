@@ -1,16 +1,20 @@
-// The Plan board Add-on on a real install (#1366, ADR 0045), run by the install proof's proxy area in a Node container
-// against the HTTPS proxy in front of the install, after first run made its first Administrator and their Company, as
-// the Engine dashboard's check is (scripts/check-install-engine-dashboard.mjs). The install started the Add-on's own
-// container from the image it built (scripts/install.sh); here it is driven through gtmworks's gate:
+// The Plan board Add-on on a real install (#1366, #1367, ADR 0045), run by the install proof's proxy area in a Node
+// container against the HTTPS proxy in front of the install, after first run made its first Administrator and their
+// Company, as the Engine dashboard's check is (scripts/check-install-engine-dashboard.mjs). PLAN_BOARD_STEP says which:
+// - request: before the install has the Add-on, the Plan board is the missing page, and the Administrator's Install
+//   (what the Add-ons page calls) records a request for the updater and starts nothing; the area then runs the updater.
+// - gate: the updater started the Add-on's own container from the image it built (scripts/install.sh addon); here it is
+//   driven through gtmworks's gate:
 // - the Administrator opens the Plan board in gtmworks's frame (/c/<slug>/plan), whose page inside is the Add-on's, and
 //   the Add-on's page, its API route (which answers who the gate said they are) and its socket through the gate;
 // - a Viewer of the same Company, made here, opens them too, as a Viewer;
 // - an Administrator of another Company only, made here, and a signed-out person each get the missing page there on a
 //   page and an API route, and no socket;
 // - the Viewer's socket closes within five seconds of their membership ending, and a new one is refused;
-// - the Administrator makes a board, a list and a Plan card and moves the card to a second list (#1368): the Add-on ran
-//   its migrations in gtmworks's database with its own role when its container started, and each change is in the
-//   board's activity; the Viewer reads the board and may not change it.
+// - the Administrator makes a board, a list and a Plan card and moves the card to a second list (#1368): each change is
+//   in the board's activity; the Viewer reads the board and may not change it.
+// - the Administrator makes a board, removes the Add-on for the Company (the Plan board is the missing page again, and
+//   the install keeps running it), and installs it again with no pull: the board is there as it was.
 // The direct request to the Add-on's container that skips the gate is the area's own check, from inside the install
 // network (scripts/ci-install-check.sh).
 //   APP_ORIGIN, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SIGN_IN_EMAIL, SIGN_IN_PASSWORD
@@ -20,8 +24,9 @@ import { request as httpRequest } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 
 const origin=process.env.APP_ORIGIN, anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, service=process.env.SUPABASE_SERVICE_ROLE_KEY;
-const email=process.env.SIGN_IN_EMAIL, password=process.env.SIGN_IN_PASSWORD;
+const email=process.env.SIGN_IN_EMAIL, password=process.env.SIGN_IN_PASSWORD, step=process.env.PLAN_BOARD_STEP;
 assert.ok(origin&&anon&&service&&email&&password,'APP_ORIGIN, the two keys, SIGN_IN_EMAIL and SIGN_IN_PASSWORD are set');
+assert.ok(['request','gate'].includes(step),'PLAN_BOARD_STEP is request or gate');
 // The install runs self-hosted, where the app's sign-in keeps the session in this cookie (lib/supabase-settings.mjs).
 const cookieName='sb-gtmworks-auth-token';
 const asService={apikey:service,Authorization:`Bearer ${service}`,'content-type':'application/json'};
@@ -33,7 +38,7 @@ async function json(path,init={}) {
 }
 async function sessionOf(who,secret) {
  const session=await json('/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'content-type':'application/json'},body:JSON.stringify({email:who,password:secret})});
- return {person:session.user.id,cookie:`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`};
+ return {person:session.user.id,token:session.access_token,cookie:`${cookieName}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`};
 }
 /** A write through the gate, as the Add-on's page makes it: JSON from the app's own origin. */
 async function send(method,path,cookie,body) {
@@ -67,11 +72,23 @@ function socketOf(path,cookie='') {
 }
 const until=async(what,done,within)=>{ const end=Date.now()+within; while(!done()) { assert.ok(Date.now()<end,what); await new Promise(resolve=>setTimeout(resolve,100)); } };
 
-const {person:ownerId,cookie:owner}=await sessionOf(email,password);
+const {person:ownerId,cookie:owner,token}=await sessionOf(email,password);
 const [{company,companies:{slug}}]=await json(`/rest/v1/members?select=company:company_id,companies(slug)&person_id=eq.${ownerId}&role=eq.owner&removed_at=is.null&limit=1`,{headers:asService});
 const frame=`/c/${slug}/plan`, prefix=`/c/${slug}/plan/addon`;
 const missing=await get(`/c/no-such-company-${randomUUID().slice(0,8)}/plan/addon`,owner);
 assert.equal(missing.status,404,'a Company that does not exist is the missing page');
+// The Add-ons page's actions call these as the Administrator (app/addons-actions.ts).
+const asOwner=name=>json(`/rest/v1/rpc/${name}`,{method:'POST',headers:{apikey:anon,Authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({c:company,a:'plan-board'})});
+
+if(step==='request') {
+ assert.equal((await get(frame,owner)).status,404,'before the install has the Add-on, the Plan board is the missing page');
+ assert.equal((await get(prefix,owner)).status,404,'and so is the Add-on\'s page');
+ assert.equal(await asOwner('install_addon'),'requested','Install on an install that does not run the Add-on waits for the updater');
+ assert.equal(await asOwner('install_addon'),'requested','asking again waits for the same run');
+ assert.equal((await get(frame,owner)).status,404,'the Plan board stays the missing page until the updater has it running');
+ console.log(`The Administrator of ${slug} asked for the Plan board Add-on; the request waits for the updater`);
+ process.exit(0);
+}
 
 // The Administrator: gtmworks's frame holds the Add-on's page, and the page, the API and the socket answer through the gate.
 const framed=await get(frame,owner);
@@ -87,13 +104,8 @@ await until('the Add-on\'s socket says hello',()=>ownerSocket.text.includes('"ki
 ownerSocket.socket.destroy();
 console.log(`The Administrator of ${slug} opened the Plan board in gtmworks's frame, and the Add-on's page, API route and socket through its gate`);
 
-// The board (#1368): made, given lists and a Plan card, the card moved, each change in the activity. The Add-on's
-// migrations ran when its container started, so its first write may wait for them.
-let made;
-for(let tries=0;tries<60&&made?.status!==201;tries++) {
- made=await send('POST',`${prefix}/api/boards`,owner,{name:'Install plan'});
- if(made.status!==201) await new Promise(resolve=>setTimeout(resolve,1000));
-}
+// The board (#1368): made, given lists and a Plan card, the card moved, each change in the activity.
+const made=await send('POST',`${prefix}/api/boards`,owner,{name:'Install plan'});
 assert.equal(made.status,201,`the Administrator makes a board: ${JSON.stringify(made)}`);
 const board=made.body.id;
 const ideas=await send('POST',`${prefix}/api/boards/${board}/lists`,owner,{name:'Ideas'});
@@ -151,3 +163,15 @@ try {
  await json(`/rest/v1/members?company_id=eq.${otherCompany.id}&person_id=eq.${other.id}`,{method:'PATCH',headers:asService,body:JSON.stringify({removed_at:new Date().toISOString()})});
 }
 console.log('An Administrator of another Company only and a signed-out person got the missing page on the Add-on\'s page and API route, and no socket');
+
+// A board, the Add-on removed for the Company with its boards kept, and installed again with no pull.
+const kept=await fetch(`${origin}${prefix}/boards`,{method:'POST',redirect:'manual',headers:{cookie:owner,'content-type':'application/x-www-form-urlencoded',origin},body:'name=Install+proof+board'});
+assert.equal(kept.status,303,`the Administrator makes a board: HTTP ${kept.status}`);
+const keptBoard=kept.headers.get('location');
+assert.match(keptBoard??'',new RegExp(`^${prefix}/b/[0-9a-f-]{36}$`),'the new board\'s page');
+assert.match((await get(keptBoard,owner)).body,/Install proof board/,'the board\'s page names it');
+assert.equal(await asOwner('remove_addon'),true,'Remove turns the Add-on off for the Company');
+for(const path of [frame,prefix,keptBoard]) assert.equal((await get(path,owner)).status,404,`removed, the Plan board is the missing page at ${path}`);
+assert.equal(await asOwner('install_addon'),'on','Install again on an install that runs it turns it on at once, with no pull');
+assert.match((await get(prefix,owner)).body,/Install proof board/,'installed again, the board is there as it was');
+console.log('The Administrator made a board, removed the Plan board with the board kept, and installed it again with no pull: the board was there');

@@ -53,6 +53,7 @@ const talk = (count: number, from = 1): Messages => Array.from({ length: count }
  ];
 }).flat();
 
+const scrollTo = (view: HTMLElement, top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); };
 let opens = 0;
 const open = async (messages: Messages, { language = 'en', width = 1440 }: { language?: 'en' | 'ar', width?: number } = {}) => {
  await page.viewport(width, 800);
@@ -64,11 +65,17 @@ const open = async (messages: Messages, { language = 'en', width = 1440 }: { lan
  </LanguageProvider></div>);
  const transcript = () => screen.container.querySelector<HTMLElement>('.transcript')!;
  await expect.poll(() => screen.container.querySelectorAll('[data-prompt]').length).toBeGreaterThan(0);
+ // A long answer folds (#1474); these are answers being read, so each is expanded, and the reader is put back at the end
+ // the transcript opened on.
+ const answers = screen.container.querySelectorAll('.turns > li[data-author=agent]').length;
+ await expect.poll(() => screen.container.querySelectorAll('.fold-btn').length).toBe(answers);
+ for (const button of screen.container.querySelectorAll<HTMLButtonElement>('.fold-btn[aria-expanded="false"]')) button.click();
+ await expect.poll(() => screen.container.querySelectorAll('.bubble.is-folded').length).toBe(0);
+ scrollTo(transcript(), transcript().scrollHeight);
  return { screen, transcript };
 };
 // How far a prompt's top sits below the transcript's own top, as the reader sees it.
 const below = (view: HTMLElement, id: number) => view.querySelector(`[data-prompt="${id}"]`)!.getBoundingClientRect().top - view.getBoundingClientRect().top;
-const scrollTo = (view: HTMLElement, top: number) => { view.scrollTop = top; view.dispatchEvent(new Event('scroll')); };
 // The scroll top that puts a prompt's top at `y` below the transcript's top.
 // A smooth scroll runs for about a second: a jump is awaited until it lands, for as long as that takes.
 const landing = 5000;

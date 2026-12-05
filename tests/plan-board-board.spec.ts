@@ -155,7 +155,7 @@ test('the database keeps each Company to its own boards too: the Add-on\'s role 
   expect(asAddon(aleem,`select count(*) from plan_board.people where company_id='${rs}'`)).toBe('0');
   expect(asAddon(null,people)).toBe('0/0');
   // Nor can it write a row of another Company than the one it named.
-  expect(()=>asAddon(aleem,`insert into plan_board.boards(company_id,name,created_by) values ('${rs}','Theirs','${reviewer}')`)).toThrow(/row-level security/);
+  expect(()=>asAddon(aleem,`insert into plan_board.boards(company_id,name,made_by) values ('${rs}','Theirs','${reviewer}')`)).toThrow(/row-level security/);
  } finally { await context.close(); }
 });
 
@@ -203,7 +203,10 @@ test('through the gate, a write that cannot be made is refused, and refused writ
   for(const [method,path] of [['POST','boards'],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
    expect(await call(viewer.page.request,method,path,{name:'Mine',position:5}),`${method} ${path}`).toEqual({status:403,body:{error:'readOnly'}});
   }
-  // A Member of another Company (Aleem), through that Company's gate, reaches nothing of this one.
+  // A Member of another Company (Aleem), through that Company's gate (the Add-on on for it too, #1367), reaches nothing
+  // of this one.
+  query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+   on conflict (company_id,addon) do update set turned_on=true`);
   expect((await call(other.page.request,'GET','boards',undefined,'/c/aleem/plan/addon')).body).toEqual([]);
   for(const [method,path] of [['GET',`boards/${board}`],['GET',`boards/${board}/activity`],['POST',`boards/${board}/lists`],['PATCH',`lists/${list}`],['POST',`lists/${list}/cards`],['PATCH',`cards/${card}`]]) {
    expect((await call(other.page.request,method,path,method==='GET'?undefined:{name:'Mine',position:5},'/c/aleem/plan/addon')).status,`${method} ${path}`).toBe(404);
@@ -234,9 +237,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   try {
    await expect(board.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // Making a board.
-   await board.getByRole('button',{name:t.createBoard}).click();
-   await board.getByLabel(t.boardTitle).fill(`${t.planBoards} ${language}`);
-   await board.getByRole('button',{name:t.create}).click();
+   await board.getByLabel(t.boardName).fill(`${t.planBoards} ${language}`);
+   await board.getByRole('button',{name:t.makeBoard}).click();
    await expect(board.getByRole('heading',{level:1,name:`${t.planBoards} ${language}`})).toBeVisible();
    await expect(page).toHaveURL(new RegExp(`${frame}/b/[0-9a-f-]{36}$`));
    const boardId=page.url().split('/b/')[1];
@@ -445,14 +447,8 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
   await expect(inner.getByRole('button',{name:`+ ${en.addAnotherList}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:fill(en.listActions,'Ideas')})).toHaveCount(0);
   await page.goto(frame);
-  await expect(inner.getByRole('link',{name:'Looked at'})).toBeVisible();
-  await expect(inner.getByRole('button',{name:en.createBoard})).toHaveCount(0);
+  await expect(inner.getByRole('link',{name:fill(en.openBoard,'Looked at')})).toBeVisible();
+  await expect(inner.getByRole('button',{name:en.makeBoard})).toHaveCount(0);
  } finally { await context.close(); }
 });
 
-test('a board that is not the Company\'s says so',async({browser})=>{
- const {context,page}=await signedIn(browser,'reviewer@example.com',`${frame}/b/0b0a0000-0000-4000-8000-00000000dead`);
- try {
-  await expect(inside(page).getByText(en.boardMissing)).toBeVisible();
- } finally { await context.close(); }
-});

@@ -1,0 +1,6 @@
+{
+ "issue": 1353,
+ "date": "2026-12-04",
+ "en": { "title": "An agent you ask the main agent for shows at once, with your name", "body": "An agent the main agent makes at your request now appears in the sidebar while the reply is still coming, marked New, and the Activity log and the agent name you as the one who asked for it." },
+ "ar": { "title": "الوكيل اللي بتطلبه من الوكيل الرئيسي بيظهر على طول باسمك", "body": "الوكيل اللي الوكيل الرئيسي بيعمله بطلب منك بقى بيظهر في الشريط الجانبي والرد لسه بيتكتب، وعليه علامة جديد، وسجل النشاط والوكيل بيقولوا إنك إنت اللي طلبته." }
+}

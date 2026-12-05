@@ -9,7 +9,7 @@ import { inviteRoles } from '@/lib/member-roles.mjs';
 import { AgentFace } from '@/components/agent-face';
 import { ShellIcon } from '@/components/shell-icon';
 import { SettingsIcon } from './settings-icons';
-import { writeClipboard } from './settings-backup-copy';
+import { writeClipboard } from '@/lib/clipboard';
 import { toast } from './toast';
 import type { FirstRunFinish, FirstRunLink } from '@/lib/first-run-choice';
 export type { FirstRunState, FirstRunFinish } from '@/lib/first-run-choice';

@@ -35,6 +35,7 @@ import { ShellPlace } from './shell-place';
 import { SidebarEntry } from './sidebar-entry';
 import TeamChatEntries from './team-chat-entries';
 import { teamChatMarks } from '@/lib/team-chat';
+import { addonCatalogue } from '@/lib/addons.mjs';
 
 // The sidebar's reads, once per request: they go out together, as a page's own do, each one round trip (decision 0042).
 // Every Agent's state for this reader (#699) is read in one call beside the Agents themselves; a failed read leaves them
@@ -49,6 +50,8 @@ export const sidebarReads=cache(async(id:string|undefined)=>{
   companyLooks(db,id),
   // The team chats with something new for this reader (#1028), from the same session-list reads as the recent chats.
   id?teamChatMarks(db,id).catch(()=>null):null,
+  // The Add-ons on for this Company (#1367): each has its navigation entry while it is on, and none otherwise.
+  id?db.rpc('addons_on',{c:id}).then(({data})=>Array.isArray(data)?data as string[]:[]):[] as string[],
  ]);
 });
 type Company = {id:string,slug:string,name:string};
@@ -67,7 +70,7 @@ type Company = {id:string,slug:string,name:string};
 export default async function Shell({company,companies,personId,personName,role,memberRole='',owner=false,manage=false,canWrite=false,children,approvalCount=0}:{company?:Company,companies:Company[],personId:string,personName:string,role:string,owner?:boolean,manage?:boolean,canWrite?:boolean,children:ReactNode,approvalCount?:number|Promise<number|undefined>,memberRole?:string}) { const {t,theme,language}=await getI18n();
  const slug=company?.slug;
  const id=company?.id;
- const [[agents,states],chats,workMode,looks,team]=await sidebarReads(id);
+ const [[agents,states],chats,workMode,looks,team,addonsOn]=await sidebarReads(id);
  const writer=!!id&&(owner||canWrite);
  markOpen('sidebar');
  // What the sidebar already knows of the open page's Agent (app/shell-place): Lead's chat at /chat, and the Agent of each
@@ -91,6 +94,9 @@ export default async function Shell({company,companies,personId,personName,role,
    <div className="sb-nav">{shellNav.map(([path,label,icon])=><div key={path} className="sb-row">
     <SidebarEntry className="sb-item" href={`/c/${slug}/${path}`} entry={path}><ShellIcon name={icon}/><span className="od-fill">{t(label)}</span></SidebarEntry>
     {path==='work/board'&&<ApprovalsCount slug={slug} company={company?.id} count={approvalCount}/>}
+   </div>)}
+   {addonCatalogue.filter(addon=>addonsOn.includes(addon.key)).map(addon=><div key={addon.key} className="sb-row">
+    <SidebarEntry className="sb-item" href={`/c/${slug}/${addon.path}`} entry={addon.path}><ShellIcon name={addon.icon}/><span className="od-fill">{t(addon.name)}</span></SidebarEntry>
    </div>)}</div>
    <section className="sb-sec" aria-labelledby="lbl-agents">
     <h2 className="sb-label" id="lbl-agents">{t('agents')}</h2>
@@ -139,6 +145,6 @@ export default async function Shell({company,companies,personId,personName,role,
  // same Agents with the line under each name and their state (#154; design-reference: mentionMenu).
  const callable=agents.map(({id,connection_id,name,speciality})=>({id,connection_id,name,speciality,status:states[id]??'idle'}));
  // Its Connect apps and Model (#158) read the Company and whether this reader is its Owner.
- const place=company?.id?{company:company.id,owner}:null;
+ const place=company?.id?{company:company.id,owner,person:personId}:null;
  return <ShellPlace lead={lead} chatAgents={chatAgents}><LooksProvider looks={looks} change={owner&&company?{company:company.id,slug:company.slug,save:changeAgentLook,reset:resetAgentLook}:null}><CallableAgentsProvider agents={callable}><ComposerPlaceProvider place={place}>{company?.id?<SidebarLive company={company.id} person={personId} agents={agents.map(agent=>agent.id)} states={states}>{shown}</SidebarLive>:shown}</ComposerPlaceProvider></CallableAgentsProvider></LooksProvider></ShellPlace>;
 }

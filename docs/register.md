@@ -6,10 +6,10 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 83 |
+| Tables | 86 |
 |---|---|
-| people | 22 |
-| install | 8 |
+| people | 24 |
+| install | 9 |
 | exception | 8 |
 | off | 45 |
 | Switched-off columns | 30 |
@@ -42,14 +42,16 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (22)
+## Tables: people (24)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
+| `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
 | `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
 | `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |
 | `companies` | Each Company: its name, its address and its work mode, the root every other row hangs from. |  |
+| `company_addons` | Whether an Add-on is on for a Company, and which Administrator turned it on or off (#1367, ADR 0045). |  |
 | `company_audit` | Each rename of a Company, with who renamed it, copied into the Activity log. |  |
 | `company_link_agents` | The Agents an invited person will see beside the main Agent, moved onto the Member when the link is used. |  |
 | `company_links` | An invite or password link to a Company: who made it, its Role, when it ends and whether it was used; only its hash is kept. |  |
@@ -69,7 +71,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
-## Tables: install (8)
+## Tables: install (9)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
@@ -79,6 +81,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `unshared_profiles` | The profiles the previous release made but had not pointed at the Company's shared Skills folder when the update stopped it, listed once by the update's cutover, each marked once the first start after the update shared it (#1074), so it is shared once and a line an Administrator removes afterwards stays removed. |  |
 | `install_owner` | Which account is the install owner, the one person who reaches the Engine's own dashboard (#915). |  |
 | `install_updates` | Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443). |  |
+| `install_addons` | Each Add-on of the official catalogue on this install: its version running, and the Administrator's last install or update request and how the host's updater ended it (#1367, ADR 0045). |  |
 | `setup_claim` | That first run is done for this install, so deleting product rows never reopens setup. |  |
 | `company_profiles` | The worker's record that a Company's first profile, the main Agent's, is made in its Engine, which the one loop that makes it reads (#1057), and the mark of the start-time soul upgrade (lead_soul_checked). Its set-up flags and its model, sub-agent and learning-mode choices are switched off (#1097). | `tools_confirmed`, `tools_pending`, `skills_shared`, `model_choice`, `learning_mode_choice`, `subagents` |
 
@@ -145,14 +148,14 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the Add-on plan-board (5)
+## Tables of the plan-board Add-on (5)
 
-In the schema `plan_board`, made by the Add-on's own migrations (`addons/plan-board/migrations`) when its container starts, with its own database role.
+Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
 | Table | Why it exists |
 |---|---|
-| `schema_migrations` | Which of the Add-on's own migrations its container applied when it started (addons/plan-board/store.mjs), so each runs once. |
-| `boards` | Each Plan board of a Company: its name, who made it and when (#1368). People's own organisation of their work (ADR 0045). |
+| `migrations` | Which of the Add-on's own migrations its database already holds, so its container applies each once when it starts. |
+| `boards` | Each Plan board of a Company: its name, who made it and when (#1367). People's own organisation of their work (ADR 0045). |
 | `lists` | The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368). |
 | `cards` | The Plan cards of a list: their name and their place in it, made and moved by people (#1368). |
 | `activity` | Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it. |

@@ -116,7 +116,7 @@ export const cssTokens = text => {
 // Where each front-matter section names a gw- token: a colour or a shadow is its value, a dark one the same name with
 // -dark; a typography entry names one property; a radius, a spacing step or a motion duration or curve is its value.
 const sections = /** @type {const} */ (['colors', 'shadows', 'rounded', 'spacing', 'typography', 'motion']);
-const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
+const typographyProperty = (/** @type {string} */ name) => name === 'gw-font' || name === 'gw-font-mono' ? 'fontFamily' : name.startsWith('gw-fs-') ? 'fontSize' : name.startsWith('gw-fw-') ? 'fontWeight' : null;
 
 /**
  * The gw- tokens the front matter names, as name → { light, dark }.

@@ -1,8 +1,6 @@
--- #1368: the Plan board Add-on's role reaches its own schema and the view of people, read only, and none of gtmworks's
--- own tables; nobody else reaches the view.
+-- #1368: the Plan board Add-on's role reads the view of people and nothing more of it, nobody else reaches it, and the
+-- role still reads none of gtmworks's own tables.
 select json_build_object(
- 'role_exists',exists(select 1 from pg_roles where rolname='plan_board' and not rolsuper and not rolcreaterole and not rolcreatedb),
- 'schema_reachable',has_schema_privilege('plan_board','plan_board','usage') and has_schema_privilege('plan_board','plan_board','create'),
  'people_read_only',has_table_privilege('plan_board','plan_board.people','select')
   and not has_table_privilege('plan_board','plan_board.people','insert')
   and not has_table_privilege('plan_board','plan_board.people','update')

@@ -1,10 +1,8 @@
 {
   "planBoards": "بوردات الخطة",
-  "noBoards": "مفيش بوردات خطة لسه",
-  "createBoard": "اعمل بورد",
-  "boardTitle": "اسم البورد",
-  "create": "اعمل البورد",
+  "noBoards": "مفيش بوردات خطة لسه.",
   "cancel": "إلغاء",
+  "openBoard": "افتح {0}",
   "allBoards": "كل بوردات الخطة",
   "yourRole": "دورك هنا: {0}",
   "roleOwner": "أدمن",
@@ -42,5 +40,8 @@
   "shortcutsHint": "دوس ? عشان تشوف اختصارات الكيبورد",
   "shortcutsTitle": "اختصارات الكيبورد",
   "shortcutHelp": "يظهر أو يخفي اختصارات الكيبورد",
-  "close": "إغلاق"
+  "close": "إغلاق",
+  "boardName": "اسم البورد",
+  "makeBoard": "اعمل بورد",
+  "boardNameNeeded": "اكتب اسم للبورد."
 }

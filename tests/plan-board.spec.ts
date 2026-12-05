@@ -20,11 +20,12 @@ const line=5000;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 
 test.describe.configure({mode:'serial'});
-// A board of the Company's with three lists (#1368), written straight into the Add-on's tables in gtmworks's database.
-const board='0b0a0000-0000-4000-8000-000000000001';
+// A board of RS Learning with three lists (#1367, #1368), in the Add-on's own schema, where the Add-on made its tables
+// when it started.
+const board='70000000-0000-4000-8000-000000000001';
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
- query(`insert into plan_board.boards(id,company_id,name,created_by) values ('${board}','${company}','Content plan','${viewer}');
+ query(`insert into plan_board.boards(id,company_id,name,made_by) values('${board}','${company}','Content plan','20000000-0000-0000-0000-000000000001');
   insert into plan_board.lists(company_id,board_id,name,position,created_by) values ('${company}','${board}','Ideas',2^47,'${viewer}'),('${company}','${board}','Doing',2^47+16384,'${viewer}'),('${company}','${board}','Done',2^47+32768,'${viewer}');`);
 });
 
@@ -216,7 +217,13 @@ test('in Arabic the frame and the Add-on\'s page read right to left in Egyptian 
   await expect(inside(page).getByRole('heading',{name:'Content plan'})).toBeVisible();
   await expect(inside(page).getByText('دورك هنا: مشاهد')).toBeVisible();
   await expect(inside(page).locator('#live')).toHaveText('متصل');
-  // The lists run from the right: the first list is right of the second.
+  // The page starts from the right: the link back to every board, which is as wide as its words, stands at the right of
+  // its page, and its left edge is past the middle.
+  const back=inside(page).getByRole('link',{name:'كل بوردات الخطة'});
+  const [link,body]=await Promise.all([back.boundingBox(),inside(page).locator('body').boundingBox()]);
+  expect(link!.x+link!.width).toBeGreaterThan(body!.x+body!.width*0.75);
+  expect(link!.x).toBeGreaterThan(body!.x+body!.width/2);
+  // The lists run from the right too: the first list is right of the second (#1368).
   const [first,second]=await Promise.all([0,1].map(index=>inside(page).locator('.list').nth(index).boundingBox()));
   expect(first!.x).toBeGreaterThan(second!.x);
   await page.keyboard.press('?');

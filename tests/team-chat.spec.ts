@@ -154,6 +154,16 @@ test('a Viewer reads the team chat and cannot write in it',async({page})=>{
  const response=await page.request.post('/api/team-chat',{data:{company,agent:lead,message:'not allowed',sendKey:randomUUID()}});
  expect(response.status()).toBe(403);
  expect(runsIn().length).toBe(before);
+ // A Viewer copies (#1477): the Agent's reply and a Member's message, each as written, by keyboard.
+ await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+ const reply=page.locator('.msg[data-author=agent]').filter({hasText:'Got it, Omar'}).first();
+ await reply.getByRole('button',{name:'Copy'}).focus();
+ await page.keyboard.press('Enter');
+ await expect(reply.getByRole('button',{name:'Copied'})).toBeVisible();
+ expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('Got it, Omar.');
+ const message=page.locator('.msg[data-author=person]').filter({hasText:'First hello'}).first();
+ await message.getByRole('toolbar',{name:/^Actions for Omar’s .+ message$/}).getByRole('button',{name:'Copy'}).click();
+ await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe('First hello');
 });
 
 test('a message from a profile that is no Agent is a line naming it, and a turn of a kind not drawn yet is a plain line, never hidden',async({page})=>{

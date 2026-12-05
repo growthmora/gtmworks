@@ -1,25 +1,18 @@
--- The Plan board's first tables (#1368, spec #1365): boards, their lists, their Plan cards, and the activity, the record
--- of every change people make (who, when, what, before and after), which a board's activity, a card's history,
--- notifications and undo are read from. Made in gtmworks's database, in the schema gtmworks gives the Add-on
--- (supabase/migrations/20270613000000_plan_board_schema.sql), by the Add-on's own role; each is on supabase/register.json
--- under the Add-on. A person is named by their id in gtmworks (plan_board.people): no name or account is kept here.
+-- A board's lists, their Plan cards, and the activity (#1368, spec #1365): the record of every change people make (who,
+-- when, what, before and after), which a board's activity, a card's history, notifications and undo are read from. Made
+-- by the Add-on's own role in its own schema (0001_boards.sql, supabase/migrations/20270613000000_addons.sql); each is on
+-- supabase/register.json under the Add-on. A person is named by their id in gtmworks (plan_board.people): no name or
+-- account is kept here.
 --
 -- Every row carries its Company (ADR 0004), and the Company is kept apart twice: each query names the Company the gate
 -- said the person is in, and the database lets a transaction reach only the rows of the Company it set as
--- plan_board.company (store.mjs). The Add-on's role owns these tables, so the policies are forced on it too.
+-- plan_board.company (db.mjs). The Add-on's role owns these tables, so the policies are forced on it too.
 --
 -- Order inside a board or a list is a number per item: a new list or card goes after the last (or, for a card, before
 -- the first), and a move sends the position between its new neighbours.
 
-create table plan_board.boards (
- id uuid primary key default gen_random_uuid(),
- company_id uuid not null,
- name text not null check (name=btrim(name) and char_length(name) between 1 and 512),
- created_by uuid not null,
- created_at timestamptz not null default now(),
- unique (id,company_id)
-);
-create index boards_company on plan_board.boards(company_id,created_at);
+-- A list or a card names its board with its Company, so a row can never sit on another Company's board.
+alter table plan_board.boards add constraint boards_id_company unique (id,company_id);
 
 create table plan_board.lists (
  id uuid primary key default gen_random_uuid(),

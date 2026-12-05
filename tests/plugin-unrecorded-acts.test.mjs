@@ -136,11 +136,13 @@ test('each team tool whose act could not be written still says the change is mad
  assert.deepEqual(out.give.given[0].apps,[{app:'klaviyo',state:'working'}]);
  assert.match(out.give.given[0].activity_log_error,unlogged);
  assert.match(out.give.given[0].activity_log_error,/^klaviyo is given to Writer, but/);
- // The make tool: the Agent is made with the main Agent's App, and the App's missing line is said.
+ // The make tool: the Agent is made with the main Agent's App. Its make act names who asked for it (#1353): unwritten,
+ // gtmworks adds the Agent naming no one, so the answer says that, and the App's missing line after it.
  assert.equal(out.make.success,true,JSON.stringify(out.make));
  assert.deepEqual(out.make.apps,[{app:'klaviyo',state:'working'}]);
  assert.match(out.make.activity_log_error,unlogged);
- assert.match(out.make.activity_log_error,/^klaviyo is given to Researcher, but/,'the making itself is logged from the profile; only the App\'s line is missing');
+ assert.match(out.make.activity_log_error,/^Researcher is made, but .* shows it added by gtmworks, not by them\./);
+ assert.match(out.make.activity_log_error,/ klaviyo is given to Researcher, but/);
  // The removal tool: asked first, then removed; the answer says its line, and gtmworks's removal of the row, are missing.
  assert.equal(out.remove_asked.removed,false);
  assert.equal(out.remove_asked.activity_log_error,undefined,'asking removes nothing, so says nothing about the log');

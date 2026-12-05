@@ -11,10 +11,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .note, .role, .empty, .hint, .back { color: var(--pb-text-2); }
 .note, .role { margin: 0 0 var(--pb-space-md); }
 .back { display: inline-block; margin-block-end: var(--pb-space-sm); font-size: var(--pb-fs-sm); }
-.boards { list-style: none; padding: 0; margin: var(--pb-space-lg) 0 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.boards { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .boards a { display: block; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); text-decoration: none; font-weight: var(--pb-fw-medium); overflow-wrap: anywhere; }
 .boards a:hover { background: var(--pb-hover); }
-.boards .empty { font-size: var(--pb-fs-sm); }
 .empty { margin: 0; font-size: var(--pb-fs-sm); }
 .live { display: inline-block; margin: 0 0 var(--pb-space-md); padding: 2px var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-full); font-size: var(--pb-fs-sm); }
 .live:empty { display: none; }
@@ -35,13 +34,14 @@ textarea { resize: none; display: block; }
 .row { display: flex; align-items: center; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-sm); }
 
 /* Making a board */
-.board-maker { display: grid; gap: var(--pb-space-xs); max-width: 360px; }
-.board-maker label { font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-medium); }
+.make { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); margin: 0 0 var(--pb-space-lg); }
+.make input { background: var(--pb-surface); border-color: var(--pb-hairline); padding: 4px var(--pb-space-sm); width: auto; min-width: 0; flex: 1 1 200px; max-width: 360px; }
+.error { flex-basis: 100%; margin: 0; color: var(--pb-danger); font-size: var(--pb-fs-sm); }
 
 /* A board: its head, then its lists side by side in a canvas that scrolls sideways. */
+.board > .back { align-self: flex-start; }
 .board { display: flex; flex-direction: column; min-height: calc(100vh - 2 * var(--pb-space-lg)); }
 .board-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--pb-space-md); }
-.board-head .back { flex-basis: 100%; }
 .board-head h1 { overflow-wrap: anywhere; }
 .archived-button { margin-inline-start: auto; font-size: var(--pb-fs-sm); }
 .canvas { flex: 1 1 auto; overflow-x: auto; overflow-y: hidden; padding-block-end: var(--pb-space-sm); cursor: default; }

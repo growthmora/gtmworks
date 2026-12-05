@@ -20,7 +20,7 @@ export const gateHeaders=Object.freeze({
  prefix:'x-forwarded-prefix',
 });
 /** A Member's Role in the Company, from the weakest (lib/member-roles.mjs). */
-export const roles=Object.freeze(['viewer','contributor','manager','owner']);
+const roles=Object.freeze(['viewer','contributor','manager','owner']);
 const themes=new Set(['light','dark','device']);
 /** An id as Postgres writes a uuid. */
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

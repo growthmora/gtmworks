@@ -1,6 +1,10 @@
 {
  "about": "Every table of supabase/schema.sql and every loop worker/index.mjs starts, with its group or kind and the reason it exists, each table's switched-off columns beside it, each switched-off table's foreign keys onto the Agents table with what they do when an Agent is removed (#1107), and each loop that is gone with what took its place (#1033, #1090, #1098, ADR 0036 item 3). tests/register.test.mjs keeps it true; docs/register.md shows it (node scripts/register.mjs write).",
  "tables": {
+  "addon_erasures": {
+   "group": "people",
+   "why": "Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."
@@ -16,6 +20,10 @@
   "companies": {
    "group": "people",
    "why": "Each Company: its name, its address and its work mode, the root every other row hangs from."
+  },
+  "company_addons": {
+   "group": "people",
+   "why": "Whether an Add-on is on for a Company, and which Administrator turned it on or off (#1367, ADR 0045)."
   },
   "company_audit": {
    "group": "people",
@@ -114,6 +122,10 @@
   "install_updates": {
    "group": "install",
    "why": "Update now: that an Owner asked for an update, what the host's updater did, and the install owner's two switches (#443)."
+  },
+  "install_addons": {
+   "group": "install",
+   "why": "Each Add-on of the official catalogue on this install: its version running, and the Administrator's last install or update request and how the host's updater ended it (#1367, ADR 0045)."
   },
   "setup_claim": {
    "group": "install",
@@ -507,16 +519,20 @@
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
   }
  },
+ "gone": {
+  "Conversation archive marks": {
+   "does": "Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark.",
+   "gone": "#1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md)."
+  }
+ },
  "addons": {
   "plan-board": {
-   "schema": "plan_board",
-   "migrations": "addons/plan-board/migrations",
    "tables": {
-    "schema_migrations": {
-     "why": "Which of the Add-on's own migrations its container applied when it started (addons/plan-board/store.mjs), so each runs once."
+    "migrations": {
+     "why": "Which of the Add-on's own migrations its database already holds, so its container applies each once when it starts."
     },
     "boards": {
-     "why": "Each Plan board of a Company: its name, who made it and when (#1368). People's own organisation of their work (ADR 0045)."
+     "why": "Each Plan board of a Company: its name, who made it and when (#1367). People's own organisation of their work (ADR 0045)."
     },
     "lists": {
      "why": "The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368)."
@@ -528,12 +544,6 @@
      "why": "Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it."
     }
    }
-  }
- },
- "gone": {
-  "Conversation archive marks": {
-   "does": "Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark.",
-   "gone": "#1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md)."
   }
  }
 }

@@ -12,9 +12,9 @@ import { createClient } from '@supabase/supabase-js';
 import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
-import { adoptMadeAgents, madeAgentTool, type LiveMade } from '@/lib/made-agents.mjs';
+import { adoptMadeAgents, type LiveMade } from '@/lib/made-agents.mjs';
 import { connectionsTool, noteToolSignIns } from '@/lib/company-apps.mjs';
-import { adoptAgentActs, agentRemovalTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
+import { adoptAgentActs, agentRemovalTool, madeAgentTool, agentSettingTool, giveAppsTool } from '@/lib/agent-acts.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { pausedTurn } from '@/lib/paused-turn.mjs';
 
@@ -109,9 +109,11 @@ export async function GET(request:NextRequest) {
    if(!session) return null;
    const [made,acts]=await Promise.all([
     adoptMadeAgents(service(),{company,owner:user.id,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Made Agent not added')); return []; }),
-    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[]}; }),
+    adoptAgentActs(service(),{company,from:{on:engine,session}}).catch(()=>{ logActionFailure('conversation',new Error('Main Agent act not logged')); return {written:0,cursor:0,removed:[],added:[] as string[],unread:null}; }),
    ]);
-   return made.length||acts.removed.length?{made,...(acts.removed.length?{removed:acts.removed}:{})}:null;
+   // Either read may add the Agent first (the make tool's own act names this reader too, #1353): the page is told it either way.
+   const added=[...new Set([...made,...acts.added])];
+   return added.length||acts.removed.length?{made:added,...(acts.removed.length?{removed:acts.removed}:{})}:null;
   };
   // A sign-in Hermes's own connections tool started (#1133): the tool answers with the vendor's link, which comes back to
   // gtmworks, and the person finishes it there. The open sign-in row that way back matches is kept when the call ends in

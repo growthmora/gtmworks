@@ -18,7 +18,7 @@
   --pb-btn2: light-dark(#1C1C1C0F, #F5F5F524);
   --pb-btn2-hover: light-dark(#1C1C1C1A, #F5F5F533);
   --pb-focus: light-dark(#0F766E, #5EE0CC);
-  --pb-danger-text: light-dark(#CD2834, #FF6463);
+  --pb-danger: light-dark(#CD2834, #FF6463);
   --pb-fs-xs: 12px;
   --pb-fs-sm: 13px;
   --pb-fs-base: 14px;

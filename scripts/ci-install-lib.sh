@@ -36,6 +36,8 @@ area_setup() {
 # The install's own Compose project and its database (docker-compose.install.yml).
 compose() { docker compose --env-file .env.install -f docker-compose.install.yml "$@"; }
 db() { compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
+# The stack's superuser over the container's own socket: for an Add-on's tables, which `postgres` does not reach (#1367).
+admin_db() { compose exec -T db psql -X -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 migrations() { db -c 'select name from gtmworks_install.schema_migrations order by name'; }
 # Each install service's own address on the install network, so the Engine-network probe checks addresses as well
 # as names, which do not resolve there (#378, S5).

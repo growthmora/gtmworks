@@ -48,8 +48,8 @@ test('on a phone the sections become a row and every control has a 44px tap area
  const open = document.getElementById('sov-main')!;
  expect(open.scrollWidth).toBe(open.clientWidth);
  const controls = [...sections.getByRole('link').elements(), screen.getByRole('button', { name: 'Close settings and go back' }).element(), ...screen.getByRole('radio').elements()];
- // Sixteen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157), the close button and the five account choices (#616).
- expect(controls).toHaveLength(22);
+ // Seventeen rows (#612, Voice #863, the Hermes row of #869, Tools' keys #1132, Business lines #1157, Add-ons #1367), the close button and the five account choices (#616).
+ expect(controls).toHaveLength(23);
  expect(controls.map(control => [control.textContent, ...tapArea(control)]).filter(([, width, height]) => Number(width) < 44 || Number(height) < 44)).toEqual([]);
 });
 

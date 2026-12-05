@@ -38,11 +38,10 @@ export GTMWORKS_VERSION=${GTMWORKS_VERSION:-0.0.1} GTMWORKS_UPDATE_SOURCE=${GTMW
 # lane's own (tests/lane.mjs planBoardHostOf) that only the app's gate calls, with a gate key the two alone hold.
 export PLAN_BOARD_ADDRESS=${PLAN_BOARD_ADDRESS:-http://127.0.0.$((130 + lane)):8644}
 export PLAN_BOARD_KEY=${PLAN_BOARD_KEY:-$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')}
-# Its database is the lane's, reached with its own role and the local stack's password for it (scripts/local-db.sh).
-db_url=$(printf '%s\n' "$status" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')
-export PLAN_BOARD_DATABASE_URL=${PLAN_BOARD_DATABASE_URL:-${db_url/postgres:postgres@/plan_board:plan-board-local-only@}}
 plan_board_url=${PLAN_BOARD_ADDRESS#http://}
-HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
+# Its data is its own schema of the lane's database, reached by its own role (#1367, scripts/local-db.sh).
+plan_board_database=${PLAN_BOARD_DATABASE_URL:-postgresql://plan_board:plan-board-local@127.0.0.1:$((54322 + 100 * lane))/postgres}
+PLAN_BOARD_DATABASE_URL=$plan_board_database HOST=${plan_board_url%:*} PORT=${plan_board_url##*:} node addons/plan-board/server.mjs &
 plan_board_pid=$!
 GTMWORKS_SELF_HOSTED=${WORKER_SELF_HOSTED:-} node worker/index.mjs &
 worker_pid=$!

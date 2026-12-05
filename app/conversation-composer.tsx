@@ -21,6 +21,7 @@ import { PreviewDialog } from './preview-dialog';
 import { useComposerDictation, type DictationTarget } from './composer-mic';
 import type { Accepted } from '@/lib/sending';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
+import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -53,6 +54,13 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // back, with its files and its send key, beside the line that says why.
 // `insert` adds a sentence after what is typed; `fill` puts it in the field in place of what is typed (#205's "Try
 // writing", design-reference: the routine-example case), the caret at its end. Neither sends.
+// `draft` names the place whose unsent message the box keeps in this browser for its person (#1478,
+// design-reference-conversation: 1-box-draft-attachments, "The unsent message, kept"; lib/unsent-draft): a Conversation, a
+// Team chat. What the box holds is written as it changes and comes back when the place opens again, with one line at the
+// box's top, "Restored your unsent message", and Undo, which empties the box. An attachment whose file the browser no
+// longer holds is named on a second line, with the picker. Either line goes at the person's next change. A box drawn
+// with no place, or outside a Company, keeps nothing; its caller keys the box by the place, so another place opens
+// another box.
 // #1468, as Hermes Desktop's composer has them (composer/index.tsx, composer-input-history.ts, undo-history.ts,
 // use-emoji-completions.ts). `history` is what the person sent before in this Conversation, the newest first: Up in an
 // empty box brings the newest, Up again the one before, Down walks back to what the box held. While the box holds text
@@ -86,8 +94,9 @@ const CallableAgents=createContext<CallableAgent[]>([]);
 export function CallableAgentsProvider({agents,children}:{agents:CallableAgent[],children:ReactNode}) {
  return <CallableAgents value={agents}>{children}</CallableAgents>;
 }
-// Where the composer is: the Company, and whether the reader is its Owner.
-export type ComposerPlace={company:string,owner:boolean};
+// Where the composer is: the Company, whether the reader is its Owner, and who they are (whose unsent message the box
+// keeps, #1478).
+export type ComposerPlace={company:string,owner:boolean,person?:string};
 const Place=createContext<ComposerPlace|null>(null);
 export function ComposerPlaceProvider({place,children}:{place:ComposerPlace|null,children:ReactNode}) {
  return <Place value={place}>{children}</Place>;
@@ -150,13 +159,14 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],ref?:Ref<MessageBoxHandle>}) {
- const {t}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<string|null>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,ref?:Ref<MessageBoxHandle>}) {
+ const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
  useReportTyping(!text.trim()||!to?[]:[to]);
  const callable=useContext(CallableAgents);
- const commands=commandList({administrator:!!useContext(Place)?.owner});
+ const place=useContext(Place);
+ const commands=commandList({administrator:!!place?.owner});
  // The suggestion list's token, entries and marked entry (#154); the field keeps the keyboard and points at the entry.
  const [list,setList]=useState<SuggestionList|null>(null); const [listId]=useState(()=>`mention-${newId()}`); const [plusOpen,setPlusOpen]=useState(false);
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
@@ -176,11 +186,94 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // and those typed after it stay in the box as the next message's start. The box is marked as taken first, so from
  // here its Enter is this code's alone.
  useLayoutEffect(()=>{ field.current?.setAttribute(earlyEnterTaken,''); },[]);
+ // The kept draft (#1478) of this person in this place. `keeping` turns on once what was kept has been read, so the
+ // box's first, empty draw never writes over it. `restored` is the line at the box's top, `lost` the attachments that did
+ // not come back; `cleared`, Undo's "Draft cleared". `restoring` counts the reads of kept files, so an Undo pressed
+ // before one lands leaves its files out.
+ const keepPerson=draft&&place?.person?place.person:null; const keepPlace=keepPerson?draft??null:null;
+ // `keeping` covers the words and the names, from the moment they are restored; `keepingFiles` the files themselves, once
+ // they are read back, so a read still on its way never meets an emptier write. Until it lands, the names still being
+ // read are kept with the words (`pendingNames`), so an edit made meanwhile keeps them (Codex on #1575).
+ const [keeping,setKeeping]=useState(false); const [keepingFiles,setKeepingFiles]=useState(false);
+ const pendingNames=useRef<string[]>([]);
+ // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417). A refused
+ // message holds them aside, and the kept draft keeps them so (Codex on #1575).
+ const heldAfter=useRef('');
+ // A refused send's text, files and key (#877). The key is chosen as a message goes: the same message as the refused one
+ // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
+ // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
+ // message is a new one, with a key of its own.
+ const refused=useRef<{text:string,files:readonly File[],key:string}|null>(null);
+ const keyFor=(said:string,carried:readonly File[])=>{
+  const was=refused.current;
+  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])?was.key:newId();
+ };
+ // The refused message's key while the box holds that message: the kept draft keeps it, so the message sent again from
+ // it after a reload or in another tab replays its Run too (Codex on #1575); any other message keeps none.
+ const refusedKey=(said:string,carried:readonly File[])=>{ const was=refused.current; return was&&keyFor(said,carried)===was.key?was.key:undefined; };
+ const [restored,setRestored]=useState(false); const [lost,setLost]=useState<string[]>([]); const [cleared,setCleared]=useState(false);
+ const restoring=useRef(0);
+ // While the kept files are being read the draft is not whole yet, so it is not sent (Codex on #1575): a send then
+ // would go without them, and they would come back after it as a new draft. Send shows it is not yet available
+ // (CodeRabbit on #1575); the ref stops an Enter pressed before that draw.
+ const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
+ function restore() {
+  const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
+  if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
+  // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
+  setText(kept.text); refused.current=kept.key?{text:kept.text,files:[],key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setKeeping(true);
+  if(!kept.files.length) { setKeepingFiles(true); return; }
+  const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
+  void readDraftFiles(keepPerson,keepPlace).then(found=>{
+   if(read===restoring.current) {
+    reading.current=false; setReadingFiles(false); pendingNames.current=[];
+    // Each name finds its own file, in the order they were added; a name with none could not be restored.
+    // The lost line shows even when the person typed before the files were read, and goes at their next change.
+    const left=[...found]; const back:File[]=[]; const missing:string[]=[];
+    for(const name of kept.files) { const at=left.findIndex(file=>file.name===name); if(at<0) missing.push(name); else back.push(...left.splice(at,1)); }
+    // With an attachment missing, what is sent is not what was sent before: it goes with a new key.
+    setFiles(current=>[...back,...current]); setLost(missing);
+    // Only a draft kept with its key comes back as the refused message; one never sent has none, and gets its own as it goes.
+    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,key:kept.key};
+   }
+   setKeepingFiles(true);
+  });
+ }
+ // A message on its way is no longer a draft: a box that holds it while it is sent keeps nothing of it, so leaving the
+ // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
+ // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
+ // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
+ const sending=busy&&!drawn;
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
+ useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
+ // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
+ const touched=()=>{ setRestored(false); setLost([]); setCleared(false); };
+ // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
+ function undoDraft() {
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+ }
+ // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
+ // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
+ const shown=useRef(true);
+ useEffect(()=>{ shown.current=true; return ()=>{ shown.current=false; }; },[]);
+ function keepRefused(said:string,carried:readonly File[],rest:string,sentWith:string) {
+  // The browser's drafts now someone else's (another person signed in meanwhile) are theirs: nothing is written over them.
+  if(shown.current||!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
+  const now=readDraft(keepPerson,keepPlace);
+  if(now&&(now.text!==rest||now.files.length)) return;
+  // The message keeps its key; words typed after an early Enter wait aside for after it, as in the open box.
+  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined);
+  void keepDraftFiles(keepPerson,keepPlace,carried);
+ }
  const taken=useRef(false);
  useEffect(()=>{
   const box=field.current; if(!box||taken.current) return; taken.current=true;
   const typed=box.value; const early=box.getAttribute(earlyEnterKept); box.removeAttribute(earlyEnterKept);
-  if(early===null) { if(typed) setText(current=>current||typed); return; }
+  if(keepPerson&&keepPlace) claimDrafts(keepPerson);
+  // An empty box brings back what was kept; words typed before this code arrived are newer, and are kept in its place.
+  if(early===null) { if(typed) { setText(current=>current||typed); setKeeping(true); setKeepingFiles(true); } else restore(); return; }
+  setKeeping(true); setKeepingFiles(true);
   // Words changed after the Enter leave it nothing to send: the box keeps what it now holds, and sends it on the next press.
   if(!typed.startsWith(early)) { setText(current=>current||typed); return; }
   void submit(early,[],typed.slice(early.length));
@@ -200,16 +293,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
- function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); }
- // A refused send's text, files and key (#877). The key is chosen as a message goes: the same message as the refused one
- // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
- // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
- // message is a new one, with a key of its own.
- const refused=useRef<{text:string,files:readonly File[],key:string}|null>(null);
- const keyFor=(said:string,carried:readonly File[])=>{
-  const was=refused.current;
-  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])?was.key:newId();
- };
+ function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
  useImperativeHandle(ref,()=>({insert(sentence) {
   if(busy) return;
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
@@ -239,7 +323,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
   undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
-  setText(value); updateList(value,at);
+  setText(value); touched(); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
  }
  async function turnShortcode(value:string,at:number) {
@@ -333,38 +417,38 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const picked=Array.from(event.target.files??[]); event.target.value='';
   if(!picked.length) return;
   const next=[...files,...picked]; const problem=conversationFilesProblem(next,text);
-  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); }
+  // Another attachment makes it another message, with its own send key (CodeRabbit on #1575): keyFor tells.
+  if(problem) setError(refusalOf(problem)); else { setError(''); setFiles(next); touched(); }
   field.current?.focus();
  }
  // design-reference: unattach. The cross takes one off and gives the focus back to the field.
  function remove(index:number) {
-  setFiles(current=>current.filter((_,at)=>at!==index)); field.current?.focus();
+  setFiles(current=>current.filter((_,at)=>at!==index)); touched(); field.current?.focus();
  }
  // An inert box (behind the phone drawer) leaves the request to the frame, which focuses it once the drawer has closed.
  // Asked words go only in an empty box: a message already there (one that failed, waiting for Try again) keeps its words,
  // and so its send key.
  useEffect(()=>{ const take=()=>{ if(!field.current||field.current.closest('[inert]')) return; const words=takeComposerFocus(search?`${pathname}?${search}`:pathname); if(words===null) return; if(words&&!field.current.value) { caret.current=words.length; setText(words); } field.current.focus(); }; take(); return onComposerFocus(take); },[pathname,search]);
- // `after`: what stays in the box once the message has gone, the words typed after an early Enter (#1417).
- const heldAfter=useRef('');
  async function submit(said=text,carried=files,after='') {
   if(dictation.recording) dictation.finish(false);
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
-  if(!(said.trim()||carried.length)||busy||flying.current) return;
+  if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
   if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
   flying.current=true; sends.current+=1; walk.current=notWalking;
-  setBusy(true); setError(''); setList(null);
+  setBusy(true); setError(''); setList(null); touched();
   flights.fly(sendButton.current);
   const key=keyFor(said,carried);
-  const rest=after||heldAfter.current;
+  // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
+  const rest=after||heldAfter.current; heldAfter.current='';
   if(drawn) { setText(rest); setFiles([]); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   const failure=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); refused.current={text:said,files:carried,key}; heldAfter.current=rest; setText(said); setFiles(carried); }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,key}; heldAfter.current=rest; setText(said); setFiles(carried); keepRefused(said,carried,rest,key); }
   else { heldAfter.current=''; setText(rest); setFiles([]); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
@@ -374,6 +458,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(failure) setError(failure);
  }
  return <div className={`composer${dictation.recording?' is-rec':''}`}>
+  {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
+     comes back, so a screen reader hears it restored as the box opens. */}
+  {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">
+   {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
+   {lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,lost)}</span>
+    {attach&&<button type="button" className="link-btn" onClick={()=>picker.current?.click()}>{t('plusAttach')}</button>}</p>}
+   {cleared&&<p className="composer__ctx composer__ctx--done"><ShellIcon name="check"/><span>{t('draftCleared')}</span></p>}
+  </div>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
@@ -387,7 +479,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    {dictation.recording&&dictation.clock}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
@@ -396,6 +488,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {flights.drawn}
  </div>;
+}
+
+// "2 attachments could not be restored: a.pdf and b.png. Attach them again." Each name is its own, in its own direction,
+// joined as the interface's language joins a list.
+function lostLine(t:(key:string,...values:unknown[])=>string,locale:string,lost:string[]):ReactNode {
+ const names=new Intl.ListFormat(locale,{type:'conjunction'}).formatToParts(lost).map((part,at)=>part.type==='element'?<bdi key={at} dir="auto">{part.value}</bdi>:part.value);
+ const [before,after]=(lost.length===1?t('draftLostOne','\u0001'):t('draftLostMany',lost.length,'\u0001')).split('\u0001');
+ return <>{before}{names}{after}</>;
 }
 
 // One image chosen for the message (#1327): the thumbnail a message's image is (.file-thumb), read in this browser from
