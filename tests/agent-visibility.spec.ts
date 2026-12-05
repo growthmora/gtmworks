@@ -82,8 +82,8 @@ test('the Owner shows an Agent to a Member, who then sees it while a hidden one 
  await expect(lines.filter({hasText:'hid an agent from مراجع'})).toHaveCount(1);
  await expect(lines.filter({hasText:'showed an agent to مراجع'})).toHaveCount(1);
  await expect(lines.first()).toContainText('عمر');
- await page.goto('/c/rs-learning/settings/members');
- const changes=page.locator('.detail-row').filter({hasText:'Meta Ads'});
+ await page.goto('/c/rs-learning/settings?section=members');
+ const changes=page.locator('[aria-labelledby=co-h-log] .panel-row').filter({hasText:'Meta Ads'});
  await expect(changes.filter({hasText:'Hid an agent'})).toContainText('مراجع');
  await expect(changes.filter({hasText:'Showed an agent'})).toContainText('مراجع');
 });

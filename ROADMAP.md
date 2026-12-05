@@ -197,7 +197,7 @@ In flight now: the Agent's screen, one awake Screen per Company shared by its Ag
 - ✅ **Several Companies in one install.** Each with its own data, Engine and work sandbox; a role in one grants nothing in another; proven by database tests. [#378, #382, #383, #337, ADR 0004, ADR 0018]
 - ✅ **Every route checks the role.** A route-to-permission table, re-checked on each request. [FEATURES.md rule b]
 - ✅ **Team table and Team dialog.** Invite a Member inline, "Invite sent" rows. [#185, #187, #207]
-- ✅ **Separate Grants.** Publishing, money figures and customer data were switches on a Member and an invitation that decided nothing. Removed by #931 (spec #926, ADR 0033 item 6): the Members page changes a Member's Role and removes a Member and shows no Grant switch, Administrator, Manager, Contributor and Viewer keep their fixed meanings, and the Grant columns and `role_permissions` are kept, unread by product code, until the removal spec drops them. [foundation migration `members`, #926, #931]
+- ✅ **Separate Grants.** Publishing, money figures and customer data were switches on a Member and an invitation that decided nothing. Removed by #931 (spec #926, ADR 0033 item 6): Settings › Members changes a Member's Role and removes a Member (#1351; the old Members page opens there) and shows no Grant switch, Administrator, Manager, Contributor and Viewer keep their fixed meanings, and the Grant columns and `role_permissions` are kept, unread by product code, until the removal spec drops them. [foundation migration `members`, #926, #931]
 
 ## 11. Triggers and efficiency
 

@@ -38,7 +38,8 @@ export function isCutRow(message?:SessionMessage):boolean {
 // failed-turn boundary, are its own.
 const engineLine=/^(?:Operation interrupted\b|\[(?:interrupt: no assistant output for this turn|response interrupted|the reply degenerated into a repetition loop and was interrupted)\]$)/;
 const textOf=(content:unknown)=>typeof content==='string'?content:Array.isArray(content)?content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join(''):'';
-const agentWords=(message:SessionMessage)=>message.role==='assistant'&&message.display_kind!=='failed_turn'&&message.display_kind!=='hidden'&&!!textOf(message.content).trim()&&!engineLine.test(textOf(message.content).trim());
+// Words the Agent wrote in a turn, beside a step or as its reply; also every part of a reply's "Copy full response" (#1477).
+export const agentWords=(message:SessionMessage)=>message.role==='assistant'&&message.display_kind!=='failed_turn'&&message.display_kind!=='hidden'&&!!textOf(message.content).trim()&&!engineLine.test(textOf(message.content).trim());
 const parsed=(raw:unknown):unknown=>{ if(typeof raw!=='string') return raw; try { return JSON.parse(raw); } catch { return raw; } };
 
 export type StoppedQuestion={key:string,question:string,choices:string[],multiple:boolean};

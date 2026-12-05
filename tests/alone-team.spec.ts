@@ -52,10 +52,10 @@ test('alone: the sidebar has no channels and keeps the log; settings has no memb
  await expect(page.locator('.sov-page--agents')).toBeVisible();
  await expect(page.getByRole('switch')).toHaveCount(0);
 
- // The legacy members page holds the Member permissions; alone it opens the settings overlay instead.
+ // The old Members address opens Settings › Members (#1351); alone, it has no Member's Role to change.
  await page.goto('/c/rs-consultations/settings/members');
  await expect(page).toHaveURL(/\/c\/rs-consultations\/settings\?section=members$/);
- await expect(page.locator('.member-form')).toHaveCount(0);
+ await expect(page.locator('.ta-change')).toHaveCount(0);
 });
 
 test('the first Person who joins with an Invite link makes the Company a team and every earlier Conversation, Card and log row is unchanged',async({page,browser})=>{
