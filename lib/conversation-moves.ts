@@ -40,14 +40,22 @@ export function placeOf(prompts:readonly {id:number,top:number,bottom:number}[],
 
 // The messages drawn below since the reader went away from the end (`seen`: what was drawn then), the live reply of a
 // running Turn included: those below the first one they had, so older pages read above never count, and a reply drawn
-// above the prompts still queued behind it does; none of the person's own (`mine`). `live`: the running Turn's reply
-// they had, if any. Once its Turn ends the Conversation draws the stored reply in its place, a new turn on the page but
-// the same reply, so it is not counted again.
-export function newBelow<Key>(seen:ReadonlySet<Key>,drawn:readonly {key:Key,mine:boolean}[],live?:Key) {
+// above the prompts still queued behind it does; none of the person's own (`mine`). `live`: the running Turn's reply they
+// had, if any, and the turn drawn just before it (`after`). Once its Turn ends the Conversation draws the stored reply in
+// its place, a new turn on the page but the same reply, so it is not counted again. A Run that fails stores none: nothing
+// new stands where its live reply was, and the next reply counts.
+export function newBelow<Key>(seen:ReadonlySet<Key>,drawn:readonly {key:Key,mine:boolean}[],live?:{key:Key,after?:Key}) {
  const first=drawn.findIndex(each=>seen.has(each.key));
  // Nothing they had is drawn any more (another Conversation's read): nothing is new below it.
  if(first<0) return 0;
  const fresh=drawn.slice(first+1).filter(each=>!each.mine&&!seen.has(each.key)).length;
- const stored=live!==undefined&&!drawn.some(each=>each.key===live);
- return Math.max(0,fresh-(stored?1:0));
+ return Math.max(0,fresh-(live&&storedIn(drawn,seen,live)?1:0));
+}
+
+// The live reply has gone and a new turn, not the person's own, is drawn where it stood.
+function storedIn<Key>(drawn:readonly {key:Key,mine:boolean}[],seen:ReadonlySet<Key>,live:{key:Key,after?:Key}) {
+ if(drawn.some(each=>each.key===live.key)) return false;
+ const at=live.after===undefined?0:drawn.findIndex(each=>each.key===live.after)+1;
+ const there=at>0||live.after===undefined?drawn[at]:undefined;
+ return !!there&&!there.mine&&!seen.has(there.key);
 }

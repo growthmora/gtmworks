@@ -94,9 +94,13 @@ test('only messages drawn below the first one the reader had count, never their 
  // The next Run's reply is drawn above the prompts still queued behind it, which they had.
  expect(newBelow(new Set([1, 2, 3]), [m(1, true), m(2), m(4), m(3, true)]), 'a reply drawn above a queued prompt').toBe(1);
  // A live reply they had is drawn again as the stored reply when its Turn ends: the same reply, not a new one.
- expect(newBelow(new Set([1, 2]), [m(1, true), m(3)], 2), 'the live reply stored').toBe(0);
- expect(newBelow(new Set([1, 2]), [m(1, true), m(3), m(4)], 2), 'and one more after it').toBe(1);
- expect(newBelow(new Set([1, 2]), [m(1, true), m(2), m(4)], 2), 'still live').toBe(1);
+ const live = { key: 2, after: 1 };
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(3)], live), 'the live reply stored').toBe(0);
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(3), m(4)], live), 'and one more after it').toBe(1);
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(2), m(4)], live), 'still live').toBe(1);
+ // A Run that fails stores no reply: its live turn goes, nothing takes its place, and the next reply is new.
+ expect(newBelow(new Set([1, 2]), [m(1, true)], live), 'failed').toBe(0);
+ expect(newBelow(new Set([1, 2]), [m(1, true), m(5, true), m(6)], live), 'failed, then a new prompt and its reply').toBe(1);
 });
 
 for (const [language, rail, mark] of [['en', 'Your prompts in this Conversation', /^Prompt 2 of 4, \d\d:\d\d.*: Prompt 2: draft part 2 of the plan$/], ['ar', 'رسايلك في المحادثة دي', /^رسالتك 2 من 4، .+: Prompt 2: draft part 2 of the plan$/]] as const) test(`in ${language} a Conversation of four prompts has a rail with one mark per prompt, named by its number, time and first line; three prompts have none`, async () => {
