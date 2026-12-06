@@ -32,7 +32,7 @@ const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','
  'whoami','pause','skills','memory','cron','yolo','approvals','model','reasoning','fast','tools','plugins','reload-mcp','update',
  'restart','import','export','snapshot','debug','topup','subscription','login','quit','rollback','review','pet','hatch','battery'];
 
-// The largest image image.attach_bytes takes (line 11.17).
+// The largest image image.attach_bytes takes (line 12.17).
 const attachImageMost=25*1024*1024;
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -118,8 +118,10 @@ export function chatSocket(settings,engine) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
-  // 11.16): a page not here gives the probe's "no content extracted".
+  // 12.16): a page not here gives the probe's "no content extracted".
   pages:/** @type {Map<string,string>} */(new Map()),
+  // The sessions session.branch made, by the idempotency key that asked for each.
+  branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
@@ -172,8 +174,8 @@ export function chatSocket(settings,engine) {
   return chat;
  };
 
- // The text a turn reads (line 11.8): each `@file:` line that names a file staged on this session as text, its words in
- // its place; a file of another kind is named as on disk (11.6), and an `@url:` line is left, as nothing loads here.
+ // The text a turn reads (line 12.8): each `@file:` line that names a file staged on this session as text, its words in
+ // its place; a file of another kind is named as on disk (12.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
   const link=/^@url:([`"']?)(.+)\1$/.exec(line);
   if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
@@ -402,9 +404,9 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   // The images staged for the session go with this message, a queued one included (line 11.1): its row keeps them as
-   // `@image:` lines after the words (11.18), and the turn reads each staged file's words where its `@file:` line names
-   // it (11.8), as the Engine inlines a text file.
+   // The images staged for the session go with this message, a queued one included (line 12.1): its row keeps them as
+   // `@image:` lines after the words (12.18), and the turn reads each staged file's words where its `@file:` line names
+   // it (12.8), as the Engine inlines a text file.
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
    state.submitted.push({live:chat.live,text});
@@ -416,9 +418,9 @@ export function chatSocket(settings,engine) {
    void play(chat,read);
    return true;
   }
-  // A person's files (section 11): an image staged for the next message, under the profile's images/, up to 25 MB;
+  // A person's files (section 12): an image staged for the next message, under the profile's images/, up to 25 MB;
   // any other file written to the session's attachments/ and named by an `@file:` reference; a PDF's pages are not
-  // rendered by the pinned image (11.4).
+  // rendered by the pinned image (12.4).
   case 'image.attach_bytes': {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
@@ -540,6 +542,37 @@ export function chatSocket(settings,engine) {
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    return ok({output:''}),true;
+  }
+  // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
+  // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
+  // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).
+  case 'session.branch': {
+   const chat=chatOf(); if(!chat) return true;
+   const key=typeof params.idempotency_key==='string'&&params.idempotency_key?params.idempotency_key:null;
+   const answer=(child,count)=>ok({session_id:child.live,stored_session_id:child.stored,title:settings.sessionTitles.get(`${child.profile}:${child.stored}`)??'',
+    parent:chat.stored,message_count:count,info:infoOf(child),messages:history(child)});
+   const before=key?state.branches.get(key):undefined;
+   if(before) return answer(before,history(before).length),true;
+   const rows=(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&typeof message.content==='string'&&message.content.trim());
+   if(!rows.length) return fail(4008,'nothing to branch — send a message first'),true;
+   const count=Number.isInteger(params.count)&&params.count>0?Math.min(params.count,rows.length):rows.length;
+   // A title another session of the profile holds is refused (hermes_state_titles.py: set_session_title raises on a
+   // conflict, and _branch_live answers 5008); read in code, not run by the probe.
+   const name=typeof params.name==='string'?params.name:'';
+   if(name&&[...settings.sessionTitles].some(([held,taken])=>taken===name&&held.startsWith(`${chat.profile}:`))) return fail(5008,`branch failed: Title '${name}' is already in use by another session.`),true;
+   const stored=`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`;
+   settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored});
+   state.made.add(stored);
+   // Each carried row keeps its own message id from the original, under its new row number (the probe's line 11.3): a
+   // row of this fake that has none is named by its row number there.
+   for(const {id:_id,row_id:_row,...row} of rows.slice(0,count)) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({...row,message_uid:row.message_uid??_id,id:rowId,row_id:rowId}); }
+   const parentTitle=settings.sessionTitles.get(`${chat.profile}:${chat.stored}`)??'branch';
+   settings.sessionTitles.set(`${chat.profile}:${stored}`,name||`${parentTitle} (branch)`);
+   const child=liveChat(stored,chat.profile); child.socket=ws; child.titled=true;
+   if(key) state.branches.set(key,child);
+   answer(child,count);
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
   }
   // The Engine's projects (#1497, section 7 of the probe): one store for each profile, which checks no folder on disk.
   case 'projects.list': case 'projects.get': case 'projects.create': case 'projects.update': case 'projects.archive':

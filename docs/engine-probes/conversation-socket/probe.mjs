@@ -87,14 +87,14 @@ const mark=()=>`m-${randomUUID().slice(0,8)}`;
 const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').replace(/"session_id": "[^"]*"/g,'"session_id": "<id>"')
  .replace(/\s+/g,' ').trim().slice(0,140);
 
-// --- 11. Attachments (#1494) ---------------------------------------------------------------------------------------------
+// --- 12. Attachments (#1494) ---------------------------------------------------------------------------------------------
 // A person's files on a socket turn, as Hermes Desktop attaches them (apps/desktop/src/app/session/hooks/use-prompt-actions):
 // an image's bytes with image.attach_bytes, a PDF's with pdf.attach, any other file's with file.attach as a data URL,
 // whose `@file:` reference goes at the head of the turn's text, and a link as an `@url:` reference there
 // (use-composer-url-dialog.ts). A large paste is a text file attached the same way (large-paste.ts). What the model was
 // then asked is read from the fake model's own record.
 async function attachments() {
- say('--- 11. attachments');
+ say('--- 12. attachments');
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const lastUser=async marker=>{
@@ -112,29 +112,29 @@ async function attachments() {
  const files=[];
  // An image.
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'shot.png'});
- answer('11.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ answer('12.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const seen=await lastUser(imageMarker);
  const imageNote=text=>short(text.slice(0,text.indexOf(imageMarker)).replace(/upload_\w+\.png/g,'upload_<name>.png'));
- answer('11.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
+ answer('12.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
  const nextMarker=mark(); await turn(socket,live,`${nextMarker}\nREPLY the turn after`);
  const nextSeen=await lastUser(nextMarker);
- answer('11.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
+ answer('12.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
  // A PDF of two pages.
  const brief=pdf(['Brief page one: tidewater cold brew','Brief page two: launch in May']);
  // pdf.attach renders the pages to pictures with poppler's pdftoppm (methods_prompt.py), when the image holds it.
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:brief.toString('base64'),filename:'brief.pdf'},180000);
- answer('11.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
+ answer('12.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
  if(!paged.error) await turn(socket,live,`${paged.result.text}\n\n${mark()}\nREPLY read the brief`);
- // So a PDF goes as any other file, below (11.5 on), and the Agent reads it with its own tools.
- files.unshift(['11.5','a PDF','brief.pdf','application/pdf',brief]);
+ // So a PDF goes as any other file, below (12.5 on), and the Agent reads it with its own tools.
+ files.unshift(['12.5','a PDF','brief.pdf','application/pdf',brief]);
  // Any other file: a spreadsheet as CSV and as a workbook, a Word document, a large paste.
  files.push(
-  ['11.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
-  ['11.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
-  ['11.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
-  ['11.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
+  ['12.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
+  ['12.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
+  ['12.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
+  ['12.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
  );
  for(const [line,label,name,type,bytes] of files) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,bytes)});
@@ -143,31 +143,31 @@ async function attachments() {
   await turn(socket,live,`${staged.ref_text}\n\n${marker}\nREPLY read ${name}`);
   const read=await lastUser(marker);
   const said=read.text.includes(sheetMarker)||read.text.includes('tidewater cold brew')?'its words, inlined':read.text.includes('binary file, not inlined')?`a note: "${short(read.text.slice(read.text.indexOf('binary file')).split('.')[0])}." and where it is on disk, for its tools`:short(read.text);
-  answer(String(Number(line.split('.')[1])+1).replace(/^/,'11.'),`the turn whose text starts with its ref_text gives the model`,said);
+  answer(String(Number(line.split('.')[1])+1).replace(/^/,'12.'),`the turn whose text starts with its ref_text gives the model`,said);
  }
  const python=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c','import importlib.util as u; print(",".join(m for m in ["openpyxl","docx","pandas","pypdf","fitz"] if u.find_spec(m)))');
- answer('11.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
+ answer('12.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
  // A link.
  const page=`${modelAddress.replace(/:\d+$/,':8080')}/probe-page`;
  const linkMarker=mark();
  await turn(socket,live,`@url:${page}\n\n${linkMarker}\nREPLY read the link`);
  const linked=await lastUser(linkMarker);
- answer('11.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
+ answer('12.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
  // Past the Engine's limits.
  const big=Buffer.alloc(26*1024*1024,1);
  const bigImage=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png(),big]).toString('base64'),filename:'big.png'},120000);
- answer('11.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
+ answer('12.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
  // The stored record of a turn that carried an image: what the session's messages route gives back.
  const stored=await storedMessages(made.stored_session_id);
  const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
- answer('11.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ answer('12.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
  // An image staged for a message that then is not sent (another of its files was refused) is taken back by its path,
  // so the next turn does not carry it (lib/engine/turns.mjs sendOnce).
  const staged=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'taken-back.png'});
  const detached=await socket.must('image.detach',{session_id:live,path:staged.path});
  const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
  const back=await lastUser(backMarker);
- answer('11.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
+ answer('12.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
  await socket.close();
 }
 
@@ -176,8 +176,8 @@ await main(async()=>{
  // A stack kept up for another try (KEEP=1) already has the profile.
  const have=await must('list profiles',manage('/api/profiles'));
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
- // PROBE_ONLY=11 runs section 11 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
- if(process.env.PROBE_ONLY==='11') { await attachments(); return; }
+ // PROBE_ONLY=12 runs section 12 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
+ if(process.env.PROBE_ONLY==='12') { await attachments(); return; }
 
  // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
  say('--- 1. a turn, start to end');
@@ -533,6 +533,52 @@ await main(async()=>{
  answer('10.14','POST /api/audio/transcribe, no speech-to-text provider',`${transcribed.status} ${short(String(transcribed.json?.detail??JSON.stringify(transcribed.json)))}`);
  const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
  answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
+
+ // --- 11. A branch (#1491) -----------------------------------------------------------------------------------------------
+ // Hermes Desktop's "branch from here" on the pinned Engine (tui_gateway/methods_session_branch.py): `session.branch` of a
+ // live session copies the first `count` rows of its history that a person reads (a person's or an Agent's row with
+ // words) into a new stored session of the same profile, and the parent is left as it was. gtmworks counts those rows in
+ // the session as its messages route gives them (the route lib/engine/sessions.mjs reads), up to the reply.
+ say('--- 11. a branch');
+ const branching=openSocket(); await branching.ready;
+ const parent=await create(branching);
+ await turn(branching,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const readRows=async session=>(await must(`read the messages of ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=oldest&limit=100&include_compacted=true&inline_images=false`))).messages;
+ const wordsOf=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='string'?part:part?.text??'').join(''):'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await readRows(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ answer('11.1','the parent\'s rows, as the messages route gives them',parentRows.map(message=>`${message.role}${readable(message)?'':'(no words)'}`).join(', '));
+ const branchKey=`probe-branch-${randomUUID().slice(0,8)}`;
+ const branched=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await readRows(branched.stored_session_id);
+ answer('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ const sameUid=childRows.every((message,index)=>!!message.message_uid&&message.message_uid===parentRows.filter(readable)[index]?.message_uid);
+ const sameTime=childRows.every((message,index)=>message.timestamp===parentRows.filter(readable)[index]?.timestamp);
+ answer('11.4','each carried message keeps the parent\'s',`message_uid: ${sameUid}; timestamp: ${sameTime}`);
+ const childRow=await storedRow(branched.stored_session_id);
+ answer('11.5','the branch\'s stored row',`parent_session_id is the parent's: ${childRow.parent_session_id===parent.stored_session_id}; source ${childRow.source}; title "${childRow.title}"; started after its last carried message: ${Number(childRow.started_at)>Number(childRows.at(-1)?.timestamp)}`);
+ const listed2=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
+ const listedChild=listed2.sessions.find(one=>one.id===branched.stored_session_id);
+ answer('11.6','the profile\'s session list holds it',listedChild?`yes; its row names parent_session_id: ${listedChild.parent_session_id===parent.stored_session_id}; started_at: ${typeof listedChild.started_at}`:'no');
+ const again=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(branching,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await readRows(parent.stored_session_id);
+ answer('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ await branching.close();
+ const reopen=openSocket(); await reopen.ready;
+ const resumedChild=await reopen.must('session.resume',{session_id:branched.stored_session_id,profile:PROFILE});
+ const laterTurn=await turn(reopen,resumedChild.session_id,`${mark()}\nREPLY the branch again`);
+ answer('11.9','session.resume of the branch\'s stored id on another socket, then prompt.submit',`"${laterTurn.complete.text}"`);
+ const nothing=await reopen.must('session.create',{profile:PROFILE});
+ const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
+ answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await reopen.close();
  await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.

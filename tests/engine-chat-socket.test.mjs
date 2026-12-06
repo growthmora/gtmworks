@@ -326,6 +326,40 @@ test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and 
  await crossing.close();
 });
 
+test('11. a branch answers as the pinned Engine did, and leaves its parent as it was', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const parent=await create(socket);
+ await turn(socket,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const wordsOf=content=>typeof content==='string'?content:'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await storedMessages(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ const key=`probe-branch-${mark()}`;
+ const branched=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await storedMessages(branched.stored_session_id);
+ line('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ // Each carried message keeps the parent's time (11.4), and the branch's row and list row name its parent (11.5, 11.6).
+ assert.deepEqual(childRows.map(message=>message.timestamp),parentRows.filter(readable).slice(0,count).map(message=>message.timestamp));
+ const childRow=await storedRow(branched.stored_session_id);
+ assert.equal(childRow.parent_session_id,parent.stored_session_id);
+ assert.ok(childRow.started_at>=childRows.at(-1).timestamp,'started after its last carried message');
+ const listed=(await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`)).sessions.find(one=>one.id===branched.stored_session_id);
+ assert.equal(listed?.parent_session_id,parent.stored_session_id);
+ const again=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(socket,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await storedMessages(parent.stored_session_id);
+ line('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ const nothing=await create(socket);
+ const empty=await socket.call('session.branch',{session_id:nothing.session_id,count:1});
+ line('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await socket.close();
+});
+
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  const dropping=openSocket(); await dropping.ready;
  const dropped=await create(dropping);
@@ -399,7 +433,7 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-test('11. attachments answer as the pinned Engine did', async()=>{
+test('12. attachments answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const keys=value=>Object.keys(value).join(', ');
@@ -407,21 +441,21 @@ test('11. attachments answer as the pinned Engine did', async()=>{
  // The probe's own picture, so the byte counts it printed are this one's.
  const png=probePng();
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'shot.png'});
- line('11.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ line('12.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:Buffer.from('%PDF-1.4').toString('base64'),filename:'brief.pdf'});
- line('11.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
- for(const [id,label,name,type] of [['11.5','a PDF','brief.pdf','application/pdf'],['11.7','a CSV','week1.csv','text/csv'],
-  ['11.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-  ['11.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-  ['11.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
+ line('12.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
+ for(const [id,label,name,type] of [['12.5','a PDF','brief.pdf','application/pdf'],['12.7','a CSV','week1.csv','text/csv'],
+  ['12.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['12.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['12.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
  const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
- line('11.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
+ line('12.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
- line('11.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ line('12.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
  await socket.close();
 });

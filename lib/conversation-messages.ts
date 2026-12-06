@@ -24,7 +24,7 @@ const summary=/^\s*\[CONTEXT COMPACTION/i;
 // profile: no row of the transcript, while the Agent's answer to it stays the Agent's.
 const kanbanNotice=/^\s*\[kanban\] Task \S+ /;
 /** @param {unknown} content */
-function textOf(content:unknown) {
+export function textOf(content:unknown) {
  if(typeof content==='string') return content.toWellFormed();
  if(Array.isArray(content)) return content.flatMap(part=>part&&typeof part==='object'&&typeof (part as {text?:unknown}).text==='string'?[(part as {text:string}).text]:[]).join('');
  return '';
@@ -36,7 +36,7 @@ function atOf(message?:SessionMessage) {
 }
 /** A message's own key, short enough for the record's numeric id and stable across pages and refreshes: the Engine's own
  * uid or id, else the message itself (the wire fake keeps no id), so the same message is the same row on every read. */
-function idOf(message:SessionMessage) {
+export function idOf(message:SessionMessage) {
  const key=message?.message_uid??message?.id??`${message?.role}:${Number(message?.timestamp)||0}:${textOf(message?.content)}:${JSON.stringify(message?.tool_calls??message?.tool_call_id??message?.display_kind??'')}`;
  return Number.parseInt(createHash('sha1').update(String(key)).digest('hex').slice(0,10),16);
 }
@@ -65,7 +65,7 @@ const imageHint=/^\[Image attached at: (.+)\]$/;
 const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
-// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 11) keeps the person's row as it
+// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 12) keeps the person's row as it
 // was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
 // image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
 // staged (engineImagePath). Those lines are taken
@@ -161,7 +161,7 @@ function namedFiles(message:SessionMessage,id:number,profile:string):{files:Name
 // each question it asked that nobody answered, closed. The Engine's own line in that row is never the Agent's words.
 // A stopped turn's questions nobody answered are drawn closed in that turn, so not as turns of their own too.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile @param {boolean} newest */
-function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean):PageMessage[] {
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
  // The turn a message belongs to, by its first message's own key, so a page read later names the same turn.

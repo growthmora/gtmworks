@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8 and lines 6.1 and 9.1 (not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and lines 10.2, 10.3, 10.7, 10.8 and 10.10 (not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -219,7 +219,28 @@ WebRTC offer goes to the Engine, which opens the session with the Company's key;
 is a turn of the Conversation. Nothing is called on the socket for voice, and `voice.voice_chat_mode` is the
 Administrator's switch.
 
-## 11. Attachments (#1494)
+## 11. A branch (#1491)
+
+Hermes Desktop's "branch from here" (`tui_gateway/methods_session_branch.py`), run on 2026-12-05 on the same pinned image.
+`session.branch` takes a live session and copies the first `count` rows of its history that a person reads (a person's
+or an Agent's row with words; a tool's row and a call with no words are not copied) into a new stored session of the
+same profile. gtmworks counts those rows in the session's messages route, the read `lib/engine/sessions.mjs` makes, up
+to the reply a person branches from.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Branch | `session.branch {session_id, count, name, idempotency_key}` on the parent's live session | `{session_id, stored_session_id, title, parent, message_count, info, messages}`. `parent` is the parent's stored id; `title` is the `name` sent; `message_count` is `count`. |
+| The new session | `GET /api/sessions/<id>/messages` | The carried rows, the last of them the reply branched from. Each keeps the parent's `message_uid` and `timestamp`. |
+| Its stored row | `GET /api/sessions/<id>` and the profile's list | `parent_session_id` is the parent's stored id on both, and `started_at` is after the last carried row. |
+| Asked again | the same call with the same `idempotency_key` | The same session. |
+| A turn in it | `prompt.submit` on its live id; later `session.resume` of its stored id on another socket | Each turn ran there; the parent's rows are as before. |
+| Nothing to copy | `session.branch` of a session with no message | Error `4008`, "nothing to branch — send a message first". |
+
+So the Engine keeps where a branch parts: its row names the parent, and its last carried row is the reply, under the
+same `message_uid`. gtmworks stores neither (ADR 0033): its row for the new Conversation names only its person, its
+Agent and its session.
+
+## 12. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -229,7 +250,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 11.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 12.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -428,26 +449,38 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
 10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
 10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
---- 11. attachments
-11.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-11.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-11.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-11.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-11.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-11.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-11.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-11.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-11.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-11.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-11.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-11.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-11.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-11.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-11.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-11.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-11.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-11.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-11.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+
+--- 11. a branch
+11.1 the parent's rows, as the messages route gives them: user, assistant(no words), tool(no words), assistant, user, assistant, user, assistant
+11.2 session.branch {session_id, count, name, idempotency_key} answers: session_id, stored_session_id, title, parent, message_count, info, messages; parent is the parent's stored id: true; title "Probe · branch"; message_count 4 (count 4)
+11.3 the branch's stored messages: user "first reply", assistant "first reply", user "second reply", assistant "second reply"; the last is the reply branched from: true
+11.4 each carried message keeps the parent's: message_uid: true; timestamp: true
+11.5 the branch's stored row: parent_session_id is the parent's: true; source tui; title "Probe · branch"; started after its last carried message: true
+11.6 the profile's session list holds it: yes; its row names parent_session_id: true; started_at: number
+11.7 the same branch asked again with its key: the same session: true
+11.8 a turn in the branch: "only in the branch"; the parent's rows are as before: true
+11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
+11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
+--- 12. attachments
+12.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+12.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+12.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+12.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+12.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+12.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+12.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+12.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+12.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+12.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+12.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+12.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+12.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+12.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+12.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+12.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+12.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+12.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+12.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)
