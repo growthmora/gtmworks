@@ -1846,8 +1846,8 @@ esac
  assert.match(joined,/network connect --alias web gtmworks-engine-second-company web-id/);
 });
 
-// A backup reads each Engine's volume only once its container is stopped (#378, C9): one Docker reports still running is
-// named, no archive is written, and what was stopped starts again.
+// A backup reads each Engine's volume only once its container is stopped (#378, C9): one Docker still reports running
+// after the wait (#1804) is named, no archive is written, and what was stopped starts again.
 test('a backup stops before an Engine that did not stop and writes no archive', t => {
  const directory=mkdtempSync(join(tmpdir(),'gtmworks-engine-running-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
@@ -1862,7 +1862,14 @@ case "$*" in
   *'.State.Health.Status'*) echo healthy;;
   *'/data/ssh/id_ed25519'*) printf 'client ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIclient\nhost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIhost\n';;
  *'ps -aq --filter name=^gtmworks-engine-'*) [ -z "\${PS_FAILS:-}" ] || exit 1; echo engine-id;;
- *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1; echo true;;
+ *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
+  # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
+  if [ -n "\${STILL_KILLING:-}" ]; then
+   container=$(printf '%s' "$*" | sed 's/.* //'); reads=$(cat "$COMMANDS.$container" 2> /dev/null || echo 0)
+   echo $((reads+1)) > "$COMMANDS.$container"
+   [ "$reads" -lt "$STILL_KILLING" ] && echo true || echo false
+  else echo true; fi;;
+ *'stop gtmworks-engine-'*) [ -z "\${STILL_KILLING:-}" ] || exit 1;;
  *' ps -q web'*) echo web-id;;
  *' ps -q worker'*) echo worker-id;;
  *'network inspect '*) exit 1;;
@@ -1874,7 +1881,7 @@ esac
 `,{mode:0o755});
  const commands=join(directory,'commands');
  const backup=extra=>spawnSync('sh',['scripts/install.sh','backup'],{cwd:directory,
-  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,...extra},encoding:'utf8'});
+  env:{...process.env,PATH:`${directory}/bin:${process.env.PATH}`,COMMANDS:commands,GTMWORKS_STOP_WAIT:'2',...extra},encoding:'utf8'});
  // An Engine whose state Docker cannot report, or that Docker cannot even list, is not known to be stopped: the backup
  // stops the same way (#378, C9).
  for(const failure of [{INSPECT_FAILS:'1'},{PS_FAILS:'1'}]) {
@@ -1887,11 +1894,20 @@ esac
  const result=backup({});
  assert.notEqual(result.status,0,result.stdout);
  assert.match(result.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\. Nothing was archived, and what was stopped starts again\./);
+ assert.ok(readFileSync(commands,'utf8').match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=3,'it was read again through the wait before it was named');
  assert.doesNotMatch(readFileSync(commands,'utf8'),/tar -czf/,'the volume was never read');
  assert.deepEqual(readdirSync(join(directory,'backups')),[]);
  // What was stopped starts again: the exit handler brings the stack and the Engine back.
  assert.match(readFileSync(commands,'utf8'),/compose --env-file \.env\.install -f docker-compose\.install\.yml -f docker-compose\.engines\.yml up -d/);
  assert.match(readFileSync(commands,'utf8'),/network connect --alias web gtmworks-engine-first web-id/);
+ // A container Docker is still killing when its stop fails (dockerd's 500 past its kill window, #1804) is waited on:
+ // once it reads stopped, within the wait, the backup goes on to read the volume.
+ writeFileSync(commands,'');
+ const killed=backup({STILL_KILLING:'1'});
+ assert.doesNotMatch(killed.stderr,/did not stop/,killed.stderr);
+ const beforeArchive=readFileSync(commands,'utf8').split(/tar -czf/)[0];
+ assert.ok(beforeArchive.match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=2,'the Engine was read again after it first read running');
+ assert.match(readFileSync(commands,'utf8'),/tar -czf/,'the volume was read once the Engine stopped');
 });
 
 // A copy or a listing that fails is refused as an archive that cannot be read (#378, C12): the check runs left of `||`,
