@@ -14,7 +14,8 @@ export function draw(focus) {
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
   const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
-  if (canChange) lists.append(drawAddList());
+  // A Drawer keeps its one list (#1394): no list is added to it.
+  if (canChange && !held.board.drawer) lists.append(drawAddList());
   canvas.replaceChildren(lists);
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();

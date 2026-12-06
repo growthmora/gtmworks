@@ -82,6 +82,8 @@ export const invitesStore=({inCompany})=>({
   ask:(by,boardId)=>inCompany(by,async db=>{
    if(!by.person||by.role===guest) throw notFound();
    const access=await accessOf(db,by,boardId,{lock:true});
+   // Someone's Drawer is asked to join by nobody (#1394): it is the missing page to all but its owner.
+   if(access.drawer) throw notFound();
    if(access.member) throw new Refused(409,'alreadyMember');
    // A closed board is asked to join once it is reopened.
    if(access.closed) throw new Refused(409,'boardClosed');
