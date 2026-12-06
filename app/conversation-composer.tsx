@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
 import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
-import { commandList, insertToken, tokenAtCaret } from '@/lib/composer-mentions.mjs';
+import { commandList, insertToken, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
+import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
 import { completedShortcode } from '@/lib/emoji-shortcodes.mjs';
 import { loadEmojiTable, loadedEmojiTable } from '@/lib/emoji-table';
@@ -113,13 +114,42 @@ type Command={command:string,label:string,agent?:string};
 type SlashEntry={name:string,description:string,usage?:number};
 export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
 export type SlashSource={read:()=>Promise<SlashList|null>};
+// "@" in a private Conversation (#1501; design-reference-conversation: 2-commands-skills-search, "“@” and references"):
+// the files, folders and images of one folder of the Agent's own work folder, and its tools, read from gtmworks each time
+// "@" opens on a folder (`ReferenceSource`), and a link typed after the "@". A reference picked is a chip at the box's
+// top, sent before the words as the Engine's own reference (lib/reference-text.mjs), which the server checks again.
+type ReferenceKind='file'|'folder'|'image'|'url'|'tool';
+export type Reference={kind:ReferenceKind,value:string,description?:string};
+type WorkEntry={kind:'file'|'folder'|'image',path:string,name:string};
+export type ReferenceList={entries:WorkEntry[],tools:{name:string,description:string}[]};
+export type ReferenceSource={read:(folder:string)=>Promise<ReferenceList|null>};
 // What a send answers: the failure's key, or that it went, with what the Engine took it as where the place knows (#1496);
 // or (#1490) a command the person's Role does not allow (`blocked`, the line that says who can run it, the message back in
 // the box with Send off until the command is taken out), or words the Engine gave for the box (`fill`).
 export type Sent=string|null|{accepted:Accepted|null}|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 // `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
-export type Suggestion={kind:'agents'|'commands'|'used'|'skills',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string};
+export type Suggestion={kind:'agents'|'commands'|'used'|'skills'|'files'|'folders'|'links'|'images'|'tools',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string,reference?:Reference};
+// "@"'s references (#1501): Files, Folders, Links, Images and Tools, in that order; the two newest of each while nothing is
+// typed after the "@", then every one with a word of its name that starts with what is typed. What is typed up to its
+// last "/" names the folder listed (`@plans/` lists plans), and an address typed after the "@" is the one link.
+const referenceKinds:{kind:Suggestion['kind'],of:WorkEntry['kind']}[]=[{kind:'files',of:'file'},{kind:'folders',of:'folder'},{kind:'images',of:'image'}];
+const linkTyped=/^https?:\/\/\S+$/i;
+const referenceFolder=(q:string)=>linkTyped.test(q)?null:q.slice(0,Math.max(q.lastIndexOf('/'),0));
+function referenceSuggestions(q:string,known:{folder:string,list:ReferenceList}|null):Suggestion[] {
+ if(linkTyped.test(q)) return [{kind:'links',insert:'',reference:{kind:'url',value:q}}];
+ const folder=referenceFolder(q); const word=(q.includes('/')?q.slice(q.lastIndexOf('/')+1):q).toLowerCase();
+ if(!known||known.folder!==folder) return [];
+ const matches=(name:string)=>!word||name.toLowerCase().startsWith(word)||name.toLowerCase().split(/[\s._-]+/).some(part=>part.startsWith(word));
+ const most=q?20:2;
+ const [files,folders,images]=referenceKinds.map(({kind,of})=>known.list.entries.filter(entry=>entry.kind===of&&matches(entry.name)).slice(0,most)
+  .map(entry=>({kind,insert:'',reference:{kind:entry.kind,value:entry.path}} as Suggestion)));
+ const tools=folder?[]:known.list.tools.filter(tool=>matches(tool.name)).slice(0,most)
+  .map(tool=>({kind:'tools' as const,insert:'',reference:{kind:'tool' as const,value:tool.name,description:tool.description}}));
+ return [...files,...folders,...images,...tools];
+}
+export const referenceIcons={file:'file',folder:'folder',image:'image',url:'link',tool:'bolt'} as const;
+const referenceName=(reference:Reference)=>reference.kind==='url'?reference.value.replace(/^https?:\/\//i,''):reference.value.replace(/\/+$/,'').split('/').at(-1)||reference.value;
 // design-reference: mentionMenu. A Conversation's "@" offers the Agents the Member sees, "/" their Commands. Each name
 // and command is narrowed by what follows the token.
 // With the Engine's list (#1490; design-reference-conversation: 2-commands-skills-search): commands only at the start of
@@ -146,7 +176,7 @@ function mentionSuggestions(callable:CallableAgent[],commands:Command[],token:{t
   ...skills.filter(each=>!used.includes(each)).map(entry('skills')),
  ];
 }
-const sectionLabels={agents:'plusCallAgent',used:'slashMostUsed',commands:'plusCommands',skills:'slashSkills'} as const;
+const sectionLabels={agents:'plusCallAgent',used:'slashMostUsed',commands:'plusCommands',skills:'slashSkills',files:'referenceFiles',folders:'referenceFolders',links:'referenceLinks',images:'referenceImages',tools:'referenceTools'} as const;
 // The letters typed after "/" marked at the start of the code (design-reference-conversation: hl).
 function marked(code:string,q:string) {
  return q?<>{'/'}<mark className="hl">{code.slice(1,1+q.length)}</mark>{code.slice(1+q.length)}</>:code;
@@ -155,7 +185,7 @@ function marked(code:string,q:string) {
 // field keeps the keyboard and points at it with aria-activedescendant.
 // The "/" list of a private Conversation (`slash`, #1490) is the wider one, with the line when nothing starts with the
 // typed letters and the keys at its foot (design-reference-conversation: .menu.sugg, .menu__empty, .menu__foot).
-function MentionPop({listId,label,items,index,pick,slash}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string}}) {
+function MentionPop({listId,label,items,index,pick,slash,references}:{listId:string,label:string,items:Suggestion[],index:number,pick:(at:number)=>void,slash?:{q:string},references?:boolean}) {
  const {t}=useI18n();
  // Each Agent's state as the sidebar last read it (app/sidebar-live), else the one it was listed with.
  const stateOf=useAgentStates();
@@ -173,8 +203,13 @@ function MentionPop({listId,label,items,index,pick,slash}:{listId:string,label:s
    {item.command&&<><ShellIcon name="slash"/><span className="menu__t">{t(item.command.label,item.command.agent)}</span><span className="menu__hint menu__code">{item.command.command}</span></>}
    {item.entry&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={item.entry.skill?'spark':'slash'}/></span>
     <span className="menu__t"><span dir="auto">{item.entry.description||item.entry.name}</span></span><span className="menu__hint menu__code" dir="ltr">{marked(item.entry.name,item.q??'')}</span></>}
+   {item.reference&&<><span className="menu__ic" aria-hidden="true"><ShellIcon name={referenceIcons[item.reference.kind]}/></span>
+    <span className="menu__t"><bdi dir="auto">{referenceName(item.reference)}</bdi><span className="menu__d">{item.reference.kind==='url'?t('referenceLinkFetch')
+     :item.reference.kind==='tool'?<bdi dir="auto">{item.reference.description||item.reference.value}</bdi>:<bdi dir="ltr">{item.reference.value}{item.reference.kind==='folder'?'/':''}</bdi>}</span></span></>}
   </button>);
  });
+ // The tip at the foot of "@" (#1501): what "@" adds, and that typing narrows it.
+ if(references) return <div className="menu sugg" role="listbox" id={listId} aria-label={t('referenceLabel')}>{rows}<div className="menu__foot"><span>{t('referenceTip')}</span></div></div>;
  if(!slash) return <div className="menu" role="listbox" id={listId} aria-label={label}>{rows}</div>;
  return <div className="menu sugg" role="listbox" id={listId} aria-label={t('slashLabel')}>
   {rows.length?rows:<div className="menu__empty" role="status"><strong>{t('slashNone',`/${slash.q}`)}</strong><span>{t('slashNoneHint')}</span></div>}
@@ -209,7 +244,7 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment is not sent: the line says so, with the press that takes the files off.
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,slash,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,slash,references:referenceSource,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
@@ -222,6 +257,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // #1490: the list "/" read last (each opening reads it again), the Skill chosen as a chip, and the command refused.
  const [slashList,setSlashList]=useState<SlashList|null>(null); const slashRead=useRef(false); const slashReads=useRef(0);
  const [chips,setChips]=useState<string[]>([]); const [blocked,setBlocked]=useState<{name:string,line:string}|null>(null);
+ // #1501: the references picked from "@", in the order picked, and the folder "@" read last with what it holds; a folder
+ // is read once each time "@" opens on it. They are sent after a Skill's chip and before the words.
+ const [references,setReferences]=useState<Reference[]>([]);
+ const [referenceList,setReferenceList]=useState<{folder:string,list:ReferenceList}|null>(null); const referenceRead=useRef<string|null>(null); const referenceReads=useRef(0);
+ const referencesSent=references.map(reference=>referenceText(reference.kind,reference.value)).join(' ');
+ // The words as they are sent, and kept as a draft: the picked Skill first, then the picked references, then the words
+ // (#1490, #1501). A command typed in the box stays first too, so it still runs as one: the references go into its words.
+ const withPicked=(words:string)=>{
+  const chip=chips[0];
+  if(!chip&&!referencesSent) return words;
+  const typed=!chip?/^(\/\S+)\s*([\s\S]*)$/.exec(words.trim()):null;
+  return (typed?[typed[1],referencesSent,typed[2]]:[chip,referencesSent,words.trim()]).filter(Boolean).join(' ');
+ };
  const usesOf=()=>place?.person?commandUses(place.person):{};
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
  const field=useRef<HTMLTextAreaElement>(null);
@@ -235,7 +283,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
  const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
  const clash=files.length>0&&clashes(slashList,leading);
- const canSend=(!!text.trim()||files.length>0||chips.length>0)&&!stillBlocked&&!clash;
+ const canSend=(!!text.trim()||files.length>0||chips.length>0||references.length>0)&&!stillBlocked&&!clash;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
  // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
@@ -308,7 +356,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const sending=busy&&!drawn;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':chips[0]?[chips[0],text].filter(Boolean).join(' '):text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
@@ -352,7 +400,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const waiting=useRef<{value:string,found:{start:number,end:number,code:string},sent:number}[]>([]);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number) {
-  undo.record({text,caret:field.current?.selectionStart??text.length});
+  undo.record({text,caret:field.current?.selectionStart??text.length,references});
   show(next,at); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
@@ -368,10 +416,17 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
  }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
+ function dropReference(reference:Reference) {
+  undo.record({text,caret:field.current?.selectionStart??text.length,references});
+  setReferences(current=>current.filter(each=>each!==reference));
+ }
  function travel(way:'undo'|'redo') {
   if(busy) return;
-  const current={text,caret:field.current?.selectionStart??text.length};
+  const current={text,caret:field.current?.selectionStart??text.length,references};
   const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
+  // The chips picked with "@" come back with the text they went with.
+  if(next.references) setReferences(next.references as Reference[]);
   show(next.text,next.caret); walk.current=notWalking;
  }
  // Undo and Redo from the browser's own menu reach the box's undo too, never the browser's.
@@ -385,7 +440,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // the emoji table, and one that closes a known shortcode turns it into its emoji, as its own step.
  function typed(event:ChangeEvent<HTMLTextAreaElement>) {
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
-  undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
+  undo.record({text,caret:selected.current,references},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
   setText(value); touched(); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
@@ -438,10 +493,31 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }
  // design-reference: updatePop. The list follows the token under the caret; a space after it or a query nothing matches
  // closes it, and opening it closes the "+" menu.
- function updateList(value:string,at:number,known=slashList) {
-  const token=tokenAtCaret(value,at);
+ function updateList(value:string,at:number,known=slashList,knownReferences=referenceList) {
+  const plain=tokenAtCaret(value,at);
+  // In a private Conversation "@" references (#1501): its token may hold a folder's path or an address.
+  const atReference=referenceSource&&plain?.type!=='/'?referenceAtCaret(value,at):null;
+  const token=atReference??plain;
   if(!token||token.type!=='/') slashRead.current=false;
+  if(!atReference) referenceRead.current=null;
   if(!token) { setList(null); return; }
+  if(atReference) {
+   const folder=referenceFolder(atReference.q);
+   if(folder!==null&&referenceRead.current!==folder) {
+    referenceRead.current=folder; const read=++referenceReads.current;
+    void referenceSource?.read(folder).then(fresh=>{
+     if(read!==referenceReads.current||!fresh) return;
+     setReferenceList({folder,list:fresh});
+     const box=field.current; if(box&&referenceRead.current===folder) updateList(box.value,box.selectionStart??box.value.length,known,{folder,list:fresh});
+    });
+   }
+   const shown=new Set(references.map(reference=>`${reference.kind}:${reference.value}`));
+   const items=[...referenceSuggestions(atReference.q,knownReferences).filter(item=>!shown.has(`${item.reference?.kind}:${item.reference?.value}`)),
+    ...(atReference.q.includes('/')?[]:mentionSuggestions(callable,commands,{type:'@',q:atReference.q.toLowerCase()}))];
+   if(!items.length) { setList(null); return; }
+   setPlusOpen(false); setList({token:atReference,items,index:0});
+   return;
+  }
   // "/" in a private Conversation (#1490): its list is read again each time it opens, and drawn again as it lands.
   if(token.type==='/'&&slash&&!slashRead.current) {
    slashRead.current=true; const read=++slashReads.current;
@@ -462,6 +538,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
   const next=insertToken(text,list.token,chosen.insert);
+  // A reference leaves its chip in the box in place of the token (#1501); the next "@" reads its folder again.
+  if(chosen.reference) { const picked=chosen.reference; setReferences(current=>[...current.filter(each=>each.kind!==picked.kind||each.value!==picked.value),picked]); referenceRead.current=null; }
   // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
   if(chosen.entry?.skill) setChips([chosen.entry.name]);
   // The next "/" reads the list again.
@@ -478,6 +556,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
   // Backspace at the very start of the words takes the Skill's chip out (design-reference-conversation/NOTES.md).
+  // References go first, one at a time, the last picked first (#1501).
+  if(event.key==='Backspace'&&references.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); dropReference(references.at(-1)!); return; }
   if(event.key==='Backspace'&&chips.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); setChips([]); if(blocked) setBlocked(null); return; }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
@@ -536,7 +616,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
   // The chosen Skill goes first, as the message's "/skill" (#1490).
   const fromBox=said===text; const chip=fromBox?chips[0]:undefined;
-  if(chip) said=[chip,said.trim()].filter(Boolean).join(' ');
+  // The picked references go after it and before the words, as the Engine's own references (#1501).
+  if(fromBox) said=withPicked(said);
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
   // Files with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
@@ -552,7 +633,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
-  if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
+  // One from the box keeps its words and its chips as they are.
+  if(problem) { setError(refusalOf(problem)); if(!fromBox&&said!==text) setText(said+after); return; }
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
   flights.fly(sendButton.current);
@@ -562,6 +644,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(rest); setFiles([]); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   if(chip) setChips([]);
+  if(fromBox&&references.length) setReferences([]);
   setBlocked(null);
   const answered=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);
@@ -605,11 +688,13 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
     <button type="button" className="link-btn" onClick={()=>{ setFiles([]); touched(); field.current?.focus(); }}>{t(files.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
+  {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}
+   remove={()=>{ dropReference(reference); field.current?.focus(); }}/>)}</div>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
-  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined}/>}
+  {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) setList(null); setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} pickFile={()=>picker.current?.click()} insert={insertAtCaret}/>}
    <textarea ref={field} className="composer__input" {...{[earlyEnterBox]:''}} dir="auto" rows={1} autoFocus={focus} readOnly={busy} aria-busy={busy} aria-label={label??t('conversationMessage')} placeholder={dictation.writing?t('chatDictationWriting'):placeholder} value={text} aria-autocomplete="list" aria-expanded={!!list&&!dictation.recording} aria-controls={list&&!dictation.recording?listId:undefined} aria-activedescendant={list&&list.items.length&&!dictation.recording?`${listId}-${list.index}`:undefined}
@@ -629,6 +714,25 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {flights.drawn}
  </div>;
+}
+
+// A reference picked from "@" (#1501; design-reference-conversation: the chip's card): a filled chip with its kind's mark,
+// whose card opens on hover and on keyboard focus and says what it is and where it lives: a file, folder or image of the
+// Agent's own work folder; a link whose page the Agent fetches, with Open in a new tab (nothing of it loads here until
+// then); a tool, with what it is for. × takes it out.
+function ReferenceChip({reference,remove}:{reference:Reference,remove:()=>void}) {
+ const {t}=useI18n(); const [cardId]=useState(()=>`ref-${newId()}`);
+ const name=referenceName(reference);
+ const kindWords={file:'referenceFile',folder:'referenceFolder',image:'referenceImage',url:'referenceLink',tool:'referenceTool'} as const;
+ return <span className="rchip-set rchip-set--ref" data-ref={reference.kind}>
+  <span className="rchip" tabIndex={0} aria-label={t('referenceChip',t(kindWords[reference.kind]),name)} aria-describedby={cardId}><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{name}</bdi></span>
+  <span className="rchip__card" role="tooltip" id={cardId}>
+   <strong><bdi dir="auto">{name}</bdi></strong>
+   <span>{reference.kind==='url'?t('referenceLinkCard'):reference.kind==='tool'?(reference.description||t('referenceToolCard')):t('referenceWorkCard',reference.value)}</span>
+   {reference.kind==='url'&&<a className="link-btn link-btn--strong" href={reference.value} target="_blank" rel="noopener noreferrer">{t('referenceOpen')}</a>}
+  </span>
+  <button type="button" className="rchip__x" aria-label={t('referenceRemove',name)} onClick={remove}><ShellIcon name="x"/></button>
+ </span>;
 }
 
 // "2 attachments could not be restored: a.pdf and b.png. Attach them again." Each name is its own, in its own direction,

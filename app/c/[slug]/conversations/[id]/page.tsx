@@ -24,6 +24,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
 import { openTurn } from '@/lib/engine/handle.mjs';
+import { referenceWords } from '@/lib/reference-text.mjs';
 
 // Only the person who started a conversation can read it; everyone else, in this company or another, gets not found.
 // ?tab=<key> opens the Agent's details on that tab.
@@ -75,7 +76,7 @@ export default async function ConversationPage({params,searchParams}:{params:Pro
  // when read (decision 0042). The title and the archived mark are the session's own (#881), as the lists' last read of
  // the Engine holds them; a session it holds nothing of yet is named by its Agent and is not archived, as the lists draw
  // it (#1098: gtmworks keeps no mark of its own), until the sidebar's poll reads its title (`unnamed`, #1228).
- const title=held?.title||held?.preview||conversationTitle({agent:conversation.agent_name});
+ const title=held?.title||(held?.preview&&referenceWords(held.preview))||conversationTitle({agent:conversation.agent_name});
  const archived=held?.archived??false;
  return <Page title={t('chats')} agent={conversation.agent_id||undefined}>
   {/* Opening the Conversation wakes its Agent and sees a failure there, for this reader (#699). */}

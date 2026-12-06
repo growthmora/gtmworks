@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { commandRoles, commandsFor, typedCommand } from '../lib/engine-commands.mjs';
+import { commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
 // (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run
@@ -27,7 +27,10 @@ test('every command of the pinned Engine\'s catalogue has a written Role', () =>
 test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
  for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
- for(const name of ['/pause','/cron']) assert.equal(commandRoles[name].role,'manager',name);
+ assert.equal(commandRoles['/cron'].role,'manager');
+ // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 17.22 to 17.24),
+ // so it is hidden and written on #1460 (#1502).
+ assert.equal(commandRoles['/pause'].role,'locked');
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
  assert.equal(commandRoles['/memory'].role,'manager');
  for(const name of ['/help','/steer','/undo','/retry','/queue','/bg','/btw','/agents','/plan','/moa','/bundles','/suggestions','/blueprint','/whoami']) assert.equal(commandRoles[name].role,'writer',name);
@@ -55,7 +58,7 @@ for(const role of roles) {
     // A command above the Role is absent from the list and refused when typed, with who can run it.
     assert.equal(allowed.includes(command.name),reached,`${role} ${command.name} listed`);
     const typed=typedCommand(role,command.name,catalogue);
-    if(reached) assert.ok(['command','help'].includes(typed.kind),`${role} ${command.name} runs (${JSON.stringify(typed)})`);
+    if(reached) assert.equal(typed.kind,command.name==='/whoami'?'whoami':command.name==='/help'?'help':'command',`${role} ${command.name} runs (${JSON.stringify(typed)})`);
     else assert.deepEqual(typed,{kind:'refused',name:command.name,who:entry.role==='locked'?'hidden':entry.role},`${role} ${command.name} refused`);
    }
    assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
@@ -119,6 +122,16 @@ test('a name the profile\'s own quick command holds is neither listed nor run, w
   assert.ok(![...names(listed.plugins),...names(listed.skills)].some(name=>name.toLowerCase()==='/report'),role);
   assert.deepEqual(typedCommand(role,'/report march',held),{kind:'refused',name:'/report',who:'hidden'},role);
  }
+});
+
+// #1501: the built-ins whose answer is a message sent as the next Turn (the probe's section 5) have what their words
+// reference with "@" staged first, as a Skill's are; one that answers with its own words stages nothing.
+test('the built-ins that write a message are the ones the pinned Engine answers with one',()=>{
+ for(const name of ['/plan','/queue','/learn','/init']) {
+  assert.ok(pinned.commands.some(command=>command.name===name),name);
+  assert.equal(writesMessage(name),true,name);
+ }
+ for(const name of ['/title','/history','/help','/btw']) assert.equal(writesMessage(name),false,name);
 });
 
 // #1507: the pinned Engine draws the mascot only in its own terminal's status bar and Desktop's window (`cli_only` in

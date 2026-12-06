@@ -4,6 +4,9 @@ import { start as comments } from './comments.js';
 import { start as drag } from './drag.js';
 import { start as sharing } from './sharing.js';
 import { start as boardMenu } from './board-menu.js';
+import { start as templates } from './templates.js';
+import './collections.js';
+import './calendar.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
 
@@ -38,4 +41,6 @@ drag();
 sharing();
 boardMenu();
 bulk();
+// Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.
+templates();
 live();
