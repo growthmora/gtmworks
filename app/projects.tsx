@@ -1,0 +1,197 @@
+'use client';
+import './projects.css';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { AgentFace } from '@/components/agent-face';
+import { lookColours } from '@/lib/agent-look';
+import { useSidebarChats } from './sidebar-live';
+
+// A person's projects (#1497; design-reference-conversation/9-projects-floating-box.html): each is one of the Engine's
+// own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
+// 0033: gtmworks stores none). This provider reads them once for the sidebar (app/sidebar-projects.tsx), the open
+// Conversation's head (ProjectHead) and a new Conversation started in one (app/c/[slug]/chat), and holds the idea panel
+// (IDEA.md) that the sidebar's menu and the head's bulb open. A Company whose Conversations do not run on the Engine's
+// socket reads `on: false`, and nothing of a project is drawn.
+
+type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[]};
+type AgentProjects={agent:string,name:string,unreachable?:true,projects:Project[]};
+type Read={on:boolean,agents:AgentProjects[]};
+export type Placed=Project&{agent:string,agentName:string};
+type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<void>,
+ act:(body:Record<string,unknown>)=>Promise<{ok:true,data:Record<string,unknown>}|{ok:false,error:string}>,
+ projectOf:(conversation:string|undefined)=>Placed|null,find:(agent:string,id:string)=>Placed|null,
+ openIdea:(project:Placed)=>void};
+
+const ProjectsContext=createContext<Projects|null>(null);
+export const useProjects=()=>useContext(ProjectsContext);
+
+/** The Conversations shown under a project in the sidebar, which the flat list leaves out. */
+export function useGroupedConversations():Set<string> {
+ const read=useProjects()?.read;
+ return useMemo(()=>new Set(read?.on?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
+}
+
+/** A project's colour on its mark, as the faces set theirs (design: markStyle). */
+export function markStyle(color:string|null):Record<string,string> {
+ const shades=lookColours[(color&&color in lookColours?color:'slate') as keyof typeof lookColours];
+ return {'--m1':shades[0],'--m2':shades[2]};
+}
+export const ProjectMark=({color,large=false}:{color:string|null,large?:boolean})=><span className={`prj-mark${large?' prj-mark--lg':''}`} style={markStyle(color)} aria-hidden="true"/>;
+
+async function readProjects(company:string):Promise<Read|null> {
+ const answer=await fetch(`/api/projects?company=${encodeURIComponent(company)}`,{cache:'no-store'}).catch(()=>null);
+ return answer?.ok?await answer.json().catch(()=>null) as Read|null:null;
+}
+
+export function ProjectsProvider({company,slug,children}:{company:string,slug:string,children:ReactNode}) {
+ const [read,setRead]=useState<Read|null>(null);
+ const refresh=useCallback(async()=>{ const got=await readProjects(company); if(got) setRead(got); },[company]);
+ // Read once, and again whenever the sidebar's poll brings a different list of Conversations: one just started in a
+ // project joins it there.
+ const polled=useSidebarChats(); const listed=polled?.map(chat=>chat.id).join(',');
+ useEffect(()=>{
+  // `listed` is what this read follows: only its change matters.
+  let gone=false; void listed;
+  void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); });
+  return ()=>{ gone=true; };
+ },[company,listed]);
+ const act=useCallback(async(body:Record<string,unknown>)=>{
+  const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
+  const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
+  if(!answer?.ok||!data) return {ok:false as const,error:typeof data?.error==='string'?data.error:'projectUnavailable'};
+  return {ok:true as const,data};
+ },[company]);
+ const placed=useMemo(()=>read?.on?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
+ const projectOf=useCallback((conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,[placed]);
+ const find=useCallback((agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null,[placed]);
+ const [idea,setIdea]=useState<Placed|null>(null);
+ const value=useMemo(()=>({company,slug,read,refresh,act,projectOf,find,openIdea:setIdea}),[company,slug,read,refresh,act,projectOf,find]);
+ return <ProjectsContext.Provider value={value}>{children}{idea&&<IdeaPanel key={`${idea.agent} ${idea.id}`} project={idea} close={()=>setIdea(null)}/>}</ProjectsContext.Provider>;
+}
+
+/** The project before a Conversation's title, in its head (design: .head-pill__prj). */
+export const ProjectTitleOf=({project}:{project:Placed})=><><span className="head-pill__prj"><ProjectMark color={project.color}/><bdi>{project.name}</bdi></span><span className="head-pill__sep" aria-hidden="true">/</span></>;
+export function ProjectTitle({conversation}:{conversation:string}) {
+ const project=useProjects()?.projectOf(conversation);
+ return project?<ProjectTitleOf project={project}/>:null;
+}
+
+/** A new Conversation in a project, before its first message (design: newc): where the Agent works, and the idea's
+ * way in while the project has none. */
+export function ProjectEmpty({project}:{project:Placed}) {
+ const {t}=useI18n(); const projects=useProjects();
+ const [none,setNone]=useState(false);
+ const company=projects?.company;
+ useEffect(()=>{
+  if(!company) return;
+  let gone=false;
+  void fetch(`/api/projects?${new URLSearchParams({company,intent:'idea',agent:project.agent,id:project.id})}`,{cache:'no-store'})
+   .then(answer=>answer.ok?answer.json():null).then((data:{text?:string}|null)=>{ if(!gone) setNone(typeof data?.text==='string'&&!data.text.trim()); }).catch(()=>{});
+  return ()=>{ gone=true; };
+ },[company,project.agent,project.id]);
+ const [before,after]=t('projectNewWhere',project.agentName,'{1}').split('{1}');
+ const [lead,trail]=t('projectNewIn','{0}').split('{0}');
+ return <div className="newc"><AgentFace agent={project.agent} name={project.agentName} size={48}/>
+  <p className="newc__t">{lead}<b><bdi>{project.name}</bdi></b>{trail}</p>
+  <p className="newc__m">{before}<bdi className="newc__path" dir="ltr">{project.folder}</bdi>{after}</p>
+  {none&&<p className="newc__m">{t('projectNoIdea')} <button type="button" className="link-btn link-btn--strong" onClick={()=>projects?.openIdea(project)}>{t('projectWriteIdea')}</button></p>}
+ </div>;
+}
+
+/** The head's end in a project's Conversation: its folder's path and the idea's bulb (design: pathPill, ideaBtn). */
+export function ProjectHead({conversation,project:given}:{conversation?:string,project?:Placed|null}) {
+ const {t}=useI18n(); const projects=useProjects();
+ const project=given??projects?.projectOf(conversation)??null;
+ if(!project||!projects) return null;
+ return <div className="chat__end prj-end">
+  <span className="prj-path" title={t('projectPathTitle',project.agentName,project.folder)}><ShellIcon name="folder"/><span className="sr-only">{t('projectPathLabel')}</span><bdi className="prj-path__t" dir="ltr">{project.folder}</bdi></span>
+  <button type="button" className="circle-btn" aria-label={t('projectIdeaOf',project.name)} title={t('projectIdeaButton')} onClick={()=>projects.openIdea(project)}><ShellIcon name="bulb"/></button>
+ </div>;
+}
+
+type IdeaState={phase:'reading'}|{phase:'failed',error:string}|{phase:'empty'}|{phase:'editing',ask?:boolean}|{phase:'writing'};
+
+// The project's idea, IDEA.md in its folder (design: ideaPanel): read when it opens; empty, it offers "Generate idea"
+// (the Agent's own model writes one from the project's name and what its folder holds) or "Write it yourself". Written,
+// it is a text box that saves as it is typed, half a second after the last key; "Generate again" asks before it
+// replaces what is there. Escape, the close button or a press on the scrim closes it, saving what is still waiting.
+function IdeaPanel({project,close}:{project:Placed,close:()=>void}) {
+ const {t}=useI18n(); const projects=useProjects();
+ const box=useRef<HTMLDialogElement>(null);
+ const [state,setState]=useState<IdeaState>({phase:'reading'});
+ const [text,setText]=useState('');
+ const [saved,setSaved]=useState<'saved'|'saving'|'failed'>('saved');
+ const waiting=useRef<{timer:ReturnType<typeof setTimeout>,text:string}|null>(null);
+ const area=useRef<HTMLTextAreaElement>(null);
+ useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
+ const at={agent:project.agent,id:project.id};
+ useEffect(()=>{
+  let gone=false;
+  const query=new URLSearchParams({company:projects?.company??'',intent:'idea',agent:project.agent,id:project.id});
+  void fetch(`/api/projects?${query}`,{cache:'no-store'}).then(async answer=>{
+   const data=await answer.json().catch(()=>null) as {text?:string,error?:string}|null;
+   if(gone) return;
+   if(!answer.ok||typeof data?.text!=='string') { setState({phase:'failed',error:data?.error??'projectIdeaUnreadable'}); return; }
+   setText(data.text); setState(data.text.trim()?{phase:'editing'}:{phase:'empty'});
+  }).catch(()=>{ if(!gone) setState({phase:'failed',error:'projectIdeaUnreadable'}); });
+  return ()=>{ gone=true; };
+ },[project.agent,project.id,projects?.company]);
+ // Saves go one after another, so a later one always lands last, and the line under the box tells the newest one.
+ const queue=useRef<Promise<void>>(Promise.resolve()); const newest=useRef(0);
+ const save=(value:string)=>{
+  const mine=++newest.current;
+  queue.current=queue.current.then(async()=>{
+   const answer=await projects?.act({...at,act:'idea',text:value});
+   if(mine===newest.current) setSaved(answer?.ok?'saved':'failed');
+  });
+  return queue.current;
+ };
+ const flush=()=>{ const held=waiting.current; if(!held) return queue.current; clearTimeout(held.timer); waiting.current=null; return save(held.text); };
+ // A key still waiting when the panel goes is saved then.
+ useEffect(()=>()=>{ void flush(); },[]); // eslint-disable-line react-hooks/exhaustive-deps -- on unmount only, with what is still waiting
+ const typed=(value:string)=>{
+  setText(value); setSaved('saving'); newest.current++;
+  if(waiting.current) clearTimeout(waiting.current.timer);
+  waiting.current={text:value,timer:setTimeout(()=>{ waiting.current=null; void save(value); },500)};
+ };
+ // What is typed is saved before the Agent writes anew, so it can never land over the new idea.
+ const generate=async()=>{
+  setState({phase:'writing'}); await flush(); newest.current++;
+  const answer=await projects?.act({...at,act:'generate'});
+  if(answer?.ok&&typeof answer.data.text==='string') { setText(answer.data.text); setSaved('saved'); setState({phase:'editing'}); return; }
+  const error=answer&&!answer.ok?answer.error:'projectIdeaRefused';
+  // An idea saved elsewhere while the model wrote is newer than this panel's text: it says so rather than draw the old one.
+  if(error==='projectIdeaChanged'||!text.trim()) { setState({phase:'failed',error}); return; }
+  setState({phase:'editing'}); setSaved('failed');
+ };
+ useEffect(()=>{ if(state.phase==='editing'&&!state.ask) area.current?.focus(); },[state]);
+ const shut=()=>{ void flush(); box.current?.close(); };
+ let body:ReactNode; let foot:ReactNode=null;
+ if(state.phase==='reading') body=<p className="idea__st" role="status"><span>{t('projectIdeaReading')}</span></p>;
+ else if(state.phase==='failed') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaFailed')}</p><p role="alert">{t(state.error)}</p></div>;
+ else if(state.phase==='writing') {
+  body=<div className="idea__doc" aria-busy="true">{text}</div>;
+  foot=<p className="idea__st is-writing" role="status"><ShellIcon name="spark"/><span>{t('projectIdeaWriting',project.agentName)}</span></p>;
+ } else if(state.phase==='empty') body=<div className="idea__empty"><p className="idea__et">{t('projectIdeaNone')}</p><p>{t('projectIdeaNoneSay',project.agentName)}</p>
+  <div className="idea__acts"><button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaGenerate')}</button>
+   <button type="button" className="sbtn" onClick={()=>setState({phase:'editing'})}><ShellIcon name="pencil"/>{t('projectIdeaWrite')}</button></div></div>;
+ else {
+  body=<><label className="sr-only" htmlFor="idea-text">{t('projectIdeaFile')}</label>
+   <textarea ref={area} id="idea-text" className="idea__ta" spellCheck dir="auto" value={text} readOnly={!!state.ask} onChange={event=>typed(event.target.value)}/>
+   {state.ask&&<div className="idea__ask" role="group" aria-labelledby="idea-ask"><p id="idea-ask"><b>{t('projectIdeaReplace')}</b> {t('projectIdeaReplaceSay',project.agentName)}</p>
+    <div className="idea__askacts"><button type="button" className="sbtn sbtn--quiet" autoFocus onClick={()=>setState({phase:'editing'})}>{t('projectIdeaKeep')}</button>
+     <button type="button" className="sbtn sbtn--primary" onClick={()=>void generate()}><ShellIcon name="spark"/>{t('projectIdeaReplaceIt')}</button></div></div>}</>;
+  foot=<><p className="idea__st" role="status">{saved==='saving'?<span>{t('projectIdeaSaving')}</span>:saved==='failed'?<span>{t('projectIdeaNotSaved')}</span>:<><ShellIcon name="check"/><span>{t('projectIdeaSaved')}</span></>}</p>
+   <button type="button" className="sbtn" disabled={!!state.ask} onClick={()=>text.trim()?setState({phase:'editing',ask:true}):void generate()}><ShellIcon name="spark"/>{t('projectIdeaAgain')}</button></>;
+ }
+ return <dialog ref={box} className="gw idea" aria-labelledby="idea-h" aria-describedby="idea-m" onClose={close}
+  onCancel={event=>{ event.preventDefault(); shut(); }}
+  onMouseDown={event=>{ if(event.target===event.currentTarget) shut(); }}>
+  <header className="idea__head"><span className="idea__ht"><h2 className="idea__h" id="idea-h"><ShellIcon name="bulb"/>{t('projectIdeaTitle')} <span className="idea__file">{t('projectIdeaFile')}</span></h2>
+   <span className="idea__m" id="idea-m"><ProjectMark color={project.color}/><bdi>{project.name}</bdi><span aria-hidden="true">·</span><span>{t('projectIdeaWhere',project.agentName)}</span></span></span>
+   <button type="button" className="circle-btn" aria-label={t('projectIdeaClose')} title={t('projectIdeaClose')} onClick={shut}><ShellIcon name="x"/></button></header>
+  <div className="idea__body">{body}</div>
+  {foot&&<div className="idea__foot">{foot}</div>}
+ </dialog>;
+}
