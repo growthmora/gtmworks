@@ -119,11 +119,13 @@ test('a steer the Engine refuses after its Turn ended names no Turn that never b
  const answered=await steering;
  // That read gets the carried Turn's end (#1847), and is not left open.
  await reading;
- assert.equal(read.at(-1).end,'ended'); assert.deepEqual(answered,{state:'notRunning'});
+ // It says the steer's Turn was refused, so a page draws no failure for a Turn that never began.
+ assert.equal(read.at(-1).end,'ended'); assert.equal(read.at(-1).outcome,'failed'); assert.equal(read.at(-1).refused,true);
+ assert.deepEqual(answered,{state:'notRunning'});
  // The refusal takes it back: no `waiting` was told, as the steer was never taken, and the next Turn it named ends failed,
  // as a queued send the Engine never began does (#1847).
  assert.deepEqual(steers(conversation),['next REPLY refused']);
- assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===carried&&event.outcome==='failed'));
+ assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===carried&&event.outcome==='failed'&&event.cause==='refused'));
  assert.equal(openTurn(conversation),null);
  // A message sent after it is a Turn of its own, never named by the refused steer.
  const next=await sendTurn({conversation,text:'REPLY after'});

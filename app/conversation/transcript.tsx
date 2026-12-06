@@ -66,6 +66,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // the steer; one let go with a stopped Turn goes back into the box, so the words are not lost. Each once.
  const steersMoved=useRef(new Set<string>());
  const steerMoved=(steer:MovedSteer)=>{
+  // Refused after its Turn's end carried it on (#1837, #1847): the Turn it named never begins, so the message drawn for it
+  // goes, on every page that drew it.
+  if(steer.state==='refused') { release(record.messages.filter(message=>message.kind==='sending'&&message.run===steer.id).map(message=>Number(message.id))); return; }
   if(steersMoved.current.has(steer.id)) return;
   steersMoved.current.add(steer.id);
   if(steer.state==='next') handed(`steer:${steer.id}`,steer.text,steer.id);
@@ -218,11 +221,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
    ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string)=>{
+    run.steerAsking();
     const {failure,answer}=await postMessageAnswer({company,conversation:conversation.id,run:followed,intent:'steer',text});
     // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
     const steered=(answer as {steered?:unknown}|null)?.steered;
-    const back=typeof steered==='string'?run.steerSent(steered):null;
-    if(back!==null&&writer) { steersMoved.current.add(steered as string); suggest(back,true); }
+    const back=run.steerSent(typeof steered==='string'?steered:null);
+    if(back!==null&&writer&&!steersMoved.current.has(steered as string)) { steersMoved.current.add(steered as string); suggest(back,true); }
     return failure;
    }}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
