@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { branchTurns, followSubagents, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, runCommand, sendTurn, stopTurn, subagents, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, branchTurns, followSubagents, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, recoverTurns, runCommand, runningSessions, sendTurn, stopTurn, subagents, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -494,6 +494,20 @@ test('a sub-agent still working when the Conversation moves to another session i
  fake.settings.chat.release(id);
 });
 
+test('a sub-agent still working when the Engine restarts is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.restart();
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+});
+
 test('a sub-agent that fails is told as failed, and a reader of a Conversation with none ends at once',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});
@@ -517,6 +531,184 @@ test('a sub-agent working when the socket drops is followed again once it comes 
  fake.settings.chat.release(id);
  const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
  assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
+});
+
+// #1486: a Turn lives on the Engine, not in gtmworks's process. forgetTurns() is that process starting again: every
+// socket is closed and nothing it held is kept, while the fake Engine runs on.
+const restartHolder=()=>forgetTurns();
+// A Step that asks the Engine's approval first, as a plugin's hook does (the probe's line 4.1): a new rule key each call.
+const guarded=()=>fake.settings.chat.tools.set('guarded',{approval:()=>({command:'guarded',description:'a guarded act',pattern_key:`guarded:${randomUUID()}`}),run:()=>({ran:true})});
+
+
+test('gtmworks restarted mid-Turn: the Engine names the session it runs, and the Turn is followed whole from its start, once',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'CALL skills_list {}\nDELAY 1\nREPLY all of it'});
+ await until(()=>liveOf(session)?.running,'the Turn to run');
+ restartHolder();
+ assert.equal(openTurn(conversation),null,'the new process holds nothing of it');
+ assert.deepEqual([...await runningSessions(connection)],[session]);
+ assert.equal(await recoverTurns(connection,{conversation,session}),true);
+ assert.ok(openTurn(conversation),'its Turn is open again');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','skills_list started','skills_list done','all ','of ','it','end done']);
+ // A Conversation whose session runs nothing is not resumed.
+ const idle=randomUUID();
+ const other=await openTurns(connection,{conversation:idle,session:null});
+ await sendTurn({conversation:idle,text:'REPLY done'});
+ await ended(idle);
+ restartHolder();
+ assert.equal(await recoverTurns(connection,{conversation:idle,session:other.session}),false);
+ assert.equal(openTurn(idle),null);
+});
+
+test('the Engine restarted mid-Turn: the Turn and the message queued behind it end as not finished, the message stays, and the next one runs',async()=>{
+ fake.settings.chat.autoContinue=false;
+ guarded();
+ try {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  // Its first Step is done and its second waits on the Engine's approval when the Engine restarts.
+  const first=await sendTurn({conversation,text:'CALL skills_list {}\nCALL guarded {}\nREPLY never'});
+  await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.pending.size===1,'the Turn to wait mid-way');
+  const queued=await sendTurn({conversation,text:'REPLY queued'});
+  assert.equal(queued.state,'queued');
+  fake.settings.chat.restart();
+  await ended(conversation,2);
+  const ends=turnEvents(conversation,0).filter(event=>event.kind==='end');
+  assert.deepEqual(ends.map(event=>[event.turn,event.outcome,event.cause]),[[queued.turn,'failed','restarted'],[first.turn,'failed','restarted']]);
+  assert.equal(openTurn(conversation),null,'no Turn is left open');
+  // The person's message and the Step the Turn made are the session's, as the Engine kept them.
+  const rows=fake.settings.sessions.get(session).messages;
+  assert.ok(rows.some(row=>row.role==='user'&&row.content.includes('REPLY never')));
+  assert.ok(rows.some(row=>row.role==='tool'&&row.tool_name==='skills_list'));
+  const next=await sendTurn({conversation,text:'REPLY after the restart'});
+  assert.equal(next.state,'started');
+  await ended(conversation,3);
+  assert.deepEqual(read(conversation).slice(-4),['after ','the ','restart','end done']);
+ } finally { fake.settings.chat.autoContinue=true; }
+});
+
+test('the Engine restarted mid-Turn runs the cut turn again on its own: the cut one ends as not finished, and the Engine\'s is followed to its reply',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY picked up'});
+ await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.running,'the Turn to run');
+ fake.settings.chat.restart();
+ // The holder's socket comes back, resumes the session, and the Engine runs the cut turn again with its note.
+ await until(()=>liveOf(session)?.running,'the Engine to run it again');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ const events=turnEvents(conversation,0);
+ const ends=events.filter(event=>event.kind==='end');
+ assert.deepEqual(ends.map(event=>[event.turn===first.turn,event.outcome,event.cause]),[[true,'failed','restarted'],[false,'done',undefined]]);
+ assert.deepEqual(read(conversation).slice(-3),['picked ','up','end done']);
+ assert.ok(fake.settings.sessions.get(session).messages.some(row=>row.role==='user'&&row.display_kind==='auto_continue'));
+});
+
+test('an approval waiting when gtmworks restarted is still open in the new process, and its answer lets the Step run',async()=>{
+ guarded();
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'CALL guarded {}\nREPLY allowed'});
+ await until(()=>liveOf(session)?.pending.size===1,'the approval to be asked');
+ restartHolder();
+ assert.equal(await recoverTurns(connection,{conversation,session}),true);
+ const [request]=turnRequests(conversation);
+ assert.deepEqual({kind:request.kind,state:request.state},{kind:'approval',state:'open'});
+ assert.equal(await answerTurnRequest({conversation,request:request.id,answer:{choice:'once'}}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','guarded started','guarded done','allowed','end done']);
+ assert.ok(fake.settings.sessions.get(session).messages.some(row=>row.role==='tool'&&row.content.includes('"ran": true')));
+});
+
+test('an approval the Engine withdrew while gtmworks restarted is kept as withdrawn, not answerable; the one asked after is open',async()=>{
+ guarded();
+ const before=fake.settings.chat.approvalTimeout;
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'CALL guarded {}\nCALL guarded {}\nREPLY after both'});
+ await until(()=>liveOf(session)?.pending.size===1,'the first approval to be asked');
+ restartHolder();
+ // The first is withdrawn by the Engine's own time limit while no socket is there; the second is then asked.
+ const [first]=[...liveOf(session).pending.values()];
+ first.settle({timedOut:true},'timeout');
+ await until(()=>liveOf(session).pending.size===1&&[...liveOf(session).pending.values()][0]!==first,'the second approval to be asked');
+ assert.equal(await recoverTurns(connection,{conversation,session}),true);
+ const requests=turnRequests(conversation);
+ assert.deepEqual(requests.map(request=>request.state),['withdrawn','open']);
+ assert.equal(await answerTurnRequest({conversation,request:requests[0].id,answer:{choice:'once'}}),'withdrawn');
+ assert.equal(await answerTurnRequest({conversation,request:requests[1].id,answer:{choice:'deny'}}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','guarded started','guarded failed','guarded started','guarded failed','after ','both','end done']);
+ fake.settings.chat.approvalTimeout=before;
+});
+
+test('the Engine restarted mid-Turn and the first ask for what was missed failed: the Engine\'s run again is still followed to its reply',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY picked up'});
+ await until(()=>openTurn(conversation)===first.turn&&liveOf(session)?.running,'the Turn to run');
+ // The socket comes back and resumes the session, which ends the cut Turn; its first catch-up then fails.
+ fake.settings.chat.failReplay=1;
+ fake.settings.chat.restart();
+ await until(()=>fake.settings.chat.failReplay===0&&liveOf(session)?.running,'the Engine to run it again past a failed catch-up');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation).slice(-3),['picked ','up','end done']);
+});
+
+test('a Turn whose start the Engine no longer keeps is still followed after gtmworks restarted: its approval is answered and it ends',async()=>{
+ guarded();
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'CALL guarded {}\nREPLY allowed'});
+ await until(()=>liveOf(session)?.pending.size===1,'the approval to be asked');
+ restartHolder();
+ // The Engine's ring has moved past the Turn's start (it keeps a session's last 512 events).
+ const live=liveOf(session);
+ const start=live.ring.findIndex(event=>event.type==='message.start');
+ live.ring.splice(0,start+1);
+ assert.equal(await recoverTurns(connection,{conversation,session}),true);
+ assert.ok(openTurn(conversation),'its Turn is open');
+ const [request]=turnRequests(conversation);
+ assert.equal(request?.state,'open');
+ assert.equal(await answerTurnRequest({conversation,request:request.id,answer:{choice:'once'}}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).slice(-2),['allowed','end done']);
+});
+
+test('two reads recovering one Conversation at once both find its Turn: the second waits for the first one\'s resume',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY both'});
+ await until(()=>liveOf(session)?.running,'the Turn to run');
+ restartHolder();
+ let resume=()=>{}; fake.settings.chat.beforeResume=new Promise(resolve=>{ resume=()=>resolve(undefined); });
+ const first=recoverTurns(connection,{conversation,session});
+ await until(()=>heldSession(conversation),'the first read to begin its resume');
+ const second=recoverTurns(connection,{conversation,session});
+ resume();
+ assert.deepEqual(await Promise.all([first,second]),[true,true]);
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+});
+
+test('a session the Engine refuses to resume is not recovered, and no session is made in its place',async()=>{
+ const other='chat-other';
+ fake.settings.profiles.set(other,{soul:'',provider:'custom',model:'fake-model',key:KEY,config:{},credentials:{}});
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY mine'});
+ await until(()=>liveOf(session)?.running,'the Turn to run');
+ restartHolder();
+ const sessions=fake.settings.sessions.size;
+ // Asked on a profile the session is not of, the Engine refuses its resume.
+ assert.equal(await recoverTurns({...connection,profile:other},{conversation,session}),false);
+ assert.equal(fake.settings.sessions.size,sessions);
+ assert.equal(heldSession(conversation),null);
+ fake.settings.chat.release(liveOf(session).live);
 });
 
 // "/" (#1490): the Conversation's commands and Skills in gtmworks's words, and one run, as the probe ran them (section 5).
