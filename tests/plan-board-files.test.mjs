@@ -2,7 +2,7 @@
 // private bucket, at most 10 MiB; a file sent is listed before it is stored, and the worker deletes what is listed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, storeFile, uploadStored } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, settleUpload, storeFile, uploadStored } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -208,4 +208,31 @@ test('an upload the worker took while the gate was held up after listing it is l
  const fresh=fakeDrops([{company_id:company,file:two,upload:true,taken_at:null}]);
  assert.equal(await uploadStored(company,two,{db:fresh.db}),true);
  assert.equal(await uploadStored(company,two,{db:null}),false);
+});
+
+test('an upload the Add-on answered with a 5xx after its commit is kept through the worker\'s passes; one it refused with a 4xx goes at once', async () => {
+ // The Add-on committed (its row took the file off the list), then lost its commit's acknowledgement and answered 503.
+ const drops=fakeDrops([{company_id:company,file:two,upload:true,taken_at:null}]);
+ /** @type {string[]} */
+ const deleted=[];
+ const {fetching}=fakeStorage((_url,init)=>{ if(init.method==='DELETE') deleted.push(...JSON.parse(String(init.body)).prefixes); return new Response('[]'); });
+ const committed=fakeDrops([]);
+ for(const status of [500,502,503]) await settleUpload(company,one,status,{storage,fetching,db:committed.db});
+ assert.deepEqual(deleted,[]);
+ // The worker's passes find nothing of it to delete: the file stays, and its row still names it.
+ assert.equal(await dropForgottenFiles(committed.db,{storage,fetching}),0);
+ assert.deepEqual(deleted,[]);
+ // Had it not committed, the upload would still be listed, and the worker deletes it once due.
+ await settleUpload(company,two,503,{storage,fetching,db:drops.db});
+ assert.deepEqual(deleted,[]);
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
+ assert.deepEqual(deleted,[`${company}/${two}`]);
+ // A refusal (a 4xx: rolled back) is deleted at once and taken off the list.
+ const refused=fakeDrops([{company_id:company,file:one,upload:true,taken_at:null}]);
+ await settleUpload(company,one,409,{storage,fetching,db:refused.db});
+ assert.deepEqual(deleted,[`${company}/${two}`,`${company}/${one}`]);
+ assert.deepEqual(refused.rows,[]);
+ // A success leaves it to its row.
+ await settleUpload(company,two,201,{storage,fetching,db:drops.db});
+ assert.equal(deleted.length,2);
 });
