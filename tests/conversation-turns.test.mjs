@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { answerTurnRequest, backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, recoverTurns, runCommand, runSide, runningSessions, scheduledRetry, sendTurn, stopTurn, stoppableTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, backgroundOf, branchTurns, followSubagents, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, recoverTurns, runCommand, runningSessions, runSide, scheduledRetry, sendTurn, stoppableTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -414,6 +414,144 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// A sub-agent a Turn hands work to (#1488, the probe's section 8, lines 16.1 to 16.5): delegate_task answers at once, and the sub-agent's
+// events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.
+const handOver=goal=>`CALL delegate_task ${JSON.stringify({goal,context:''})}\nREPLY handed over`;
+const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id===id);
+
+test('a sub-agent is followed after the Turn that handed it work ends: its Steps as they come, then how it ended',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const goal='Draft three ideas\nDELAY 1\nCALL skills_list {"category":"ideas"}\nCALL web_search {"query":"/etc/passwd"}\nREPLY Three ideas are in ideas.md.';
+ await sendTurn({conversation,text:handOver(goal)});
+ await ended(conversation);
+ const [sub]=subagents(conversation);
+ assert.deepEqual(sub,{id:sub.id,goal,state:'working',lines:[],count:0},'known as working from the Turn that handed it over');
+ fake.settings.chat.release(sub.id);
+ const done=await until(()=>subOf(conversation,sub.id)?.state==='done'&&subOf(conversation,sub.id),'the sub-agent to end');
+ // A preview that names a path is not drawn, as a Step's is not.
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:'ideas'},{tool:'web_search',preview:null}]);
+ assert.equal(done.count,2);
+ assert.equal(done.summary,'Three ideas are in ideas.md.');
+ assert.equal(typeof done.seconds,'number');
+ // Then the Engine begins a Turn of its own that answers the result.
+ await ended(conversation,2);
+});
+
+test('a reader of the sub-agents reads each change as it comes, and its read ends once none works',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('one\nDELAY 1\nCALL skills_list {}\nREPLY done one')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>`${view.state} ${view.count}`).join()); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.release(id);
+ await reading;
+ assert.equal(seen[0],'working 0');
+ assert.equal(seen.at(-1),'done 1');
+ // The read ends once the Engine's own Turn that answers the result began, so a page that reads on finds it open.
+ assert.equal(turnEvents(conversation,0).filter(event=>event.kind==='turn').length,2);
+});
+
+test('a sub-agent that ends while its person\'s next Turn is open: the read waits for the Engine\'s Turn that answers the result',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[]; let lastAtEnd=null;
+ const reading=(async()=>{
+  for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>view.state).join());
+  lastAtEnd=turnEvents(conversation,0).filter(event=>event.kind==='turn').at(-1)?.turn;
+ })();
+ await until(()=>seen.length,'the first view');
+ // The person's next Turn, held open while the sub-agent ends.
+ const {turn:mine}=await sendTurn({conversation,text:'DELAY 1\nREPLY mine'});
+ const live=liveOf(session).live;
+ await until(()=>fake.settings.chat.held.has(live),'the person\'s Turn to be held');
+ fake.settings.chat.release(id);
+ await until(()=>seen.at(-1)==='done','the sub-agent to end');
+ fake.settings.chat.release(live);
+ await reading;
+ assert.ok(lastAtEnd&&lastAtEnd!==mine,'the read ended once the Engine\'s own Turn began, after the person\'s');
+});
+
+test('a read that comes back after the Engine\'s answering Turn began and ended ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('quick\nDELAY 1\nREPLY soon')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const views=followSubagents(conversation,new AbortController().signal);
+ assert.equal((await views.next()).value[0].state,'working');
+ fake.settings.chat.release(id);
+ assert.equal((await views.next()).value[0].state,'done');
+ // Away while the Engine's Turn begins and ends: the read still knows it began.
+ await ended(conversation,2);
+ const at=Date.now();
+ assert.equal((await views.next()).done,true);
+ assert.ok(Date.now()-at<5000,'not held for the wait meant for a Turn yet to begin');
+});
+
+test('a sub-agent still working when the Conversation moves to another session is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ const other=randomUUID();
+ const opened=await openTurns(connection,{conversation:other,session:null});
+ assert.equal((await openTurns(connection,{conversation,session:opened.session})).state,'open');
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+ fake.settings.chat.release(id);
+});
+
+test('a sub-agent still working when the Engine restarts is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.restart();
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+});
+
+test('a sub-agent that fails is told as failed, and a reader of a Conversation with none ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('broken\nFAIL\nREPLY could not')});
+ await ended(conversation);
+ await until(()=>subagents(conversation)[0]?.state==='failed','the sub-agent to fail');
+ const none=[];
+ for await(const views of followSubagents(randomUUID(),new AbortController().signal)) none.push(views);
+ assert.deepEqual(none,[[]]);
+});
+
+test('a sub-agent working when the socket drops is followed again once it comes back, with no Turn open',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nCALL skills_list {}\nREPLY back')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ await until(()=>fake.settings.chat.sockets.size===1,'the holder to open it again');
+ fake.settings.chat.release(id);
+ const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
 });
 
 // A rate limit's reset (#1493): the Engine ends a Turn whose model calls the provider refused for its rate limit with the
@@ -1034,12 +1172,12 @@ test('/agents reads the sub-agents and the running background processes beside t
  assert.deepEqual(await readAgents({conversation}),{state:'notOpen'});
  await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
  assert.deepEqual(await readAgents({conversation}),{state:'agents',agents:[],processes:[]});
- fake.settings.chat.subagents=[{subagent_id:'sa-1',goal:'Draft the launch posts',status:'running',tool_count:3,depth:1},{subagent_id:'sa-2',status:'completed',depth:2}];
+ fake.settings.chat.listedSubagents=[{subagent_id:'sa-1',goal:'Draft the launch posts',status:'running',tool_count:3,depth:1},{subagent_id:'sa-2',status:'completed',depth:2}];
  fake.settings.chat.processes=[{session_id:'p-1',command:'npm run build',status:'running'},{session_id:'p-2',command:'ls',status:'exited'}];
  try {
   assert.deepEqual(await readAgents({conversation}),{state:'agents',
    agents:[{goal:'Draft the launch posts',status:'running',tools:3,depth:1},{goal:'sa-2',status:'completed',tools:0,depth:2}],processes:[{command:'npm run build'}]});
- } finally { fake.settings.chat.subagents=[]; fake.settings.chat.processes=[]; }
+ } finally { fake.settings.chat.listedSubagents=[]; fake.settings.chat.processes=[]; }
  assert.deepEqual(await runCommand({conversation,name:'/skills',arg:'pending'}),{state:'output',output:'No pending skills writes.'});
  assert.deepEqual(await runCommand({conversation,name:'/memory',arg:'pending'}),{state:'output',output:'No pending memory writes.'});
 });

@@ -172,7 +172,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await run(page,'/btw');
  await expect(page.getByText('Write what you want after /btw.')).toBeVisible({timeout:20000});
  // /agents: what runs beside the Conversation, in the reader's words.
- fake.settings.chat.subagents=[{subagent_id:'sa-1',goal:'Draft three ad headlines',status:'running',tool_count:2,depth:1}];
+ fake.settings.chat.listedSubagents=[{subagent_id:'sa-1',goal:'Draft three ad headlines',status:'running',tool_count:2,depth:1}];
  fake.settings.chat.processes=[{session_id:'p1',command:'npm run render',status:'running'},{session_id:'p2',command:'ls',status:'exited'}];
  await run(page,'/agents');
  const agents=noteOf(page,'/agents');
@@ -181,7 +181,7 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await expect(agents).toContainText('Background processes (1):');
  await expect(agents).toContainText('npm run render');
  await expect(agents).not.toContainText('- ls');
- fake.settings.chat.subagents=[]; fake.settings.chat.processes=[];
+ fake.settings.chat.listedSubagents=[]; fake.settings.chat.processes=[];
  // /bundles, /suggestions and /blueprint: the Engine's words.
  const said={bundles:'No skill bundles installed.',suggestions:'No suggested automations right now.',blueprint:'Automation Blueprints — `/blueprint <name>` and I\'ll ask you what I need:'};
  for(const [name,words] of Object.entries(said)) {
