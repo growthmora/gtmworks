@@ -42,19 +42,26 @@ export const adrExceptionLoops = text => [...((text.split('## Exceptions to item
 /** Every table the schema snapshot makes, in its order. @param {string} schema */
 // An Add-on's tables (#1367, ADR 0045 item 2) are made by its own migrations in its own schema when its container starts,
 // not by gtmworks's: they are read from addons/<add-on>/migrations, each `create table [if not exists] <schema>.<name>`.
+// A table's reason is its comment, said in the Add-on's own migrations (#1821): `comment on table <schema>.<name> is '…'`.
+// A later comment on one table takes the place of an earlier one, as in the database, and `is null` takes it away.
+export const addonMigrationReasons = sql => [...sql.matchAll(/^comment on table (\w+)\.(\w+) is (?:'((?:[^']|'')*)'|(null))\s*;/gim)].map(match => [match[2], match[4] ? '' : match[3].replace(/''/g, "'")]);
 export const addonMigrationTables = sql => [...sql.matchAll(/^create table (?:if not exists )?(\w+)\.(\w+)\s*\(/gim)].map(match => match[2]);
 // The table an Add-on's own migration runner makes to record what it applied (addons/plan-board/store/migrations.mjs),
 // read from any of its code, in its folders too (#1701).
 const addonCodeTables = code => [...code.matchAll(/'create table if not exists (\w+)\.(\w+) \(/gi)].map(match => match[2]);
-/** Every Add-on's tables, by its folder under addons/: its migrations' and its runner's. @returns {Map<string,string[]>} */
+/**
+ * Every Add-on's tables, by its folder under addons/: its migrations' and its runner's, and the reason its migrations
+ * give each table. @returns {Map<string,{tables:string[],reasons:Map<string,string>}>}
+ */
 export function addonTables(root = 'addons') {
  const found = new Map();
  for (const addon of readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()) {
   let files = [];
   try { files = readdirSync(`${root}/${addon}/migrations`).filter(name => name.endsWith('.sql')).sort(); } catch { continue; }
   const code = readdirSync(`${root}/${addon}`, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.mjs') && !name.split('/').includes('node_modules')).sort();
-  found.set(addon, [...code.flatMap(name => addonCodeTables(readFileSync(`${root}/${addon}/${name}`, 'utf8'))),
-   ...files.flatMap(name => addonMigrationTables(readFileSync(`${root}/${addon}/migrations/${name}`, 'utf8')))]);
+  const sql = files.map(name => readFileSync(`${root}/${addon}/migrations/${name}`, 'utf8'));
+  const tables = [...code.flatMap(name => addonCodeTables(readFileSync(`${root}/${addon}/${name}`, 'utf8'))), ...sql.flatMap(addonMigrationTables)];
+  found.set(addon, { tables, reasons: new Map(sql.flatMap(addonMigrationReasons)) });
  }
  return found;
 }
@@ -109,11 +116,11 @@ const unexplained = (/** @type {LoopEntry} */ entry) => entry.kind === copies &&
  */
 export function registerFaults({ register, tables, loops, off, offColumns = new Map(), columns = new Map(), agentKeys = new Map(), repeated = [], adr = [], addons = new Map() }) {
  const faults = repeated.map(name => `${name} is on the register twice`);
- const listedAddons = register.addons || {};
- for (const [addon, made] of addons) for (const name of made) if (!(name in (listedAddons[addon]?.tables || {}))) faults.push(`${addon}'s migrations make ${name}, which the register lacks under the Add-on`);
- for (const [addon, entry] of Object.entries(listedAddons)) for (const [name, table] of Object.entries(entry.tables || {})) {
-  if (!(addons.get(addon) || []).includes(name)) faults.push(`${name} is on the register under ${addon}, whose migrations do not make it`);
-  if (!said(table.why)) faults.push(`${addon}'s ${name} has no reason`);
+ // An Add-on's tables are registered in its own migrations, each with its reason as its comment (#1821): not here.
+ if ('addons' in register) faults.push('the register lists Add-on tables, whose reasons are their comments in the Add-on\'s migrations');
+ for (const [addon, { tables: made, reasons }] of addons) {
+  for (const name of made) if (!said(reasons.get(name))) faults.push(`${addon}'s migrations make ${name} and give it no reason (comment on table)`);
+  for (const name of reasons.keys()) if (!made.includes(name)) faults.push(`${addon}'s migrations give ${name} a reason and make no such table`);
  }
  const entries = register.tables || {}; const running = register.loops || {}; const gone = register.gone || {};
  for (const name of tables) if (!(name in entries)) faults.push(`${name} is in the schema snapshot and not on the register`);
@@ -236,12 +243,7 @@ export function registerPage(register) {
   }
   lines.push('');
  }
- for (const [addon, entry] of Object.entries(register.addons || {})) {
-  const rows = Object.entries(entry.tables || {});
-  lines.push(`## Tables of the ${addon} Add-on (${rows.length})`, '', 'Made by the Add-on\'s own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.', '', '| Table | Why it exists |', '|---|---|');
-  for (const [name, table] of rows) lines.push(`| \`${name}\` | ${cell(table.why)} |`);
-  lines.push('');
- }
+ lines.push('## Tables of the Add-ons', '', 'An Add-on\'s tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one\'s reason is its comment, `comment on table`, in the Add-on\'s migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on\'s migrations make with no reason. In the database, `\\dt+ <schema>.*` shows them with their reasons.', '');
  lines.push(`## Worker loops (${Object.values(register.loops).length})`, '', '| Loop | Kind | What it does | Why it copies |', '|---|---|---|---|');
  for (const [name, entry] of Object.entries(register.loops)) lines.push(`| ${cell(name)} | ${entry.kind} | ${cell(entry.does)} | ${cell(entry.why)} |`);
  const gone = Object.entries(register.gone || {});

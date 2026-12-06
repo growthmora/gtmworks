@@ -7,6 +7,9 @@ import { request as httpRequest } from 'node:http';
 import WebSocket from 'ws';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1371 (spec #1365 story 67, "People outside the Company", ADR 0045): Guests. A board Admin invites someone who is nobody
 // in the Company to a board by their email; that makes one of gtmworks's invite links, of the Guest kind, which they open,
@@ -18,8 +21,8 @@ const company='10000000-0000-0000-0000-000000000001';
 const people={ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003', multi:'20000000-0000-0000-0000-000000000005' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const line=5000;
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const app={en:JSON.parse(readFileSync('lib/messages/en.json','utf8')) as Record<string,string>,ar:JSON.parse(readFileSync('lib/messages/ar.json','utf8')) as Record<string,string>};
 /** An email as the page writes it inside a sentence: isolated, so it keeps its own direction. */
 const isolated=(text:string)=>`\u2068${text}\u2069`;

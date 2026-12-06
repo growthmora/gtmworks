@@ -1,0 +1,18 @@
+{
+  "drawerTitle": "Your Drawer",
+  "drawerSaid": "Only you see your Drawer. Put a card here before it has a board, then move it to one.",
+  "drawerAdd": "Add a card to your Drawer",
+  "drawerAddButton": "Add",
+  "drawerFilter": "Filter your Drawer",
+  "drawerEmpty": "Nothing in your Drawer.",
+  "drawerNoMatch": "No card in your Drawer matches.",
+  "drawerShown": "{0} of {1} cards",
+  "drawerMove": "Move to a board",
+  "drawerMoveNamed": "Move {0} to a board",
+  "drawerMoveBoard": "Board",
+  "drawerMoveTop": "Top of the list",
+  "drawerMoveBottom": "Bottom of the list",
+  "drawerMoved": "Moved {0} to {1}.",
+  "drawerNoBoards": "No Plan board you can change yet.",
+  "drawerNoLists": "This board has no list yet."
+}
