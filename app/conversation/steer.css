@@ -1,0 +1,26 @@
+/* Steer (#1499; design-reference-conversation/3-steer-queue-shelf.html: .composer__steer, .steer-in). Where each part of
+   the Conversation lives: docs/conversation-code.md. */
+/* Beside Send while a Turn runs and the box has words: a secondary pill, so Send stays the one solid button. */
+.gw .composer__steer {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; margin: 8px 0; padding-inline: 10px 12px; flex: none;
+  border-radius: var(--gw-r-full); background: var(--gw-btn2-bg); box-shadow: var(--gw-btn2-shadow);
+  color: var(--gw-text-1); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+  animation: gw-rise var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .composer__steer .gw-icon { width: 14px; height: 14px; }
+.gw .composer__steer:active:not(:disabled) { transform: scale(0.96); }
+@media (hover: hover) { .gw .composer__steer:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
+/* A steer in the thread: the person's bubble where it landed, under the small "Steer" line; faded while it waits. */
+.gw .steer-in { align-self: flex-end; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 100%; animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
+.gw .steer-in__tag { display: inline-flex; align-items: center; gap: 4px; padding-inline-end: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .steer-in__tag .gw-icon { width: 13px; height: 13px; }
+.gw .steer-in.is-pending .bubble--user { opacity: .72; }
+.gw .steer-in.is-pending .steer-in__tag > span { animation: gw-breathe 1.4s ease-in-out infinite; }
+/* The bend points to the end side, whichever way the page reads. */
+[dir="rtl"] .gw :is(.composer__steer, .steer-in__tag) .gw-icon, .gw[dir="rtl"] :is(.composer__steer, .steer-in__tag) .gw-icon { transform: scaleX(-1); }
+/* A phone's 44px press band, as the drawn size stays. */
+@media (max-width: 767px) {
+  .gw .composer__steer { position: relative; }
+  .gw .composer__steer::before { content: ""; position: absolute; inset: -8px -4px; }
+}
+@media (prefers-reduced-motion: reduce) { .gw :is(.composer__steer, .steer-in) { animation: none; } .gw .steer-in.is-pending .steer-in__tag > span { animation: none; } .gw .composer__steer:active { transform: none; } }

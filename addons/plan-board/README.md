@@ -3,8 +3,31 @@
 The people's board (ADR 0045, spec #1365), a program of its own behind gtmworks's gate. Its code is a file per area of
 the board (#1701), so two tickets that change two areas never edit one file. Before you change the Add-on, find your
 area below and edit its files; a file that would pass 600 lines holds more than one area, and is split
-(`tests/plan-board-shape.test.mjs` fails it). A new area gets its own files in each of the three folders it needs, and
-a line here.
+(`tests/plan-board-shape.test.mjs` fails it).
+
+## Adding an area
+
+A new area of the board is mostly new files (#1821): its routes, store, words, look and tables are found by their
+folders (`areas.mjs`, `messages.mjs`, `pages.mjs`), so one pull request's merge leaves the others without a conflict.
+Three shared edits remain, each a line of its own: the page module's start in `page/start.js` (its order matters), a
+file a visitor needs in `contract.mjs`'s `visitorPath`, and the area's row in the table below. Helpers the server
+itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `app.mjs` by name.
+
+- **Its API:** `routes/<area>.mjs` exports `<area>Routes`, a list of routes (`routes/requests.mjs`, `Route`); `app.mjs`
+  answers every `…Routes` list of `routes/`. A route's path is its own words and ids, and no path is answered by two
+  routes (`tests/plan-board-areas.test.mjs`), so the order areas are found in changes nothing.
+- **Its store:** `store/<area>.mjs` exports `<area>Store`, which takes the store's frame (`store/frame.mjs`) and gives
+  its methods; `db.mjs` puts every `…Store` of `store/` together. No two areas name one method.
+- **Its words:** `messages/<area>.en.json` and `messages/<area>.ar.json`, both. A word is said once in the whole
+  Add-on and in both languages; the Add-on does not start otherwise (`tests/plan-board-messages.test.mjs`).
+- **Its page:** `public/page/<area>.js`, served as it is added; a board's page sets it going from `page/start.js`. Its
+  look, when it has its own, is `public/<area>.css`, linked on every page after `tokens.css` and `app.css` (`pages.mjs`).
+  A file a visitor to a public board needs is also named in `contract.mjs`'s `visitorPath`.
+- **Its tables:** a migration of its own, `migrations/<NNNN>_<area>.sql`, that gives each table it makes its reason
+  with `comment on table` (`scripts/register.mjs`, `tests/register.test.mjs`).
+- **Its row below,** in the table of areas, beside the area it is closest to and not at the table's end, where every
+  other new area's row would meet it. And it does not mark `ROADMAP.md`: its pull request names the line in its
+  body (`docs/agents/pull-requests.md`).
 
 ## Where each area lives
 
@@ -58,5 +81,5 @@ a line here.
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
-Its words are in `messages/en.json` and `messages/ar.json`, both catalogues for every string; its look is `public/app.css` (a board's background and its printing in `public/backgrounds.css`, #1382)
+Its words are in `messages/`, a catalogue per area in both languages (`messages.mjs`, #1821); its look is `public/app.css` (a board's background and its printing in `public/backgrounds.css`, #1382)
 and gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).

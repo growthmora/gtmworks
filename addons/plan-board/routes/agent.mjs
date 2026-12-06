@@ -5,8 +5,9 @@ import { bodyOf, id, largestComment } from './requests.mjs';
 // The routes of an Agent mentioned on a Plan card (#1384, store/agent.mjs). One a person's page reads: the Agents they may
 // mention. And the routes of an Agent's three tools in its Run, which gtmworks's route for the tools alone reaches, as the
 // Agent acting for the Member who mentioned it (contract.mjs, gateHeaders.agent): its card, its board, and a comment on
-// its card with the files it hands. app.mjs answers an Agent's request with `agentToolRoutes` alone, and a person's with none
-// of them: an Agent reaches no other route of the Add-on, so it moves, changes, archives and joins no card.
+// its card with the files it hands. app.mjs answers an Agent's request with `agentTools` alone, and a person's with none of
+// them: its name does not end in `Routes`, so areas.mjs never adds it to a person's. An Agent reaches no other route of
+// the Add-on, so it moves, changes, archives and joins no card.
 /** @typedef {import('./requests.mjs').Route} Route */
 /** @type {Route[]} */
 export const mentionableAgentsRoutes=[
@@ -15,7 +16,7 @@ export const mentionableAgentsRoutes=[
 /** The board an Agent's request names, if any, from its query. @param {import('node:http').IncomingMessage} request */
 const boardAsked=request=>new URL(request.url??'/','http://plan-board').searchParams.get('board')??undefined;
 /** @type {Route[]} */
-export const agentToolRoutes=[
+export const agentTools=[
  ['GET',/^\/api\/agent\/card$/,async(store,by,_ids,request)=>[200,await store.agentCard(by,{board:boardAsked(request)})]],
  // The board, as the Member it acts for reads it, through the board's own read.
  ['GET',/^\/api\/agent\/board$/,async(store,by,_ids,request)=>{

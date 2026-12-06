@@ -1,9 +1,11 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1376 (spec #1365 stories 50 to 52): a Plan card's comments, its history and watching. A Member comments on a card in
 // Markdown, mentions the board's members, reacts with emoji, edits and deletes their own comment, links to it and
@@ -15,8 +17,8 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 

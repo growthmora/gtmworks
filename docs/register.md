@@ -151,48 +151,9 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (36)
+## Tables of the Add-ons
 
-Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
-
-| Table | Why it exists |
-|---|---|
-| `migrations` | Which of the Add-on's own migrations its database already holds, so its container applies each once when it starts. |
-| `boards` | Each Plan board of a Company: its name, who made it and when (#1367). People's own organisation of their work (ADR 0045). |
-| `lists` | The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368). |
-| `cards` | The Plan cards of a list: their name and their place in it, made and moved by people (#1368), and the description people write in Markdown (#1373). |
-| `list_watchers` | Who watches a list of a Plan board, each person their own (#1380), for the notifications they are sent about it. |
-| `comments` | What people write on a Plan card, its Markdown and the board members and Agents it mentions, with who wrote it and when it was last edited (#1376), or the Agent that wrote it for the Member who mentioned it (#1384): about people (ADR 0045). |
-| `comment_reactions` | The emoji each person reacted to a Plan card's comment with, one of a fixed set (#1376). |
-| `comment_files` | The files an Agent handed with the comment it wrote on a Plan card when a Member mentioned it (#1384): each stored in the Company's folder as an attachment's file is. |
-| `card_watchers` | Who watches a Plan card, each person their own (#1376), for the reminders and notifications they are sent about it. |
-| `activity` | Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it. |
-| `card_members` | The people on a Plan card, its owners, and who added each and when (#1372). |
-| `labels` | A Plan board's labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372). |
-| `card_labels` | Which of its board's labels each Plan card carries (#1372). |
-| `card_votes` | Who voted on a Plan card, one vote each, on a board with Voting on (#1379). |
-| `reminders` | Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); each reaches them as a notification (#1377). |
-| `notifications` | What reaches a person about what someone else did on a Plan board they read, a mention, being put on a card, a change of a card they follow, a due date coming, and whether they read it (#1377): who is told what, about people (ADR 0045). |
-| `push_subscriptions` | The browsers a person allowed to show their Plan board notifications on their desktop or phone, by the browser's own push, and the language they allowed it in (#1377). |
-| `person_settings` | A person's own choices on the Plan board: colour-blind mode (#1372). |
-| `files` | The images people put on a Plan card from its description's editor (#1373), pasted, dropped or chosen, which the description names by address; the card's attachments (#1375) are its files too. |
-| `companies` | The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372). |
-| `members` | Who is on each Plan board and their role on it, Admin, Member or Observer (#1370): who may see and change a board, about people (ADR 0045). |
-| `invite_links` | A Plan board's invite link and the role it gives whoever joins by it (#1370): who may come onto a board. |
-| `join_requests` | Members of the Company who asked to be on a Plan board, until one of its Admins answers (#1370). |
-| `guest_invitations` | The board and role a Guest link of gtmworks's was made for, kept until the Guest who claims it lands on that board (#1371). |
-| `board_stars` | Which Plan boards each person starred (#1381), their own, so their starred boards come first in their list of boards. |
-| `board_watchers` | Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it. |
-| `attachments` | The files and links people attach to a Plan card, with who attached each and when (#1375); a file's bytes are in the install's storage, under the Company. |
-| `sticker_uploads` | The stickers a person uploaded to place on Plan cards, theirs alone to place and delete (#1375); the image is in the install's storage, under the Company. |
-| `card_stickers` | The stickers people placed on a Plan card's front, where each stands and how it is turned, and who placed it (#1375). |
-| `checklists` | A Plan card's checklists, named and ordered by the people who use them (#1374). |
-| `checklist_items` | The items of a Plan card's checklist, in order, each ticked or not, with its own member and due date, set by people (#1374). |
-| `item_reminders` | Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it. |
-| `focus_blocks` | A person's focus time on their own Planner: a block of their time for a Plan card, a checklist item or a title of their own, theirs alone (#1394). |
-| `collections` | The Company's board collections: a name its Members group Plan boards under, with who made it (#1383). |
-| `collection_boards` | Which Plan boards are in each board collection, and who put each there (#1383). |
-| `calendar_links` | Each person's own calendar link to a Plan board (#1383): who and which board, its id named in the link with a mark of the install's gate key, so the row alone opens nothing. |
+An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
 ## Worker loops (11)
 

@@ -295,6 +295,8 @@ shadows:
   gw-block-ring-dark: '#F5F5F51A 0 0 0 0.5px inset'
   gw-ring-control: '#1C1C1C1F 0 0 0 1px inset'
   gw-ring-control-dark: '#F5F5F51A 0 0 0 1px inset'
+  gw-btn2-shadow: 'transparent 0 0 0 1px inset'
+  gw-btn2-shadow-dark: '#F5F5F55C 0 0 0 1px inset'
   gw-ring-hairline: '#1C1C1C14 0 0 0 0.5px inset'
   gw-ring-hairline-dark: '#F5F5F50F 0 0 0 0.5px inset'
   gw-ring-strong: '#1C1C1C3D 0 0 0 1px inset'
@@ -483,6 +485,7 @@ The front matter's `shadows` section holds every shadow token, each a value the 
 - **Modal** (`gw-shadow-modal`): the reference's dialogs (`.gw.modal`, the file preview, the look window), the narrow-screen drawer and a board card while it is dragged.
 - **Bubble ring** (`gw-bubble-ring`): the hairline inside an Agent's message bubble and a log note.
 - **Block ring** (`gw-block-ring`): the hairline inside a reply's table, code or terminal frame (#1474; `design-reference-conversation/5-reading-a-reply.html`, `.mdblock`).
+- **Secondary button ring** (`gw-btn2-shadow`): the ring of a secondary pill beside a solid one, Steer beside Send (#1499); none in the light theme.
 - **Control ring** (`gw-ring-control`): the 1px ring of a list tool, Filter and the order on All conversations (#1495).
 - **Hairline ring** (`gw-ring-hairline`): the 0.5px ring of a filter chip and of a filter's empty result on All conversations (#1495).
 - **Strong ring** (`gw-ring-strong`): the 1px ring, in the strongest border, of the person's own reaction and of the reaction pressed in the picker (#1492).

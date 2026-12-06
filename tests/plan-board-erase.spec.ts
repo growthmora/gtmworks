@@ -112,7 +112,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   // erasure, dated after its request, and stayed.
   const by={person:omar,company:rsLearning,role:'owner',onSince:query(`select changed_at from public.company_addons where company_id='${rsLearning}' and addon='plan-board'`)};
   for(const way of [early,late]) way.hold();
-  const writes=(store:typeof earlyStore)=>[store.make(by,'Late board').then(()=>'made',error=>error),store.changeSettings(by,{colourBlind:true}).then(()=>'set',error=>error)];
+  const writes=(store:typeof earlyStore)=>[store.make(by,'Late board').then(()=>'made',(error:unknown)=>error),store.changeSettings(by,{colourBlind:true}).then(()=>'set',(error:unknown)=>error)];
   const [earlyWrites,lateWrites]=[writes(earlyStore),writes(lateStore)];
   turnOffAndDelete();
   await expect.poll(erased,{timeout:15000}).toBe(true);

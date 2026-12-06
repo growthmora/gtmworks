@@ -9,6 +9,8 @@ Omar's decision of 2026-12-04 (vault decisions 0121, 0122 and 0123, a grill of f
 
 > Item 6 was added in triage on 2026-12-04 (#1402), not by Omar's grill: how far gtmworks trusts the Add-on's page in the browser. Open to change on Omar's word.
 
+> Amended by #1821 (2026-12-06): item 2's tables are registered in the Add-on's own migrations, each with its reason as the table's comment (`comment on table`), which `scripts/register.mjs` reads and `tests/register.test.mjs` checks, no longer on `supabase/register.json`: a feature that makes a table edits no shared register.
+
 ## Context
 
 - Two boards: the Engine's Kanban board stays the Agents' (ADR 0033 item 2); the Plan board is the people's, where they organise the content plan and their own work. On it an Agent is only mentioned, reads, and answers with comments (vault decision 0121).

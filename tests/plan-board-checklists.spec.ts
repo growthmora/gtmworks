@@ -1,9 +1,11 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1374 (spec #1365, stories 43 and 44): a Plan card's checklists. First at the Add-on's own HTTP interface, reached
 // through gtmworks's gate as a signed-in person: checklists added (empty, or copying another's items), renamed, reordered
@@ -13,8 +15,8 @@ import { signIn } from './sign-in';
 // second person's open card.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewerId='20000000-0000-0000-0000-000000000004';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const origin=2**47, step=16384;

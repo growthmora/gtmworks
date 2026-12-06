@@ -1,0 +1,21 @@
+{
+  "boardBackground": "Change background",
+  "removeBackground": "Remove background",
+  "backgroundRemoved": "Background removed.",
+  "backgroundColours": "Colours",
+  "backgroundGradients": "Gradients",
+  "backgroundUpload": "Your own image",
+  "uploadBackground": "Upload an image",
+  "backgroundUploading": "Uploading the background…",
+  "backgroundUploaded": "Background changed.",
+  "searchPhotos": "Search photos",
+  "usePhotoBy": "Use the photo by {0}",
+  "photoChosen": "Background changed to the photo by {0}.",
+  "photosFailed": "Photos couldn’t load. Try again.",
+  "noPhotos": "No photos found.",
+  "photosFrom": "Photos from Unsplash. Each shows who took it.",
+  "morePhotos": "More photos",
+  "photoBy": "Photo by {0} on {1}",
+  "photoLibraryName": "Unsplash",
+  "photosSearching": "Searching photos…"
+}

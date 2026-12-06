@@ -41,3 +41,6 @@ do $$ begin
  execute $p$create policy own_company on plan_board.comment_files using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
   with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)$p$;
 end $$;
+
+comment on table plan_board.comments is 'What people write on a Plan card, its Markdown and the board members and Agents it mentions, with who wrote it and when it was last edited (#1376), or the Agent that wrote it for the Member who mentioned it (#1384): about people (ADR 0045).';
+comment on table plan_board.comment_files is 'The files an Agent handed with the comment it wrote on a Plan card when a Member mentioned it (#1384): each stored in the Company''s folder as an attachment''s file is.';
