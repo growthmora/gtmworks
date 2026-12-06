@@ -47,7 +47,9 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
   if(asked.row===undefined||rerunning) return false;
   const id=`${asked.row}:${words??''}`;
   const sendKey=keys.current.get(id)??crypto.randomUUID(); keys.current.set(id,sendKey);
-  setRerunning({row:asked.row,...(words!==undefined?{body:words}:{})});
+  // The cut is drawn at once; an edit's words only once the Engine took them: a message is drawn by its words
+  // (turns.tsx), so new words drawn while the editor is open would draw it again with the old ones.
+  setRerunning({row:asked.row});
   const {failure,answer}=await postMessageAnswer({company,conversation,intent:words===undefined?'regenerate':'edit',row:asked.row,sendKey,...(words!==undefined?{message:words}:{})});
   if(failure||(answer as {state?:string}|null)?.state==='nothing') {
    setRerunning(null);
@@ -56,6 +58,10 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
    return false;
   }
   keys.current.delete(id);
+  if(words!==undefined) {
+   const references=asked.body.slice(0,asked.body.length-leadingReferences(asked.body).words.length).trim();
+   setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
+  }
   cut(); follow(); refresh();
   return true;
  };
@@ -77,9 +83,9 @@ export function EditButton({c,message,open}:{c:Text,message:number,open:()=>void
  * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were.
  */
 export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
- // The words the bubble showed: the "@" references drawn above it as chips go with the edit as they were.
+ // The words the bubble showed: the "@" references drawn above it as chips go with the edit as they were (the server
+ // puts them back from the message's own row, lib/conversation-rerun.ts).
  const shown=leadingReferences(message.body).words;
- const references=message.body.slice(0,message.body.length-shown.length).trimEnd();
  const [words,setWords]=useState(shown);
  const [sending,setSending]=useState(false);
  const field=useRef<HTMLTextAreaElement>(null);
@@ -91,7 +97,7 @@ export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,mes
  const send=async(keyboard:boolean)=>{
   if(!changed||sending) return;
   setSending(true);
-  const sent=await rerun(references?`${references} ${words.trim()}`:words);
+  const sent=await rerun(words);
   setSending(false);
   if(sent) { close(); back(keyboard?'textarea.composer__input':`[data-edit="${message.id}"]`); }
  };

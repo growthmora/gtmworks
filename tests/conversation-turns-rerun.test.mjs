@@ -82,6 +82,30 @@ test('a row the session no longer holds is missing, and nothing is sent',async()
  assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY again','assistant again']);
 });
 
+test('a row already gone stops nothing: the Turn another tab\'s rerun started runs on',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ const first=await rerunTurn({conversation,row,text:'one\nDELAY 1\nREPLY the first rerun'});
+ assert.equal(first.state,'started');
+ await until(()=>openTurn(conversation)===(first.state==='started'?first.turn:''),'the first rerun to run');
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY a stale rerun'})).state,'missing');
+ assert.equal(openTurn(conversation),first.state==='started'?first.turn:'','the first rerun was not stopped');
+ fake.settings.chat.release([...fake.settings.chat.live.entries()].find(([,chat])=>chat.stored===session)[0]);
+ if(first.state==='started') assert.equal((await endOf(conversation,first.turn)).outcome,'done');
+});
+
+test('Regenerate never cuts a message sent after it from another tab: the row is missing, and nothing is sent',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ await said(conversation,'two\nREPLY reply two');
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY again',latest:true})).state,'missing');
+ assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY reply two','assistant reply two']);
+});
+
 test('a Conversation this process has not opened is not open',async()=>{
  assert.deepEqual(await rerunTurn({conversation:randomUUID(),row:1,text:'words'}),{state:'notOpen'});
 });

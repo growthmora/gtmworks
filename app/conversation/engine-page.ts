@@ -107,10 +107,13 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493); so is a reply
     // after it, as one a regenerate or an edit cut (#1504).
     const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
-    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&(message.author==='person'||message.author==='agent');
+    const cut=(message:EnginePage['messages'][number],at:number)=>from>=0&&at>from&&(message.author==='person'||message.author==='agent'&&!isAsked(message));
+    // A cut took rows out of the session, so the older pages' cursor, which counts the session's rows from its newest end,
+    // no longer points where they end: the newest page alone is drawn, and the older ones are read again from it.
+    const wasCut=overlaps&&current!.messages.some((message,at)=>message.author==='person'&&!fresh.has(message.id)&&cut(message,at));
     const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
-    const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+    const next=overlaps&&!wasCut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
     if(readNow.messages.length) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
    } else if(modeRef.current==='engine'&&pageRef.current) setFailed(false);

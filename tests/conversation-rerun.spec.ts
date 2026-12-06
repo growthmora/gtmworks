@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
 
 // #1504: in their own private Conversation on the Engine's socket, the person regenerates the latest reply and edits a
 // message they sent to run the Conversation again from it (the Engine's prompt.submit with truncate_before_row_id, faked
@@ -64,9 +65,12 @@ test('Regenerate under the latest reply asks again: one reply to the message, af
  // Only the latest reply offers it.
  await expect(replies(page).nth(1).getByRole('button',{name:'Regenerate'})).toHaveCount(0);
  const regenerate=replies(page).nth(2).getByRole('button',{name:'Regenerate'});
+ const before=(await sessionUser(conversation)).at(-1)!.row_id;
  await replies(page).nth(2).hover();
  await regenerate.click();
- await expect.poll(()=>sessionSaid(conversation),{timeout:20000}).toEqual(['REPLY First answer.','REPLY Second answer.','REPLY Third answer.']);
+ // The Engine wrote the message again on a row of its own, and the session holds it once.
+ await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(before);
+ expect(await sessionSaid(conversation)).toEqual(['REPLY First answer.','REPLY Second answer.','REPLY Third answer.']);
  await expect(replies(page)).toHaveCount(3,{timeout:20000});
  await expect(replies(page).nth(2)).toContainText('Third answer.');
  await expect(replies(page).nth(2).getByRole('button',{name:'Regenerate'})).toBeVisible({timeout:20000});
@@ -148,4 +152,23 @@ test('someone who may not write is offered neither, and is refused',async({page,
  expect(refused.ok()).toBe(false);
  await other.close();
  expect(await sessionSaid(conversation)).toHaveLength(3);
+});
+
+test('a message with an image runs again with its image',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
+ await send(page,'REPLY Seen the image.');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ const image=/\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/;
+ const [first]=await sessionUser(conversation);
+ expect(first.content).toMatch(image);
+ await replies(page).nth(0).hover();
+ await replies(page).nth(0).getByRole('button',{name:'Regenerate'}).click();
+ await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(first.row_id);
+ const [again]=await sessionUser(conversation);
+ expect(again.content).toMatch(image);
+ expect(again.content.startsWith('REPLY Seen the image.')).toBe(true);
 });
