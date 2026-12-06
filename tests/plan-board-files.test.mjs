@@ -2,7 +2,7 @@
 // private bucket, at most 10 MiB; a file sent is listed before it is stored, and the worker deletes what is listed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, settleUpload, storeFile, uploadStored } from '../lib/plan-board-files.mjs';
+import { dropFiles, dropForgottenFiles, fileType, forgetFiles, listUpload, readFile, settleUpload, storeFile, storeUpload, uploadStored } from '../lib/plan-board-files.mjs';
 
 const company='10000000-0000-0000-0000-000000000001';
 const storage={url:'http://storage.test',key:'service-key'};
@@ -93,8 +93,9 @@ function fakeDrops(rows=/** @type {{company_id:string,file:string,upload?:boolea
    then:(/** @type {(value:any)=>void} */ done)=>done(remove(company,files,false)),
    not:async()=>remove(company,files,true)})})}),
  };
- return {rows,calls,db:{from:(/** @type {string} */ name)=>{ assert.equal(name,'plan_board_file_drops'); return table; },
-  rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+ // As supabase-js's builder: a thenable with no catch of its own.
+ const rpc=(/** @type {string} */ name,/** @type {any} */ args)=>({then:(/** @type {any} */ done,/** @type {any} */ failed)=>answer(name,args).then(done,failed)});
+ const answer=async(/** @type {string} */ name,/** @type {any} */ args)=>{
    calls.push(name);
    if(name==='plan_board_file_stored') {
     const row=rows.find(one=>one.company_id===args.company&&one.file===args.stored);
@@ -105,7 +106,8 @@ function fakeDrops(rows=/** @type {{company_id:string,file:string,upload?:boolea
    const taken=rows.filter(due);
    for(const row of taken) row.taken_at??='now';
    return {data:taken.map(row=>({company_id:row.company_id,file:row.file})),error:null};
-  }}};
+ };
+ return {rows,calls,db:{from:(/** @type {string} */ name)=>{ assert.equal(name,'plan_board_file_drops'); return table; },rpc}};
 }
 const one='0b0a0000-0000-4000-8000-000000000001', two='0b0a0000-0000-4000-8000-000000000002';
 
@@ -235,4 +237,69 @@ test('an upload the Add-on answered with a 5xx after its commit is kept through 
  // A success leaves it to its row.
  await settleUpload(company,two,201,{storage,fetching,db:drops.db});
  assert.equal(deleted.length,2);
+});
+
+/** A database whose check after a write fails the first `failing` times it is asked. */
+function failingChecks(/** @type {any} */ db,failing=0) {
+ let asked=0;
+ return {...db,rpc:(/** @type {string} */ name,/** @type {any} */ args)=>name==='plan_board_file_stored'&&asked++<failing?{then:(/** @type {any} */ done)=>done({data:null,error:{message:'down'}})}:db.rpc(name,args)};
+}
+
+test('a check after the write that fails is asked again, so an upload the worker took meanwhile is listed again; one never answered is no file', async () => {
+ const drops=fakeDrops();
+ const {fetching}=fakeStorage((_url,init)=>{
+  // The worker took the upload while the write was on its way.
+  if(init.method==='POST') drops.rows[0].taken_at='then';
+  return new Response('{}');
+ });
+ const db=failingChecks(drops.db,2);
+ assert.equal(await storeUpload(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,db,waits:[0,0,0]}),null);
+ assert.deepEqual(drops.rows.map(row=>({upload:row.upload,taken_at:row.taken_at})),[{upload:false,taken_at:null}]);
+ assert.equal(drops.calls.filter(call=>call==='plan_board_file_stored').length,1);
+ // A database that never answers the check: no file, and nothing thrown.
+ const down=fakeDrops();
+ assert.equal(await storeUpload(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching:fakeStorage().fetching,db:failingChecks(down.db,9),waits:[0,0]}),null);
+ assert.equal(await uploadStored(company,one,{db:{rpc:()=>({then:(/** @type {any} */ _done,/** @type {any} */ failed)=>failed(new Error('down'))})},waits:[0]}),false);
+ // An upload the check finds untaken is the Add-on's to take.
+ const fine=fakeDrops();
+ const kept=await storeUpload(company,streamOf(new Uint8Array([1,2])),'image/png',{storage,fetching:fakeStorage().fetching,db:failingChecks(fine.db,1),waits:[0]});
+ assert.ok(kept&&'id' in kept);
+ assert.equal(kept.size,2);
+ assert.deepEqual(fine.rows,[{company_id:company,file:kept.id,upload:true}]);
+});
+
+test('a write that landed but whose answer was lost is checked all the same: listed again if the worker took it, and deleted by the worker\'s next pass', async () => {
+ const drops=fakeDrops();
+ /** @type {string[]} */
+ const deleted=[];
+ const {fetching}=fakeStorage((_url,init)=>{
+  if(init.method==='DELETE') { deleted.push(...JSON.parse(String(init.body)).prefixes); return new Response('[]'); }
+  drops.rows[0].taken_at='then';
+  throw new Error('connection reset after the write');
+ });
+ assert.equal(await storeUpload(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,db:drops.db,waits:[0]}),null);
+ const [row]=drops.rows;
+ assert.deepEqual({upload:row.upload,taken_at:row.taken_at},{upload:false,taken_at:null});
+ // The pass that had taken it leaves it, and the next one deletes the file.
+ await drops.db.from('plan_board_file_drops').delete().eq('company_id',company).in('file',[row.file]).not('taken_at','is',null);
+ assert.equal(drops.rows.length,1);
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
+ assert.deepEqual(deleted,[`${company}/${row.file}`]);
+ // Not taken meanwhile, it stays listed as an upload, for the worker ten minutes on.
+ const kept=fakeDrops();
+ assert.equal(await storeUpload(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching:fakeStorage(()=>{ throw new Error('lost'); }).fetching,db:kept.db,waits:[0]}),null);
+ assert.equal(kept.rows[0].upload,true);
+});
+
+test('a gate held up past a minute after listing an upload writes nothing, so no write outlasts the worker\'s ten minutes', async t => {
+ t.mock.timers.enable({apis:['Date'],now:0});
+ const drops=fakeDrops();
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,listing:async()=>{
+  const id=await listUpload(company,{db:drops.db});
+  t.mock.timers.tick(60001);
+  return id;
+ }}),null);
+ assert.equal(calls.length,0);
+ assert.equal(drops.rows.length,1);
 });
