@@ -15,7 +15,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const voice = (over: Partial<CompanyVoice> = {}): CompanyVoice => ({ provider: 'openai', keys: ['openai', 'groq'], language: 'en', model: 'whisper-1', prompt: '', trimSilence: true,
- languages: ['', 'ar', 'en'], models: ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'gpt-transcribe'], ...over });
+ languages: ['', 'ar', 'en'], models: ['whisper-1', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'gpt-transcribe'], live: false, liveReady: false, ...over });
 const json = (body: object, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
 // The route: a read answers `read`, a save answers the read with the change and `failed`.
 function engine(read: CompanyVoice, failed: { agent: string | null, name: string | null }[] = []) {
@@ -102,7 +102,7 @@ test('an Agent a save missed is named, with no success toast', async () => {
  engine(voice(), [{ agent: 'a-2', name: 'Designer' }]);
  const screen = await voicePage();
  await screen.getByRole('combobox', { name: 'Language' }).selectOptions('ar');
- await expect.element(screen.getByText('The change did not reach Designer. Try again.')).toBeVisible();
+ await expect.element(screen.getByText('The change did not reach Designer. Try again.', { exact: false })).toBeVisible();
  expect(screen.getByText('Voice settings saved.').query()).toBeNull();
 });
 
@@ -111,4 +111,55 @@ test('with no speech provider holding a key, the page points the Owner to Provid
  const none = await voicePage();
  await expect.element(none.getByText('No speech-to-text provider has a key yet.')).toBeVisible();
  await expect.element(none.getByRole('link', { name: 'Add a key in Providers' })).toHaveAttribute('href', '/c/rs-learning/settings?section=models');
+});
+
+// #1496: the Administrator's GPT-Live switch says it is billed by the minute on the Company's own OpenAI key, is quiet
+// until the Company has a speech-to-text provider and an OpenAI key, and a Manager reads it as On or Off.
+test('the GPT-Live switch is quiet until the Company has a speech-to-text provider and an OpenAI key', async () => {
+ const sent = engine(voice({ provider: 'groq', liveReady: false }));
+ const screen = await voicePage();
+ const off = screen.getByRole('switch', { name: 'GPT-Live' });
+ await expect.element(off).toHaveAttribute('aria-disabled', 'true');
+ await expect.element(screen.getByText('Needs a speech-to-text provider and an OpenAI key in Providers first.')).toBeVisible();
+ // A press does nothing: nothing is sent.
+ (document.querySelector('#vc-live') as HTMLButtonElement).click();
+ await expect.element(off).toHaveAttribute('aria-checked', 'false');
+ expect(sent).toEqual([]);
+});
+
+test('the GPT-Live switch says it is billed by the minute on the Company\'s own key, and turns on for every Agent', async () => {
+ const sent = engine(voice({ liveReady: true, trimSilence: false }));
+ const screen = await voicePage();
+ await expect.element(screen.getByRole('switch', { name: 'Silence trim' })).toHaveAttribute('aria-checked', 'false');
+ await expect.element(screen.getByText('Billed by the minute on the Company\'s own OpenAI key.', { exact: false })).toBeVisible();
+ (screen.getByRole('switch', { name: 'GPT-Live' }).element() as HTMLButtonElement).click();
+ await expect.poll(() => sent.map(item => [item.url, item.body])).toEqual([['/api/voice-settings', { company, live: true }]]);
+ await expect.element(screen.getByRole('switch', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'true');
+ await expect.element(screen.getByText('Live voice engine')).toBeVisible();
+});
+
+test('turning GPT-Live off where an Agent was missed is tried again Off, though the Company already reads Off', async () => {
+ const sent = engine(voice({ liveReady: true, live: true }), [{ agent: 'a-2', name: 'Designer' }]);
+ const screen = await voicePage();
+ await expect.element(screen.getByRole('switch', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'true');
+ (screen.getByRole('switch', { name: 'GPT-Live' }).element() as HTMLButtonElement).click();
+ await expect.element(screen.getByText('The change did not reach Designer. Try again.', { exact: false })).toBeVisible();
+ await expect.element(screen.getByRole('switch', { name: 'GPT-Live' })).toHaveAttribute('aria-checked', 'false');
+ (screen.getByRole('button', { name: 'Try again' }).element() as HTMLButtonElement).click();
+ await expect.poll(() => sent.map(item => item.body.live)).toEqual([false, false]);
+});
+
+test('after a reload, an Agent the GPT-Live switch missed is named, and Try again sends the switch again', async () => {
+ const sent = engine(voice({ liveReady: true, live: false, liveApart: [{ agent: 'a-2', name: 'Designer' }] }));
+ const screen = await voicePage();
+ await expect.element(screen.getByText('The change did not reach Designer. Try again.', { exact: false })).toBeVisible();
+ (screen.getByRole('button', { name: 'Try again' }).element() as HTMLButtonElement).click();
+ await expect.poll(() => sent.map(item => item.body)).toEqual([{ company, live: false }]);
+});
+
+test('a Manager reads GPT-Live as On, with no switch', async () => {
+ engine(voice({ live: true, liveReady: true, trimSilence: true, prompt: 'manager read' }));
+ await voicePage(false);
+ await expect.poll(() => document.querySelector('#vc-live-row')?.textContent).toContain('On');
+ expect(document.querySelector('#vc-live')).toBeNull();
 });
