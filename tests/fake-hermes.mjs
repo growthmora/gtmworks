@@ -2911,6 +2911,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The chat on the same socket (#1462): a private Conversation's sessions, Turns and the Engine's requests.
  const chat=chatSocket(settings,{
   skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
+  // A Skill's file and its description, as the catalogue and a Skill's run read them (#1490).
+  skillContent:(profile,name)=>skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'',
+  skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
   // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
