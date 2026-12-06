@@ -28,7 +28,7 @@ export async function POST(request:NextRequest) {
   const body=JSON.parse(raw);
   if(!isUuid(body?.company)) return reply({error:'speechInvalid'},400);
   if(!await routeAllowed(db,file,'POST',body.company,user.id)) return reply({error:'speechNotAllowed'},403);
-  const result=await changeCompanyVoice(db,{company:body.company,language:body.language,model:body.model,prompt:body.prompt,trimSilence:body.trimSilence});
+  const result=await changeCompanyVoice(db,{company:body.company,language:body.language,model:body.model,prompt:body.prompt,trimSilence:body.trimSilence,live:body.live});
   // `savedAt` holds the choice on the page until it reads itself again after that time (app/settings-saved.ts, #663).
   return reply(result.status===200?{...result.body,savedAt:Date.now()}:result.body,result.status);
  } catch { return reply({error:'speechInvalid'},400); }

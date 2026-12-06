@@ -32,7 +32,7 @@ const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','
  'whoami','pause','skills','memory','cron','yolo','approvals','model','reasoning','fast','tools','plugins','reload-mcp','update',
  'restart','import','export','snapshot','debug','topup','subscription','login','quit','rollback','review','pet','hatch','battery'];
 
-// The largest image image.attach_bytes takes (line 10.17).
+// The largest image image.attach_bytes takes (line 11.17).
 const attachImageMost=25*1024*1024;
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -118,7 +118,7 @@ export function chatSocket(settings,engine) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
-  // 10.16): a page not here gives the probe's "no content extracted".
+  // 11.16): a page not here gives the probe's "no content extracted".
   pages:/** @type {Map<string,string>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
@@ -164,8 +164,8 @@ export function chatSocket(settings,engine) {
   return chat;
  };
 
- // The text a turn reads (line 10.8): each `@file:` line that names a file staged on this session as text, its words in
- // its place; a file of another kind is named as on disk (10.6), and an `@url:` line is left, as nothing loads here.
+ // The text a turn reads (line 11.8): each `@file:` line that names a file staged on this session as text, its words in
+ // its place; a file of another kind is named as on disk (11.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
   const link=/^@url:([`"']?)(.+)\1$/.exec(line);
   if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
@@ -332,9 +332,9 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   // The images staged for the session go with this message, a queued one included (line 10.1): its row keeps them as
-   // `@image:` lines after the words (10.18), and the turn reads each staged file's words where its `@file:` line names
-   // it (10.8), as the Engine inlines a text file.
+   // The images staged for the session go with this message, a queued one included (line 11.1): its row keeps them as
+   // `@image:` lines after the words (11.18), and the turn reads each staged file's words where its `@file:` line names
+   // it (11.8), as the Engine inlines a text file.
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
    state.submitted.push({live:chat.live,text});
@@ -346,9 +346,9 @@ export function chatSocket(settings,engine) {
    void play(chat,read);
    return true;
   }
-  // A person's files (section 10): an image staged for the next message, under the profile's images/, up to 25 MB;
+  // A person's files (section 11): an image staged for the next message, under the profile's images/, up to 25 MB;
   // any other file written to the session's attachments/ and named by an `@file:` reference; a PDF's pages are not
-  // rendered by the pinned image (10.4).
+  // rendered by the pinned image (11.4).
   case 'image.attach_bytes': {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');

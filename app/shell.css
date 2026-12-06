@@ -649,8 +649,9 @@
   display: none; position: absolute; z-index: 30; bottom: calc(100% + 8px); inset-inline-end: 44px; width: 264px; padding: 10px 12px; border-radius: var(--gw-r-md);
   background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover); animation: gw-fade-in var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw .composer:has(.composer__mic:is(:hover, :focus-visible)) .mtip { display: block; }
-.gw .composer:has(.composer__mic:is(:hover, :focus-visible)) .composer__mic:not([aria-pressed="true"]):not([aria-disabled="true"]) { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+/* "Talk with {Agent}" beside it (#1496) is drawn as the mic is, with no tip of the mic's. */
+.gw .composer:has(.composer__mic:not(.composer__live):is(:hover, :focus-visible)) .mtip { display: block; }
+.gw .composer__mic:is(:hover, :focus-visible):not([aria-pressed="true"]):not([aria-disabled="true"]) { background: var(--gw-bg-hover); color: var(--gw-text-1); }
 .gw .mtip p { margin: 0; }
 .gw .mtip__t { font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .mtip__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
