@@ -641,7 +641,7 @@ test('a /btw is answered beside a running Turn, which it neither stops nor adds 
  assert.deepEqual(read(conversation).slice(-2),['reply','end done'],'the Turn ended with its own reply');
  assert.deepEqual(fake.settings.sessions.get(opened.session).messages.filter(row=>row.role!=='session_meta').map(row=>`${row.role} ${row.content}`),
   ['user DELAY 8\nREPLY the main reply','assistant the main reply'],'the side question added no row');
- // An answer that does not come within the wait is still being answered; one with no words is the Engine's refusal.
+ // An answer that does not come within the wait is not shown: none will be; one with no words is the Engine's refusal.
  fake.settings.chat.holdBtw=true;
  assert.deepEqual(await runSide({conversation,kind:'btw',text:'And later?',wait:10}),{state:'asking'});
  fake.settings.chat.holdBtw=false; fake.settings.chat.release('btw');

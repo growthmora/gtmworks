@@ -347,7 +347,7 @@ export function chatSocket(settings,engine) {
   if(sub==='pending') return skillsProgress+listed();
   if(sub==='diff') return skillsProgress+(found?`# Pending skill write ${target}: ${found.summary}\n\n${found.content}`:`No pending skill write with id '${target}'.`);
   if(!target) return `${skillsProgress}Usage: /skills ${sub}|reject <id>  (or 'all')`;
-  if(sub==='reject') return skillsProgress+(state.pendingSkills.delete(target)&&found?`Rejected pending skills write '${target}'.`:`No pending skills write with id '${target}'.`);
+  if(sub==='reject') return skillsProgress+(found&&state.pendingSkills.delete(target)?`Rejected pending skills write '${target}'.`:`No pending skills write with id '${target}'.`);
   if(!held.length) return `${skillsProgress}No pending skills writes.`;
   if(!found) return `${skillsProgress}No pending skills write with id '${target}'.`;
   engine.addSkill?.(chat.profile,found.name,found.content);

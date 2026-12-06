@@ -1205,7 +1205,7 @@
   "commandNeedsWords": "Write what you want after {0}.",
   "commandBackgroundStarted": "Running in the background as a new Conversation of yours.",
   "commandBackgroundOpen": "Open it",
-  "commandSideLate": "Still being answered. Ask again in a moment.",
+  "commandSideLate": "No answer came in time, and none will show here. Ask again for a new one.",
   "commandAgentsNone": "Nothing runs beside this Conversation: no sub-agent and no background process.",
   "commandAgentsSub": "Sub-agents ({0}):",
   "commandAgentsProcesses": "Background processes ({0}):",

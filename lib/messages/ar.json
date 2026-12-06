@@ -1205,7 +1205,7 @@
   "commandNeedsWords": "اكتب اللي عايزه بعد {0}.",
   "commandBackgroundStarted": "شغّال في الخلفية كمحادثة جديدة ليك.",
   "commandBackgroundOpen": "افتحها",
-  "commandSideLate": "لسه بيتجاوب عليه. اسأل تاني كمان شوية.",
+  "commandSideLate": "مفيش إجابة وصلت في وقتها، ومش هتظهر هنا. اسأل تاني عشان تاخد إجابة جديدة.",
   "commandAgentsNone": "مفيش حاجة شغّالة جنب المحادثة دي: لا وكيل فرعي ولا عملية في الخلفية.",
   "commandAgentsSub": "الوكلاء الفرعيين ({0}):",
   "commandAgentsProcesses": "العمليات اللي في الخلفية ({0}):",

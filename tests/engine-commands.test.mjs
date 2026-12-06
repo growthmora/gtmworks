@@ -58,7 +58,7 @@ for(const role of roles) {
     // A command above the Role is absent from the list and refused when typed, with who can run it.
     assert.equal(allowed.includes(command.name),reached,`${role} ${command.name} listed`);
     const typed=typedCommand(role,command.name,catalogue);
-    if(reached) assert.ok(['command','help','whoami'].includes(typed.kind),`${role} ${command.name} runs (${JSON.stringify(typed)})`);
+    if(reached) assert.equal(typed.kind,command.name==='/whoami'?'whoami':command.name==='/help'?'help':'command',`${role} ${command.name} runs (${JSON.stringify(typed)})`);
     else assert.deepEqual(typed,{kind:'refused',name:command.name,who:entry.role==='locked'?'hidden':entry.role},`${role} ${command.name} refused`);
    }
    assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
