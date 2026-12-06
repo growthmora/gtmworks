@@ -447,9 +447,8 @@ test('every kind of a board\'s activity is the database\'s list, and the Activit
  const migrations=readFileSync('addons/plan-board/migrations/0008_board_menu.sql','utf8');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
- const script=readFileSync('addons/plan-board/public/app.js','utf8');
- // The Activity panel's own map of kinds to sentences: other maps of the page name kinds too (#1374's checklist fields).
- const sentences=script.slice(script.indexOf('const sentenceKeys = {'),script.indexOf('};',script.indexOf('const sentenceKeys = {')));
+ const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';
+ const page=readFileSync('addons/plan-board/public/app.js','utf8');
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
  const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  for(const kind of activityKinds) {
@@ -457,7 +456,7 @@ test('every kind of a board\'s activity is the database\'s list, and the Activit
   assert.ok(key&&key in en&&key in ar,`${kind} has a sentence`);
  }
  // Each setting's every value has its words.
- for(const [name,values] of Object.entries(boardSettings)) for(const value of values) if(typeof value==='string') assert.ok(new RegExp(`\\b${value}: '[A-Za-z]+'`).test(script),`${name} ${value}`);
+ for(const [name,values] of Object.entries(boardSettings)) for(const value of values) if(typeof value==='string') assert.ok(new RegExp(`\\b${value}: '[A-Za-z]+'`).test(page),`${name} ${value}`);
 });
 
 test('who may comment and who may add members follow the board\'s settings, for every role (#1381)',()=>{

@@ -320,6 +320,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .canvas[data-aging="wear"] .card[data-age="3"] { filter: sepia(.9); transform: rotate(.8deg); }
 /* Covers turned off on the board: a card's cover (a later ticket of #1365) is not drawn on its front. */
 .canvas[data-covers="off"] .cover { display: none; }
+
 /* A card's checklists (#1374): each with its title, a progress bar that turns green once every item is checked, and its
    items, each with its tick, its text, its due date, its member and its actions. The card front carries how many are
    checked of all of them. */

@@ -216,9 +216,9 @@
         if (!(message.id > lastChange)) continue;
         lastChange = message.id;
         // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
-        if (message.entry?.card) touch(message.entry.card, message.entry.at);
-        // This page's own change is on it already.
-        if (message.own) { ownOnItsWay--; changed = true; ownChanged = true; continue; }
+        const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
+        // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
+        if (message.own) { ownOnItsWay--; changed ||= aged; ownChanged = true; continue; }
         if (waiting > 0) { stale = true; continue; }
         if (ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
         if (!apply(message)) { inbox.length = 0; refresh(); return; }
@@ -234,8 +234,15 @@
         if (opened && !cardOf(opened)) closeCard(false);
       }
     }
-    /** When a Plan card the page holds was last changed. */
-    const touch = (id, at) => { for (const list of board.lists) { const card = list.cards.find(one => one.id === id); if (card) card.touched = at; } };
+    /** When a Plan card the page holds was last changed; true when that changes how old its front looks. */
+    const touch = (id, at) => {
+      const aging = board.settings?.cardAging && board.settings.cardAging !== 'off';
+      for (const list of board.lists) {
+        const card = list.cards.find(one => one.id === id);
+        if (card) { const before = ageOf(card.touched); card.touched = at; return Boolean(aging) && ageOf(at) !== before; }
+      }
+      return false;
+    };
     const byPosition = (one, other) => one.position - other.position;
     /**
      * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
@@ -2355,21 +2362,10 @@
       'card.member_added': 'didCardMemberAdded', 'card.member_removed': 'didCardMemberRemoved', 'card.label_added': 'didCardLabelAdded', 'card.label_removed': 'didCardLabelRemoved',
       'label.created': 'didLabelCreated', 'label.changed': 'didLabelChanged', 'label.deleted': 'didLabelDeleted', 'card.start_changed': 'didCardStart',
       'card.due_changed': 'didCardDue', 'card.completed': 'didCardCompleted', 'card.repeat_changed': 'didCardRepeat', 'card.reminder_changed': 'didCardReminder',
-      'card.repeated': 'didCardRepeated',
-      // A card's checklists and their items (#1374).
-      'checklist.added': 'didChecklistAdded',
-      'checklist.renamed': 'didChecklistRenamed',
-      'checklist.moved': 'didChecklistMoved',
-      'checklist.deleted': 'didChecklistDeleted',
-      'item.added': 'didItemAdded',
-      'item.renamed': 'didItemRenamed',
-      'item.checked': 'didItemChecked',
-      'item.unchecked': 'didItemUnchecked',
-      'item.moved': 'didItemMoved',
-      'item.deleted': 'didItemDeleted',
-      'item.member_changed': 'didItemMember',
-      'item.due_changed': 'didItemDue',
-      'item.converted': 'didItemConverted',
+      'card.repeated': 'didCardRepeated', 'checklist.added': 'didChecklistAdded', 'checklist.renamed': 'didChecklistRenamed', 'checklist.moved': 'didChecklistMoved',
+      'checklist.deleted': 'didChecklistDeleted', 'item.added': 'didItemAdded', 'item.renamed': 'didItemRenamed', 'item.checked': 'didItemChecked',
+      'item.unchecked': 'didItemUnchecked', 'item.moved': 'didItemMoved', 'item.deleted': 'didItemDeleted', 'item.member_changed': 'didItemMember',
+      'item.due_changed': 'didItemDue', 'item.converted': 'didItemConverted',
     };
     /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
     const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -2377,7 +2373,9 @@
     function sentenceOf(entry) {
       const before = entry.before ?? {}, after = entry.after ?? {};
       // A list or card moved to another board is named by what its entry recorded.
-      const named = labelKinds.includes(entry.kind) ? '…' : after.name ?? before.name ?? '…';
+      // A checklist's or an item's entry names the checklist or item (#1374), not the Plan card.
+      const ofChecklist = /^(checklist|item)\./.test(entry.kind);
+      const named = labelKinds.includes(entry.kind) || ofChecklist ? '…' : after.name ?? before.name ?? '…';
       const card = entry.cardName ?? named, list = entry.listName ?? (entry.card ? '…' : named), subject = entry.subjectName ?? '…';
       let key = sentenceKeys[entry.kind] ?? 'didSomething', detail = '', extra = '';
       if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
@@ -2386,6 +2384,7 @@
       else if (entry.kind === 'board.visibility') detail = visibilityWord(after.visibility);
       else if (['member.added', 'member.removed', 'join.declined', 'card.member_added', 'card.member_removed'].includes(entry.kind)) detail = subject;
       else if (labelKinds.includes(entry.kind)) { const was = entry.kind === 'card.label_added' || entry.kind === 'label.created' ? after : before; detail = was.colour ? labelText(was) : ''; if (entry.kind === 'label.changed') extra = after.colour ? labelText(after) : ''; }
+      else if (ofChecklist) detail = after.name ?? before.name ?? '…';
       else if (entry.kind === 'card.completed' && after.complete === false) key = 'didCardReopened';
       else if (entry.kind === 'member.role') { detail = subject; extra = roleWord(after.role); }
       else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
