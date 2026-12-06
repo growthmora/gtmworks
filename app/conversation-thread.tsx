@@ -143,8 +143,12 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
 // was seen to end here.
 // `details` (#1475): what each call of the open Turn opens to, by its `call` (a Turn on the Engine's socket only).
+// `retrying` (#1493): a Turn a provider's rate limit ended is retried at the limit's reset, when (`at`, this page's clock),
+// with its Cancel; `limit`: a Turn a rate limit ended that is not retried (its retry cancelled, or a reset already past or
+// too far to wait for), with the reset when the Engine named it, and Try again.
 // `question`: the Run whose open question waits on the person.
-export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
+export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+ retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 // `branching` (#1491): a person's own Conversation on the Engine's socket offers to branch from a reply, and draws where it
@@ -333,6 +337,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
+  {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so
    // the line says its cause and where the Owner fixes it.
@@ -340,6 +345,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // A Conversation on the Engine (#879): the reply did not finish, or none came, and Try again sends the words again.
    // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied.
    // Once the transcript holds the stopped turn, its own note says it (#1330), and this line is not drawn twice.
+   // A provider's rate limit (#1493): not a model the Owner must fix, and the same words may be sent again.
+   :engineLive?.ending&&engineLive.limit?<LimitLine agent={conversation.agent_name} resets={engineLive.limit.resets} again={writer?engineLive.again:undefined}/>
    :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
    // A Run that did not finish after steps is a cut turn once the session is read again (#1408): its own note says it.
    :engineLive?.ending&&messages.at(-1)?.cut?null
@@ -405,6 +412,30 @@ function StopNote({said,agent,again,status=false}:{said:boolean,agent:string,aga
  const {c,cb}=useConversationText();
  return <p className={`note note--icon${status?' convo-status':''}`} role={status?'status':undefined} data-outcome="stopped"><ShellIcon name="stop" className="note__icon"/><span>{cb(said?'conversationStoppedMidReply':'conversationStoppedBefore',agent)}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
+}
+
+// A retry at a rate limit's reset (#1493; Hermes Desktop's "Retrying at HH:mm — in 12m 03s" with Cancel): when it is sent,
+// in the reader's own clock, and a count of the time left, drawn again each second. Cancel lets the retry go: the person's
+// message stays, to send again.
+function RetryLine({at,agent,cancel}:{at:number,agent:string,cancel?:()=>void}) {
+ const {c,cb}=useConversationText(); const {language}=useI18n(); const zone=useZone();
+ const [now,setNow]=useState(()=>Date.now());
+ useEffect(()=>{ const tick=setInterval(()=>setNow(Date.now()),1000); return ()=>clearInterval(tick); },[]);
+ const left=Math.max(0,Math.ceil((at-now)/1000)); const minutes=Math.floor(left/60); const seconds=left%60;
+ const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
+ const wait=!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
+ const when=new Date(at);
+ return <p className="note note--icon convo-status" role="status" data-outcome="retry-at"><ShellIcon name="clock" className="note__icon"/><span>{cb('conversationRetryAt',agent,
+  <time dateTime={when.toISOString()} data-utc={zone}>{clockOf(when,language,zone,'2-digit')}</time>,<span data-left={left}>{wait}</span>)}
+  {cancel&&<> <button type="button" className="link-btn" onClick={cancel}>{c('conversationRetryCancel')}</button></>}</span></p>;
+}
+// A Turn a rate limit ended that is not retried (#1493): it says so, with the reset the Engine named, and Try again.
+function LimitLine({agent,resets,again}:{agent:string,resets?:string,again?:()=>void}) {
+ const {c,cb}=useConversationText(); const {language}=useI18n(); const zone=useZone();
+ const when=resets?new Date(resets):null;
+ return <p className="note convo-status" role="alert" data-outcome="rate-limit">{cb('conversationRateLimited',agent)}
+  {when&&!Number.isNaN(when.getTime())&&<> {cb('conversationRateLimitResets',<time dateTime={when.toISOString()} data-utc={zone}>{clockOf(when,language,zone,'2-digit')}</time>)}</>}
+  {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</p>;
 }
 
 // A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again
