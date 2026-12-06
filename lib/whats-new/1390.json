@@ -1,0 +1,6 @@
+{
+ "issue": 1390,
+ "date": "2026-12-06",
+ "en": { "title": "Filter a Plan board, and search all your boards", "body": "Filter a board's cards by keyword, members, complete or not, due dates, labels and activity, matching any or every choice; a banner says how many cards are shown, and the filter stays in the board's address. Search finds cards and boards across every board you can see, with operators such as @me, #label, board:, has:, due: and is:archived, listed in its help." },
+ "ar": { "title": "فلتر بورد الخطة، ودوّر في كل بورداتك", "body": "فلتر شغل البورد بكلمة أو بالأعضاء أو لو خلصت ولا لأ أو بالمواعيد أو الليبلز أو النشاط، يطابق أي اختيار أو كلهم؛ وفيه شريط بيقولك كام حاجة ظاهرة، والفلتر بيفضل في عنوان البورد. والبحث بيلاقي الشغل والبوردات في كل البوردات اللي تقدر تشوفها، بمعاملات زي @me و#label وboard: وhas: وdue: وis:archived، ومكتوبة كلها في المساعدة بتاعته." }
+}

@@ -84,12 +84,17 @@ function dropCard(source) {
   const index = order.indexOf(id);
   const target = listOf(to);
   const others = target.cards.filter(one => one.id !== id);
-  const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
-  const unmoved = from.id === to && from.cards.indexOf(card) === index;
+  let before = others.find(one => one.id === order[index - 1]);
+  const after = others.find(one => one.id === order[index + 1]);
+  // With the board's filter on (#1390) the fronts are some of the list's cards: the card lands right after the one drawn
+  // before it, or right before the one drawn after it; dropped where no other front is drawn, at the list's end.
+  if (!before && !after) before = others.at(-1);
+  const at = before ? others.indexOf(before) + 1 : others.indexOf(after);
+  const unmoved = from.id === to && from.cards.indexOf(card) === at;
   if (unmoved) return draw();
   from.cards.splice(from.cards.indexOf(card), 1);
   card.list = to;
-  target.cards.splice(index, 0, card);
+  target.cards.splice(at, 0, card);
   if (target !== from) warnPast(target);
   draw();
   // The position is worked out when the write's turn comes, from the neighbours' saved positions.
