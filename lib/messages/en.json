@@ -2405,5 +2405,8 @@
   "conversationReferenceInvalid": "One of the references with @ isn’t a file, a folder, an image, a link or a tool the agent has.",
   "conversationReferenceMissing": "A file or folder you added with @ isn’t in the agent’s work folder any more.",
   "conversationReferenceTooLarge": "A file you added with @ is over 4 MB, or the files together are over 16 MB. Ask the agent to read them from its work folder instead.",
-  "projectIdeaFile": "IDEA.md"
+  "projectIdeaFile": "IDEA.md",
+  "conversationRerunFailed": "Not run again: the agent engine could not be reached. Nothing in the Conversation changed.",
+  "conversationRerunBusy": "Not run again: the reply still running did not stop in time. Nothing in the Conversation changed.",
+  "conversationRerunMoved": "That message changed in another tab. The Conversation was read again."
 }

@@ -1,0 +1,112 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { ShellIcon } from '@/components/shell-icon';
+import { postMessageAnswer } from '@/app/conversation-composer';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import type { ConversationMessage } from '@/lib/conversations';
+import { leadingReferences } from '@/lib/reference-text.mjs';
+
+// Regenerate and edit (#1504; design-reference-conversation/6-acting-on-a-message.html, "Regenerate" and "Editing a sent
+// message"): the Conversation run again from one of the person's messages, the Engine's own way (lib/conversation-rerun.ts).
+// Regenerate is under the latest reply only, and Edit under the person's own messages, in their own Conversation on the
+// Engine's socket, where the Engine names each message's row. The Engine keeps no earlier version to go back to
+// (docs/engine-probes/conversation-socket.md, part 11), so no "‹ 2 of 2 ›" is drawn: what came after the message leaves
+// the Conversation, and the editor's line says so.
+type Text=(key:string,...values:unknown[])=>string;
+
+/** What a press runs again: the person's message on the Engine's row `row`, with new words for an edit. */
+export type Rerunning={row:number,body?:string};
+/** The Conversation's acts on a message, as ConversationTurns offers them. */
+export type Rerun={regenerate:(asked:ConversationMessage)=>void,edit:(asked:ConversationMessage,words:string)=>Promise<boolean>};
+
+// The record drawn while a rerun is on its way: the messages after the one run again are gone from the Conversation, and
+// an edited one shows its new words, until a read of the session holds the new row.
+export function drawnRerun(record:ConversationRecord,rerunning:Rerunning|null):ConversationRecord {
+ if(!rerunning) return record;
+ const at=record.messages.findIndex(message=>message.author==='person'&&message.row===rerunning.row);
+ if(at<0) return record;
+ const kept=record.messages.slice(0,at+1);
+ if(rerunning.body!==undefined) kept[at]={...kept[at],body:rerunning.body};
+ return {...record,messages:kept};
+}
+
+/**
+ * The page's regenerate and edit: each press posts the person's message by its row, with its own send key (a press asked
+ * again after its answer was lost runs once), draws the Conversation cut there at once, and follows the Turn the Engine
+ * starts; the cut stays drawn until a read of the session no longer holds that row. A refusal draws the Conversation as
+ * it was and says why (`failed`); an edit keeps its words in the editor. Once the Engine took it, the messages this tab
+ * sent and still draws on their own (`cut`) are let go: the cut took any after the message, and a read holds the rest.
+ */
+export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:()=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
+ const [pressed,setRerunning]=useState<Rerunning|null>(null);
+ const keys=useRef(new Map<string,string>());
+ // Once a read of the session no longer holds that row the cut drawn here is the session's own: the Engine wrote the
+ // message on a new row, and no read holds the old one again.
+ const rerunning=pressed&&messages&&!messages.some(message=>message.author==='person'&&message.row===pressed.row)?null:pressed;
+ const run=async(asked:ConversationMessage,words?:string)=>{
+  if(asked.row===undefined||rerunning) return false;
+  const id=`${asked.row}:${words??''}`;
+  const sendKey=keys.current.get(id)??crypto.randomUUID(); keys.current.set(id,sendKey);
+  setRerunning({row:asked.row,...(words!==undefined?{body:words}:{})});
+  const {failure,answer}=await postMessageAnswer({company,conversation,intent:words===undefined?'regenerate':'edit',row:asked.row,sendKey,...(words!==undefined?{message:words}:{})});
+  if(failure||(answer as {state?:string}|null)?.state==='nothing') {
+   setRerunning(null);
+   failed(failure??'conversationRerunMoved');
+   refresh();
+   return false;
+  }
+  keys.current.delete(id);
+  cut(); follow(); refresh();
+  return true;
+ };
+ return {rerunning,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};
+}
+
+/** Regenerate under the latest reply: its icon and its name. */
+export function RegenerateButton({c,run}:{c:Text,run:()=>void}) {
+ return <button type="button" className="mact" aria-label={c('messageRegenerate')} title={c('messageRegenerate')} data-act="regenerate" onClick={run}><ShellIcon name="regen"/></button>;
+}
+/** Edit under the person's own message. `message` names it, so the editor gives the focus back to it. */
+export function EditButton({c,message,open}:{c:Text,message:number,open:()=>void}) {
+ return <button type="button" className="mact" aria-label={c('messageEdit')} title={c('messageEdit')} data-act="edit" data-edit={message} onClick={open}><ShellIcon name="pencil"/></button>;
+}
+
+/**
+ * The editor in the message's place: its words, one line on what follows, Cancel and "Rerun from this prompt", which is
+ * off until the words change. Ctrl or ⌘ + Enter reruns and Esc cancels; the focus goes back to Edit when it closes.
+ * While the rerun is on its way the editor stays, so a refusal leaves the person's words where they were.
+ */
+export function EditBox({c,message,time,agent,later,close,say,rerun}:{c:Text,message:ConversationMessage,time:string,agent:string,later:boolean,close:()=>void,say:(words:string)=>void,rerun:(words:string)=>Promise<boolean>}) {
+ // The words the bubble showed: the "@" references drawn above it as chips go with the edit as they were.
+ const shown=leadingReferences(message.body).words;
+ const references=message.body.slice(0,message.body.length-shown.length).trimEnd();
+ const [words,setWords]=useState(shown);
+ const [sending,setSending]=useState(false);
+ const field=useRef<HTMLTextAreaElement>(null);
+ useEffect(()=>{ const box=field.current; if(!box) return; box.focus(); box.setSelectionRange(box.value.length,box.value.length); },[]);
+ // Cancel and a rerun pressed give the focus back to Edit; a rerun from the keyboard gives it to the composer (design).
+ const back=(where:string)=>requestAnimationFrame(()=>document.querySelector<HTMLElement>(where)?.focus());
+ const done=()=>{ close(); say(c('messageEditCancelled')); back(`[data-edit="${message.id}"]`); };
+ const changed=!!words.trim()&&words.trim()!==shown.trim();
+ const send=async(keyboard:boolean)=>{
+  if(!changed||sending) return;
+  setSending(true);
+  const sent=await rerun(references?`${references} ${words.trim()}`:words);
+  setSending(false);
+  if(sent) { close(); back(keyboard?'textarea.composer__input':`[data-edit="${message.id}"]`); }
+ };
+ const id=`edit-${message.id}`;
+ return <div className="editbox" role="group" aria-labelledby={`${id}-l`}>
+  <label className="sr-only" id={`${id}-l`} htmlFor={id}>{c('messageEditLabel',time)}</label>
+  <textarea ref={field} id={id} className="editbox__in" rows={2} dir="auto" value={words} aria-describedby={`${id}-m`} onChange={event=>setWords(event.target.value)}
+   onKeyDown={event=>{
+    if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); if(!sending) done(); }
+    else if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)) { event.preventDefault(); void send(true); }
+   }}/>
+  <p className="editbox__line" id={`${id}-m`}><ShellIcon name="regen"/><span>{c(later?'messageEditLineLater':'messageEditLine',agent)}</span></p>
+  <div className="editbox__acts">
+   <button type="button" className="sbtn sbtn--quiet" disabled={sending} onClick={done}>{c('messageEditCancel')}</button>
+   <button type="button" className="sbtn sbtn--primary" disabled={!changed||sending} aria-busy={sending||undefined} onClick={()=>void send(false)}>{c('messageRerun')}</button>
+  </div>
+ </div>;
+}

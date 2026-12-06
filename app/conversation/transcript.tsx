@@ -24,6 +24,7 @@ import { AskingCard } from '@/app/conversation/asking-card';
 import { useView } from '@/app/conversation/chat-view';
 import { engineKey, heldAsk, useEnginePage } from '@/app/conversation/engine-page';
 import { useEngineRun } from '@/app/conversation/engine-run';
+import { drawnRerun, useRerun } from '@/app/conversation/rerun';
 
 // The transcript once its record is read, in place of the placeholder.
 // A first read of the messages that failed (#768), with no earlier read kept in this browser: one line with "Try again",
@@ -195,6 +196,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
  },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,retryRuns,retriedCuts]);
+ // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
+ // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
+ const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:()=>run.follow(),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),
+  cut:()=>release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[]))});
+ const drawnRecord=useMemo(()=>drawnRerun(shown,rerunning.rerunning),[shown,rerunning.rerunning]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
  const followed=run.view?.run??run.asking?.card.run??null;
  const waiting=run.asking&&!run.asking.settled?run.asking.card:null;
@@ -368,7 +374,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(!added) preserve.current=null;
   return added;
  };
- return <TranscriptMoves box={box} messages={shown.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
+ return <TranscriptMoves box={box} messages={drawnRecord.messages} hasOlder={engine.hasMore} older={readOlder}><div className="transcript" ref={box} onScroll={event=>{
   const view=event.currentTarget; stick.current=view.scrollHeight-view.scrollTop-view.clientHeight<80;
   // Where they are kept is where they are when the page lands, a scroll or a jump while it is read included.
   if(preserve.current) preserve.current=placeIn(view,preserve.current.oldest);
@@ -377,12 +383,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
+  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={drawnRecord} writer={writer} asked={()=>run.follow()} subagentsEnded={()=>run.follow(true)} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
-   branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(shown.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}}/>}
+   branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(drawnRecord.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}} rerun={engine.mode==='engine'?rerunning.rerun:undefined}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}

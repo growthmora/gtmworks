@@ -312,5 +312,14 @@
   "conversationBranchedFrom": "Branched from {0} · at {1}’s {2} reply",
   "conversationOpenOriginal": "Open the original",
   "conversationBranchMade": "A branch was made from this reply",
-  "conversationOpenBranch": "Open the branch"
+  "conversationOpenBranch": "Open the branch",
+  "messageRegenerate": "Regenerate",
+  "messageEdit": "Edit",
+  "messageEditLabel": "Edit your {0} message",
+  "messageEditCancel": "Cancel",
+  "messageEditCancelled": "Edit cancelled.",
+  "messageRerun": "Rerun from this prompt",
+  "messageEditLine": "{0} answers again from here.",
+  "messageEditLineLater": "{0} answers again from here. What came after it leaves the Conversation.",
+  "messageRerunningSay": "{0} is answering again."
 }

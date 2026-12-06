@@ -15,6 +15,7 @@ import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
+import { rerunConversation } from '@/lib/conversation-rerun';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -186,6 +187,24 @@ async function branch(db:Database,person:string,body:Record<string,unknown>) {
  return 'code' in made?refuseFor(made.code):refuse(made.error,made.status);
 }
 
+// Regenerate and edit (#1504): the person's own Conversation run again from one of their messages, named by the Engine's
+// row of it, with the send key the page chose (the same press asked again runs once). Regenerate sends no words: they
+// are the message's own, read from the session; an edit sends the new ones. lib/conversation-rerun.ts checks the person,
+// the Conversation and the message, and the Engine cuts the session before it.
+async function rerun(db:Database,person:string,body:Record<string,unknown>) {
+ const row=body.row; const edit=body.intent==='edit';
+ if(!isUuid(body.conversation)||!isUuid(body.sendKey)||!(typeof row==='number'&&Number.isSafeInteger(row)&&row>0)) return refuse('conversationFailed',400);
+ if(edit?typeof body.message!=='string'||!body.message.trim()||body.message.length>20000:body.message!==undefined) return refuse('conversationFailed',400);
+ const company=body.company as string; const conversation=body.conversation;
+ const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
+ if(done.state==='nothing') return reply({state:'nothing'});
+ if(done.state==='started') {
+  after(async()=>{ try { await (await unarchiveOnWrite(db,company,conversation))?.(); } catch { /* It stays in the archive; the message was sent. */ } });
+  return reply({conversation,...(done.run?{run:done.run}:{}),...(done.row!==undefined?{row:done.row}:{}),engine:true});
+ }
+ return done.code?(done.code==='22023'?refuse('conversationFailed',400):refuseFor(done.code)):refuse(done.error??'conversationFailed',done.status??500);
+}
+
 // Where the Conversation parts from another of its person's (#1491), read on its own request after the messages (ADR 0030).
 async function branches(db:Database,person:string,company:string,conversation:string) {
  const read=await conversationBranches(db,{company,person,conversation}).catch(()=>null);
@@ -234,6 +253,7 @@ async function respond(request:NextRequest) {
   // the database refuses it again (conversation_can_write) before the engine is called.
   if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
   if(writing&&body.intent==='branch') return await branch(db,user.id,body);
+  if(writing&&(body.intent==='regenerate'||body.intent==='edit')) return await rerun(db,user.id,body);
   if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body):send(db,user.id,body,chosen,company.name));
   if(body.conversation===undefined) {
    // What the composer needs: whether this person may chat (any Member but a Viewer, #287), and the company's agents.

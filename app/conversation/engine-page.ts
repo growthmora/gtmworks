@@ -104,9 +104,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id.
     // The fresh page is the session's newest: a person's message drawn after the first one it holds, and missing from it,
-    // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493).
+    // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493); so is a reply
+    // after it, as one a regenerate or an edit cut (#1504).
     const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
-    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&message.author==='person';
+    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&(message.author==='person'||message.author==='agent');
     const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};

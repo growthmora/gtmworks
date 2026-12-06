@@ -312,5 +312,14 @@
   "conversationBranchedFrom": "متفرّعة من {0} · عند رد {1} الساعة {2}",
   "conversationOpenOriginal": "افتح الأصلية",
   "conversationBranchMade": "اتعمل فرع من الرد ده",
-  "conversationOpenBranch": "افتح الفرع"
+  "conversationOpenBranch": "افتح الفرع",
+  "messageRegenerate": "اكتب الرد تاني",
+  "messageEdit": "عدّل",
+  "messageEditLabel": "عدّل رسالتك الساعة {0}",
+  "messageEditCancel": "إلغاء",
+  "messageEditCancelled": "اتلغى التعديل.",
+  "messageRerun": "شغّلها تاني من الرسالة دي",
+  "messageEditLine": "{0} هيرد تاني من هنا.",
+  "messageEditLineLater": "{0} هيرد تاني من هنا. اللي جه بعدها هيتشال من المحادثة.",
+  "messageRerunningSay": "{0} بيرد تاني."
 }
