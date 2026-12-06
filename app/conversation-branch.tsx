@@ -5,7 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { useI18n } from '@/lib/i18n-client';
 import { toast } from '@/app/toast';
 import { useSidebarRefresh } from '@/app/sidebar-live';
-import { useConversationText } from '@/app/conversation-thread';
+import { useConversationText } from '@/app/conversation/text';
 import { clockOf, useZone } from '@/app/agent-made';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationBranches } from '@/lib/conversation-branch';

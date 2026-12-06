@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
 import { attachReference, detachImage, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
-import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, tooLarge, sendWith, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, sendWith, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+const tooLarge={name:'huge.png',type:'image/png',body:Buffer.alloc(25*1024*1024+1,1)};
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
 // goes with a message (#1494, #1501): its files, link and images staged the Engine's own way, and the references
