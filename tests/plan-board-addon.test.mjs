@@ -237,7 +237,7 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  assert.match(page,new RegExp(`data-board="${plan.id}"`));
  assert.match(page,/<script type="application\/json" id="words">/);
  // The script that reads a card's description, served beside the page's own (#1373).
- assert.match(page,/<script src="markdown\.js" defer><\/script><script src="app\.js" defer><\/script>/);
+ assert.match(page,/<script src="markdown\.js" defer><\/script><script type="module" src="page\/start\.js"><\/script><script type="module" src="app\.js"><\/script>/);
  const reader=await ask('/markdown.js',gate());
  assert.equal(reader.status,200);
  assert.match(await reader.text(),/globalThis\.planBoardMarkdown/);
@@ -378,11 +378,14 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
 });
 
 
+/** The text of the Add-on's code at these paths, a folder's every file (#1701: the page is a module per area). @param {string[]} paths */
+const addonCode=paths=>paths.flatMap(path=>path.endsWith('js')?[readFileSync(path,'utf8')]:readdirSync(path).sort().map(name=>readFileSync(`${path}/${name}`,'utf8')));
+
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
  // Every string its server and its page script name is in them (#1368).
- const named=[readFileSync('addons/plan-board/app.mjs','utf8'),readFileSync('addons/plan-board/public/app.js','utf8')]
+ const named=addonCode(['addons/plan-board/app.mjs','addons/plan-board/pages.mjs','addons/plan-board/public/app.js','addons/plan-board/public/page'])
   .flatMap(code=>[...code.matchAll(/\bt\('([A-Za-z]+)'/g)].map(match=>match[1]));
  assert.ok(named.length>30,`${named.length} strings named`);
  for(const name of named) assert.ok(name in en,`${name} is in the catalogues`);
@@ -666,8 +669,8 @@ test('every kind of a board\'s activity is the database\'s list, and the Activit
  const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
- const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';
- const page=readFileSync('addons/plan-board/public/app.js','utf8');
+ const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/page/activity.js','utf8'))?.[1]??'';
+ const page=addonCode(['addons/plan-board/public/page']).join('\n');
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
  const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
  for(const kind of activityKinds) {
