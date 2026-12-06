@@ -19,7 +19,7 @@ const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert
 const choices = {
   sort: ['sortCards', [['', 'sortByDue'], ['board', 'sortByBoard']]],
   complete: ['filterStatus', [['', 'statusAny'], ['complete', 'statusComplete'], ['open', 'statusOpen']]],
-  due: ['filterDates', [['', 'datesAny'], ['overdue', 'overdue'], ['day', 'dueNextDay'], ['week', 'dueNextWeek'], ['month', 'dueNextMonth'], ['none', 'noDates']]],
+  due: ['filterDates', [['', 'datesAny'], ['overdue', 'overdue'], ['day', 'dueNextDay'], ['week', 'dueNextWeek'], ['month', 'dueNextMonth'], ['none', 'datesNone']]],
   active: ['filterActive', [['', 'activeAny'], ['day', 'activeDay'], ['week', 'activeWeek'], ['month', 'activeMonth'], ['year', 'activeYear']]],
 };
 /** How many cards are shown at first, and how many more each Show more adds. */

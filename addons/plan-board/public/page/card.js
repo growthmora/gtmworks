@@ -30,7 +30,6 @@ export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 export const personOf = id => held.board.people.find(person => person.id === id) ?? { id, name: '?' };
 export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
-export { labelText };
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
@@ -434,7 +433,6 @@ export function openPopover(name, about = null) {
 }
 
 /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */
-export { chip };
 // The person's settings are saved one after another, in the order they were changed, so the last change is the one kept.
 let settingsSaved = Promise.resolve();
 export function colourBlindSwitch() {

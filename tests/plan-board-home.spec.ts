@@ -239,7 +239,7 @@ for(const language of ['en','ar'] as const) {
    // Kept in the page's own address, so a reload keeps it.
    await expect.poll(()=>page.frames().some(one=>/\/cards\?q=reel$/.test(one.url()))).toBe(true);
    await inner.getByLabel(t.keywordLabel).fill('');
-   await inner.getByLabel(t.filterDates).selectOption({label:t.noDates});
+   await inner.getByLabel(t.filterDates).selectOption({label:t.datesNone});
    await expect(table.locator('tbody th')).toHaveText([`Podcast ${language}`]);
    await inner.getByLabel(t.filterStatus).selectOption({label:t.statusComplete});
    await expect(inner.locator('#cards-empty')).toHaveText(t.noResults);
@@ -247,7 +247,7 @@ for(const language of ['en','ar'] as const) {
    await expect(table.locator('tbody th')).toHaveCount(3);
    await expect(inner.getByLabel(t.sortCards).locator('option')).toHaveText([t.sortByDue,t.sortByBoard]);
    await expect(inner.getByLabel(t.filterActive).locator('option')).toHaveText([t.activeAny,t.activeDay,t.activeWeek,t.activeMonth,t.activeYear]);
-   await expect(inner.getByLabel(t.filterDates).locator('option')).toHaveText([t.datesAny,t.overdue,t.dueNextDay,t.dueNextWeek,t.dueNextMonth,t.noDates]);
+   await expect(inner.getByLabel(t.filterDates).locator('option')).toHaveText([t.datesAny,t.overdue,t.dueNextDay,t.dueNextWeek,t.dueNextMonth,t.datesNone]);
    // The label is drawn by its colour alone until colour-blind friendly mode is on.
    const chip=table.locator('.chip.label').first();
    await expect(chip).toHaveCSS('background-image','none');

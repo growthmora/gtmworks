@@ -1,6 +1,7 @@
 import { el, say, t } from './shared.js';
 import { write } from './board.js';
-import { chip, colours, colourWords, redraw } from './card.js';
+import { colours, colourWords, redraw } from './card.js';
+import { chip } from './front-parts.js';
 import { drawBoardMenu, labelEditing } from './board-menu.js';
 import { held } from './state.js';
 

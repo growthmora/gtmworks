@@ -1,7 +1,7 @@
-import { adminsAlone, uuid } from '../contract.mjs';
+import { adminsAlone, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { notFound, readsBoardOf } from './access.mjs';
-import { entryColumns } from './activity.mjs';
+import { entryColumns, entryNames } from './activity.mjs';
 import { backgroundOf } from './backgrounds.mjs';
 import { iso } from './rows.mjs';
 
@@ -17,17 +17,17 @@ import { iso } from './rows.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
 /** How many recently viewed boards Home shows. */
-export const recentCount=4;
+const recentCount=4;
 /** How many entries a page of My activity holds. */
-export const activityPage=50;
+const activityPage=50;
 /** The choices of My cards's Dates filter: overdue, due in the stretch it names from now, or no dates at all. */
-export const dueFilters=Object.freeze(['overdue','day','week','month','none']);
+const dueFilters=Object.freeze(['overdue','day','week','month','none']);
 /** The choices of My cards's Card status filter: marked as complete, or not. */
-export const completeFilters=Object.freeze(['open','complete']);
+const completeFilters=Object.freeze(['open','complete']);
 /** The choices of My cards's Activity filter: changed in the last day, week, month or year. */
-export const activeFilters=Object.freeze(['day','week','month','year']);
+const activeFilters=Object.freeze(['day','week','month','year']);
 /** My cards's sorts: by due date (the first), or by board. */
-export const cardSorts=Object.freeze(['due','board']);
+const cardSorts=Object.freeze(['due','board']);
 /** The longest keyword My cards is filtered by. */
 const longestKeyword=200;
 /**
@@ -36,7 +36,7 @@ const longestKeyword=200;
  */
 const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** Who has pages of their own: anyone signed in with a standing in the Company. @param {Asker} by */
-const person=by=>{ if(!by.person||by.role==='visitor') throw notFound(); return by.person; };
+const person=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 /** The SQL of each due filter, on the card `c`, from now. */
 const dueSql=/** @type {Record<string,string>} */({
  overdue:'c.due_at<now() and not c.complete',
@@ -52,7 +52,7 @@ const touched='greatest(c.created_at,(select max(a.at) from plan_board.activity 
  * My cards's filters and sort as the page asked for them: a keyword (`q`), a board's id, a Dates, a Card status and an
  * Activity filter, each or none, and the sort, by due date unless by board. @param {Record<string,unknown>} asked
  */
-export function cardFiltersOf(asked) {
+function cardFiltersOf(asked) {
  const one=(/** @type {string} */ name,/** @type {readonly string[]} */ choices)=>{
   const value=asked[name]||null;
   if(value!==null&&!choices.includes(/** @type {string} */(value))) throw new Refused(400,'filterInvalid');
@@ -71,7 +71,7 @@ const anywhere=q=>`%${q.replace(/[%_\\]/g,mark=>`\\${mark}`)}%`;
 export const homeStore=({inCompany})=>({
   /** The person opened a board they read: it is the latest of their recently viewed. @param {Asker} by @param {string} board */
   viewed:(by,board)=>inCompany(by,async db=>{
-   if(!by.person||by.role==='visitor'||!uuid.test(board)) return;
+   if(!by.person||by.role===visitor||!uuid.test(board)) return;
    await db.query(`insert into plan_board.board_views(company_id,board_id,person_id) select $1,b.id,$2 from plan_board.boards b
     where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${reads('$3::uuid')}
     on conflict (board_id,person_id) do update set viewed_at=now()`,[by.company,by.person,board.toLowerCase()]);
@@ -83,7 +83,7 @@ export const homeStore=({inCompany})=>({
    * @returns {Promise<Array<{id:string,name:string,starred:boolean,viewedAt:string,background:import('./backgrounds.mjs').Background}>>}
    */
   recent:by=>inCompany(by,async db=>{
-   if(!by.person||by.role==='visitor') return [];
+   if(!by.person||by.role===visitor) return [];
    const rows=await db.query(`select b.id,b.name,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
     from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
     where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('v.board_id')}
@@ -120,10 +120,7 @@ export const homeStore=({inCompany})=>({
    * before the entry `before`; each with its board, and the names its list, Plan card and the person it was about have
    * now, as a board's own activity names them. @param {Asker} by @param {{before?:number}} [page]
    */
-  myActivity:(by,{before}={})=>inCompany(by,async db=>db.query(`select ${entryColumns},json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,
-    (select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
-    (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
-    (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"
+  myActivity:(by,{before}={})=>inCompany(by,async db=>db.query(`select ${entryColumns},json_build_object('id',b.id,'name',b.name,'drawer',b.drawer_of is not null) as board,${entryNames}
     from plan_board.activity a join plan_board.boards b on b.id=a.board_id
     where a.company_id=$1 and a.person_id=$2 and ($3::bigint is null or a.id<$3) and ${reads('a.board_id')}
     and (a.kind<>all($5::text[]) or exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and (p.role='owner'

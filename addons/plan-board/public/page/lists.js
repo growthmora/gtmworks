@@ -1,14 +1,15 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
-import { cardOf, chip, initials, labelText, openCard, personOf, redraw, saveCard } from './card.js';
+import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
+import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
 import { openQuick } from './quick-editor.js';
 import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { held } from './state.js';
-import { datesBadge } from './front-parts.js';
+import { chip, datesBadge } from './front-parts.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.

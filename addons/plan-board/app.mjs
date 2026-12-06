@@ -128,6 +128,9 @@ export function planBoardServer({key,store,receiving}) {
  }
 
  /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
+ // a failure to write it is logged and the board still opens.
+ const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
@@ -173,8 +176,7 @@ export function planBoardServer({key,store,receiving}) {
    const board=await store.board(by,opened[1]);
    // A visitor gets the missing page for anything but a public board, as for any other address.
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
-   // Opened, it is the latest of the person's recently viewed boards (#1395).
-   if(board.reads) await store.viewed?.(by,board.id);
+   if(board.reads) await viewed(by,board.id);
    return send(board.reads?boardPage(at,board,null,await settingsOf(at)):privatePage(at,board));
   }
   // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board.
@@ -182,7 +184,7 @@ export function planBoardServer({key,store,receiving}) {
   if(card) {
    const board=await store.cardBoard?.(by,card[1]);
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
-   if(board.reads) await store.viewed?.(by,board.id);
+   if(board.reads) await viewed(by,board.id);
    return send(board.reads?boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)):privatePage(at,board));
   }
   // A Member of the Company asks to join a private board from its address.
