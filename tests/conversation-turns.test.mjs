@@ -150,6 +150,9 @@ test('a message sent while the socket comes back shares the session\'s one attac
  await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
  for(const ws of fake.settings.chat.sockets) ws.terminate();
  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The holder's own new socket: it opens one only once it has heard the old one close. Sent before that, the message
+ // would go on the closed socket, its answer lost, and be answered started (sendTurn).
+ await until(()=>fake.settings.chat.sockets.size===1,'the holder to open its socket again');
  const again=await openTurns(connection,{conversation,session});
  assert.equal(again.state,'open');
  const second=await sendTurn({conversation,text:'REPLY two'});
