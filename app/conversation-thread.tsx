@@ -15,12 +15,13 @@ import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
 import { addCommandNote, useCommandNotes, type CommandNote } from '@/lib/command-notes';
-import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
+import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn, type Thought } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
 import { appsChanged } from '@/app/company-apps-read';
 import { useAppsReader, useAppsSheet } from '@/app/apps-sheet-open';
 import { StepsList } from '@/app/run-steps';
+import { ThinkingBlock } from '@/app/thinking-block';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
 import { showRoutines } from '@/app/details-routines';
 import { formOf, scheduleLabel } from '@/lib/routine-schedule.mjs';
@@ -141,7 +142,7 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // with its Cancel; `limit`: a Turn a rate limit ended that is not retried (its retry cancelled, or a reset already past or
 // too far to wait for), with the reset when the Engine named it, and Try again.
 // `question`: the Run whose open question waits on the person.
-export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
@@ -219,7 +220,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   for(const line of lines) if(line.at>=turns.length) out.push(line.node);
   return out;
  };
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} thought={engineLive?.thought} thinking={engineLive?.thinking} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -275,6 +276,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {(message.kind==='fromAgent'||message.kind==='toAgent')&&message.to&&<span className="sender__to">{cb('agentMessageTo',message.to)}</span>}
     {/* A Routine's result in the team chat (#1029): the Agent's own output, named as that Routine's. */}
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
+   {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
+   {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
    {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
@@ -302,7 +305,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>
-  {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
+  {working&&!waitsOnPerson&&<WorkingLine view={live} thinking={engineLive?.thinking} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
   {engineLive?.retrying&&<RetryLine at={engineLive.retrying.at} agent={conversation.agent_name} cancel={writer?engineLive.retrying.cancel:undefined}/>}
   {failed&&(modelCause
    // The Company has no model at all (#422), or a model error a retry cannot fix (#457): sending again cannot work, so

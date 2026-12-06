@@ -72,13 +72,14 @@ export function productCalls() {
 }
 
 /**
- * Every gtmworks function the given code names in its SQL as `public.name(`, with a `file:line` of each.
+ * Every gtmworks function the given code names in its SQL as `public.name(`, with a `file:line` of each; `insert into
+ * public.name(` names a table and its columns, not a function.
  * @param {{file:string,text:string}[]} sources
  * @returns {Map<string,string[]>}
  */
 export function sqlCalls(sources) {
  /** @type {Map<string,string[]>} */ const calls = new Map();
- for (const { file, text } of sources) for (const match of text.matchAll(/\bpublic\.(\w+)\(/g))
+ for (const { file, text } of sources) for (const match of text.matchAll(/(?<!\binto\s+)\bpublic\.(\w+)\(/g))
   calls.set(match[1], [...(calls.get(match[1]) || []), `${file}:${text.slice(0, match.index).split('\n').length}`]);
  return calls;
 }
