@@ -194,6 +194,31 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   is for items 1 to 8, so a v0.23.5 Desktop could call nothing for them that the pinned Engine lacks. The pinned image's
   own Desktop (`apps/desktop`) names every method items 1 to 8 use.
 
+## 10. Voice (#1496)
+
+Run on 2026-12-05 on the same pinned image, as section 10 of the run. The Engine's container has no sound device, as an
+install's has none, and the stack has no route out.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `voice.toggle {action: "status"}` on the socket | `{enabled: false, available: false, audio_available: false, stt_available: false, record_key, tts, details}` |
+| Record | `voice.record {action: "start", session_id}` | With voice mode off, error `4015`. After `voice.toggle {action: "on"}` (which answers the stop hint `Say "stop" to end the voice chat.`), error `5025`: "Voice mode requires sounddevice and numpy." |
+| Speak | `voice.tts {text}` | `{status: "speaking"}`, and no event or sound reached the socket: it plays on the Engine's own speaker. |
+| The profile's options | `GET /api/config?profile=` | `voice.voice_chat_mode "chained"`, `silence_duration 3`, `thinking_sound true`, `barge_in true`, `stop_phrases ["stop"]`, `max_recording_seconds 120` |
+| GPT-Live's state | `GET /api/audio/voice-live/status?profile=` | `{ok, mode, available, reason, model: "gpt-live-1", voice}`, never a key. `mode` follows `voice.voice_chat_mode`; `available` is true once the profile holds `OPENAI_API_KEY` (or `VOICE_TOOLS_OPENAI_KEY`, or `voice.gpt_live.api_key`), whatever the mode. |
+| GPT-Live's session | `POST /api/audio/voice-live/session?profile= {sdp, history}` | With no key, `503` "GPT-Live needs an OpenAI API key". With a key, the Engine itself calls `<voice.gpt_live.base_url>/live/sessions` with it: the probe's base URL was the fake model's, which answered 404, and the Engine answered `502` "GPT-Live session creation failed (404)". The key never leaves the Engine. |
+| Transcribe, speak | `POST /api/audio/transcribe`, `POST /api/audio/speak` | With no provider, `400` "No STT provider available…" and "No TTS provider available…", as `lib/engine/speech.mjs` already reads them. |
+
+**What gtmworks takes from this.** The socket's voice methods hold the microphone and the speaker of the Engine's own
+host: Hermes's terminal and a Desktop on the same machine use them. In an install the Engine has neither, and nothing of
+a recording or a spoken reply reaches a client. So a live voice conversation is held as Hermes Desktop holds it for a
+remote Engine (`apps/desktop/src/app/chat/composer/hooks/use-voice-conversation.ts`, `use-voice-live-conversation.ts`):
+the page records, the Engine transcribes (`/api/audio/transcribe`), the words go as an ordinary turn of the
+Conversation, and the reply is spoken by the Engine (`/api/audio/speak`). GPT-Live is the same Desktop path: the page's
+WebRTC offer goes to the Engine, which opens the session with the Company's key; each request the voice model hands back
+is a turn of the Conversation. Nothing is called on the socket for voice, and `voice.voice_chat_mode` is the
+Administrator's switch.
+
 # 2. Read in code, not run
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
@@ -376,6 +401,22 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
+--- 10. voice
+10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
+10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
+10.3 voice.toggle {action: on} answers: enabled, record_key, stop_hint, tts; stop_hint "Say "stop" to end the voice chat."
+10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Voice mode requires sounddevice and numpy.
+10.5 voice.tts {text}, on the Engine's own speaker: {"status":"speaking"}
+10.6 voice events that reached the socket: none
+10.7 the profile's voice options as the Engine reads them: voice_chat_mode "chained", silence_duration 3, thinking_sound true, barge_in true, stop_phrases ["stop"], max_recording_seconds 120
+10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)
+10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.12 POST /api/audio/voice-live/session, the OpenAI address the fake model's: 502 GPT-Live session creation failed (404):
+10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
+10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
 ```
 
 # 5. The load (#1473)

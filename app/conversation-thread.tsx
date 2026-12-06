@@ -34,7 +34,8 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
-import { ReadAloudButton, ReadingTag, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
+import { ReadAloudButton, ReadingTag, requestOf, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
+import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { counted } from '@/lib/i18n.mjs';
 
 export type ThreadConversation=ConversationRecord['conversation'];
@@ -134,7 +135,8 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // (#878): its person stopped it, mid-reply or before it wrote any. `card` is what the Run waits on its person for,
 // drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
 // was seen to end here.
-export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode};
+// `question`: the Run whose open question waits on the person.
+export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
@@ -166,7 +168,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const readable=messages.findLast(readAloudable);
  // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
  const ended=messages.findLast((message,index)=>readAloudable(message)&&(!working||messages.slice(index+1).some(later=>!!later.turn&&later.turn!==message.turn)));
- useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at}:null,latest:readable?.id??null,working});
+ // The person's message the reply's turn answers.
+ const askerOf=(turn:string|undefined)=>turn?messages.find(message=>message.author==='person'&&message.turn===turn):undefined;
+ const asker=askerOf(ended?.turn);
+ useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at,body:ended.body,asked:asker?.body??null,request:requestOf(asker)}:null,latest:readable?.id??null,working,
+  asking:record.asking===true,askingFor:requestOf({run:engineLive?.question})});
  // On a phone, a tap on a reply, or on a person's message, opens the row under it (design-reference-conversation/NOTES.md,
  // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
  const row=useOpenRow();
@@ -185,7 +191,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // is one more keyed item of the list, so no message or the turn itself is drawn again as the queue moves on.
  let liveAt=messages.length;
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt)];
+ // The line over a live voice conversation's exchanges (#1496), after the message that was the newest as it started.
+ const voiceLines=useVoiceLines(conversation.id,messages.at(-1)?.id??null);
+ const placed=voiceLines.map((line,index)=>({...line,index,at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1})).filter(line=>line.after===null||line.at>0).sort((one,two)=>two.at-one.at||two.index-one.index);
+ const withVoiceLines=(turns:ReactNode[])=>{ const out=[...turns]; for(const line of placed) out.splice(line.at,0,<VoiceLine key={`voice${line.index}`} length={line.length}/>); return out; };
+ // The live turn comes after every line placed at or before it.
+ const voiceShift=placed.filter(line=>line.at<=liveAt).length;
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt+voiceShift),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt+voiceShift)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -195,7 +207,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
  const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
  return <>
-  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(messages.map((message,index)=>
+  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withVoiceLines(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
    // line of the chat, never hidden.
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
@@ -257,7 +269,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
    {message.cut&&<CutNote agent={message.author_name} restarted={index===messages.length-1&&!!engineLive?.ending&&!!engineLive.restarted} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>))}
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
@@ -360,7 +372,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const {failure,answer}=files.length?await postMessageWithFilesAnswer({company,conversation:conversation.id,message,sendKey},files):await postMessageAnswer({company,conversation:conversation.id,message,sendKey});
    settled?.(failure,answer);
    if(!failure) { asked(); sent?.(); }
-   return failure;
+   return failure??{accepted:answer};
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
