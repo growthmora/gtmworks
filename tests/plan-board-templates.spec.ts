@@ -261,11 +261,18 @@ test('through the gate, a board an Administrator asked to delete is neither copi
  };
  query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
  const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
- // The Add-on deletes a waiting request's boards within seconds: while this session holds the boards table, it waits.
+ // The Add-on deletes a waiting request's boards within seconds, one request after another in the order they were made,
+ // each under its Company's lock taken alone (store/erase.mjs). A person's write takes that lock shared, so holding
+ // aleem's own would hold this test's requests too. This session holds another Company's lock shared, and that Company
+ // has the older request: the eraser waits on it and never reaches aleem's, while aleem's requests pass. That older
+ // request is taken back before the lock is let go, so nothing of the other Company is deleted.
+ const otherId='10000000-0000-0000-0000-000000000002';
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ let older='';
  try {
-  holding.stdin.write("begin;\nlock table plan_board.boards in row exclusive mode;\nselect 'held';\n");
+  holding.stdin.write(`begin;\nselect pg_advisory_xact_lock_shared(hashtextextended('plan_board company '||'${otherId}',0));\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
+  older=query(`insert into public.addon_erasures(company_id,addon,requested_at) values ('${otherId}','plan-board',now()) returning id`).trim();
   const going=(await there(request,'POST','boards',{name:'Going'})).body.id;
   await there(request,'POST',`boards/${going}/lists`,{name:'Its list'});
   expect((await there(request,'PUT',`boards/${going}/template`,{template:true})).status).toBe(200);
@@ -276,6 +283,7 @@ test('through the gate, a board an Administrator asked to delete is neither copi
   // Refused whole: no board is left behind outside the erasure's reach.
   expect(query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim()).toBe(boards);
  } finally {
+  if(older) query(`delete from public.addon_erasures where id=${older}`);
   holding.kill();
   await context.close();
  }
