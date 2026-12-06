@@ -1,7 +1,7 @@
 -- #1384 (spec #1365, ADR 0045 item 4, ADR 0033 item 5): a Member mentions an Agent in a Plan card's comment. Who may be
 -- mentioned, who asked which Agent where, and the Run that answers, are about people: who asked, for whom an Agent acts,
 -- who wrote (ADR 0039 home 3). What the Agent does in its Run is the Engine's, and nothing of it is kept here: its session
--- holds it, and the comment it writes is the Plan board's (addons/plan-board/migrations/0014_agent_comments.sql).
+-- holds it, and the comment it writes is the Plan board's (addons/plan-board/migrations/0015_agent_comments.sql).
 
 -- The Company's Agents as a Plan card names its author (#1384): each with its name and its face's colour, so a comment an
 -- Agent wrote shows under its name and face, as gtmworks has them now. Only the Company the Add-on's transaction names is

@@ -11,6 +11,7 @@ import type { DetailsTab } from '@/lib/agent-details.mjs';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
+import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, takeSent, type Send } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
@@ -650,7 +651,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); words
    // stand for a send only where the row has no Run of its own, so an older message of the same words never stands in
    // for a kept one (#1101).
-   const words=people.find(drawn=>(!message.run||!drawn.run)&&drawn.body===message.body&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
+   const words=people.find(drawn=>(!message.run||!drawn.run)&&sameSentWords(drawn.body,message.body)&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
    const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
@@ -755,7 +756,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(!writer||!followed) return undefined;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
   return {
-   ...(run.working?{stop:()=>post({intent:'stop'})}:{}),
+   // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
+   ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
    ...(waiting?.kind==='question'?{answer:async(text:string)=>{
     try {
@@ -767,7 +769,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,run.view?.background,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.

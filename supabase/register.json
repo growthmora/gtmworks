@@ -637,6 +637,15 @@
     },
     "item_reminders": {
      "why": "Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it."
+    },
+    "collections": {
+     "why": "The Company's board collections: a name its Members group Plan boards under, with who made it (#1383)."
+    },
+    "collection_boards": {
+     "why": "Which Plan boards are in each board collection, and who put each there (#1383)."
+    },
+    "calendar_links": {
+     "why": "Each person's own calendar link to a Plan board (#1383): who and which board, its id named in the link with a mark of the install's gate key, so the row alone opens nothing."
     }
    }
   }

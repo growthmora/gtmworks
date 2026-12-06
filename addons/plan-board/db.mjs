@@ -18,6 +18,9 @@ import { cardActionsStore } from './store/card-actions.mjs';
 import { checklistsStore } from './store/checklists.mjs';
 import { eraseStore } from './store/erase.mjs';
 import { agentStore } from './store/agent.mjs';
+import { templatesStore } from './store/templates.mjs';
+import { collectionsStore } from './store/collections.mjs';
+import { calendarStore } from './store/calendar.mjs';
 
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -78,6 +81,9 @@ export function boardStore(url) {
   ...checklistsStore(frame),
   ...eraseStore(frame),
   ...agentStore(frame),
+  ...templatesStore(frame),
+  ...collectionsStore(frame),
+  ...calendarStore(frame),
   end:()=>pool.end(),
  };
 }
