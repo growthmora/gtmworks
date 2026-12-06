@@ -36,6 +36,9 @@ password, anything shaped like a token, and short digit runs such as authenticat
   dynamic client registration, so the install needs its own client: `docs/connect-meta-ads.md`; `other`: the vendor
   refused otherwise; `engine`: the Engine's own failure) and `message` (Hermes's own words, redacted whole, then cut to
   400 characters; the failed state when Hermes gave none). The person sees the reason, never the message.
+- `"event":"live_voice_held"`: a GPT-Live session was asked for while the Company's GPT-Live switch was being written
+  (#1716): the open waited for the switch, then read the Company as the switch left it. One line per open held. Fields:
+  `company`.
 - `"event":"apps_unread"`: an Agent's apps that could not be listed for its Connected tools (#770), one line per failed
   read. Fields: `company`, `agent`, `cause` (`unreachable`, `timedOut`, `refused`, `noNetwork`, `errorAnswer`, `failed`,
   `noProfile`, `database`, `missing`). The page keeps the last good list it read in the last minute and reads again.

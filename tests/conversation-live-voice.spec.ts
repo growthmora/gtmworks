@@ -1,6 +1,8 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { serverLogOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -232,11 +234,13 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   const off=page.request.post('/api/voice-settings',{data:{company,live:false}});
   await expect.poll(()=>writing,{timeout:20000}).toBe(true);
   const read=fake.settings.configReads.length;
+  const logged=(await readFile(serverLogOf(),'utf8').catch(()=>'')).length;
+  const held=async()=>(await readFile(serverLogOf(),'utf8').catch(()=>'')).slice(logged).split('\n').some(line=>line.includes('"live_voice_held"')&&line.includes(company));
   let answered=false;
   const opening=page.request.post('/api/live-voice',{data:offer}).then(answer=>{ answered=true; return answer; });
-  // The offer is at the queue: its Agent's options are the last thing it reads before it (lib/live-voice.ts), and while
-  // Off is held it is still unanswered, has not read the Company, and has asked the Engine for no session.
-  await expect.poll(()=>fake.settings.configReads.slice(read).includes(profile),{timeout:20000}).toBe(true);
+  // The offer is in the queue, waiting on the switch (the server's live_voice_held line), and while Off is held it is
+  // still unanswered, has not read the Company, and has asked the Engine for no session.
+  await expect.poll(held,{timeout:20000}).toBe(true);
   expect([answered,fake.settings.configReads.slice(read).includes(space),fake.settings.liveSessions.length]).toEqual([false,false,before+2]);
   release();
   expect((await off).status()).toBe(200);
