@@ -15,7 +15,8 @@ import { cardColumns, cardOf, iso, labelColumns, listColumns, mirrored } from '.
 /**
  * A board as the Company's boards are listed: with the person's role on it (null when they only read it), so a page offers
  * a board to change only to who may change it (#1642); whether they starred it, and whether it is closed (#1381).
- * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean}} Board
+ * A template (#1383) is listed with it, so the Company's boards page shows it in its gallery of templates.
+ * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean,template:boolean}} Board
  */
 
 
@@ -24,16 +25,19 @@ export const boardsStore=({inCompany,watchers})=>({
   /**
    * The Company's boards the person reads, each with the person's role on it: every one for a Company Administrator; for
    * a Guest those they are on alone (#1371); for anyone else those they are on and those of the Company or public. The open ones, the person's starred boards first
-   * (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first.
-   * @param {Asker} by @param {{closed?:boolean}} [options] @returns {Promise<Board[]>}
+   * (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first. With `collection`, only
+   * the boards in that collection of the Company (#1383).
+   * @param {Asker} by @param {{closed?:boolean,collection?:string|null}} [options] @returns {Promise<Board[]>}
    */
-  boards:(by,{closed=false}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,
+  boards:(by,{closed=false,collection=null}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,b.template,
    b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
    where b.company_id=$1 and ($2 or (b.visibility<>'private' and not $5) or m.role is not null)
-   and (b.closed_at is not null)=$4 order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
-  [by.company,by.role==='owner',by.person||null,closed,by.role===guest])).map(row=>boardOf(row,roleWith(by,row.member,row)))),
+   and (b.closed_at is not null)=$4
+   and ($6::uuid is null or exists(select 1 from plan_board.collection_boards x where x.board_id=b.id and x.collection_id=$6::uuid))
+   order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
+  [by.company,by.role==='owner',by.person||null,closed,by.role===guest,collection&&uuid.test(collection)?collection.toLowerCase():null])).map(row=>boardOf(row,roleWith(by,row.member,row)))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
@@ -132,7 +136,7 @@ export const boardsStore=({inCompany,watchers})=>({
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
-   return {...board,visibility,voting,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
+   return {...board,visibility,voting,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),

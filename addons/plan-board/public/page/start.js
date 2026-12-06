@@ -4,6 +4,9 @@ import { start as comments } from './comments.js';
 import { start as drag } from './drag.js';
 import { start as sharing } from './sharing.js';
 import { start as boardMenu } from './board-menu.js';
+import { start as templates } from './templates.js';
+import './collections.js';
+import './calendar.js';
 import { start as live } from './live.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
@@ -36,4 +39,6 @@ comments();
 drag();
 sharing();
 boardMenu();
+// Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.
+templates();
 live();
