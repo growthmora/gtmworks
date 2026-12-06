@@ -25,7 +25,7 @@ const until=async(what,read,seconds)=>{
 // The fake model: a turn whose message says a Member mentioned the Agent on a Plan card calls gtmworks_plan_card, then,
 // after its answer, gtmworks_plan_comment, each through the Engine's tool search bridge (the plugin's tools are deferred,
 // docs/engine-probes/plugin-tool.md section 3), then says it is done. Every other turn is answered plainly.
-const calls=[];
+const calls=[], asks=[];
 const textOf=message=>{ const said=message?.content; return typeof said==='string'?said:Array.isArray(said)?said.map(part=>typeof part?.text==='string'?part.text:'').join(''):''; };
 const server=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
@@ -34,6 +34,7 @@ const server=createServer((request,response)=>{
   const turn=[...(body.messages??[])].reverse();
   const userAt=turn.findIndex(message=>message?.role==='user');
   const asked=/mentioned you in a comment on a Plan card/.test(textOf(turn[userAt]));
+  asks.push(`${asked?'mention':'other'} turn, last ${turn[0]?.role}, ${userAt<0?0:turn.slice(0,userAt).filter(message=>message?.role==='tool').length} tool answers`);
   const answered=userAt<0?0:turn.slice(0,userAt).filter(message=>message?.role==='tool').length;
   if(asked&&answered>0) calls.push(textOf(turn[0]).slice(0,400));
   const bridged=(name,args)=>({id:`call_${calls.length}_${answered}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name,arguments:args})}});
@@ -89,6 +90,7 @@ try {
   const {data}=await service.from('plan_board_mentions').select('id,run,session,outcome').eq('comment_id',asked.body.id);
   return data?.length===1&&data[0].outcome?data[0]:null;
  },240);
+ if(ended.outcome!=='completed') console.error('the fake model was asked:',JSON.stringify(asks),'tool answers seen:',JSON.stringify(calls));
  assert.equal(ended.outcome,'completed',`the Run ended ${ended.outcome}`);
  assert.ok(calls.length>=2,'the Agent called both of its tools through the Engine\'s tool search');
  const history=(await send('GET',`cards/${card}/history`)).body;
