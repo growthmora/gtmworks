@@ -1,0 +1,473 @@
+import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #1379 (spec #1365 stories 53 to 56): the open Plan card's actions menu. A card is moved to another board, list and
+// position; copied with the parts chosen; mirrored onto another board, where it shows the card live and only to people
+// who may see that card's board; made a template, and cards made from it; shared (print, JSON, link, QR code, number,
+// and its email address once the install receives email); archived, sent back and deleted from the archive; another
+// card merged into it; and voted on while the board has Voting on. First at the Add-on's HTTP interface through
+// gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
+const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string,path=frame,viewport={width:1280,height:900}) {
+ const context=await browser.newContext({viewport});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+type Entry={id:number,kind:string,list:string|null,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
+const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
+type Card={id:string,name:string|null,number:number,position:number,template:boolean,mirrorOf:string|null,members:string[],labels:string[],voters:string[],due:string|null,
+ mirror?:{hidden:boolean,name?:string,boardName?:string,labels?:{name:string,colour:string}[]}};
+type Read={lists:{id:string,name:string,cards:Card[]}[],archivedCards:(Card&{archivedAt:string})[],labels:{id:string,name:string,colour:string}[],voting:boolean};
+const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
+const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards).find(card=>card.id===id);
+
+test('through the gate, a Plan card is moved to another board, copied with the parts chosen, made a template, and its number follows the board it is on (#1379)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const observer=await signedIn(browser,'manager@example.com');
+ try {
+  const from=(await call(request,'POST','boards',{name:'From'})).body.id as string;
+  const to=(await call(request,'POST','boards',{name:'To'})).body.id as string;
+  const closed=(await call(request,'POST','boards',{name:'Closed',visibility:'private'})).body.id as string;
+  const watched=(await call(request,'POST','boards',{name:'Watched'})).body.id as string;
+  // The manager is an Observer of Watched, and reads it, but changes nothing on it.
+  expect((await call(request,'POST',`boards/${watched}/members`,{person:manager,role:'observer'})).status).toBe(201);
+  const ideas=(await call(request,'POST',`boards/${from}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${to}/lists`,{name:'Doing'})).body.id as string;
+  const closedList=(await call(request,'POST',`boards/${closed}/lists`,{name:'Inside'})).body.id as string;
+  const watchedList=(await call(request,'POST',`boards/${watched}/lists`,{name:'Seen'})).body.id as string;
+  // Each new card of a board takes the board's next number.
+  const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body as Card;
+  const two=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Two'})).body as Card;
+  const there=(await call(request,'POST',`lists/${doing}/cards`,{name:'There'})).body as Card;
+  expect([one.number,two.number,there.number]).toEqual([1,2,1]);
+  // The boards the person may change are offered: their role on each comes with the boards.
+  const boards=(await call(observer.page.request,'GET','boards')).body as {id:string,role:string|null}[];
+  expect(boards.find(board=>board.id===watched)?.role).toBe('observer');
+  expect(boards.find(board=>board.id===from)?.role).toBe(null);
+  expect(boards.some(board=>board.id===closed)).toBe(false);
+  // Two: members, a label of its own, dates and a vote.
+  const video=(await call(request,'POST',`boards/${from}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  await call(request,'POST',`cards/${two.id}/labels`,{label:video});
+  await call(request,'POST',`cards/${two.id}/members`,{person:manager});
+  await call(request,'POST',`cards/${two.id}/members`,{person:reviewer});
+  await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:'2027-03-01T10:00:00.000Z',repeat:null,reminder:60}});
+  expect((await call(request,'PUT',`cards/${two.id}/vote`)).body.voters).toEqual([reviewer]);
+
+  // Copied on its own board with its labels alone, between One and Two.
+  const copy=await call(request,'POST',`cards/${two.id}/copy`,{name:' Two again ',list:ideas,position:(one.position+two.position)/2,keep:['labels']});
+  expect(copy.status).toBe(201);
+  expect(copy.body).toMatchObject({name:'Two again',labels:[video],members:[],due:null,voters:[],template:false,number:3});
+  // Copied to another board with all of it: its label is the one of its name and colour there, made there.
+  const away=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two away',board:to,list:doing,position:1,keep:['labels','members','dates']})).body as Card;
+  const toLabels=(await contents(request,to)).labels.filter(label=>label.name==='Video');
+  expect(toLabels).toEqual([{id:away.labels[0],name:'Video',colour:'sky_bold'}]);
+  expect(away).toMatchObject({members:[manager,reviewer],due:'2027-03-01T10:00:00.000Z',number:2,voters:[]});
+  expect((await activity(request,to)).find(entry=>entry.card===away.id&&entry.kind==='card.created')?.after).toEqual({name:'Two away',list:doing,position:1,copiedFrom:two.id,kept:['labels','members','dates']});
+  // To a private board: only the members who read it stay on the copy.
+  const inside=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two inside',board:closed,list:closedList,position:1,keep:['members']})).body as Card;
+  expect(inside.members).toEqual([reviewer]);
+  // Refused: a part that is not offered, no name, a list of another board, a board the person does not read or only
+  // observes, and the Observer copying out of a board they cannot change onto it.
+  for(const [body,refused] of [[{name:'X',list:ideas,position:1,keep:['votes']},{status:400,body:{error:'keepInvalid'}}],
+   [{name:' ',list:ideas,position:1,keep:[]},{status:400,body:{error:'nameMissing'}}],
+   [{name:'X',list:doing,position:1,keep:[]},{status:400,body:{error:'listInvalid'}}],
+   [{name:'X',board:'70000000-0000-4000-8000-00000000dead',list:doing,position:1,keep:[]},{status:400,body:{error:'boardInvalid'}}]] as const) {
+   expect(await call(request,'POST',`cards/${two.id}/copy`,body)).toEqual(refused);
+  }
+  expect(await call(observer.page.request,'POST',`cards/${two.id}/copy`,{name:'X',board:watched,list:watchedList,position:1,keep:[]})).toEqual({status:403,body:{error:'readOnly'}});
+  // Its checklists (#1374) are a part a copy keeps, to another board too, each item ticked or not as it is.
+  const steps=(await call(request,'POST',`cards/${two.id}/checklists`,{name:'Steps'})).body.made.id as string;
+  const draft=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+  await call(request,'POST',`checklists/${steps}/items`,{name:'Send'});
+  await call(request,'PATCH',`items/${draft}`,{checked:true});
+  const listed=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two with steps',board:to,list:doing,position:2**50,keep:['checklists']})).body as Card;
+  const copied=cardIn(await contents(request,to),listed.id) as unknown as {checklists:Array<{name:string,items:Array<{name:string,checked:boolean}>}>};
+  expect(copied.checklists.map(one=>({name:one.name,items:one.items.map(item=>({name:item.name,checked:item.checked}))})))
+   .toEqual([{name:'Steps',items:[{name:'Draft',checked:true},{name:'Send',checked:false}]}]);
+  // Whatever parts are kept, the copy has the card's description, and its image as the copy's own file (#1373).
+  const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
+  const image=await (await request.fetch(`${addon}/api/cards/${two.id}/files?name=dot.png`,{method:'POST',headers:{'content-type':'image/png'},data:pixel})).json();
+  expect((await call(request,'PATCH',`cards/${two.id}`,{description:`See ![dot.png](files/${image.id})`})).status).toBe(200);
+  const bare=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two bare',board:to,list:doing,position:2**51,keep:[]})).body as Card;
+  const bareRead=cardIn(await contents(request,to),bare.id) as unknown as {checklists:unknown[],description:string};
+  expect(bareRead.checklists).toEqual([]);
+  const own=/^See !\[dot\.png\]\(files\/([0-9a-f-]{36})\)$/.exec(bareRead.description)?.[1];
+  expect(own).toBeTruthy();
+  expect(own).not.toBe(image.id);
+  expect((await request.get(`${addon}/files/${own}`)).status()).toBe(200);
+
+  // Made a template, and a card made from it is no template; a template is not a mirror's.
+  expect((await call(request,'PATCH',`cards/${two.id}`,{template:true})).body.template).toBe(true);
+  const made=(await call(request,'POST',`cards/${two.id}/copy`,{name:'From the template',list:ideas,position:2**50,keep:['labels','members']})).body as Card;
+  expect(made).toMatchObject({template:false,labels:[video],members:[manager,reviewer]});
+  expect((await call(request,'PATCH',`cards/${two.id}`,{template:'yes'})).body).toEqual({error:'templateInvalid'});
+
+  // Moved to another board at a position: its label becomes the one there, its members who read that board, its dates
+  // and votes stay, and it takes that board's next number. Both boards tell of it.
+  const moved=await call(request,'PATCH',`cards/${two.id}`,{board:to,list:doing,position:there.position/2});
+  expect(moved.status).toBe(200);
+  expect(moved.body).toMatchObject({list:doing,labels:[away.labels[0]],members:[manager,reviewer],voters:[reviewer],due:'2027-03-01T10:00:00.000Z',template:true,number:5});
+  const read=await contents(request,to);
+  expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Two away','Two','There','Two with steps','Two bare']);
+  expect(cardIn(await contents(request,from),two.id)).toBeUndefined();
+  const shifted={before:{board:from,list:ideas,position:two.position},after:{board:to,list:doing,position:there.position/2}};
+  expect((await activity(request,from)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:ideas,...shifted});
+  expect((await activity(request,to)).find(entry=>entry.kind==='card.moved')).toMatchObject({card:two.id,list:doing,...shifted});
+  // Its reminder went with it.
+  expect(laneRows(`select board_id::text as board from plan_board.cards where id='${two.id}'`)).toEqual([{board:to}]);
+  // To a private board, its members who do not read it come off it, and off its checklist items too (#1374).
+  expect((await call(request,'PATCH',`items/${draft}`,{member:manager})).status).toBe(200);
+  const send=(await call(request,'POST',`checklists/${steps}/items`,{name:'Check'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${send}`,{member:reviewer})).status).toBe(200);
+  await call(request,'PATCH',`cards/${two.id}`,{board:closed,list:closedList,position:2**49});
+  expect(cardIn(await contents(request,closed),two.id)?.members).toEqual([reviewer]);
+  expect(laneRows(`select name,person_id::text as person from plan_board.checklist_items where checklist_id='${steps}' and person_id is not null order by name`))
+   .toEqual([{name:'Check',person:reviewer}]);
+  // Refused: a board the person may not change, a list not on the board named, and the Observer moving out of a board
+  // they cannot change.
+  expect(await call(request,'PATCH',`cards/${two.id}`,{board:'70000000-0000-4000-8000-00000000dead',list:doing,position:1})).toEqual({status:400,body:{error:'boardInvalid'}});
+  expect(await call(request,'PATCH',`cards/${two.id}`,{board:to,list:closedList,position:1})).toEqual({status:400,body:{error:'listInvalid'}});
+  expect(await call(request,'PATCH',`cards/${two.id}`,{board:to,name:'X'})).toEqual({status:400,body:{error:'oneChange'}});
+  const seen=(await call(request,'POST',`lists/${watchedList}/cards`,{name:'Seen'})).body.id as string;
+  expect(await call(observer.page.request,'PATCH',`cards/${seen}`,{board:to,list:doing,position:1})).toEqual({status:403,body:{error:'readOnly'}});
+ } finally { await Promise.all([context.close(),observer.context.close()]); }
+});
+
+test('through the gate, a mirror shows its card live to whoever reads the card\'s board and to nobody else, and changes nothing of it (#1379)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const ours=(await call(request,'POST','boards',{name:'Ours',visibility:'private'})).body.id as string;
+  const shared=(await call(request,'POST','boards',{name:'Shared'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${ours}/lists`,{name:'Ideas'})).body.id as string;
+  const wall=(await call(request,'POST',`boards/${shared}/lists`,{name:'Wall'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Secret plan'})).body.id as string;
+  const label=(await contents(request,ours)).labels[0];
+  await call(request,'POST',`cards/${card}/labels`,{label:label.id});
+  const mirror=await call(request,'POST',`cards/${card}/mirror`,{board:shared,list:wall,position:1});
+  expect(mirror.status).toBe(201);
+  expect(mirror.body).toMatchObject({name:null,mirrorOf:card,number:1,mirror:{hidden:false,id:card,board:ours,boardName:'Ours',name:'Secret plan',labels:[{name:'',colour:'green'}]}});
+  expect((await activity(request,shared))[0]).toMatchObject({kind:'card.created',card:mirror.body.id,after:{list:wall,position:1,mirrorOf:card}});
+  // The manager reads the shared board, not ours: the mirror tells them nothing of the card.
+  const theirs=await call(other.page.request,'GET',`boards/${shared}`);
+  expect(cardIn(theirs.body,mirror.body.id)?.mirror).toEqual({hidden:true});
+  expect(JSON.stringify(theirs.body)).not.toContain('Secret plan');
+  expect((await call(other.page.request,'GET',`cards/${mirror.body.id}`)).body.mirror).toEqual({hidden:true});
+  // Live: the card renamed is the name its mirror shows.
+  await call(request,'PATCH',`cards/${card}`,{name:'Open plan'});
+  expect(cardIn(await contents(request,shared),mirror.body.id)?.mirror?.name).toBe('Open plan');
+  // Made a member of ours, the manager sees it.
+  await call(request,'POST',`boards/${ours}/members`,{person:manager,role:'member'});
+  expect(cardIn((await call(other.page.request,'GET',`boards/${shared}`)).body,mirror.body.id)?.mirror).toMatchObject({hidden:false,name:'Open plan'});
+  // A mirror has nothing of its own to change, and is not mirrored itself; it moves and is archived as any card.
+  for(const [method,path,body] of [['PATCH',`cards/${mirror.body.id}`,{name:'X'}],['PATCH',`cards/${mirror.body.id}`,{template:true}],
+   ['POST',`cards/${mirror.body.id}/members`,{person:reviewer}],['PUT',`cards/${mirror.body.id}/vote`,undefined],
+   ['POST',`cards/${mirror.body.id}/mirror`,{list:wall,position:2}],['POST',`cards/${mirror.body.id}/copy`,{name:'X',list:wall,position:2,keep:[]}]] as const) {
+   expect(await call(request,method,path,body),`${method} ${path}`).toEqual({status:400,body:{error:'mirrorCard'}});
+  }
+  expect((await call(request,'PATCH',`cards/${mirror.body.id}`,{position:2})).body.position).toBe(2);
+  // The card deleted from the archive takes its mirror with it.
+  await call(request,'PATCH',`cards/${card}`,{archived:true});
+  expect(cardIn(await contents(request,shared),mirror.body.id)?.mirror).toMatchObject({hidden:false,archived:true});
+  expect((await call(request,'DELETE',`cards/${card}`)).body).toEqual({id:card});
+  expect(cardIn(await contents(request,shared),mirror.body.id)).toBeUndefined();
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
+test('through the gate, a Plan card is archived, sent back and deleted from the archive, another merged into it, voted on, and exported (#1379)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const viewer=await signedIn(browser,'viewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Archive'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const keep=(await call(request,'POST',`lists/${list}/cards`,{name:'Keep'})).body as Card;
+  const twin=(await call(request,'POST',`lists/${list}/cards`,{name:'Twin'})).body as Card;
+  const gone=(await call(request,'POST',`lists/${list}/cards`,{name:'Gone'})).body as Card;
+  const [green,yellow]=(await contents(request,board)).labels;
+  await call(request,'POST',`cards/${keep.id}/members`,{person:reviewer});
+  await call(request,'POST',`cards/${keep.id}/labels`,{label:green.id});
+  await call(request,'POST',`cards/${twin.id}/members`,{person:manager});
+  await call(request,'POST',`cards/${twin.id}/labels`,{label:yellow.id});
+  await call(request,'PATCH',`cards/${twin.id}`,{dates:{start:'2027-02-01T00:00:00.000Z',due:'2027-02-03T10:00:00.000Z',repeat:null,reminder:null}});
+  // Voting: on for every board until the board features panel switches it (#1386); one vote each, given and taken back.
+  expect((await contents(request,board)).voting).toBe(true);
+  expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`))).toEqual({status:403,body:{error:'readOnly'}});
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager]);
+  expect((await call(request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager,reviewer]);
+  expect((await call(request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager,reviewer]);
+  expect((await call(request,'DELETE',`cards/${twin.id}/vote`)).body.voters).toEqual([manager]);
+  expect(await call(viewer.page.request,'PUT',`cards/${twin.id}/vote`)).toEqual({status:403,body:{error:'readOnly'}});
+  query(`update plan_board.boards set voting=false where id='${board}'`);
+  expect(await call(request,'PUT',`cards/${twin.id}/vote`)).toEqual({status:403,body:{error:'votingOff'}});
+  query(`update plan_board.boards set voting=true where id='${board}'`);
+
+  // Twin merged into Keep: its member, label and vote join Keep's, its dates come (Keep has none), and it is archived.
+  const merged=await call(request,'POST',`cards/${keep.id}/merge`,{card:twin.id});
+  expect(merged.body).toMatchObject({members:[reviewer,manager],labels:[green.id,yellow.id],voters:[manager],start:'2027-02-01T00:00:00.000Z',due:'2027-02-03T10:00:00.000Z'});
+  let read=await contents(request,board);
+  expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Keep','Gone']);
+  expect(read.archivedCards.map(card=>card.name)).toEqual(['Twin']);
+  const [archivedTwin,mergeEntry]=(await activity(request,board)).slice(0,2);
+  expect(mergeEntry).toMatchObject({kind:'card.merged',card:keep.id,after:{card:twin.id,name:'Twin',members:[manager],labels:[yellow.id],dates:true}});
+  expect(archivedTwin).toMatchObject({kind:'card.archived',card:twin.id,after:{archived:true,mergedInto:keep.id}});
+  for(const body of [{card:keep.id},{card:twin.id},{card:'nope'}]) expect(await call(request,'POST',`cards/${keep.id}/merge`,body)).toEqual({status:400,body:{error:'cardInvalid'}});
+
+  // Archived, it is out of its list but opens at its address; sent back, it is where it was.
+  expect(await call(request,'DELETE',`cards/${gone.id}`)).toEqual({status:404,body:{error:'notFound'}});
+  expect((await call(request,'PATCH',`cards/${gone.id}`,{archived:true})).status).toBe(200);
+  expect((await page.request.get(`${addon}/c/${gone.id}`)).status()).toBe(200);
+  expect(await call(request,'PATCH',`cards/${gone.id}`,{name:'Changed'})).toEqual({status:404,body:{error:'notFound'}});
+  // An archived card is sent back before it is copied.
+  expect(await call(request,'POST',`cards/${gone.id}/copy`,{name:'Again',list,position:1,keep:[]})).toEqual({status:400,body:{error:'cardInvalid'}});
+  expect((await call(request,'PATCH',`cards/${gone.id}`,{archived:false})).status).toBe(200);
+  read=await contents(request,board);
+  expect(read.lists[0].cards.map(card=>card.name)).toEqual(['Keep','Gone']);
+  // Deleted from the archive, by a Member of the board alone: a Viewer is refused.
+  await call(request,'PATCH',`cards/${gone.id}`,{archived:true});
+  expect((await call(viewer.page.request,'DELETE',`cards/${gone.id}`)).status).toBe(403);
+  expect(await call(request,'DELETE',`cards/${gone.id}`)).toEqual({status:200,body:{id:gone.id}});
+  expect((await page.request.get(`${addon}/c/${gone.id}`)).status()).toBe(404);
+  expect((await contents(request,board)).archivedCards.map(card=>card.name)).toEqual(['Twin']);
+  expect((await activity(request,board)).slice(0,4).map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
+   ['card.deleted',{name:'Gone',number:gone.number},null],
+   ['card.archived',{archived:false},{archived:true}],
+   ['card.restored',{archived:true},{archived:false}],
+   ['card.archived',{archived:false},{archived:true}],
+  ]);
+
+  // Its export, for whoever reads the board: the Viewer too. No email address: this install receives no email.
+  const exported=await call(viewer.page.request,'GET',`cards/${keep.id}`);
+  expect(exported.status).toBe(200);
+  expect(exported.body).toMatchObject({id:keep.id,name:'Keep',number:keep.number,archived:false,board:{id:board,name:'Archive'},list:{id:list,name:'Ideas'},
+   labels:[{id:green.id,name:'',colour:'green'},{id:yellow.id,name:'',colour:'yellow'}],members:[{id:reviewer,name:'مراجع'},{id:manager,name:'مدير'}]});
+  expect(exported.body.email).toBeUndefined();
+  expect(exported.body.changes).toBeUndefined();
+  expect((exported.body.activity as Entry[]).map(entry=>entry.kind)).toEqual(['card.merged','card.label_added','card.member_added','card.created']);
+  expect((await call(other.page.request,'GET','cards/70000000-0000-4000-8000-00000000dead')).status).toBe(404);
+ } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+const inside=(page:Page)=>page.frameLocator('iframe');
+
+test('a visitor to a public board opens a Plan card and is offered no Share, whose routes are not a visitor\'s (#1379)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const stranger=await browser.newContext({viewport:{width:1280,height:900}});
+ try {
+  const board=(await call(page.request,'POST','boards',{name:'Open to all',visibility:'public'})).body.id as string;
+  const list=(await call(page.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await call(page.request,'POST',`lists/${list}/cards`,{name:'Seen'});
+  const visitor=await stranger.newPage();
+  await visitor.goto(`${frame}/b/${board}`);
+  const shown=inside(visitor);
+  await shown.locator('#canvas .card',{hasText:'Seen'}).click();
+  const open=shown.getByRole('dialog',{name:'Seen'});
+  await expect(open).toBeVisible();
+  await expect(open.getByRole('button',{name:en.shareAction})).toHaveCount(0);
+  await expect(open.getByRole('group',{name:en.actions}).getByRole('button')).toHaveCount(0);
+ } finally { await Promise.all([context.close(),stranger.close()]); }
+});
+const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-name').allTextContents();
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member moves, copies, mirrors, templates, shares, merges, votes on, archives and deletes a Plan card from its actions menu, in ${language==='en'?'English':'Arabic'} (#1379)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  const other=await signedIn(browser,'manager@example.com');
+  try {
+   const board=(await call(request,'POST','boards',{name:`Actions ${language}`,visibility:'private'})).body.id as string;
+   const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere ${language}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
+   const wall=(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'Wall'})).body.id as string;
+   const cards:Record<string,string>={};
+   for(const name of ['Brief','Duplicate','Leaving']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+   await call(request,'POST',`cards/${cards.Duplicate}/members`,{person:reviewer});
+   await page.goto(`${frame}/c/${cards.Brief}`);
+   const inner=inside(page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   const open=inner.getByRole('dialog',{name:'Brief'});
+   await expect(open).toBeVisible();
+   const menu=open.getByRole('group',{name:t.actions});
+   await expect(menu.getByRole('button')).toHaveText([t.moveAction,t.copyAction,t.mirrorAction,t.makeTemplate,t.mergeAction,t.shareAction,t.archiveCard]);
+
+   // Voting: the board has it on; the vote shows on the card and its front.
+   await open.getByRole('button',{name:t.vote,exact:true}).click();
+   await expect(open.getByRole('button',{name:t.unvote})).toHaveAttribute('aria-pressed','true');
+   await expect(open.getByText(fill(t.votesOne,'1'))).toBeVisible();
+   await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.votes`)).toHaveText('▲ 1');
+
+   // Made a template: the badge on the card and its front; a card made from it is no template.
+   await menu.getByRole('button',{name:t.makeTemplate}).click();
+   await expect(menu.getByRole('button',{name:t.makeTemplate})).toHaveAttribute('aria-pressed','true');
+   await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.template`)).toHaveText(t.templateBadge);
+   await menu.getByRole('button',{name:t.createFromTemplate}).click();
+   const fromTemplate=open.getByRole('dialog',{name:t.createFromTemplate});
+   await fromTemplate.getByRole('textbox',{name:t.cardTitle}).fill('Week 1 brief');
+   await fromTemplate.getByRole('button',{name:t.createCard}).click();
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief','Week 1 brief','Duplicate','Leaving']);
+   await expect(inner.locator('#canvas .card',{hasText:'Week 1 brief'}).locator('.badge.template')).toHaveCount(0);
+
+   // Copied to the other board with its labels alone (it has none) and no member, at the top of Wall.
+   await menu.getByRole('button',{name:t.copyAction}).click();
+   const copying=open.getByRole('dialog',{name:t.copyCard});
+   await expect(copying.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Brief');
+   await copying.getByRole('textbox',{name:t.cardTitle}).fill('Brief for them');
+   await copying.getByRole('checkbox',{name:fill(t.keepMembers,'0')}).uncheck();
+   await copying.getByRole('checkbox',{name:t.keepDates}).uncheck();
+   await copying.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
+   await expect(copying.getByRole('combobox',{name:t.list})).toHaveValue(wall);
+   await copying.getByRole('button',{name:t.copyCardButton}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.copiedTo,`Elsewhere ${language}`));
+   await expect.poll(async()=>(await contents(request,elsewhere)).lists[0].cards.map(card=>card.name)).toEqual(['Brief for them']);
+
+   // Mirrored on the other board: there, the reviewer sees the card, live; the manager, who cannot see this private
+   // board, sees only that it is a card they cannot see.
+   await menu.getByRole('button',{name:t.mirrorAction}).click();
+   const mirroring=open.getByRole('dialog',{name:t.mirrorCard});
+   await mirroring.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
+   await expect(mirroring.getByRole('combobox',{name:t.position})).toHaveValue('1');
+   await mirroring.getByRole('button',{name:t.mirrorButton}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.mirroredTo,`Elsewhere ${language}`));
+   const watcher=await signedIn(browser,'reviewer@example.com',`${frame}/b/${elsewhere}`);
+   try {
+    const theirs=inside(watcher.page);
+    const mirrorFront=theirs.locator('#canvas .card.mirror');
+    await expect(mirrorFront.locator('.card-name')).toHaveText('Brief');
+    await expect(mirrorFront.locator('.badge.mirror')).toHaveText(fill(t.mirrorFrom,`Actions ${language}`));
+    await other.page.goto(`${frame}/b/${elsewhere}`);
+    await expect(inside(other.page).locator('#canvas .card.mirror .card-name')).toHaveText(t.mirrorHidden);
+    await expect(inside(other.page).locator('#canvas .card.mirror')).not.toContainText('Brief');
+    // The card renamed here: its mirror there shows the new name, without a reload.
+    await open.getByRole('textbox',{name:t.cardTitle}).fill('Brief v2');
+    await open.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+    await expect(mirrorFront.locator('.card-name')).toHaveText('Brief v2');
+    // The mirror's front opens the card it shows, on its own board; the mirror at its own address shows that card with a
+    // link to it.
+    await mirrorFront.click();
+    await expect(theirs.getByRole('dialog',{name:'Brief v2'}).getByRole('textbox',{name:t.cardTitle})).toHaveValue('Brief v2');
+    await expect(theirs.locator('#board-name')).toHaveText(`Actions ${language}`);
+    const mirrorId=(await contents(request,elsewhere)).lists[0].cards.find(card=>card.mirrorOf)!.id;
+    await watcher.page.goto(`${frame}/c/${mirrorId}`);
+    const mirrorWindow=theirs.getByRole('dialog',{name:'Brief v2'});
+    await expect(mirrorWindow.getByRole('link',{name:t.openMirrored})).toHaveAttribute('href',`c/${cards.Brief}`);
+   } finally { await watcher.context.close(); }
+   const renamed=inner.getByRole('dialog',{name:'Brief v2'});
+
+   // Share: its link, a QR code of it, its number, its JSON and its print.
+   await menu.getByRole('button',{name:t.shareAction}).click();
+   const sharing=renamed.getByRole('dialog',{name:t.shareCard});
+   const link=new URL(`${frame}/c/${cards.Brief}`,page.url()).href;
+   await expect(sharing.getByRole('textbox',{name:t.cardLink})).toHaveValue(link);
+   await expect(sharing.getByRole('img',{name:t.qrCode}).locator('svg path.qr-dark')).toHaveCount(1);
+   await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
+   await expect(sharing.getByRole('textbox',{name:t.cardEmail})).toHaveCount(0);
+   const download=page.waitForEvent('download');
+   await sharing.getByRole('link',{name:t.exportJson}).click();
+   const exported=JSON.parse(readFileSync(await (await download).path(),'utf8'));
+   expect(exported).toMatchObject({id:cards.Brief,name:'Brief v2',number:1,template:true,voters:[reviewer],board:{id:board}});
+   const pageInside=page.frames().find(one=>one.url().includes('/plan/addon/'))!;
+   await pageInside.evaluate(()=>{ (window as unknown as {printed:number}).printed=0; window.print=()=>{ (window as unknown as {printed:number}).printed++; }; });
+   await sharing.getByRole('button',{name:t.printCard}).click();
+   expect(await pageInside.evaluate(()=>(window as unknown as {printed:number}).printed)).toBe(1);
+   await page.emulateMedia({media:'print'});
+   await expect(inner.locator('#canvas')).toBeHidden();
+   await expect(renamed.getByRole('heading',{name:t.members})).toBeVisible();
+   await expect(renamed.locator('.card-list')).toContainText('Ideas');
+   await expect(menu).toBeHidden();
+   await page.emulateMedia({media:'screen'});
+
+   // Duplicate merged into it: Duplicate goes to the archive, its member comes here.
+   await menu.getByRole('button',{name:t.mergeAction}).click();
+   const merging=renamed.getByRole('dialog',{name:t.mergeCards});
+   await merging.getByRole('searchbox',{name:t.searchCards}).fill('dup');
+   await merging.getByRole('button',{name:/Duplicate/}).click();
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief','Leaving']);
+   await expect(renamed.getByRole('button',{name:fill(t.removeCardMember,'مراجع')})).toBeVisible();
+
+   // Leaving moved to the other board, second of its three places.
+   await page.goto(`${frame}/c/${cards.Leaving}`);
+   const leaving=inner.getByRole('dialog',{name:'Leaving'});
+   await leaving.getByRole('group',{name:t.actions}).getByRole('button',{name:t.moveAction}).click();
+   const moving=leaving.getByRole('dialog',{name:t.moveCard});
+   await moving.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
+   await expect(moving.getByRole('combobox',{name:t.position}).locator('option')).toHaveCount(3);
+   await moving.getByRole('combobox',{name:t.position}).selectOption('2');
+   await moving.getByRole('button',{name:t.move,exact:true}).click();
+   await expect(leaving).toHaveCount(0);
+   await expect(page).toHaveURL(`${frame}/b/${board}`);
+   await expect(inner.locator('#status')).toHaveText(fill(t.movedTo,`Elsewhere ${language}`));
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief']);
+   await expect.poll(async()=>(await contents(request,elsewhere)).lists[0].cards.map(card=>card.name??'mirror')).toEqual(['Brief for them','Leaving','mirror']);
+
+   // Archived: it stays open saying so; sent back to the board; archived again and deleted, with a confirmation.
+   await inner.locator(`#canvas [data-card="${cards.Brief}"]`).click();
+   const card=inner.getByRole('dialog',{name:'Brief v2'});
+   await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
+   await expect(card.getByText(t.cardArchived)).toBeVisible();
+   // Archived, nothing of it changes but its being sent back or deleted; it is still shared.
+   await expect(card.getByRole('textbox',{name:t.cardTitle})).toHaveCount(0);
+   await expect(card.getByRole('group',{name:t.addToCard})).toHaveCount(0);
+   await expect(card.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.shareAction]);
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Week 1 brief']);
+   await page.screenshot({path:test.info().outputPath(`plan-board-card-archived-${language}.png`)});
+   await card.getByRole('button',{name:t.sendToBoard}).click();
+   await expect(card.getByText(t.cardArchived)).toHaveCount(0);
+   await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief']);
+   await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
+   await card.getByRole('button',{name:t.delete,exact:true}).click();
+   const confirm=card.getByRole('dialog',{name:t.deleteCardTitle});
+   await expect(confirm.getByText(t.deleteCardSure)).toBeVisible();
+   await page.screenshot({path:test.info().outputPath(`plan-board-card-delete-${language}.png`)});
+   await confirm.getByRole('button',{name:t.delete,exact:true}).click();
+   await expect(card).toHaveCount(0);
+   await expect(inner.locator('#status')).toHaveText(t.cardDeleted);
+   // Its mirror went with it; the archived Duplicate is in Archived items, and opens from there.
+   await expect.poll(async()=>(await contents(request,elsewhere)).lists[0].cards.map(card=>card.name)).toEqual(['Brief for them','Leaving']);
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await inner.locator('#menu-archived').click();
+   await inner.locator('#archive-list').getByRole('button',{name:fill(t.openCard,'Duplicate')}).click();
+   await expect(inner.getByRole('dialog',{name:'Duplicate'}).getByText(t.cardArchived)).toBeVisible();
+   const kinds=(await activity(request,board)).map(entry=>entry.kind);
+   expect(kinds.slice(0,8)).toEqual(['card.deleted','card.archived','card.restored','card.archived','card.moved','card.archived','card.merged','card.renamed']);
+   // A card just added from the composer opens with its actions, before the board is read again.
+   await page.keyboard.press('Escape');
+   const ideasList=inner.locator('#canvas .list',{has:inner.locator('.list-name:text-is("Ideas")')});
+   await ideasList.getByRole('button',{name:`+ ${t.addCard}`}).click();
+   await ideasList.getByRole('textbox',{name:t.cardName}).fill('Fresh');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Enter');
+   await ideasList.getByRole('textbox',{name:t.cardName}).press('Escape');
+   await expect.poll(async()=>(await contents(request,board)).lists[0].cards.map(card=>card.name)).toContain('Fresh');
+   await ideasList.locator('.card',{hasText:'Fresh'}).click();
+   await expect(inner.getByRole('dialog',{name:'Fresh'}).getByRole('group',{name:t.actions})).toBeVisible();
+  } finally {
+   query(`update public.people set language='en' where id in ('${reviewer}','${manager}')`);
+   await Promise.all([context.close(),other.context.close()]);
+  }
+ });
+}
