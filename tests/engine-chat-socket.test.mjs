@@ -445,21 +445,21 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-// Section 13 (#1493): the fake's LIMIT ends the turn at once where the Engine first waits and tries again itself (13.2,
+// Section 14 (#1493): the fake's LIMIT ends the turn at once where the Engine first waits and tries again itself (14.2,
 // not compared), and its reset is a second away, not a minute, so the retry is sent once it passed, polled for.
-test('13. a rate limit\'s reset ends the turn with it, and the words sent again with the cut run once, as on the pinned Engine', async()=>{
+test('14. a rate limit\'s reset ends the turn with it, and the words sent again with the cut run once, as on the pinned Engine', async()=>{
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
  await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
  const texts=new Map([[alone.session_id,`${mark()} alone\nLIMIT 1\nREPLY after the reset`],[later.session_id,`${mark()} after\nLIMIT 1\nREPLY after the reset`]]);
  const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
  const surface=afterEnd.complete.error_surface??{};
- line('13.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+ line('14.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
   `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
  const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
  const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
- line('13.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ line('14.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
  const reset=Math.max(surface.resets_at,aloneEnd.complete.error_surface.resets_at)*1000;
  await until(()=>Date.now()>reset,'the reset');
  const resend=async(session,submitted,extra={})=>{
@@ -470,14 +470,14 @@ test('13. a rate limit\'s reset ends the turn with it, and the words sent again 
  };
  const again=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- line('13.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+ line('14.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
   again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
- line('13.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ line('14.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
  const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- line('13.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ line('14.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
- line('13.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ line('14.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });

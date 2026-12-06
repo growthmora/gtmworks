@@ -43,8 +43,8 @@ same answers; the stack's header lines, which name its addresses, are left out o
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
 probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and lines
-13.1 and 13.3 to 13.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 13.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+14.1 and 14.3 to 14.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 14.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -283,7 +283,42 @@ says "the wake word" then, and shows a phrase only when it does not name the Eng
 Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
 one person of a Company listens at a time.
 
-## 13. A rate limit's reset (#1493)
+## 13. What a plugin adds around the box (#1503)
+
+**The pinned Engine gives a web client nothing for them, so gtmworks builds nothing.** Read on 2026-12-06 in the source
+of the pinned release (tag `v0.23.0` of `NousResearch/hermes-agent`, commit `2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`),
+not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the questions that settle
+it as lines 13.1 to 13.3 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
+next run.
+
+What Hermes Desktop shows around the box for a plugin (A21 of the inventory, `docs/measurements/conversation-itself.md`) is not data the Engine sends. It is the plugin's desktop
+half, `<plugin>/desktop/plugin.js`, plain ES module code that the Desktop's renderer loads and runs with the app's full
+authority (`apps/desktop/src/contrib/runtime-loader.ts`: "this is NOT a capability boundary"). Its `register(ctx)` adds
+React contributions to the composer's areas (`apps/desktop/src/app/chat/composer/contrib.ts`):
+
+| What a person sees | Desktop area | What it is |
+| --- | --- | --- |
+| A banner above the box | `composer.top` (render) | A React component of the plugin's |
+| A row in the attach menu | `composer.attachments` (data) | `{label, icon, run(ctx)}`: `run` is the plugin's function |
+| Action pills | `composer.microActions` (data) | `{resolve(ctx)}`, a plugin function that returns the pills, each `{id, label, icon, run(sessionId)}` with `run` the plugin's function |
+| A send rewritten | `composer.middleware` (data) | `{handler(draft)}`, a plugin function run in the renderer before `prompt.submit` |
+
+| Where a client could get them | What the pinned Engine gives | Read in |
+| --- | --- | --- |
+| The socket, `/api/ws` | No method or event for any of the four. `plugins.list` answers `{plugins: [{name, version, enabled}]}`. `plugins.manage {action: "list"}`, the Desktop's Plugins hub, gives each plugin's row with `has_desktop_half` and `install_dir`: it says a desktop half exists, not what it shows, and that half is code. Neither gives a banner, a row or a pill to draw. The pinned contract's 261 methods hold no `composer` method; `plugin.card`, an event only v0.23.5 declares (section 9), is not in the pinned Engine. | `tui_gateway/methods_tools.py` (`_SIMPLE_RPCS`, `_plugins_list`), `apps/shared/src/gateway-contract.openrpc.json` |
+| The management listener's `/api/desktop-plugins/*` | `404`: the routes are mounted with `route_on("desktop_plugins")`, which only the Webapp surface turns on, the browser-hosted Desktop a gateway serves when its `config.yaml` sets `webapp.enabled: true`. gtmworks's managed configuration (`scripts/engine-managed.yml`) does not, so its Engine's listener is the `gateway` surface, with `desktop_plugins=False`. | `hermes_cli/web_server_surface.py` (`POLICIES`), `hermes_cli/web_server.py` (its `include_router` of `desktop_plugins`), `gateway/run_api.py` (where it sets `ui_surface = "webapp"`), `gateway/webapp_listener.py` |
+
+So a web client of gtmworks's Engine cannot read a plugin's banner, attach rows or pills, and even where the Webapp
+serves the desktop half, what it serves is code to run with the page's authority, not a banner and pills to draw in
+gtmworks's look. Running a plugin's code in a gtmworks page would let it act as the person signed in, past gtmworks's
+gate (ADR 0033); drawing it needs a description the Engine does not give.
+
+The middleware of A21 is the renderer's `composer.middleware`, not the Engine's: in Hermes Desktop it runs in the app,
+so a web client that does not load the plugin's code runs none. What a plugin does to a send inside the Engine, its
+hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
+turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
+
+## 14. A rate limit's reset (#1493)
 
 Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
 the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
@@ -410,7 +445,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 13 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
+behind. Section 14 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
 and the shape of each answer.
 
 ```
@@ -536,14 +571,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
---- 13. a rate limit's reset
-13.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-13.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
-13.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
-13.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
-13.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
-13.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
-13.6 the same row cut a second time: error 4018: target user message is no longer in session history
+--- 14. a rate limit's reset
+14.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+14.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+14.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+14.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+14.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+14.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+14.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)

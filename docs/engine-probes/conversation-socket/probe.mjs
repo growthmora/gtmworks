@@ -567,13 +567,29 @@ await main(async()=>{
  }
  await wakeSocket.close();
 
- // --- 13. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
+ // --- 13. What a plugin adds around the box (#1503) ---------------------------------------------------------------------
+ // In Hermes Desktop a plugin's banner above the box, its attach-menu rows, its pills and its send middleware are the
+ // plugin's desktop half (`<plugin>/desktop/plugin.js`), code the Desktop's renderer runs (apps/desktop/src/app/chat/
+ // composer/contrib.ts). A web client reaches that code only through `/api/desktop-plugins/*`, which the Engine serves
+ // on its Webapp surface alone (hermes_cli/web_server_surface.py). This reads what the socket and the management
+ // listener gtmworks reaches give a client: the socket's two plugin lists, and that door.
+ say('--- 13. what a plugin adds around the box');
+ const plugged=openSocket(); await plugged.ready;
+ const pluginList=await plugged.call('plugins.list',{});
+ answer('13.1','plugins.list answers',pluginList.error?`error ${pluginList.error.code}: ${short(pluginList.error.message)}`:`${Object.keys(pluginList.result).sort().join(', ')}; each row ${[...new Set((pluginList.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ const managed=await plugged.call('plugins.manage',{action:'list'});
+ answer('13.2','plugins.manage {action: list} answers',managed.error?`error ${managed.error.code}: ${short(managed.error.message)}`:`${Object.keys(managed.result).sort().join(', ')}; each row ${[...new Set((managed.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ await plugged.close();
+ const desktopPlugins=await manage('/api/desktop-plugins/root');
+ answer('13.3','GET /api/desktop-plugins/root on the management listener',`${desktopPlugins.status}${desktopPlugins.status<300?` ${short(desktopPlugins.text)}`:''}`);
+
+ // --- 14. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
  // The fake model refuses every call 429 until LIMIT seconds after the message's first call, naming the reset in the body
  // (`error.resets_at`). Two sessions: a rate-limited message that is the session's first, and one after a turn that
  // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
  // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
  // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
- say('--- 13. a rate limit\'s reset');
+ say('--- 14. a rate limit\'s reset');
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
  await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
@@ -582,14 +598,14 @@ await main(async()=>{
  const started=Date.now();
  const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
  const surface=afterEnd.complete.error_surface??{};
- answer('13.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+ answer('14.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
   `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
  const waits=limited.events.filter(event=>event.session_id===later.session_id&&event.type==='status.update').map(event=>String(event.payload?.text??''));
- answer('13.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
+ answer('14.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
  const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
  const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
- answer('13.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ answer('14.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
  await sleep(Math.max(0,Math.max(surface.resets_at??0,aloneEnd.complete.error_surface?.resets_at??0)*1000-Date.now())+1500);
  const resend=async(session,submitted,extra={})=>{
   const before=limited.events.filter(event=>event.session_id===session.session_id&&event.type==='message.complete').length;
@@ -599,15 +615,15 @@ await main(async()=>{
  };
  const again=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('13.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+ answer('14.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
   again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
- answer('13.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ answer('14.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
  const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('13.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ answer('14.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
- answer('13.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ answer('14.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });
 // A socket the Engine still holds open would keep the probe running.

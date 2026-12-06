@@ -147,6 +147,9 @@ test('a message sent while the socket comes back shares the session\'s one attac
  await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
  for(const ws of fake.settings.chat.sockets) ws.terminate();
  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The holder's own new socket: it opens one only once it has heard the old one close. Sent before that, the message
+ // would go on the closed socket, its answer lost, and be answered started (sendTurn).
+ await until(()=>fake.settings.chat.sockets.size===1,'the holder to open its socket again');
  const again=await openTurns(connection,{conversation,session});
  assert.equal(again.state,'open');
  const second=await sendTurn({conversation,text:'REPLY two'});
@@ -396,7 +399,7 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
 });
 
 // A rate limit's reset (#1493): the Engine ends a Turn whose model calls the provider refused for its rate limit with the
-// moment the limit lifts (section 13 of the probe). The holder retries it then, as Hermes Desktop's Retry does: the
+// moment the limit lifts (section 14 of the probe). The holder retries it then, as Hermes Desktop's Retry does: the
 // session cut before the person's message and its words sent again, so the Conversation holds it once.
 const rows=session=>fake.settings.sessions.get(session).messages.filter(row=>['user','assistant'].includes(row.role)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''} ${row.content.split('\n').at(-1)}`);
 test('a Turn a rate limit ended is retried at the limit\'s reset as the same message, and says when',async()=>{

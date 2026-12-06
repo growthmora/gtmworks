@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
 // line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
-// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 13 of the
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 14 of the
 // probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
@@ -23,7 +23,7 @@ const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user 
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
 // A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
-// model's rate limit ended (13.3).
+// model's rate limit ended (14.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
 const rateLimited='HTTP 429: Rate limit reached for requests';
 // Read in code, not run by the probe (tui_gateway/session_auto_continue.py, session_history.py): the note a turn the
@@ -187,7 +187,7 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 13.3).
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 14.3).
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
   ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
@@ -337,7 +337,7 @@ export function chatSocket(settings,engine) {
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
- // A turn whose model calls the provider refused for its rate limit, every try (13.1–13.3): the Engine's waits and status
+ // A turn whose model calls the provider refused for its rate limit, every try (14.1–14.3): the Engine's waits and status
  // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
  async function limitedTurn(chat,text,resetsAt) {
   state.held.delete(chat.live);
@@ -482,7 +482,7 @@ export function chatSocket(settings,engine) {
    const text=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
-   // A rewind (Desktop's regenerate and Retry, 13.4–13.6): the session is cut before the person's row named, which must
+   // A rewind (Desktop's regenerate and Retry, 14.4–14.6): the session is cut before the person's row named, which must
    // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
    // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
    let survivors=null;
