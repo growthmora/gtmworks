@@ -66,6 +66,9 @@ export function start() {
     if (event.key === ';' || (event.code === 'Semicolon' && !event.shiftKey)) { event.preventDefault(); toggleLabelNames(); return; }
     // E opens the quick editor of the card front with focus or under the pointer (#1378).
     if ((event.key === 'e' || event.key === 'E' || event.code === 'KeyE') && !event.shiftKey && canChange) {
+      // With cards selected together, E goes to what is done with them (#1391, as the reading records).
+      const together = held.selected?.length ? document.querySelector('.bulk-bar button') : null;
+      if (together) { event.preventDefault(); together.focus(); return; }
       const found = cardOf(front?.dataset.card ?? hovered);
       if (!found || found.card.id.startsWith('pending-')) return;
       event.preventDefault();

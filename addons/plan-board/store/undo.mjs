@@ -7,6 +7,7 @@ import { watchOne } from './comments.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { step } from './positions.mjs';
 import { iso } from './rows.mjs';
+import { dateKinds, repeatable, undoable } from '../public/page/undo-kinds.js';
 
 // Undo (Z), redo (Shift+Z) and repeat (R) (#1391, spec #1365 story 77), read from the activity record. An act is a
 // person's entries of one transaction on a board: the same person, board and `at` (the transaction's own time), so a
@@ -24,14 +25,6 @@ import { iso } from './rows.mjs';
 /** @typedef {{id:number,kind:string,stamp:string,list:string|null,card:string|null,before:any,after:any,undo:'undo'|'redo'|null,reverses:number|null}} Row */
 /** @typedef {{key:number,undo:'undo'|'redo'|null,entries:Row[]}} Act */
 
-const dateKinds=Object.freeze({'card.start_changed':'start','card.due_changed':'due','card.repeat_changed':'repeat','card.reminder_changed':'reminder'});
-/** The kinds of a Plan card's change that are undone, each by writing its values before again. */
-export const undoable=Object.freeze(['card.renamed','card.described','card.moved','card.archived','card.restored','card.completed','card.repeated',
- ...Object.keys(dateKinds),'card.label_added','card.label_removed','card.member_added','card.member_removed','card.voted','card.unvoted',
- 'card.watched','card.unwatched','card.template','card.cover_changed']);
-/** The kinds that are done again to another Plan card: what a card is given or takes, not its own words. */
-export const repeatable=Object.freeze(['card.moved','card.archived','card.completed',...Object.keys(dateKinds),'card.label_added','card.label_removed',
- 'card.member_added','card.member_removed','card.voted','card.unvoted','card.watched','card.unwatched','card.template','card.cover_changed']);
 /** How many of the person's newest acts are read, and how many tried before there is nothing to undo, redo or repeat. */
 const largestRead=500, largestTries=20;
 
