@@ -45,6 +45,11 @@ const paths = {
  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></>,
  // A live voice conversation muted, and its thinking sound (design-reference-conversation/4-voice.html micOff, note; #1496).
  micOff: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M4 4l16 16"/></>,
+ // The wake word's ear in the Conversation's head, on and off, and its pause (design-reference-conversation/4-voice.html
+ // ear, earOff, pause; #1506).
+ ear: <><path d="M7 9.5a5 5 0 0 1 10 0c0 2.6-1.7 3.7-2.9 4.9-1 1-1.1 2.1-1.6 3.3a2.6 2.6 0 0 1-4.6.4"/><path d="M10 9.8a2 2 0 0 1 4 0c0 1-.7 1.5-1.4 2"/></>,
+ earOff: <><path d="M7 9.5a5 5 0 0 1 10 0c0 2.6-1.7 3.7-2.9 4.9-1 1-1.1 2.1-1.6 3.3a2.6 2.6 0 0 1-4.6.4"/><path d="M10 9.8a2 2 0 0 1 4 0c0 1-.7 1.5-1.4 2"/><path d="M4 4l16 16"/></>,
+ pause: <path d="M9 5.5v13M15 5.5v13"/>,
  note: <><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.75" cy="17.5" r="2.25"/><circle cx="16.75" cy="15.5" r="2.25"/></>,
  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).
