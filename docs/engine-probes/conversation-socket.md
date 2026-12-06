@@ -250,11 +250,11 @@ Agent and its session.
 
 **The pinned Engine gives a web client nothing for them, so gtmworks builds nothing.** Read on 2026-12-06 in the source
 of the pinned release (tag `v0.23.0` of `NousResearch/hermes-agent`, commit `2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`),
-not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the two questions that settle
-it as lines 12.1 and 12.2 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
+not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the questions that settle
+it as lines 12.1 to 12.3 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
 next run.
 
-What Hermes Desktop shows around the box for a plugin (A21) is not data the Engine sends. It is the plugin's desktop
+What Hermes Desktop shows around the box for a plugin (A21 of the inventory, `docs/measurements/conversation-itself.md`) is not data the Engine sends. It is the plugin's desktop
 half, `<plugin>/desktop/plugin.js`, plain ES module code that the Desktop's renderer loads and runs with the app's full
 authority (`apps/desktop/src/contrib/runtime-loader.ts`: "this is NOT a capability boundary"). Its `register(ctx)` adds
 React contributions to the composer's areas (`apps/desktop/src/app/chat/composer/contrib.ts`):
@@ -268,8 +268,8 @@ React contributions to the composer's areas (`apps/desktop/src/app/chat/composer
 
 | Where a client could get them | What the pinned Engine gives | Read in |
 | --- | --- | --- |
-| The socket, `/api/ws` | No method or event for any of the four. `plugins.list` answers `{plugins: [{name, version, enabled}]}` and nothing a box shows. The pinned contract's 261 methods hold no `composer` method; `plugin.card`, an event only v0.23.5 declares (section 9), is not in the pinned Engine. | `tui_gateway/methods_tools.py` (`_SIMPLE_RPCS`), `apps/shared/src/gateway-contract.openrpc.json` |
-| The management listener's `/api/desktop-plugins/*` | `404`: the routes are mounted with `route_on("desktop_plugins")`, which only the Webapp surface turns on, the browser-hosted Desktop a gateway serves when its `config.yaml` sets `webapp.enabled: true`. gtmworks's managed configuration (`scripts/engine-managed.yml`) does not, so its Engine's listener is the `gateway` surface, with `desktop_plugins=False`. | `hermes_cli/web_server_surface.py` (`POLICIES`), `hermes_cli/web_server.py` line 820, `gateway/run_api.py` line 104, `gateway/webapp_listener.py` |
+| The socket, `/api/ws` | No method or event for any of the four. `plugins.list` answers `{plugins: [{name, version, enabled}]}`. `plugins.manage {action: "list"}`, the Desktop's Plugins hub, gives each plugin's row with `has_desktop_half` and `install_dir`: it says a desktop half exists, not what it shows, and that half is code. Neither gives a banner, a row or a pill to draw. The pinned contract's 261 methods hold no `composer` method; `plugin.card`, an event only v0.23.5 declares (section 9), is not in the pinned Engine. | `tui_gateway/methods_tools.py` (`_SIMPLE_RPCS`, `_plugins_list`), `apps/shared/src/gateway-contract.openrpc.json` |
+| The management listener's `/api/desktop-plugins/*` | `404`: the routes are mounted with `route_on("desktop_plugins")`, which only the Webapp surface turns on, the browser-hosted Desktop a gateway serves when its `config.yaml` sets `webapp.enabled: true`. gtmworks's managed configuration (`scripts/engine-managed.yml`) does not, so its Engine's listener is the `gateway` surface, with `desktop_plugins=False`. | `hermes_cli/web_server_surface.py` (`POLICIES`), `hermes_cli/web_server.py` (its `include_router` of `desktop_plugins`), `gateway/run_api.py` (where it sets `ui_surface = "webapp"`), `gateway/webapp_listener.py` |
 
 So a web client of gtmworks's Engine cannot read a plugin's banner, attach rows or pills, and even where the Webapp
 serves the desktop half, what it serves is code to run with the page's authority, not a banner and pills to draw in

@@ -531,14 +531,16 @@ await main(async()=>{
  // plugin's desktop half (`<plugin>/desktop/plugin.js`), code the Desktop's renderer runs (apps/desktop/src/app/chat/
  // composer/contrib.ts). A web client reaches that code only through `/api/desktop-plugins/*`, which the Engine serves
  // on its Webapp surface alone (hermes_cli/web_server_surface.py). This reads what the socket and the management
- // listener gtmworks reaches give a client: the socket's plugin list, and that door.
+ // listener gtmworks reaches give a client: the socket's two plugin lists, and that door.
  say('--- 12. what a plugin adds around the box');
  const plugged=openSocket(); await plugged.ready;
  const pluginList=await plugged.call('plugins.list',{});
- answer('12.1','plugins.list answers',pluginList.error?`error ${pluginList.error.code}: ${short(pluginList.error.message)}`:`${Object.keys(pluginList.result).sort().join(', ')}; each row ${[...new Set(pluginList.result.plugins.flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ answer('12.1','plugins.list answers',pluginList.error?`error ${pluginList.error.code}: ${short(pluginList.error.message)}`:`${Object.keys(pluginList.result).sort().join(', ')}; each row ${[...new Set((pluginList.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ const managed=await plugged.call('plugins.manage',{action:'list'});
+ answer('12.2','plugins.manage {action: list} answers',managed.error?`error ${managed.error.code}: ${short(managed.error.message)}`:`${Object.keys(managed.result).sort().join(', ')}; each row ${[...new Set((managed.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
  await plugged.close();
- const door=await manage('/api/desktop-plugins/root');
- answer('12.2','GET /api/desktop-plugins/root on the management listener',`${door.status}${door.status<300?` ${short(door.text)}`:''}`);
+ const desktopPlugins=await manage('/api/desktop-plugins/root');
+ answer('12.3','GET /api/desktop-plugins/root on the management listener',`${desktopPlugins.status}${desktopPlugins.status<300?` ${short(desktopPlugins.text)}`:''}`);
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);
