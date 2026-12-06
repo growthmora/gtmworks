@@ -30,7 +30,10 @@ export const activeFilters=Object.freeze(['day','week','month','year']);
 export const cardSorts=Object.freeze(['due','board']);
 /** The longest keyword My cards is filtered by. */
 const longestKeyword=200;
-/** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
+/**
+ * Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). `board` is
+ * never a column of an alias `b`: readsBoardOf reads the boards as `b` itself. @param {string} board
+ */
 const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
 /** Who has pages of their own: anyone signed in with a standing in the Company. @param {Asker} by */
 const person=by=>{ if(!by.person||by.role==='visitor') throw notFound(); return by.person; };
@@ -70,7 +73,7 @@ export const homeStore=({inCompany})=>({
   viewed:(by,board)=>inCompany(by,async db=>{
    if(!by.person||by.role==='visitor'||!uuid.test(board)) return;
    await db.query(`insert into plan_board.board_views(company_id,board_id,person_id) select $1,b.id,$2 from plan_board.boards b
-    where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${reads('b.id')}
+    where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${reads('$3::uuid')}
     on conflict (board_id,person_id) do update set viewed_at=now()`,[by.company,by.person,board.toLowerCase()]);
   }),
 
@@ -83,7 +86,7 @@ export const homeStore=({inCompany})=>({
    if(!by.person||by.role==='visitor') return [];
    const rows=await db.query(`select b.id,b.name,v.viewed_at as "viewedAt",b.background_colour as colour,b.background_file as file,b.background_photo as photo,exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$2) as starred
     from plan_board.board_views v join plan_board.boards b on b.id=v.board_id
-    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('b.id')}
+    where v.company_id=$1 and v.person_id=$2 and b.closed_at is null and b.drawer_of is null and ${reads('v.board_id')}
     order by v.viewed_at desc,b.id limit $3`,[by.company,by.person,recentCount]);
    return rows.map(({colour,file,photo,...row})=>({...row,viewedAt:iso(row.viewedAt),background:backgroundOf({colour,file,photo})}));
   },{snapshot:true}),

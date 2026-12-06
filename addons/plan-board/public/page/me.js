@@ -107,12 +107,16 @@ function drawMine() {
 /** Colour-blind friendly mode turned on or off from Accessibility, for the person alone, on every board. */
 function startSettings() {
   const box = document.getElementById('colour-blind-setting');
+  if (!box) return;
   let saved = Promise.resolve();
-  box?.addEventListener('change', () => {
+  const save = () => {
     const value = box.checked;
     mine.classList.toggle('colour-blind', value);
     saved = saved.then(() => api('PUT', 'me/settings', { colourBlind: value })).then(() => say(t('settingSaved')), () => { say(t('saveFailed')); });
-  });
+  };
+  box.addEventListener('change', save);
+  // Changed before this script started: saved now.
+  if (box.checked !== box.defaultChecked) save();
 }
 
 if (which === 'cards') readCards();

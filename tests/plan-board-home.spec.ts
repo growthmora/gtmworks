@@ -12,7 +12,7 @@ import { signIn } from './sign-in';
 // what the person may see now. The Plan board follows gtmworks's own theme, and colour-blind friendly mode, set in
 // Accessibility, marks every label with its pattern. First at the Add-on's HTTP interface through gtmworks's gate, then
 // as a person sees it, in English and in Arabic.
-const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003'};
+const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',multi:'20000000-0000-0000-0000-000000000005'};
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
@@ -79,7 +79,7 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   const card=async(listId:string,name:string,{at,member:on=true,complete=false}:{at?:string,member?:boolean,complete?:boolean}={})=>{
    const id=(await call(member.request,'POST',`lists/${listId}/cards`,{name})).body.id as string;
    if(at) expect((await call(member.request,'PATCH',`cards/${id}`,due(at))).status).toBe(200);
-   if(complete) expect((await call(member.request,'PATCH',`cards/${id}`,{complete:true})).status).toBe(200);
+   if(complete) expect((await call(member.request,'PATCH',`cards/${id}`,{complete:true,due:at??null})).status).toBe(200);
    if(on) expect((await call(member.request,'POST',`cards/${id}/members`,{person:people.reviewer})).status).toBe(200);
    return id;
   };
@@ -146,6 +146,8 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   // An invite link the Member made while Admin of a board is theirs to see only while they are its Admin.
   expect((await call(member.request,'PUT',`boards/${delta}/link`,{role:'member'})).status).toBe(200);
   expect((await activityOf(member.request))[0]).toMatchObject({kind:'link.made',board:{id:delta}});
+  // Another Admin first: a board keeps at least one.
+  expect((await call(member.request,'POST',`boards/${delta}/members`,{person:people.manager,role:'admin'})).status).toBe(201);
   expect((await call(owner.request,'PATCH',`boards/${delta}/members/${people.reviewer}`,{role:'member'})).status).toBe(200);
   expect((await activityOf(member.request)).some(entry=>entry.kind==='link.made')).toBe(false);
 
@@ -178,10 +180,12 @@ test('a visitor has no pages of their own, and a Guest\'s are theirs alone (#139
 const inside=(page:Page)=>page.frameLocator('iframe');
 for(const language of ['en','ar'] as const) {
  const t=language==='en'?en:ar;
+ // A person of their own for each language, so each journey's cards and activity are its own.
+ const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
  test(`a Member finds their boards on Home, their cards with their filters and their activity, in gtmworks's theme and colour-blind friendly mode, in ${language==='en'?'English':'Arabic'} (#1395)`,async({browser})=>{
-  query(`update public.people set language='${language}',theme='dark' where id='${people.manager}'`);
-  query(`update plan_board.person_settings set colour_blind=false where person_id='${people.manager}'`);
-  const {context,page,request}=await signedIn(browser,'manager@example.com',frame,{colorScheme:'light'});
+  query(`update public.people set language='${language}',theme='dark' where id='${person}'`);
+  query(`update plan_board.person_settings set colour_blind=false where person_id='${person}'`);
+  const {context,page,request}=await signedIn(browser,email,frame,{colorScheme:'light'});
   try {
    const board=(await call(request,'POST','boards',{name:`Launch ${language}`})).body.id as string;
    const other=(await call(request,'POST','boards',{name:`Events ${language}`})).body.id as string;
@@ -191,7 +195,7 @@ for(const language of ['en','ar'] as const) {
    const make=async(name:string,at?:string)=>{
     const id=(await call(request,'POST',`lists/${list}/cards`,{name})).body.id as string;
     if(at) await call(request,'PATCH',`cards/${id}`,due(at));
-    await call(request,'POST',`cards/${id}/members`,{person:people.manager});
+    await call(request,'POST',`cards/${id}/members`,{person});
     return id;
    };
    const late=await make(`Late post ${language}`,inHours(-5));
@@ -217,7 +221,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('ul.boards').getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toBeVisible();
    // gtmworks's theme, not the browser's: dark, though the browser asks for light.
    await expect(inner.locator('html')).toHaveAttribute('style',/color-scheme:\s*dark/);
-   expect(await inner.locator('body').evaluate(body=>getComputedStyle(body).backgroundColor)).toBe('rgb(22, 22, 22)');
+   await expect(inner.locator('body')).toHaveCSS('background-color','rgb(22, 22, 22)');
    await page.screenshot({path:test.info().outputPath(`home-${language}.png`)});
 
    // Their cards: a table with the reading's columns, the soonest due first and the undated last.
@@ -232,7 +236,8 @@ for(const language of ['en','ar'] as const) {
    // Filtered by a keyword, by Dates and by Card status, kept in the address, and cleared.
    await inner.getByLabel(t.keywordLabel).fill('reel');
    await expect(table.locator('tbody th')).toHaveText([`Reel ${language}`]);
-   await expect(page).toHaveURL(/cards\?q=reel/);
+   // Kept in the page's own address, so a reload keeps it.
+   await expect.poll(()=>page.frames().some(one=>/\/cards\?q=reel$/.test(one.url()))).toBe(true);
    await inner.getByLabel(t.keywordLabel).fill('');
    await inner.getByLabel(t.filterDates).selectOption({label:t.noDates});
    await expect(table.locator('tbody th')).toHaveText([`Podcast ${language}`]);
@@ -245,7 +250,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByLabel(t.filterDates).locator('option')).toHaveText([t.datesAny,t.overdue,t.dueNextDay,t.dueNextWeek,t.dueNextMonth,t.noDates]);
    // The label is drawn by its colour alone until colour-blind friendly mode is on.
    const chip=table.locator('.chip.label').first();
-   expect(await chip.evaluate(one=>getComputedStyle(one).backgroundImage)).toBe('none');
+   await expect(chip).toHaveCSS('background-image','none');
    await page.screenshot({path:test.info().outputPath(`cards-${language}.png`)});
 
    // Settings: the theme is gtmworks's; colour-blind friendly mode is turned on in Accessibility, for every board.
@@ -258,10 +263,10 @@ for(const language of ['en','ar'] as const) {
    await expect(box).toHaveAccessibleDescription(t.colourBlindSaid);
    await box.check();
    await expect(inner.locator('#status')).toHaveText(t.settingSaved);
-   expect(laneRows(`select colour_blind as on from plan_board.person_settings where person_id='${people.manager}'`)).toEqual([{on:true}]);
+   expect(laneRows(`select colour_blind as on from plan_board.person_settings where person_id='${person}'`)).toEqual([{on:true}]);
    await nav.getByRole('link',{name:t.myCards}).click();
    await expect(table.locator('.chip.label').first()).toHaveClass(/pattern-green/);
-   expect(await table.locator('.chip.label').first().evaluate(one=>getComputedStyle(one).backgroundImage)).not.toBe('none');
+   await expect(table.locator('.chip.label').first()).toHaveCSS('background-image',/gradient/);
    await page.goto(`${frame}/b/${board}`);
    await expect(inner.locator('main.board')).toHaveClass(/colour-blind/);
 
@@ -276,7 +281,7 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.getByRole('button',{name:t.loadMoreActivity})).toHaveCount(0);
    await page.screenshot({path:test.info().outputPath(`activity-${language}.png`)});
   } finally {
-   query(`update public.people set theme='device' where id='${people.manager}'`);
+   query(`update public.people set theme='device' where id='${person}'`);
    await context.close();
   }
  });
