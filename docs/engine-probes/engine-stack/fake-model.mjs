@@ -5,6 +5,9 @@
 //   DELAY <seconds>                 wait that long before answering (a slow model, to hold a Run open)
 //   CALL <tool> <json arguments>    call that tool first; several CALL lines are called in order, one per turn
 //   REPLY <text>                    answer with this text once every CALL is done (default: "fake reply")
+//   LIMIT <seconds>                 refuse every call 429, a provider's rate limit, until that many seconds after the
+//                                   first call of this message, with the reset in the body as OpenAI-style providers name
+//                                   it (`error.resets_at`, epoch seconds); then answer as usual (#1493)
 //   REFUSE <model>                  answer a request for that model 429 insufficient_quota, as a provider whose account
 //                                   ran out (the Engine's fallback chain then moves the turn, #1485)
 //
@@ -18,6 +21,8 @@ import {createServer} from 'node:http';
 
 const kept=[];
 const bodies=[];
+// The reset of each LIMIT message, by its text, set on its first call.
+const limits=new Map();
 // A probe that needs to see a tool's own cache file before the tool deletes it makes the no-tools side call (the aux
 // model of vision and video) wait this long, in milliseconds; 0 is the default and every other probe is unaffected.
 const auxDelay=(Number(process.env.AUX_DELAY_MS)||0)/1000;
@@ -34,9 +39,16 @@ const plan=(messages,tools)=>{
   return {name,arguments:rest.join(' ')||'{}'};
  });
  const reply=lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply';
+ const limit=Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0;
+ let resetsAt=null;
+ if(limit) {
+  const key=text(messages[at]?.content);
+  if(!limits.has(key)) limits.set(key,Date.now()+limit*1000);
+  if(Date.now()<limits.get(key)) resetsAt=Math.ceil(limits.get(key)/1000);
+ }
  // The calls already answered in this turn are the tool messages after the newest user message.
  const done=messages.slice(at+1).filter(message=>message.role==='tool').length;
- return {delay,call:calls[done]?{id:`call_${done}_${calls[done].name}`,type:'function',function:calls[done]}:null,reply};
+ return {delay,call:calls[done]?{id:`call_${done}_${calls[done].name}`,type:'function',function:calls[done]}:null,reply,resetsAt};
 };
 
 // A video generation provider in the shape the Engine's OpenRouter plugin speaks (#1120): submit, poll once, download.
@@ -89,7 +101,7 @@ const server=createServer((request,response)=>{
    response.writeHead(429,{'Content-Type':'application/json'});
    return response.end(JSON.stringify({error:{message:'You exceeded your current quota.',type:'insufficient_quota',code:'insufficient_quota'}}));
   }
-  const {delay,call,reply}=plan(body.messages||[],body.tools);
+  const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
   const system=text((body.messages||[]).find(message=>message.role==='system')?.content).split('\n');
   bodies.push(raw);
   kept.push({at:Date.now(),model:body.model??null,tools:(body.tools||[]).map(tool=>tool.function?.name),last:body.messages?.at(-1),auth:request.headers.authorization||null,
@@ -97,6 +109,10 @@ const server=createServer((request,response)=>{
    users:(body.messages||[]).filter(message=>message.role==='user').map(message=>text(message.content))});
   if(kept.length>500) kept.splice(0,kept.length-500);
   if(bodies.length>500) bodies.splice(0,bodies.length-500);
+  if(resetsAt) {
+   response.writeHead(429,{'Content-Type':'application/json'});
+   return response.end(JSON.stringify({error:{message:'Rate limit reached for requests',type:'requests',code:'rate_limit_exceeded',resets_at:resetsAt}}));
+  }
   if(delay) await new Promise(resolve=>setTimeout(resolve,delay*1000));
   const finish=call?'tool_calls':'stop';
   // Usage near what a real provider counts (about four characters a token), so the Engine's context accounting and its

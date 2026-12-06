@@ -95,7 +95,7 @@ const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').repl
 // (use-composer-url-dialog.ts). A large paste is a text file attached the same way (large-paste.ts). What the model was
 // then asked is read from the fake model's own record.
 async function attachments() {
- say('--- 15. attachments');
+ say('--- 16. attachments');
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const lastUser=async marker=>{
@@ -113,29 +113,29 @@ async function attachments() {
  const files=[];
  // An image.
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'shot.png'});
- answer('15.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ answer('16.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const seen=await lastUser(imageMarker);
  const imageNote=text=>short(text.slice(0,text.indexOf(imageMarker)).replace(/upload_\w+\.png/g,'upload_<name>.png'));
- answer('15.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
+ answer('16.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
  const nextMarker=mark(); await turn(socket,live,`${nextMarker}\nREPLY the turn after`);
  const nextSeen=await lastUser(nextMarker);
- answer('15.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
+ answer('16.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
  // A PDF of two pages.
  const brief=pdf(['Brief page one: tidewater cold brew','Brief page two: launch in May']);
  // pdf.attach renders the pages to pictures with poppler's pdftoppm (methods_prompt.py), when the image holds it.
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:brief.toString('base64'),filename:'brief.pdf'},180000);
- answer('15.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
+ answer('16.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
  if(!paged.error) await turn(socket,live,`${paged.result.text}\n\n${mark()}\nREPLY read the brief`);
- // So a PDF goes as any other file, below (15.5 on), and the Agent reads it with its own tools.
- files.unshift(['15.5','a PDF','brief.pdf','application/pdf',brief]);
+ // So a PDF goes as any other file, below (16.5 on), and the Agent reads it with its own tools.
+ files.unshift(['16.5','a PDF','brief.pdf','application/pdf',brief]);
  // Any other file: a spreadsheet as CSV and as a workbook, a Word document, a large paste.
  files.push(
-  ['15.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
-  ['15.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
-  ['15.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
-  ['15.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
+  ['16.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
+  ['16.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
+  ['16.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
+  ['16.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
  );
  for(const [line,label,name,type,bytes] of files) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,bytes)});
@@ -144,31 +144,31 @@ async function attachments() {
   await turn(socket,live,`${staged.ref_text}\n\n${marker}\nREPLY read ${name}`);
   const read=await lastUser(marker);
   const said=read.text.includes(sheetMarker)||read.text.includes('tidewater cold brew')?'its words, inlined':read.text.includes('binary file, not inlined')?`a note: "${short(read.text.slice(read.text.indexOf('binary file')).split('.')[0])}." and where it is on disk, for its tools`:short(read.text);
-  answer(String(Number(line.split('.')[1])+1).replace(/^/,'15.'),`the turn whose text starts with its ref_text gives the model`,said);
+  answer(String(Number(line.split('.')[1])+1).replace(/^/,'16.'),`the turn whose text starts with its ref_text gives the model`,said);
  }
  const python=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c','import importlib.util as u; print(",".join(m for m in ["openpyxl","docx","pandas","pypdf","fitz"] if u.find_spec(m)))');
- answer('15.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
+ answer('16.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
  // A link.
  const page=`${modelAddress.replace(/:\d+$/,':8080')}/probe-page`;
  const linkMarker=mark();
  await turn(socket,live,`@url:${page}\n\n${linkMarker}\nREPLY read the link`);
  const linked=await lastUser(linkMarker);
- answer('15.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
+ answer('16.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
  // Past the Engine's limits.
  const big=Buffer.alloc(26*1024*1024,1);
  const bigImage=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png(),big]).toString('base64'),filename:'big.png'},120000);
- answer('15.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
+ answer('16.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
  // The stored record of a turn that carried an image: what the session's messages route gives back.
  const stored=await storedMessages(made.stored_session_id);
  const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
- answer('15.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ answer('16.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
  // An image staged for a message that then is not sent (another of its files was refused) is taken back by its path,
  // so the next turn does not carry it (lib/engine/turns.mjs sendOnce).
  const staged=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'taken-back.png'});
  const detached=await socket.must('image.detach',{session_id:live,path:staged.path});
  const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
  const back=await lastUser(backMarker);
- answer('15.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
+ answer('16.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
  await socket.close();
 }
 
@@ -177,8 +177,8 @@ await main(async()=>{
  // A stack kept up for another try (KEEP=1) already has the profile.
  const have=await must('list profiles',manage('/api/profiles'));
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
- // PROBE_ONLY=15 runs section 15 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
- if(process.env.PROBE_ONLY==='15') { await attachments(); return; }
+ // PROBE_ONLY=16 runs section 16 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
+ if(process.env.PROBE_ONLY==='16') { await attachments(); return; }
 
  // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
  say('--- 1. a turn, start to end');
@@ -730,6 +730,49 @@ await main(async()=>{
  const cleared=await manage('/api/files',{method:'DELETE',body:{path:placed.path.replace(/\/[^/]+$/,''),recursive:true}});
  answer('14.16','the uploaded folder removed (DELETE /api/files {path, recursive})',`${cleared.status}; the imported session stays: ${(await manage(`/api/sessions/${foreignImported.session_id}?profile=${PROFILE}`)).status===200}`);
  await importing.close();
+
+ // --- 15. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
+ // The fake model refuses every call 429 until LIMIT seconds after the message's first call, naming the reset in the body
+ // (`error.resets_at`). Two sessions: a rate-limited message that is the session's first, and one after a turn that
+ // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
+ // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
+ // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
+ say('--- 15. a rate limit\'s reset');
+ const limited=openSocket(); await limited.ready;
+ const alone=await create(limited); const later=await create(limited);
+ await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
+ const limitText=session=>`${mark()} ${session===alone?'alone':'after'}\nLIMIT 60\nREPLY after the reset`;
+ const texts=new Map([[alone.session_id,limitText(alone)],[later.session_id,limitText(later)]]);
+ const started=Date.now();
+ const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
+ const surface=afterEnd.complete.error_surface??{};
+ answer('15.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+  `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
+ const waits=limited.events.filter(event=>event.session_id===later.session_id&&event.type==='status.update').map(event=>String(event.payload?.text??''));
+ answer('15.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
+ const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
+ const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
+ answer('15.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ await sleep(Math.max(0,Math.max(surface.resets_at??0,aloneEnd.complete.error_surface?.resets_at??0)*1000-Date.now())+1500);
+ const resend=async(session,submitted,extra={})=>{
+  const before=limited.events.filter(event=>event.session_id===session.session_id&&event.type==='message.complete').length;
+  const got=await limited.call('prompt.submit',{session_id:session.session_id,text:texts.get(session.session_id),truncate_before_row_id:submitted.user_row_id,confirm_truncate:true,...extra});
+  if(got.error) return {error:got.error};
+  return {result:got.result,complete:await waitTurn(limited,session.session_id,before)};
+ };
+ const again=await resend(later,afterEnd.submitted);
+ const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ answer('15.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+  again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
+ const bare=await resend(alone,aloneEnd.submitted);
+ answer('15.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
+ const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
+ answer('15.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
+ answer('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ await limited.close();
  await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.

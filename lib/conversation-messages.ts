@@ -13,7 +13,7 @@ import { engineImagePath, pastedContent, referencePattern, referenceValue } from
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
-import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
+import { agentWords, isCutRow, isLimitRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
 import { rowReactions } from './message-reactions.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
@@ -71,7 +71,7 @@ const imageHint=/^\[Image attached at: (.+)\]$/;
 const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
-// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 15) keeps the person's row as it
+// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 16) keeps the person's row as it
 // was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
 // image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
 // staged (engineImagePath). Those lines are taken
@@ -242,7 +242,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
   else if(all[index]?.role!=='user') lastOf.set(turn,index);
   if(isStopRow(all[index])) stopRow.set(turn,index);
-  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
+  else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isLimitRow(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
  }
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;

@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 // only: gtmworks's own code reaches it through lib/engine/transport.mjs's engineSocket, never through this file.
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
-// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), and `DELAY` holds
-// the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
+// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 15 of the
+// probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
@@ -26,8 +27,10 @@ const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
 const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
-// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md).
+// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
+// model's rate limit ended (15.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+const rateLimited='HTTP 429: Rate limit reached for requests';
 // Read in code, not run by the probe (tui_gateway/session_auto_continue.py, session_history.py): the note a turn the
 // Engine's process death cut is sent again with, when a resume finds its crash marker fresh.
 const autoContinueNote=prompt=>`[System note: Your previous turn was interrupted mid-run — the app or its backend process stopped before the turn could finish. Some of the work may already be complete; check the current state before redoing anything, then finish the task. The interrupted request was:]\n\n${prompt}`;
@@ -44,7 +47,7 @@ const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${ar
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
-// The largest image image.attach_bytes takes (line 15.17).
+// The largest image image.attach_bytes takes (line 16.17).
 const attachImageMost=25*1024*1024;
 // The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
 // dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
@@ -128,7 +131,8 @@ function planOf(text) {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT')};
+ return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
+  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
 }
 
 /**
@@ -180,8 +184,10 @@ export function chatSocket(settings,engine) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
-  // 15.16): a page not here gives the probe's "no content extracted".
+  // 16.16): a page not here gives the probe's "no content extracted".
   pages:/** @type {Map<string,string>} */(new Map()),
+  // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
+  limits:/** @type {Map<string,number>} */(new Map()),
   // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
   // note (desktop.auto_continue, on by default, within 15 minutes, session_auto_continue.py). A test turns it off.
   autoContinue:true,
@@ -201,6 +207,11 @@ export function chatSocket(settings,engine) {
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
+  // waiting on, or drops the socket under it.
+  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // How many session.history reads were answered: a test knows a held read's answer is on its way.
+  historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
@@ -210,7 +221,7 @@ export function chatSocket(settings,engine) {
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
-  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -235,7 +246,9 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 15.3).
+ const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
+  ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
  const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
@@ -252,8 +265,8 @@ export function chatSocket(settings,engine) {
   return chat;
  };
 
- // The text a turn reads (line 15.8): each `@file:` line that names a file staged on this session as text, its words in
- // its place; a file of another kind is named as on disk (15.6), and an `@url:` line is left, as nothing loads here.
+ // The text a turn reads (line 16.8): each `@file:` line that names a file staged on this session as text, its words in
+ // its place; a file of another kind is named as on disk (16.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
   const link=/^@url:([`"']?)(.+)\1$/.exec(line);
   if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
@@ -348,6 +361,11 @@ export function chatSocket(settings,engine) {
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
   emit(chat,'message.start',{turn_id:hex(12)});
+  if(plan.limit) {
+   if(!state.limits.has(text)) state.limits.set(text,Math.ceil(at()+plan.limit));
+   const resetsAt=state.limits.get(text);
+   if(at()<resetsAt) return limitedTurn(chat,text,resetsAt);
+  }
   const thinks=lines=>{ for(const piece of lines.join('').match(/\S+\s*/g)??[]) emit(chat,'reasoning.delta',{text:piece}); };
   thinks(plan.think[0]);
   // The reasoning rides on the first assistant row the turn writes.
@@ -398,9 +416,28 @@ export function chatSocket(settings,engine) {
   if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
   else emit(chat,'session.info',infoOf(chat));
   const steer=chat.steers.shift();
-  if(steer!==undefined) { push(chat,{role:'user',content:steer}); return play(chat,steer); }
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer); }
   const next=chat.queue.shift();
-  if(next!==undefined) { push(chat,{role:'user',content:next.text}); return play(chat,next.read); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read); }
+ }
+
+ // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
+ // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
+ async function limitedTurn(chat,text,resetsAt) {
+  state.held.delete(chat.live);
+  const userRow=chat.userRow;
+  const surface={layer:'provider',code:'rate_limit',retryable:true,provider:'custom',model:chat.model,provider_label:'custom',resets_at:resetsAt};
+  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error:rateLimited,error_surface:surface}});
+  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
+  emit(chat,'message.complete',{text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,
+   usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
+   error:rateLimited,recoverable:true,error_surface:surface});
+  chat.running=false; chat.interrupted=false;
+  emit(chat,'session.info',infoOf(chat));
+  const steer=chat.steers.shift();
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer); }
+  const next=chat.queue.shift();
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read); }
  }
 
 
@@ -530,23 +567,37 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   // The images staged for the session go with this message, a queued one included (line 15.1): its row keeps them as
-   // `@image:` lines after the words (15.18), and the turn reads each staged file's words where its `@file:` line names
-   // it (15.8), as the Engine inlines a text file.
+   // The images staged for the session go with this message, a queued one included (line 16.1): its row keeps them as
+   // `@image:` lines after the words (16.18), and the turn reads each staged file's words where its `@file:` line names
+   // it (16.8), as the Engine inlines a text file.
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
    state.submitted.push({live:chat.live,text});
    const read=expand(chat,sent);
    if(chat.running) { chat.queue.push({text,read}); return ok({status:'queued'}),true; }
-   const userRowId=push(chat,{role:'user',content:text});
+   // A rewind (Desktop's regenerate and Retry, 15.4–15.6): the session is cut before the person's row named, which must
+   // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
+   // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
+   let survivors=null;
+   if(params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null) {
+    if(params.confirm_truncate!==true) return fail(4028,'truncation requires confirm_truncate=true'),true;
+    const rows=store(chat)?.messages??[];
+    const at=rows.findIndex(row=>row.role==='user'&&row.row_id===Number(params.truncate_before_row_id));
+    if(at<0) return fail(4018,'target user message is no longer in session history'),true;
+    const kept=rows.slice(0,at);
+    if(!kept.some(row=>row.role==='user')&&params.confirm_empty_truncate!==true) return fail(4028,'truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended'),true;
+    rows.splice(at);
+    survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
+   }
+   const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read); return true; }
-   ok({status:'streaming',user_row_id:userRowId});
+   ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
    void play(chat,read);
    return true;
   }
-  // A person's files (section 15): an image staged for the next message, under the profile's images/, up to 25 MB;
+  // A person's files (section 16): an image staged for the next message, under the profile's images/, up to 25 MB;
   // any other file written to the session's attachments/ and named by an `@file:` reference; a PDF's pages are not
-  // rendered by the pinned image (15.4).
+  // rendered by the pinned image (16.4).
   case 'image.attach_bytes': {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
@@ -639,9 +690,12 @@ export function chatSocket(settings,engine) {
    return ok(usageOf(chat)),true;
   }
   case 'session.history': {
+   const holding=state.beforeHistory; state.beforeHistory=null;
+   if(holding) await holding(ws);
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
-   return ok({count:messages.length,messages}),true;
+   ok({count:messages.length,messages}); state.historiesAnswered++;
+   return true;
   }
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   case 'commands.catalog': {
