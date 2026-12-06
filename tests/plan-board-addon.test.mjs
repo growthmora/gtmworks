@@ -465,7 +465,7 @@ test('a comment\'s mentions are read from its text each once, as a description w
  // The page reads a comment's mention as a description's (public/markdown.js).
  assert.deepEqual(globalThis.planBoardMarkdown.read(`Hi ${at(one)}`),[{kind:'paragraph',inline:[{kind:'text',text:'Hi '},{kind:'mention',person:one,name:'Sara'}]}]);
  assert.equal(longestComment,16384);
- const migration=readFileSync('addons/plan-board/migrations/0011_comments_watching.sql','utf8');
+ const migration=readFileSync('addons/plan-board/migrations/0012_comments_watching.sql','utf8');
  for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
  assert.ok(Object.isFrozen(reactions));
 });

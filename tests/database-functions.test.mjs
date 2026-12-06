@@ -75,6 +75,7 @@ test("an Add-on's calls are read by name from its SQL, and the Plan board's Gues
   // public.named_in_a_comment) is no call
   await db.query('select public.first_fn($1,$2) as link', [a, b]);
   await db.query(\`select x from public.some_view where public.second_fn(x)\`);
+  await db.query('insert into public.some_table(company_id,file) select $1,$2'); // a table's columns, no call
  `}]);
  assert.deepEqual([...calls.keys()].sort(), ['first_fn', 'second_fn']);
  assert.deepEqual(calls.get('first_fn'), ['addons/example/db.mjs:3']);
