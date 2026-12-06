@@ -32,6 +32,7 @@ async function change(method, said) {
   document.getElementById(link ? 'calendar-url' : 'make-calendar-link')?.focus();
 }
 function drawCalendar(body) {
+  if (!held.board?.features?.calendarSync) { body.append(el('p', { class: 'note', text: t('calendarSyncOff') })); return; }
   body.append(el('p', { class: 'note', text: t('calendarSaid') }));
   if (link === undefined) { body.append(el('p', { class: 'empty', text: '…' })); return; }
   if (!link) {
@@ -53,5 +54,6 @@ function drawCalendar(body) {
 morePanels.push({
   name: 'calendar', title: 'calendarLink', draw: drawCalendar, open: readLink,
   // Anyone signed in who reads the board has their own; a visitor has no calendar of it.
-  item: () => visiting ? null : el('button', { type: 'button', id: 'menu-calendar', text: t('calendarLink'), onclick: () => showPanel('calendar') }),
+  // Offered nowhere while the board has Calendar sync off (#1386).
+  item: () => visiting || !held.board?.features?.calendarSync ? null : el('button', { type: 'button', id: 'menu-calendar', text: t('calendarLink'), onclick: () => showPanel('calendar') }),
 });

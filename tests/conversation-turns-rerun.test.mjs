@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { openTurn, openTurns, rerunTurn, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { fake, connection, until, rows, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+// The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs).
+// Regenerate and edit (#1504): the Conversation run again from one of the person's messages, the session cut before its
+// row and the words sent as the next Turn, as Hermes Desktop does it on the pinned Engine (the probe's lines 19.x).
+
+onTheFakeEngine();
+
+// The Engine's row of each of the person's messages in the session, in order.
+const userRowIds=session=>fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.row_id);
+// The holder keeps the events of the last two Turns: each is waited for by its own name.
+const endOf=(conversation,turn)=>until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===turn),'the Turn to end');
+async function said(conversation,text) {
+ const sent=await sendTurn({conversation,text});
+ await endOf(conversation,sent.turn);
+ return sent;
+}
+async function rerun(conversation,row,text) {
+ const done=await rerunTurn({conversation,row,text});
+ assert.equal(done.state,'started');
+ if(done.state==='started') await endOf(conversation,done.turn);
+ return done;
+}
+
+test('Regenerate cuts the last reply and asks again: the session holds one reply to the message',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'first\nREPLY first answer');
+ await said(conversation,'second\nREPLY second answer');
+ const row=userRowIds(session).at(-1);
+ const again=await rerun(conversation,row,'second\nREPLY second answer again');
+ // The Engine wrote the message on a row of its own, which the page offers its actions by.
+ assert.ok(again.state==='started'&&again.row!==undefined&&again.row!==row);
+ assert.equal(userRowIds(session).at(-1),again.state==='started'?again.row:-1);
+ assert.deepEqual(rows(session),['user REPLY first answer','assistant first answer','user REPLY second answer again','assistant second answer again']);
+});
+
+test('an edit of an earlier message goes on from the new words: what came after it is gone from the session',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ for(const words of ['one','two','three']) await said(conversation,`${words}\nREPLY reply ${words}`);
+ await rerun(conversation,userRowIds(session)[1],'two, edited\nREPLY reply to the edit');
+ assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY reply to the edit','assistant reply to the edit']);
+ // The model was asked with the edited words and nothing that came after them.
+ assert.equal(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').some(row=>/three/.test(row.content)),false);
+});
+
+test('an edit of the first message cuts the session to nothing with the Engine\'s own consent, and goes on',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ await said(conversation,'two\nREPLY reply two');
+ await rerun(conversation,userRowIds(session)[0],'one, edited\nREPLY a new start');
+ assert.deepEqual(rows(session),['user REPLY a new start','assistant a new start']);
+});
+
+test('an edit while a Turn runs stops it first, waits for its end as the Engine requires, then sends the cut: the change is kept',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'before\nREPLY done before');
+ const slow=await sendTurn({conversation,text:'slow\nDELAY 1\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===slow.turn&&userRowIds(session).length===2,'the slow Turn to run');
+ await rerun(conversation,userRowIds(session)[1],'slow, edited\nREPLY after the stop');
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='end').map(event=>event.outcome),['stopped','done']);
+ assert.deepEqual(rows(session),['user REPLY done before','assistant done before','user REPLY after the stop','assistant after the stop']);
+});
+
+test('a row the session no longer holds is missing, and nothing is sent',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ await said(conversation,'two\nREPLY reply two');
+ const row=userRowIds(session)[1];
+ await rerun(conversation,row,'two\nREPLY again');
+ // Another tab pressed Regenerate on the same reply: its row is gone.
+ assert.equal((await rerunTurn({conversation,row,text:'two\nREPLY once more'})).state,'missing');
+ assert.equal(openTurn(conversation),null);
+ assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY again','assistant again']);
+});
+
+test('a row already gone stops nothing: the Turn another tab\'s rerun started runs on',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ const first=await rerunTurn({conversation,row,text:'one\nDELAY 1\nREPLY the first rerun'});
+ assert.equal(first.state,'started');
+ await until(()=>openTurn(conversation)===(first.state==='started'?first.turn:''),'the first rerun to run');
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY a stale rerun'})).state,'missing');
+ assert.equal(openTurn(conversation),first.state==='started'?first.turn:'','the first rerun was not stopped');
+ fake.settings.chat.release([...fake.settings.chat.live.entries()].find(([,chat])=>chat.stored===session)[0]);
+ if(first.state==='started') assert.equal((await endOf(conversation,first.turn)).outcome,'done');
+});
+
+test('Regenerate never cuts a message sent after it from another tab: the row is missing, and nothing is sent',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ await said(conversation,'two\nREPLY reply two');
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY again',latest:true})).state,'missing');
+ assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY reply two','assistant reply two']);
+});
+
+test('a Conversation this process has not opened is not open',async()=>{
+ assert.deepEqual(await rerunTurn({conversation:randomUUID(),row:1,text:'words'}),{state:'notOpen'});
+});

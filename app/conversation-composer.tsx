@@ -446,9 +446,11 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
  useEffect(()=>{
   if(busy||!insertLater.current.length) return;
   const words=insertLater.current.join('\n'); insertLater.current=[];
-  const next=text.trim()?`${text.trimEnd()}\n${words}`:words;
-  put(next,next.length);
- },[busy]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free, with its words then
+  // Added to the box's latest words (#1847), so an insert that landed after this render is kept too.
+  undo.record({text,caret:field.current?.selectionStart??text.length,references});
+  setText(now=>{ const next=now.trim()?`${now.trimEnd()}\n${words}`:words; caret.current=next.length; caretEnd.current=next.length; return next; });
+  focusing.current=true; setList(null); touched(); walk.current=notWalking;
+ },[busy]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free
  // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
  function dropReference(reference:Reference) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references});

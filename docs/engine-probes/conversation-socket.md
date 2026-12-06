@@ -43,8 +43,8 @@ same answers; the stack's header lines, which name its addresses, are left out o
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
 probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, lines
-15.1 and 15.3 to 15.6, and the 17.x lines it plays (#1502; not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+15.1 and 15.3 to 15.6, the 17.x lines it plays (#1502), and part 11's lines 19.1, 19.2 and 19.4 to 19.10 (#1504; not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play, nor 19.3, the export route's read of the cut rows; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -192,7 +192,7 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   either count.
 - `session.model` and `session.rewind` answer `-32601` "unknown method … not available on this Hermes backend". A
   session's model is `config.set {session_id, key: "model"}` (question 3). The pinned Engine's Desktop goes back in a
-  chat with `prompt.submit`'s `truncate_before_*` parameters and `session.branch`. Read in the contract, not run.
+  chat with `prompt.submit`'s `truncate_before_*` parameters and `session.branch`, run in part 11 (#1504).
 - Every method this probe called answered: `approval.pending`, `approval.respond`, `client.capabilities`,
   `command.dispatch` (#1490), `commands.catalog`, `complete.slash`, `config.set`, `prompt.submit`, `session.context_breakdown`, `session.create`,
   `session.events.since`, `session.history`, `session.interrupt`, `session.resume`, `session.steer`, `session.usage` and
@@ -941,7 +941,54 @@ drives it through the holder.
 - **`toolsets.list {session_id}`** answers `{toolsets: [{name, description, tool_count, enabled}]}` for a held session;
   "@" offers the ones on, without a toolset no Agent gets (`lib/agent-toolsets.mjs`).
 
-# 11. A Conversation linked in a message (#1505)
+# 11. Regenerate and edit (#1504)
+
+`sh docs/engine-probes/conversation-socket/rerun.sh` (about a minute) runs `conversation-socket/rerun.mjs` on a throwaway
+Engine of the pinned image with the fake model, this release's managed configuration and gtmworks's plugin, and drives
+three sessions as Hermes Desktop's chat regenerates and edits (`apps/desktop/src/app/session/hooks/use-prompt-actions/rewind.ts`,
+`runRewindSubmit`, read in the image). Run on 2026-12-06.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Regenerate | `prompt.submit {session_id, text: the last message's words, truncate_before_row_id: its row, confirm_truncate: true}` | `{status: "streaming", survivor_user_row_ids, user_row_id}`, a new row for the message; the turn answers again. The session holds `user, assistant, user, assistant`: one reply to the message, after a reload as before it (19.1 to 19.3). |
+| Edit | the same, with the new words and an earlier message's row | The session is cut before that row and goes on from the new words: what came after is gone from the session and from what the model is asked next (19.4, 19.5). |
+| A deep cut | an edit that drops later messages of the person's | Taken with or without `confirm_deep_truncate: true` (19.4, 19.6): the pinned Engine only warns (`DEEP_TRUNCATE_ENFORCED = False`, `tui_gateway/methods_prompt.py`); its next release refuses one without it, `4033`. Desktop asks the person first and sends it. |
+| No consent, or a row already cut | | `4029` "truncation parameters require confirm_truncate=true …"; `4018` "target user message is no longer in session history" (19.7). |
+| While a turn runs | the cut, with or without `queued: true` | `4009` "session busy" (19.8): a cut is never queued. After `session.interrupt` it stays busy until the stopped turn's `message.complete` (`status: interrupted`) comes, then it is taken (19.9, 19.10). Desktop interrupts first and sends again on "session busy". |
+
+**The pinned Engine keeps no earlier version to go back to.** The cut does not delete: it marks the dropped rows not
+active (`replace_messages(..., archive_dropped=True)`, "so a mis-aimed cut is recoverable"), and only the session's
+export route (`GET /api/sessions/<id>/export`) reads them back (19.3). No socket method or session route makes an
+archived row the session's again, and `session.rewind` is not there (9.1). Hermes Desktop's "‹ 2 of 2 ›" is its
+window's own memory (assistant-ui's branch picker over the messages it holds), gone when the chat is opened again; its
+"go back" to an earlier message sends that message's words again as a new cut. So the back and forward between versions
+the design draws (`design-reference-conversation/PROPOSALS.md`, item 16: "The Engine needs to keep every version and
+know which one is current") is not built: it is written on #1460 for Omar.
+
+```
+--- 19. regenerate and edit
+19.1 the person's rows carry row_id in session.history: true
+19.1 regenerate: prompt.submit {the last message's words, truncate_before_row_id: its row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id; status streaming; the new row is not the old: true; survivor_user_row_ids 1; the turn ends "second answer again"
+19.2 the session holds after it: user "first ask", assistant "first answer", user "second ask", assistant "second answer again"
+19.2 session.history holds after it: user, assistant, user, assistant
+19.3 the export route holds the cut rows, not active: 2 rows, roles assistant, user; the old reply's words among them: true
+19.3 the messages route and session.history leave them out: true and true
+19.3 a session resumed holds: user, assistant, user, assistant
+19.4 edit of the second of three messages, without confirm_deep_truncate: status streaming; survivor_user_row_ids 1; the turn ends "reply to the edit"
+19.5 the session holds after it: user "one", assistant "reply one", user "two, edited", assistant "reply to the edit"
+19.5 the model was asked with the person's messages: "one", "two, edited"
+19.6 the same with confirm_deep_truncate: true: status streaming; the turn ends "reply again"
+19.7 a cut at a row an earlier cut took: error 4018: target user message is no longer in session history
+19.7 a cut without confirm_truncate: error 4029: truncation parameters require confirm_truncate=true; an ordinary prompt.submit must not drop session history (update your Hermes client if a rewind was intended)
+19.8 a cut sent while a turn runs: error 4009: session busy; data 
+19.8 the same with queued: true: error 4009: session busy
+19.9 session.interrupt, then the cut at once: error 4009: session busy
+19.9 the stopped turn ends: status interrupted; under 5 s after the stop: true
+19.10 sent again once the stopped turn ended: status streaming; refused until the end
+19.10 the session holds after it: user "before", assistant "done before", user "slow, after the stop", assistant "after the stop"
+```
+
+# 12. A Conversation linked in a message (#1505)
 
 Hermes Desktop links a chat dropped on its composer as an `@session:<profile>/<stored id>` reference in the message's
 words (`apps/desktop/src/app/chat/session-drag.ts`, `composer/inline-refs.ts` `sessionInlineRef`). The Engine does not

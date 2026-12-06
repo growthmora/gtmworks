@@ -1,0 +1,12 @@
+{
+ "issue": 1386,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Custom Fields and board features on the Plan board",
+  "body": "A board's Admin turns Custom Fields, Voting, Card aging, Calendar sync and the Map on or off from Board features in its Menu, and with Custom Fields on the team adds text, number, date, checkbox and dropdown fields to its cards, shown on a card's front when chosen."
+ },
+ "ar": {
+  "title": "الحقول الخاصة ومميزات البورد في بورد الخطة",
+  "body": "أدمن البورد بيشغّل أو بيقفل الحقول الخاصة والتصويت وقِدم الشغل والمزامنة مع التقويم والخريطة من مميزات البورد في القايمة، ولما الحقول الخاصة تشتغل الفريق بيضيف على شغله حقول نص ورقم وتاريخ وعلامة صح وقايمة اختيارات، وتبان على وشّه لو اختاروا كده."
+ }
+}

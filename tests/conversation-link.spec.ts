@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #1505: a person drags one of their own Conversations from the list onto the box ("Drop to link this conversation"),
 // or links it from the row's ⋯ menu, and the message carries it as Hermes Desktop's `@session:<profile>/<id>` line; the
 // Agent reads it with session_search, another Agent's Conversation included (docs/engine-probes/conversation-socket.md
-// section 11). The fake Engine plays that read as the probe recorded it (tests/fake-hermes-socket/turns.mjs). No step
+// section 12). The fake Engine plays that read as the probe recorded it (tests/fake-hermes-socket/turns.mjs). No step
 // waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
