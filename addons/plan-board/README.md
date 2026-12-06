@@ -28,6 +28,9 @@ a line here.
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
+| Board templates and the gallery (the boards page lists them, `../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |
+| Board collections (the boards page's filter and list, `../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
+| A person's calendar link to a board, and the feed it opens | `calendar.mjs` | `calendar.mjs` | `calendar.js` |
 | A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
@@ -44,7 +47,8 @@ a line here.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
   `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
-  every area and sets each one's listeners going in order. `page/shared.js` holds the words, the API and `el`;
+  every area and sets each one's listeners going in order. An area with a panel of the board menu adds it to
+  `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
 Its words are in `messages/en.json` and `messages/ar.json`, both catalogues for every string; its look is `public/app.css`

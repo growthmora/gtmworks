@@ -13,6 +13,12 @@ import { held } from './state.js';
 // labels, archived items, copy, close, delete), and the closed banner.
 export const closed = boardPage.dataset.closed === 'true';
 const makesBoards = !visiting && companyRoleOf() !== 'viewer';
+/**
+ * The menu's panels of other areas (#1383): templates, collections and the calendar link each add one, as
+ * { name, title, item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
+ * their own beside the board's head (`heads`).
+ */
+export const morePanels = [], heads = [];
 function companyRoleOf() { return document.body.dataset.role; }
 Object.assign(held, { menuOpen: false, menuPanel: 'menu', menuSaid: '' });
 // The Labels panel (#1646): what its search holds, and the label being made or edited ({id, name, colour}, id null
@@ -127,6 +133,7 @@ export function drawHead() {
     el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') })) : null);
   // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
   // person's hands.
+  for (const drawn of heads) drawn();
   if (held.menuOpen && (['menu', 'about', 'settings', 'archived'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
 }
 
@@ -137,11 +144,13 @@ function openBoardMenu(panelName) {
   if (panelName === 'activity') readActivity();
   if (panelName === 'archived') readArchived();
   if (panelName === 'about' && !people) readPeople();
+  morePanels.find(one => one.name === panelName)?.open?.();
   drawBoardMenu();
-  drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button')?.focus();
+  // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
+  (drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
 function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
-const showPanel = name => { openBoardMenu(name); };
+export const showPanel = name => { openBoardMenu(name); };
 
 export function drawBoardMenu() {
   if (!held.menuOpen || !held.board) return;
@@ -151,13 +160,15 @@ export function drawBoardMenu() {
   const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
   const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
   if (held.menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
+  const more = morePanels.find(one => one.name === held.menuPanel);
+  if (more) titles[more.name] = more.title;
   const head = el('div', { class: 'panel-head' },
     held.menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`,
       onclick: () => { if (held.menuPanel === 'labels' && labelEditing) labelsList(); else showPanel('menu'); } }) : null,
     el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[held.menuPanel]).replace(/…$/, '') }),
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeBoardMenu }));
   const body = el('div', { class: 'panel-body' });
-  ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[held.menuPanel](body);
+  (more?.draw ?? { menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete }[held.menuPanel])(body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
   drawer.replaceChildren(head, body);
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
@@ -173,6 +184,7 @@ function drawMenuItems(body) {
     item('menu-labels', t('labels'), () => showPanel('labels')),
     item('menu-activity', t('activityTitle'), () => showPanel('activity')),
     item('menu-archived', t('archivedItems'), () => showPanel('archived')),
+    ...morePanels.map(one => one.item()),
     el('hr', { role: 'separator' }),
     check('menu-watch', t('watchBoard'), Boolean(held.board.you?.watching), () => toggleWatch()),
     check('menu-star', t('starBoard'), Boolean(held.board.you?.starred), () => toggleStar()),

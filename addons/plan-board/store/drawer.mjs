@@ -4,9 +4,10 @@ import { Refused } from '../refused.mjs';
 import { recordActivity } from './activity.mjs';
 import { origin } from './positions.mjs';
 import { cardColumns, cardOf, labelColumns, mirrored } from './rows.mjs';
+import { refuseErasingDrawer } from './access.mjs';
 
 // A person's Drawer (#1394, spec #1365 story 83; GLOSSARY.md: Drawer / الدرج): their own private place for Plan cards
-// that have no board yet. It is a board of one list that names its owner (migrations/0014_drawer_planner.sql), so its
+// that have no board yet. It is a board of one list that names its owner (migrations/0015_drawer_planner.sql), so its
 // cards are Plan cards like any other: opened at their own address, given dates, checklists and comments, and moved to a
 // board and a list by the move every Plan card has (store/cards.mjs changeCard). Its owner alone reads and changes it,
 // a Company Administrator included (store/access.mjs), and it is never listed among the Company's boards.
@@ -32,9 +33,7 @@ async function drawerOf(db,by) {
  const board=made?.id??(await db.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[by.company,by.person]))[0].id;
  // A Drawer made before an Administrator asked to delete the Company's Plan board data (#1367) is about to go: it takes
  // nothing more, as a board about to go takes no file (store/attachments.mjs).
- const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board]);
- if(erasing.length) throw new Refused(409,'erasing');
+ await refuseErasingDrawer(db,board);
  if(made) {
   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,board,by.person,firstLabels]);

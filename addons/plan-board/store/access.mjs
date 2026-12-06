@@ -1,4 +1,4 @@
-import { guest, hasDrawer, uuid } from '../contract.mjs';
+import { guest, hasDrawer, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { listColumns } from './rows.mjs';
 
@@ -21,12 +21,14 @@ export const readsBoardOf=board=>`(exists(select 1 from plan_board.boards b wher
  or (not exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of is not null)
  and (p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
  or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`;
+/** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
+export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
 /** Whether the person `p` reads the board $2. */
 export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */
 export const personReads=async(db,company,board,person)=>(await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[company,board,person])).length>0;
-/** @param {{id:string,name:string,made_at:Date,visibility:string,starred?:boolean,closed_at?:Date|null}} row @param {BoardRole|null} role the person's @returns {Board} */
-export const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role,starred:Boolean(row.starred),closed:Boolean(row.closed_at)});
+/** @param {{id:string,name:string,made_at:Date,visibility:string,starred?:boolean,closed_at?:Date|null,template?:boolean}} row @param {BoardRole|null} role the person's @returns {Board} */
+export const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role,starred:Boolean(row.starred),closed:Boolean(row.closed_at),template:Boolean(row.template)});
 
 // Who may do what on a board (#1370, spec #1365 "Board roles"). A board's members each have a role on it: an Observer
 // reads it, a Member also changes its lists and Plan cards, an Admin also changes its settings and its members. A
@@ -56,7 +58,7 @@ export const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':capped
 export const settingColumns=Object.freeze({commenting:'commenting',addingMembers:'adding_members',companyEditing:'company_editing',
  showComplete:'show_complete',covers:'covers',cardCounts:'card_counts',cardAging:'card_aging'});
 /** @typedef {{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,cardCounts:boolean,cardAging:string}} Settings */
-const boardColumns=`b.id,b.name,b.visibility,b.description,b.drawer_of as "drawerOf",b.closed_at as "closedAt",b.made_at as "madeAt",b.made_by as "madeBy",${Object.entries(settingColumns).map(([name,column])=>`b.${column} as "${name}"`).join(',')}`;
+const boardColumns=`b.id,b.name,b.visibility,b.description,b.template,b.drawer_of as "drawerOf",b.closed_at as "closedAt",b.made_at as "madeAt",b.made_by as "madeBy",${Object.entries(settingColumns).map(([name,column])=>`b.${column} as "${name}"`).join(',')}`;
 /** @param {Record<string,any>} row @returns {Settings} */
 const settingsOf=row=>/** @type {Settings} */(Object.fromEntries(Object.keys(settingColumns).map(name=>[name,row[name]])));
 /**
@@ -77,7 +79,7 @@ export const roleWith=(by,member,board)=>roleOn(by,member)??(board.companyEditin
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381). A
  * person's Drawer (`drawer`, #1394) is its owner's alone: they act on it as a Member while they may have one (hasDrawer: a
  * Company Viewer or a Guest, as they may become, reads theirs no more), and nobody else reads it, a Company Administrator included.
- * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,drawer:boolean}} Access
+ * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,drawer:boolean,template:boolean}} Access
  */
 /**
  * The person's access to a board of the Company, or the missing page when it is not the Company's. With `lock`, the
@@ -96,7 +98,7 @@ export async function accessOf(db,by,id,{lock=false}={}) {
  const role=drawer?(by.person&&board.drawerOf===by.person&&hasDrawer(by.role)?cappedRole(by.role,'member'):null):roleWith(by,member,board);
  // A Guest (#1371) reads the boards they are on alone.
  const reads=role!==null||(!drawer&&by.role!==guest&&(board.visibility==='public'||(board.visibility==='company'&&Boolean(by.person)&&by.role!=='visitor')));
- return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,
+ return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,template:board.template,
   description:board.description,madeAt:new Date(board.madeAt).toISOString(),madeBy:board.madeBy,settings:settingsOf(board),drawer};
 }
 /**
@@ -151,13 +153,26 @@ export const roleOf=(value,allowed=boardRoles)=>{
  */
 export async function guestLock(db,person) { await db.query("select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext($1))",[person]); }
 /**
- * The board, locked for a change of its lists or Plan cards, when the person is its Member or Admin. With `lists`, the
- * change is of its lists themselves: a Drawer's one list is not added to, moved or copied (#1394).
- * @param {Connection} db @param {Asker} by @param {string} id @param {{lists?:boolean}} [options]
+ * Refused (409 erasing) when the person's Drawer is one an Administrator's request to delete the Company's Plan board data
+ * (#1367) is about to take: made before the request, it takes nothing more, as a board about to go takes no file
+ * (store/attachments.mjs). @param {Connection} db @param {string} board a Drawer's id
  */
-export const lockedBoard=async(db,by,id,{lists=false}={})=>{
+export const refuseErasingDrawer=async(db,board)=>{
+ const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board]);
+ if(erasing.length) throw new Refused(409,'erasing');
+};
+/**
+ * The board, locked for a change of its lists or Plan cards, when the person is its Member or Admin. With `lists`, the
+ * change is of its lists themselves: a Drawer's one list is not added to, moved or copied (#1394). With `cards`, a Plan
+ * card is added, moved or copied to it: a Drawer about to be erased takes none (refuseErasingDrawer).
+ * @param {Connection} db @param {Asker} by @param {string} id @param {{lists?:boolean,cards?:boolean}} [options]
+ */
+export const lockedBoard=async(db,by,id,{lists=false,cards=false}={})=>{
  const access=await boardFor(db,by,id,'member');
  if(lists&&access.drawer) throw new Refused(400,'drawerList');
+ // A card added to a Drawer, whichever way its list was found (#1394, #1801).
+ if(cards&&access.drawer) await refuseErasingDrawer(db,access.id);
  return access.id;
 };
 /**
@@ -169,7 +184,7 @@ export const lockedBoard=async(db,by,id,{lists=false}={})=>{
 export const lockedList=async(db,by,id,onBoard,{cards=false}={})=>{
  const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
- await lockedBoard(db,by,found.board,{lists:!cards});
+ await lockedBoard(db,by,found.board,{lists:!cards,cards});
  // Read once the board is locked, so a change that waited for another starts from what that one left.
  const [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(id)]);
  // Moved to another board before the lock was taken: the lock held is not its board's, and the page reads it again.

@@ -20,6 +20,9 @@ import { eraseStore } from './store/erase.mjs';
 import { drawerStore } from './store/drawer.mjs';
 import { plannerStore } from './store/planner.mjs';
 import { splitStore } from './store/split.mjs';
+import { templatesStore } from './store/templates.mjs';
+import { collectionsStore } from './store/collections.mjs';
+import { calendarStore } from './store/calendar.mjs';
 
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -82,6 +85,9 @@ export function boardStore(url) {
   ...plannerStore(frame),
   ...splitStore(frame),
   ...eraseStore(frame),
+  ...templatesStore(frame),
+  ...collectionsStore(frame),
+  ...calendarStore(frame),
   end:()=>pool.end(),
  };
 }

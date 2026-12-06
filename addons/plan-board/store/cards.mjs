@@ -111,7 +111,7 @@ export const cardsStore=({inCompany})=>({
     if(!found) throw notFound();
     if(to!==found.board) {
      for(const one of [found.board,to].sort()) {
-      try { await lockedBoard(db,by,one); }
+      try { await lockedBoard(db,by,one,{cards:one===to}); }
       catch(error) { throw one===to&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
      }
      card=await lockedCard(db,by,cardId,{board:found.board});

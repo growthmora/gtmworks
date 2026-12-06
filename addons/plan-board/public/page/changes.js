@@ -279,6 +279,8 @@ function apply({ entry, spreadOut }) {
       held.board.settings = { ...held.board.settings, ...after };
       break;
     case 'board.closed': case 'board.reopened': location.reload(); return true;
+    // A board made a template or turned back (#1383): its banner and its menu follow.
+    case 'board.template': held.board.template = after.template; break;
     case 'board.deleted': gone(); return true;
     // Someone's own watch of the board is theirs.
     case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;

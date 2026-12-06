@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -243,7 +243,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`a Member adds to their Drawer, filters it, moves a card to a board from it, plans their day and keeps the split screen they left, in ${language==='en'?'English':'Arabic'} (#1394)`,async({browser})=>{
   query(`update public.people set language='${language}' where id='${reviewer}'`);
   query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
-  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  // Wide enough for the Drawer, the Planner and the board side by side at the widths the journey sets.
+  const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1800,height:900});
   const request=page.request;
   const reel=`Reel about the open day ${language}`, carousel=`Carousel of student work ${language}`;
   try {
@@ -342,12 +343,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.mouse.move(box.x+box.width/2+(language==='ar'?-64:64),box.y+box.height/2,{steps:4});
    await page.mouse.up();
    await expect(edge).toHaveAttribute('aria-valuenow','400');
-   // The board keeps room beside the panels: they give way on a narrow window, not it.
-   expect((await inner.locator('#board-panel').boundingBox())!.width).toBeGreaterThanOrEqual(280);
-   // The board closed, the last panel open staying open; with room, the Drawer is as wide as it was left.
+   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
+   // The board closed, the last panel open staying open.
    await bar.getByRole('button',{name:t.splitBoard}).click();
    await expect(inner.locator('#board-panel')).toBeHidden();
-   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
    await bar.getByRole('button',{name:t.drawer}).click();
    await expect(drawer).toBeHidden();
    await bar.getByRole('button',{name:t.planner}).click();
@@ -375,6 +374,22 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
  });
 }
 
+test('on a narrow window the Drawer and the Planner give way and the board keeps its room, their widths kept as left (#1394, #1801)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ query(`insert into plan_board.person_settings(company_id,person_id,layout) values('${company}','${reviewer}','{"open":["drawer","planner","board"],"widths":{"drawer":400,"planner":360}}')
+  on conflict (company_id,person_id) do update set layout=excluded.layout`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com',frame,{width:1000,height:800});
+ try {
+  const inner=inside(page);
+  await expect(inner.locator('#drawer-panel')).toBeVisible();
+  await expect(inner.locator('#planner-panel')).toBeVisible();
+  expect((await inner.locator('#board-panel').boundingBox())!.width).toBeGreaterThanOrEqual(280);
+  expect((await inner.locator('#drawer-panel').boundingBox())!.width).toBeLessThan(400);
+  // The width left is kept, not the one drawn: the edge still says 400.
+  await expect(edgeOf(inner,'drawer')).toHaveAttribute('aria-valuenow','400');
+ } finally { await context.close(); }
+});
+
 test('on a phone\'s width the split screen shows one panel at a time (#1394)',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  query(`update plan_board.person_settings set layout=null where person_id='${reviewer}'`);
@@ -397,5 +412,42 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
   await page.reload();
   await expect(inner.locator('#planner-panel')).toBeVisible();
   await expect(inner.locator('#board-panel')).toBeHidden();
+  // A layout left on a wider window with several panels open shows one of them; pressing it keeps it, alone.
+  query(`update plan_board.person_settings set layout='{"open":["drawer","board"],"widths":{"drawer":320,"planner":360}}' where person_id='${reviewer}'`);
+  await page.reload();
+  await expect(inner.locator('#board-panel')).toBeVisible();
+  await bar.getByRole('button',{name:en.splitBoard}).click();
+  await expect(inner.locator('#board-panel')).toBeVisible();
+  await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['board']}]);
  } finally { await context.close(); }
+});
+
+test('through the gate, a Drawer is in none of the Company\'s collections, and one about to be erased takes no card (#1394, #1801)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'omar@example.com');
+ const request=page.request;
+ // The eraser (store/erase.mjs) takes a request it can lock alone: held here, the request stays pending while the Drawer is
+ // asked to take a card, as when a person writes in the moment between an Administrator's erasure and the eraser's turn.
+ const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ let erasure='';
+ try {
+  const drawer=(await call(request,'GET','me/drawer')).body as Drawer;
+  const collection=(await call(request,'POST','collections',{name:'Launch'})).body as {id:string};
+  expect((await call(request,'PUT',`collections/${collection.id}/boards/${drawer.board}`)).status).toBe(400);
+  expect(laneRows(`select count(*)::int as n from plan_board.collection_boards where board_id='${drawer.board}'`)).toEqual([{n:0}]);
+  erasure=execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',
+   `insert into public.addon_erasures(company_id,addon,requested_at,erased_at) values ('${company}','plan-board',now(),now()) returning id`],{encoding:'utf8'}).trim().split('\n')[0];
+  holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
+  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
+  query(`update public.addon_erasures set erased_at=null,requested_at=now() where id=${erasure}`);
+  const added=await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Too late',at:'top'});
+  expect(added).toMatchObject({status:409,body:{error:'erasing'}});
+  expect((await call(request,'GET','me/drawer')).status).toBe(409);
+  expect(laneRows(`select count(*)::int as n from plan_board.cards where name='Too late'`)).toEqual([{n:0}]);
+ } finally {
+  if(erasure) query(`update public.addon_erasures set erased_at=now() where id=${erasure}`);
+  holding.stdin.end('rollback;\n');
+  holding.kill();
+  if(erasure) query(`delete from public.addon_erasures where id=${erasure}`);
+  await context.close();
+ }
 });

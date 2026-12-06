@@ -9,9 +9,11 @@ import { activityRoutes } from './routes/activity.mjs';
 import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
 import { boardMenuRoutes } from './routes/board-menu.mjs';
 import { boardName, boardsRoutes } from './routes/boards.mjs';
+import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarRoutes, calendarText } from './routes/calendar.mjs';
 import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.mjs';
 import { cardsRoutes } from './routes/cards.mjs';
 import { checklistsRoutes } from './routes/checklists.mjs';
+import { collectionsRoutes } from './routes/collections.mjs';
 import { commentsRoutes } from './routes/comments.mjs';
 import { descriptionFilesRoutes } from './routes/description-files.mjs';
 import { guestsRoutes } from './routes/guests.mjs';
@@ -23,6 +25,7 @@ import { stickersRoutes } from './routes/stickers.mjs';
 import { drawerRoutes } from './routes/drawer.mjs';
 import { plannerRoutes } from './routes/planner.mjs';
 import { splitRoutes } from './routes/split.mjs';
+import { templatesRoutes } from './routes/templates.mjs';
 import { ownStickers } from './stickers.mjs';
 
 
@@ -89,6 +92,9 @@ const routes=[
  ...drawerRoutes,
  ...plannerRoutes,
  ...splitRoutes,
+ ...templatesRoutes,
+ ...collectionsRoutes,
+ ...calendarRoutes,
 ];
 
 /**
@@ -122,7 +128,27 @@ export function planBoardServer({key,store,receiving}) {
   if(at.role===guest&&store.arrived) await store.arrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
-  if(reading&&path==='/') return send(homePage(at,await store.boards(by),false,await store.boards(by,{closed:true}),await settingsOf(at)));
+  // A person's calendar link to a board (#1383): the board's dated cards and items, for a calendar that asks with no
+  // sign-in, while its mark is the gate key's and the store still answers it.
+  const linked=reading&&calendarLinkOf(key,path);
+  if(linked&&store.calendarFeed) {
+   const feed=await store.calendarFeed(at.company,linked);
+   if(!feed) return missing(response);
+   return response.writeHead(200,{'Content-Type':'text/calendar; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+    'Content-Disposition':'inline; filename="plan-board.ics"'}).end(request.method==='HEAD'?undefined:calendarText(feed));
+  }
+  /**
+   * The Company's boards page: its boards (in one collection when one is chosen, #1383), its gallery of templates, its
+   * closed boards and its collections. @param {number} [status] @param {string} [said] what went wrong, in the person's words
+   */
+  const home=async(status=200,said='')=>{
+   const chosen=new URL(request.url??'/','http://plan-board').searchParams.get('collection')||null;
+   const all=await store.boards(by), collections=store.collections?await store.collections(by):[];
+   const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
+   const shown=collection?await store.boards(by,{collection:collection.id}):all;
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout:(await settingsOf(at)).layout}),status);
+  };
+  if(reading&&path==='/') return home();
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);
@@ -171,18 +197,37 @@ export function planBoardServer({key,store,receiving}) {
    catch(error) { if(error instanceof Refused&&error.status===404) return missing(response); throw error; }
    return seeOther(`guests?removed=${encodeURIComponent(named)}`);
   }
-  // A new board: made by its name, then opened at its own address. A Viewer makes none, nor does a Guest.
+  // A new board: made by its name, then opened at its own address; from a template of the gallery when one is chosen
+  // (#1383), with its cards unless they were left out. A Viewer makes none, nor does a Guest.
   if(request.method==='POST'&&path==='/boards') {
    if(!makesBoards(at.role)) return missing(response);
    const form=await formOf(request);
    const name=boardName(form?.get('name'));
-   if(!name) {
-    // Read before the answer starts, so a refusal is still the missing page.
-    const boards=await store.boards(by), closed=await store.boards(by,{closed:true}), settings=await settingsOf(at);
-    return response.writeHead(400,pageHeaders).end(homePage(at,boards,true,closed,settings));
+   const t=wordsOf(at.language);
+   if(!name) return home(400,t('boardNameNeeded'));
+   const template=form?.get('template');
+   if(template&&store.fromTemplate) {
+    try { return seeOther(`b/${(await store.fromTemplate(by,template,{name,visibility:form?.get('visibility')??undefined,cards:form?.get('cards')==='1'})).id}`); }
+    catch(error) { if(!(error instanceof Refused)||error.status>404) throw error; return home(400,t('templateGone')); }
    }
    const board=await store.make(by,name,form?.get('visibility')??undefined);
    return seeOther(`b/${board.id}`);
+  }
+  // The Company's collections (#1383), from its boards page: made, renamed and deleted by a Member who makes boards,
+  // back on the page, in the collection made or renamed.
+  const collected=request.method==='POST'&&/^\/collections(?:\/([^/]+)(\/delete)?)?$/.exec(path);
+  if(collected&&store.makeCollection&&store.renameCollection&&store.deleteCollection) {
+   if(!makesBoards(at.role)) return missing(response);
+   const form=await formOf(request);
+   try {
+    if(!collected[1]) return seeOther(`?collection=${(await store.makeCollection(by,{name:form?.get('name')})).id}`);
+    if(collected[2]) { await store.deleteCollection(by,collected[1]); return seeOther(''); }
+    return seeOther(`?collection=${(await store.renameCollection(by,collected[1],{name:form?.get('name')})).id}`);
+   } catch(error) {
+    if(!(error instanceof Refused)) throw error;
+    if(error.status===404) return missing(response);
+    return home(400,wordsOf(at.language)(error.reason==='nameTooLong'?'collectionNameTooLong':'collectionNameNeeded'));
+   }
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
@@ -229,6 +274,11 @@ export function planBoardServer({key,store,receiving}) {
     if(route===cardExport) {
      const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
      body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
+    }
+    // A calendar link (#1383) is answered as its path under the gate key, never as its row's id alone.
+    if(calendarLinkRoutes.has(route)) {
+     const {link}=/** @type {{link:string|null}} */(body);
+     body={link:link?calendarPath(key,link):null};
     }
     return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {

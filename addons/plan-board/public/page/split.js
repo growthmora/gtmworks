@@ -81,8 +81,9 @@ const save = () => {
 
 function toggle(panel) {
   const open = layout.open.includes(panel);
-  // On a phone's width a panel chosen is the one shown, alone, and kept so.
-  if (phone.matches && (!open || shownLast !== panel)) { layout.open = [panel]; shownLast = panel; lay(); save(); panelOf[panel].querySelector('input, button, a')?.focus(); return; }
+  // On a phone's width a panel chosen is the one shown, alone, and kept so: pressed while others are open with it in the
+  // layout (one left on a wider window), it is the one kept, never closed.
+  if (phone.matches && (!open || shownLast !== panel || layout.open.length > 1)) { layout.open = [panel]; shownLast = panel; lay(); save(); panelOf[panel].querySelector('input, button, a')?.focus(); return; }
   if (open && layout.open.length === 1) { say(t('splitLastPanel')); return; }
   if (open) layout.open = layout.open.filter(one => one !== panel);
   else layout.open = panels.filter(one => one === panel || layout.open.includes(one));

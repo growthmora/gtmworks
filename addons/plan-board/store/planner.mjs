@@ -8,7 +8,7 @@ import { dateOf, iso, nameOf } from './rows.mjs';
 // - Their dated Plan cards: the cards they are a member of, and their Drawer's, due in it, on the boards they read that
 //   are open. Their dated checklist items: the items given to them, and those given to nobody on their Drawer's cards, due in it.
 // - Focus time: blocks of their own time, each for one Plan card, one checklist item or under a title of its own, theirs
-//   alone (migrations/0014_drawer_planner.sql). A block names a card or an item only while its owner reads its board.
+//   alone (migrations/0015_drawer_planner.sql). A block names a card or an item only while its owner reads its board.
 // - Plan my day: a focus block laid for each card not complete and each item not ticked due that day that has none yet,
 //   in the order they are due, one after another from the time asked (the start of the working day, or now), each in the
 //   first free stretch, never over a block already there, and none past the day's end.

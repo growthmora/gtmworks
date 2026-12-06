@@ -2,7 +2,8 @@
    gtmworks's values only (tokens.css). */
 body.split-screen { padding-block-end: calc(var(--pb-space-lg) + 48px); }
 .split { display: flex; align-items: stretch; gap: 0; min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
-.split-main { flex: 1 1 auto; min-width: min(280px, 100%); }
+/* The board takes the room the panels leave: their widths give way only once it is down to its narrowest. */
+.split-main { flex: 1 1 0; min-width: min(280px, 100%); }
 /* The board ends above the bar, so its foot is never under it. */
 body.split-screen .board { min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
 .split-main[hidden], .split-panel[hidden], .split-edge[hidden] { display: none; }
