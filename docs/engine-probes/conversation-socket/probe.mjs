@@ -525,14 +525,55 @@ await main(async()=>{
  const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
  answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
  await reopen.close();
+ // --- 12. The wake word (#1506) -----------------------------------------------------------------------------------------
+ // The socket's wake methods (tui_gateway/methods_voice.py wake.*, tools/wake_word.py), called as Hermes Desktop's renderer
+ // calls them for a remote Engine (apps/desktop/src/store/wake-word.ts, src/lib/wake-client-capture.ts): surface "gui",
+ // client capture, so the page's microphone is fed to the Engine's detector with wake.feed. The stack has no route out.
+ say('--- 12. wake word');
+ let wakeSocket=openSocket(); await wakeSocket.ready;
+ const wakeAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const wakeStatus=async(params={})=>{
+  const got=await wakeSocket.call('wake.status',{surface:'gui',client_capture:true,...params});
+  if(got.error) return wakeAnswer(got);
+  const {available,enabled,listening,capture,phrase,provider,hint,frame_length:frame,sample_rate:rate}=got.result;
+  return `available ${available}, enabled ${enabled}, listening ${listening}, capture ${capture}, phrase "${phrase}", provider ${provider}, frames ${frame} at ${rate} Hz, hint "${short(hint)}"`;
+ };
+ answer('12.1','wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it',await wakeStatus());
+ answer('12.2','wake.start {surface: gui, client_capture: true, persist: true}',wakeAnswer(await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true})));
+ // A speech-to-text provider on the Agent's own profile, as gtmworks sets the Company's (lib/company-speech.mjs).
+ await must('give the profile speech-to-text',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the profile an OpenAI voice key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.3','wake.status with {profile} named, the Agent\'s profile holding speech-to-text',await wakeStatus({profile:PROFILE}));
+ answer('12.4','wake.feed with no listener armed',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+ answer('12.5','wake.stop with no listener armed',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+ // The same on the launch profile: its own speech-to-text, then the gesture again. Its detector installs at first use.
+ await must('give the launch profile speech-to-text',manage('/api/config',{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the launch profile an OpenAI voice key',manage('/api/env',{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.6','wake.status once the launch profile holds speech-to-text, the Engine still running',await wakeStatus());
+ // The launch profile's key reaches the Engine's own process at its next start.
+ await wakeSocket.close(); await restartEngine();
+ wakeSocket=openSocket(); await wakeSocket.ready;
+ answer('12.7','wake.status after the Engine restarted',await wakeStatus());
+ const armed=await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true},240000);
+ answer('12.8','wake.start {persist: true} again, no route out for its first-use install',wakeAnswer(armed).replace(/(uv sync exited \d+).*$/,'$1'));
+ const launchWake=(await must('read the launch profile config',manage('/api/config'))).wake_word??{};
+ answer('12.9','the launch profile\'s wake_word.enabled after the gesture',JSON.stringify(launchWake.enabled));
+ if(armed.result?.started) {
+  const other=openSocket(); await other.ready;
+  answer('12.10','wake.start from a second socket while the first listens',wakeAnswer(await other.call('wake.start',{surface:'gui',client_capture:true})));
+  answer('12.11','wake.feed of 80 ms of silence from the owner',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+  answer('12.12','wake.stop from the owner',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+  await other.close();
+ }
+ await wakeSocket.close();
 
- // --- 12. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
+ // --- 13. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
  // The fake model refuses every call 429 until LIMIT seconds after the message's first call, naming the reset in the body
  // (`error.resets_at`). Two sessions: a rate-limited message that is the session's first, and one after a turn that
  // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
  // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
  // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
- say('--- 12. a rate limit\'s reset');
+ say('--- 13. a rate limit\'s reset');
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
  await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
@@ -541,14 +582,14 @@ await main(async()=>{
  const started=Date.now();
  const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
  const surface=afterEnd.complete.error_surface??{};
- answer('12.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+ answer('13.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
   `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
  const waits=limited.events.filter(event=>event.session_id===later.session_id&&event.type==='status.update').map(event=>String(event.payload?.text??''));
- answer('12.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
+ answer('13.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
  const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
  const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
- answer('12.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ answer('13.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
  await sleep(Math.max(0,Math.max(surface.resets_at??0,aloneEnd.complete.error_surface?.resets_at??0)*1000-Date.now())+1500);
  const resend=async(session,submitted,extra={})=>{
   const before=limited.events.filter(event=>event.session_id===session.session_id&&event.type==='message.complete').length;
@@ -558,15 +599,15 @@ await main(async()=>{
  };
  const again=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('12.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+ answer('13.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
   again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
- answer('12.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ answer('13.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
  const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('12.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ answer('13.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
- answer('12.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ answer('13.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });
 // A socket the Engine still holds open would keep the probe running.

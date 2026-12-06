@@ -249,7 +249,7 @@ test('a Turn a rate limit ends shows the retry at its reset counting down, also 
  // An earlier exchange first: the retry cuts the session before its message's row, and that row is no longer drawn.
  await send(page,'REPLY before the limit');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/before the limit/,{timeout:20000});
- // The fake model refuses the words 429 until 12 s from their first call, as the probe's line 12.1 says the Engine ends it.
+ // The fake model refuses the words 429 until 12 s from their first call, as the probe's line 13.1 says the Engine ends it.
  await send(page,'LIMIT 12\nREPLY after the reset');
  const retry=page.locator('[data-outcome="retry-at"]');
  await expect(retry).toContainText('Ads hit the rate limit of its model’s provider. Retrying at',{timeout:20000});
@@ -284,7 +284,7 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  await expect(limited.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(retry).toHaveCount(0);
  expect(liveOf(stored).running).toBe(false);
- // The session keeps the message and the Engine's failed_turn row, and no second try of it (the probe's line 12.3).
+ // The session keeps the message and the Engine's failed_turn row, and no second try of it (the probe's line 13.3).
  const held=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages.filter(row=>['user','assistant'].includes(row.role));
  expect(held.map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`)).toEqual(['user','assistant(failed_turn)']);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
@@ -313,6 +313,59 @@ test('Stop with a message queued behind the Turn ends both: the Agent is not lef
  await expect(dropped).not.toHaveClass(/is-queued/,{timeout:10000});
  await expect.poll(()=>liveOf(stored).running).toBe(false);
  expect(fake.settings.sessions.get(stored)!.messages.some((row:{content?:unknown})=>row.content==='never run')).toBe(false);
+});
+
+// #1486: the Engine restarts mid-Turn. Its live session goes with its process; the Turn it ran did not finish, and the
+// Conversation says why, keeps the person's message and the Step the Turn made, and the next message runs. With the
+// Engine's own auto-continue off, nothing runs it again.
+test('the Engine restarts mid-Turn: the Conversation says the reply was cut off by the restart, keeps the message, and the next one gets a reply',async({page})=>{
+ test.setTimeout(120000);
+ fake.settings.chat.autoContinue=false;
+ try {
+  const conversation=fresh();
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'CALL skills_list {}\nCALL web_search {"query":"courses"}\nREPLY never');
+  const live=page.locator('li[data-live]');
+  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+  const stored=storedOf(conversation);
+  await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:20000}).toBe(1);
+  fake.settings.chat.restart();
+  await expect(page.locator('[data-outcome="cut"]')).toHaveText(/Cut off\. Ads was cut off when the Engine restarted/,{timeout:30000});
+  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
+  await expect(live).toHaveCount(0);
+  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never'})).toHaveCount(1);
+  await send(page,'REPLY Back after the restart.');
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Back after the restart\./,{timeout:20000});
+  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ } finally { fake.settings.chat.autoContinue=true; }
+});
+
+// The pinned Engine runs a turn its restart cut again on its own when the session is resumed soon after (read in its
+// code: desktop.auto_continue). gtmworks resumes it as Hermes Desktop does, and follows that as the Agent's next Turn:
+// the Engine's note it is sent with is not drawn as the person's message.
+test('the Engine restarts mid-Turn and runs it again on its own: the Agent is shown working on it, and its reply lands under the one message',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,working);
+ await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+ const stored=storedOf(conversation);
+ await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:20000}).toBe(1);
+ fake.settings.chat.restart();
+ // The Engine's run again asks its approval again, on the new live session.
+ await expect.poll(()=>liveOf(stored)?.pending.size,{timeout:30000}).toBe(1);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ allow(stored);
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/The plan is ready\./,{timeout:20000});
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/The plan is ready\./,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // What the cut turn did and the Engine's run of it again are one reply, under the one message: no cut turn before it.
+ await expect(page.locator('.msg[data-author=agent]')).toHaveCount(1);
+ await expect(page.getByText('System note')).toHaveCount(0);
 });
 
 test('archiving a Conversation while its Turn runs names that work in the one confirmation, and stops the Turn',async({page})=>{

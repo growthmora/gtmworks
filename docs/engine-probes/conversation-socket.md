@@ -43,8 +43,8 @@ same answers; the stack's header lines, which name its addresses, are left out o
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
 probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and lines
-12.1 and 12.3 to 12.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 12.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+13.1 and 13.3 to 13.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 13.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -249,7 +249,41 @@ So the Engine keeps where a branch parts: its row names the parent, and its last
 same `message_uid`. gtmworks stores neither (ADR 0033): its row for the new Conversation names only its person, its
 Agent and its session.
 
-## 12. A rate limit's reset (#1493)
+## 12. The wake word (#1506)
+
+Run on 2026-12-06 on the same pinned image, as section 12 of the run, with the socket's wake methods
+(`tui_gateway/methods_voice.py` `wake.*`, `tools/wake_word.py`) called as Hermes Desktop's renderer calls them for a
+remote Engine (`apps/desktop/src/store/wake-word.ts`, `src/lib/wake-client-capture.ts`): surface `gui`, client capture.
+
+**How Desktop detects the wake word.** Not in the renderer. The Engine runs the detector (openWakeWord with the bundled
+`hey_hermes` model). An Engine with no microphone arms it with client capture: the Desktop opens the microphone
+(`getUserMedia`), brings it down to 16 kHz mono, cuts it into 80 ms frames of 16-bit PCM and sends them with
+`wake.feed`. When the detector hears the phrase it pauses and sends `wake.detected` on the connection that armed it; the
+Desktop then starts its voice conversation and, once it ends, calls `wake.resume`. Everything the renderer does runs in
+a browser, so a page can hold it as Desktop holds it.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `wake.status {surface: "gui", client_capture: true}` | `{available, enabled, listening, capture: "client", phrase: "hey hermes", provider: "openwakeword", frame_length: 1280, sample_rate: 16000, hint}`. On the launch profile as an install makes it, `available` is false: "Wake word needs speech-to-text configured". |
+| Arm | `wake.start {surface: "gui", client_capture: true, persist: true}` | Refused `{started: false, reason: "unavailable", hint}` while `available` is false. |
+| A profile named | `wake.status {profile}`, the Agent's profile holding speech-to-text | The same: the wake methods are not profile-scoped (no `_profile_scoped`), so they read the Engine's launch profile only. |
+| Not armed | `wake.feed`, `wake.stop` | `{fed: false, reason: "not_owner"}`, `{stopped: false, reason: "not_owner"}`. |
+| The launch profile | `stt` and its key set on the launch profile | Still `available: false` until the Engine restarts; after it, `available: true`. |
+| Arm again | `wake.start {persist: true}` | Error `5026`: the detector is installed at first use (`uv sync`), and the probe's stack has no route out. `wake_word.enabled` is now `true` on the launch profile: the gesture writes it, and without it every arm is refused `disabled`. |
+
+Read in the code, not run here (the detector could not install): the listener is one per Engine. The first connection
+to arm it owns it until `wake.stop`, its own close or a failed stream; any other connection's `wake.start` answers
+`{started: false, reason: "owned"}`. `wake.feed` takes base64 PCM of at most 64000 bytes (two seconds), 16 kHz only.
+
+**What gtmworks takes from this.** The ear is built on the Engine's own listener (`lib/engine/wake.mjs`,
+`lib/wake-stream.mjs`): gtmworks's web server holds one connection per listening page and feeds it what that page's
+microphone hears, and nothing is detected or kept by gtmworks. The phrase is the Engine's label for what its detector hears
+(`wake_phrase`: "purely cosmetic"); its bundled "hey hermes" names the Engine, which no page shows (#286), so the ear
+says "the wake word" then, and shows a phrase only when it does not name the Engine. What the Engine lacks for a team is written on #1506 for
+Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
+one person of a Company listens at a time.
+
+## 13. A rate limit's reset (#1493)
 
 Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
 the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
@@ -283,6 +317,15 @@ message, a manual Retry or a running turn makes it no longer the last.
   gone may instead keep the request in `session.events.since`'s `open_requests` until a socket attaches or the
   approval's time limit ends. Either way, the tool does not run without a person's answer.
 - **Marking a socket session as an Administrator's.** It is the stored id (section 4). Not run.
+- **After a restart (#1486), read in the pinned Engine's code, not run by the probe.** `gateway.ready` names the process's
+  `replay_epoch` (`tui_gateway/entry.py`, `event_replay.py`): a new one after the Engine restarts, when every live session
+  and its numbering is gone. `session.active_list` lists the process's live sessions, each with its stored id
+  (`session_key`) and `status` `working`, `waiting`, `starting` or `idle` (`session_registry.py`). A request whose session
+  has no client attached waits in `open_requests` for the client's return (`session_transports.py`), and one the Engine
+  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`). A cold
+  `session.resume` of a session whose turn the process's death cut runs that turn again, with a note naming it, when
+  the cut is fresh (`desktop.auto_continue`, on, 15 minutes; `session_auto_continue.py`), and answers `auto_continue`.
+  The fake Engine speaks these as read (`tests/fake-hermes-socket.mjs`); a probe run at the next pin bump should record them.
 
 # 3. The answer for Omar
 
@@ -367,7 +410,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 12 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
+behind. Section 13 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
 and the shape of each answer.
 
 ```
@@ -483,14 +526,24 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 11.8 a turn in the branch: "only in the branch"; the parent's rows are as before: true
 11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
 11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
---- 12. a rate limit's reset
-12.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-12.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
-12.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
-12.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
-12.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
-12.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
-12.6 the same row cut a second time: error 4018: target user message is no longer in session history
+--- 12. wake word
+12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":false,"reason":"unavailable","hint":"Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs.","capture":"client"}
+12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.4 wake.feed with no listener armed: {"fed":false,"reason":"not_owner"}
+12.5 wake.stop with no listener armed: {"stopped":false,"reason":"not_owner","disabled_persisted":false}
+12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
+12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
+12.9 the launch profile's wake_word.enabled after the gesture: true
+--- 13. a rate limit's reset
+13.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+13.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+13.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+13.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+13.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+13.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+13.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)
