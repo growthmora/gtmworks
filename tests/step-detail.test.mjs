@@ -83,3 +83,11 @@ test('a long answer is read once along it: 64,000 letters in one line take well 
  }
  assert.equal(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'see postgresql://user:pa55word@db:5432/app'},ended:true,failed:false}).fields.length,1,'a sign-in in an address is still left out');
 });
+
+test('a secret the cut splits is left out, not kept as its harmless-looking start',()=>{
+ const secret='postgresql://user:pa55word@database/app';
+ const pad='x'.repeat(partSize-1-secret.indexOf('@'));
+ const detail=stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:`ok\n${pad}${secret}`},ended:true,failed:false});
+ assert.ok(!JSON.stringify(detail).includes('pa55word'));
+ assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'ok'});
+});
