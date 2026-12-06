@@ -733,7 +733,7 @@ test('a Skill run gives the message its Turn sends, a built-in its words, and th
 });
 
 // #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md
-// section 15).
+// section 16).
 test('a /btw is answered beside a running Turn, which it neither stops nor adds to, and a /bg runs in a session of its own',async()=>{
  const conversation=randomUUID();
  assert.deepEqual(await runSide({conversation,kind:'btw',text:'What did you reply first?'}),{state:'notOpen'});

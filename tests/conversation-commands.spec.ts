@@ -148,7 +148,7 @@ test('an Administrator runs a command: its words are one quiet line of the threa
 
 // #1502: Hermes's own commands of spec #1460 run from the box for the Role the commands file gives them, and each shows
 // its result in the Conversation, as the fake Engine answers them from the probe's lines
-// (docs/engine-probes/conversation-socket.md, section 15).
+// (docs/engine-probes/conversation-socket.md, section 16).
 const manager='20000000-0000-0000-0000-000000000002';
 const run=async(page:Page,typed:string)=>{ await box(page).fill(typed); await box(page).press('Escape'); await box(page).press('Enter'); };
 const noteOf=(page:Page,name:string)=>page.locator(`li.turn--note[data-command="${name}"]`);
