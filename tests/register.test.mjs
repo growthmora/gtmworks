@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, addonTables, addonMigrationTables, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
+import { ADR, PAGE, REGISTER, adrExceptionLoops, readRegister, registerCounts, registerAgentKeys, registerFaults, registerPage, repeatedKeys, addonTables, addonMigrationReasons, addonMigrationTables, snapshotAgentKeys, snapshotColumns, snapshotTables, workerLoops } from '../scripts/register.mjs';
 import { storedChoiceNames, storedChoiceTables, switchedOffColumns, switchedOffTables } from './switched-off.mjs';
 
 // #1033 (spec #1032, ADR 0036 item 3): every table of the schema snapshot and every loop the worker starts is on one
@@ -199,11 +199,19 @@ test('the register\'s page names what removing an Agent reaches in switched-off 
  assert.match(page, /leaves with its table in that table's removal spec/);
 });
 
-test('an Add-on\'s tables, made by its own migrations, are on the register under it (#1367)', () => {
- assert.ok(tree().addons.get('plan-board')?.includes('boards'), 'the Plan board\'s migrations are read');
+test('an Add-on\'s tables, made by its own migrations, each have their reason there as the table\'s comment (#1367, #1821)', () => {
+ const planBoard = tree().addons.get('plan-board');
+ assert.ok(planBoard?.tables.includes('boards') && planBoard.tables.includes('migrations'), 'the Plan board\'s migrations and runner are read');
+ assert.match(planBoard?.reasons.get('focus_blocks') ?? '', /focus time/);
  assert.deepEqual(addonMigrationTables('create table if not exists plan_board.cards (id int);\nCREATE TABLE plan_board.lists(\n'), ['cards', 'lists']);
+ assert.deepEqual(addonMigrationReasons("comment on table plan_board.cards is 'A card''s row.';\nCOMMENT ON TABLE plan_board.lists IS 'Lists.' ;"), [['cards', 'A card\'s row.'], ['lists', 'Lists.']]);
  const faults = extra => registerFaults({ ...tree(), ...extra });
- assert.deepEqual(faults({ addons: new Map([...tree().addons, ['plan-board', [...tree().addons.get('plan-board'), 'stickers']]]) }), ['plan-board\'s migrations make stickers, which the register lacks under the Add-on']);
- const copy = structuredClone(readRegister()); copy.addons['plan-board'].tables.gone = { why: 'Gone.' };
- assert.deepEqual(faults({ register: copy }), ['gone is on the register under plan-board, whose migrations do not make it']);
+ const withTable = (/** @type {string} */ name, /** @type {string|undefined} */ why) => new Map([...tree().addons, ['plan-board', {
+  tables: [...planBoard.tables, name], reasons: new Map([...planBoard.reasons, ...(why === undefined ? [] : [[name, why]])]) }]]);
+ assert.deepEqual(faults({ addons: withTable('stickers') }), ['plan-board\'s migrations make stickers and give it no reason (comment on table)']);
+ assert.deepEqual(faults({ addons: withTable('stickers', ' ') }), ['plan-board\'s migrations make stickers and give it no reason (comment on table)']);
+ assert.deepEqual(faults({ addons: withTable('stickers', 'Stickers.') }), []);
+ assert.deepEqual(faults({ addons: new Map([['plan-board', { ...planBoard, reasons: new Map([...planBoard.reasons, ['gone', 'Gone.']]) }]]) }), ['plan-board\'s migrations give gone a reason and make no such table']);
+ // The shared register lists none of them, so a feature that makes a table edits no shared file.
+ assert.deepEqual(faults({ register: { ...readRegister(), addons: {} } }), ['the register lists Add-on tables, whose reasons are their comments in the Add-on\'s migrations']);
 });

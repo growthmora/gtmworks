@@ -4,6 +4,8 @@
     "scripts/**/*.{mjs,ts}",
     "tests/**/*.{mjs,ts,tsx}",
     "addons/*/server.mjs",
+    "addons/*/routes/*.mjs",
+    "addons/*/store/*.mjs",
     "playwright.install.config.ts"
   ],
   "project": [

@@ -6,7 +6,7 @@ Where gtmworks is going, one line per feature, grouped by area. The short list i
 - 🟡 in progress: being built, partly built, or merged and waiting for its release
 - ⚪ planned: decided or an idea, nothing built yet
 
-Evidence in brackets: `#n` is an issue or pull request here, `ADR n` is in `docs/adr/`, and `decision n` or `rs 0082` is one of the owner's decision records, kept outside this repo. A pull request that builds a line marks it here in the same pull request (`AGENTS.md`).
+Evidence in brackets: `#n` is an issue or pull request here, `ADR n` is in `docs/adr/`, and `decision n` or `rs 0082` is one of the owner's decision records, kept outside this repo. A pull request that builds a line names it in its body, and Hermes's docs-only pass marks it here after the merge (`docs/agents/pull-requests.md`, #1821).
 ## Next
 
 The order Omar set on 2026-11-21 (rs 0082, rounds 3 and 4):

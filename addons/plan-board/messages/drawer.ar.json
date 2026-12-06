@@ -1,0 +1,18 @@
+{
+  "drawerTitle": "الدرج بتاعك",
+  "drawerSaid": "الدرج بتاعك محدش بيشوفه غيرك. حط فيه الكارت قبل ما يبقى له بورد، وبعدين انقله لبورد.",
+  "drawerAdd": "ضيف كارت للدرج",
+  "drawerAddButton": "ضيف",
+  "drawerFilter": "فلتر الدرج",
+  "drawerEmpty": "مفيش حاجة في الدرج.",
+  "drawerNoMatch": "مفيش كارت في الدرج زي ما فلترت.",
+  "drawerShown": "{0} من {1} كارت",
+  "drawerMove": "انقل لبورد",
+  "drawerMoveNamed": "انقل «{0}» لبورد",
+  "drawerMoveBoard": "البورد",
+  "drawerMoveTop": "أول القايمة",
+  "drawerMoveBottom": "آخر القايمة",
+  "drawerMoved": "نقلنا «{0}» لـ{1}.",
+  "drawerNoBoards": "مفيش بورد خطة تقدر تغيّر فيه لسه.",
+  "drawerNoLists": "البورد ده مفيهوش قايمة لسه."
+}

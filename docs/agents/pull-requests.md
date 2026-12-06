@@ -13,8 +13,12 @@ What's new (#442).
 
 ## A change that builds a line of `ROADMAP.md`
 
-Mark the line ✅ in the same pull request, and its line in the README's Roadmap list if it has one. A feature found on
-the way goes in as ⚪.
+The pull request does not edit `ROADMAP.md` or the README's Roadmap list (#1821): every feature's mark in that one file
+put the other open pull requests in conflict, and each merge of `main` to clear it cost a full CI run. Write in its body,
+under `## Roadmap`, the line it builds and what changes there: ⚪ or 🟡 to ✅, the words the line gains, the issues to add
+to its evidence, and a feature found on the way as a new ⚪ line. The roadmap is marked after the merge, by Hermes's
+docs-only pass, which reads the `## Roadmap` sections of the pull requests merged since its last pass and writes them in
+`ROADMAP.md` and the README's Roadmap list, several at once, in a pull request of its own.
 
 ## GitHub refuses to arm auto-merge
 
