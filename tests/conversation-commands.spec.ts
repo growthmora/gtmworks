@@ -234,9 +234,16 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
  await expect(notes.last()).toContainText('description: Write the weekly recap',{timeout:20000});
  await run(page,'/skills approve 9f8e7d6c');
  await expect(notes.last()).toContainText('Approved 1 skills write(s).',{timeout:20000});
+ // A second held write rejected is gone, and the Agent never has it.
+ fake.settings.chat.pendingSkills.set('1a2b3c4d',{profile,name:'stale-recap',content,summary:"create 'stale-recap' — Write the weekly recap"});
+ await run(page,'/skills reject 1a2b3c4d');
+ await expect(notes.last()).toContainText("Rejected pending skills write '1a2b3c4d'.",{timeout:20000});
+ expect(fake.settings.chat.pendingSkills.has('1a2b3c4d')).toBe(false);
  // The Agent has the Skill: "/" lists it.
  await box(page).fill('/weekly');
  await expect(list(page).getByRole('option',{name:/\/weekly-recap/})).toBeVisible({timeout:20000});
+ await box(page).fill('/stale');
+ await expect(list(page).getByRole('option',{name:/\/stale-recap/})).toHaveCount(0);
  await box(page).fill('');
  await run(page,'/memory pending');
  await expect(noteOf(page,'/memory')).toContainText('No pending memory writes.',{timeout:20000});
