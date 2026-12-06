@@ -21,6 +21,12 @@ const acts=Object.freeze(['move','copy','label','complete','archive']);
 // What a copy of a selected card keeps: all of it, as a card copied alone keeps by default.
 const everything=Object.freeze(['labels','members','dates','checklists']);
 
+/** The other board of a move or copy, locked; one the person cannot change or does not read is refused as invalid. */
+const lockedAway=async(/** @type {Connection} */ db,/** @type {Asker} */ by,/** @type {string} */ to)=>{
+ try { await lockedBoard(db,by,to); }
+ catch(error) { throw error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
+};
+
 /** @param {StoreFrame} frame */
 export const bulkStore=({inCompany})=>({
   /**
@@ -37,6 +43,10 @@ export const bulkStore=({inCompany})=>({
    * @param {{cards?:unknown,act?:unknown,board?:unknown,list?:unknown,positions?:unknown,label?:unknown,on?:unknown,complete?:unknown}} body
    */
   bulkCards:(by,boardId,body)=>inCompany(by,async db=>{
+   // To another board, both are locked in their ids' order, as a card's own move locks them (cards.mjs), so a selection
+   // and a single card moved between the same two boards never wait on each other.
+   const across=(body.act==='move'||body.act==='copy')&&typeof body.board==='string'&&uuid.test(body.board)&&body.board.toLowerCase()!==String(boardId).toLowerCase()?body.board.toLowerCase():null;
+   if(across&&across<String(boardId).toLowerCase()) await lockedAway(db,by,across);
    const board=await lockedBoard(db,by,boardId);
    const ids=Array.isArray(body.cards)&&body.cards.every(id=>typeof id==='string'&&uuid.test(id))?body.cards.map(id=>/** @type {string} */(id).toLowerCase()):null;
    if(!ids||!ids.length||new Set(ids).size!==ids.length) throw new Refused(400,'cardsInvalid');
@@ -57,13 +67,9 @@ export const bulkStore=({inCompany})=>({
    if(act==='move'||act==='copy') {
     const positions=Array.isArray(body.positions)&&body.positions.length===ids.length?body.positions:null;
     if(!positions) throw new Refused(400,'positionInvalid');
-    // To another board, both boards are locked first, in the same order a card's own move locks them.
     const to=body.board===undefined||body.board===null?board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
     if(!to) throw new Refused(400,'boardInvalid');
-    if(to!==board) {
-     try { await lockedBoard(db,by,to); }
-     catch(error) { throw error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
-    }
+    if(to!==board&&!(across&&across<board)) await lockedAway(db,by,to);
     for(const [index,card] of ordered.entries()) {
      if(act==='move') keep(await changeOne(db,by,card.id,{board:to,list:body.list,position:positions[index]}));
      else if(card.mirror_of) skipped.push(card.id);

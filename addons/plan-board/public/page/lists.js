@@ -1,7 +1,7 @@
 import { canChange, canvas, el, say, t } from './shared.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
-import { cardOf, chip, colourOf, initials, labelText, openCard, personOf, redraw, saveCard } from './card.js';
+import { cardOf, chip, colourOf, initials, labelText, language, openCard, personOf, redraw, saveCard } from './card.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
 import { openQuick } from './quick-editor.js';
@@ -159,7 +159,7 @@ export function drawFront(card) {
   if (marked && card.complete) front.classList.add('complete');
   front.append(...[
     cover && el('span', { class: 'card-cover', 'aria-hidden': 'true' }, cover.image ? el('img', { src: cover.image, alt: '', draggable: 'false' }) : null),
-    !mirror && !kind && labelsOf(card),
+    !mirror && labelsOf(card),
     kind === 'link' ? linkOf(role.url) : kind === 'board' ? boardLinkOf(card.linked) : el('span', { class: 'card-name' },
       marked && (canChange || card.complete) && completeBox(card, name),
       el('span', { class: 'card-title-text', text: name })),
@@ -318,11 +318,14 @@ function badgesOf(card, mirror = null) {
   if (card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));
   if (mirror) badges.push(el('span', { class: 'badge mirror', title: t('mirrorOf'), text: mirror.hidden ? t('mirrorBadge') : t('mirrorFrom', mirror.boardName) }));
+  // Up to three faces, then how many more (#1378).
+  const shown = card.members?.length > 3 ? card.members.slice(0, 2) : card.members ?? [];
+  const more = (card.members?.length ?? 0) - shown.length;
   const faces = !mirror && card.members?.length ? el('ul', { class: 'faces front-faces', 'aria-label': t('members') },
-    card.members.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); })) : null;
+    shown.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); }),
+    more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }
-const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
 /** A date as a card front says it: its day and month, and its year when it is not this one. */
 const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
 /**
@@ -332,7 +335,7 @@ const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(
 export function datesBadge(card) {
   if (!card.start && !card.due) return null;
   const now = Date.now(), due = card.due ? Date.parse(card.due) : null;
-  const state = due === null ? 'start' : card.complete ? 'done' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
+  const state = card.complete ? 'done' : due === null ? 'start' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
   const text = card.start && card.due ? t('datesFromTo', short(card.start), short(card.due)) : card.due ? short(card.due) : t('startsOn', short(card.start));
   const said = { start: text, done: t('dueDone', text), overdue: t('dueOverdue', text), soon: t('dueSoon', text), due: t('dueOn', text) }[state];
   return el('span', { class: `badge dates-badge ${state}`, 'data-state': state, role: 'img', 'aria-label': said, title: said },

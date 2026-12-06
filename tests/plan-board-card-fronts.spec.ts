@@ -313,6 +313,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(bar).toBeVisible();
    await expect(frontOf(inner,cards.Late)).toHaveClass(/selected/);
    await page.screenshot({path:test.info().outputPath(`plan-board-bulk-${language}.png`)});
+   // Every part of a front and of the bar is drawn or left out, never written as nothing.
+   await expect(inner.locator('#canvas')).not.toContainText(/null|undefined|false/);
+   await expect(bar).not.toContainText(/null|undefined|false/);
    await bar.getByRole('button',{name:t.labels,exact:true}).click();
    await bar.getByRole('button',{name:fill(t.bulkLabelOn,'Video')}).click();
    await expect(inner.locator('#status')).toHaveText(fill(t.bulkLabelled,'3'));

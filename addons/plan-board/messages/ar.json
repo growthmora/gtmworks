@@ -717,5 +717,6 @@
   "shortcutQuickEdit": "عدّل الكارت بسرعة",
   "shortcutLabelNames": "يظهر أو يخفي أسامي الليبلز على الكروت",
   "shortcutSelect": "اختار الكارت أو سيبه، عشان تغيّر كذا كارت مرة واحدة",
-  "shortcutClick": "دوسة"
+  "shortcutClick": "دوسة",
+  "moreMembers": "{0} أعضاء كمان"
 }

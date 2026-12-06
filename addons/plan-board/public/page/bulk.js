@@ -59,7 +59,7 @@ export function drawBar() {
   const open = (panel, text) => el('button', { type: 'button', 'data-focus': `bulk-${panel}`, 'aria-expanded': String(held.bulkPanel === panel), text,
     onclick: () => { held.bulkPanel = held.bulkPanel === panel ? null : panel; drawBar(); bar.querySelector('.bulk-panel select, .bulk-panel button')?.focus(); } });
   bar.setAttribute('aria-label', t('selectedCount', String(count)));
-  bar.replaceChildren(
+  bar.replaceChildren(...[
     el('p', { class: 'bulk-count', text: t('selectedCount', String(count)) }),
     el('div', { class: 'bulk-acts', role: 'group', 'aria-label': t('bulkActions') },
       open('move', t('moveAction')), open('copy', t('copyAction')), open('labels', t('labels')),
@@ -67,7 +67,7 @@ export function drawBar() {
       el('button', { type: 'button', 'data-focus': 'bulk-incomplete', text: t('markIncomplete'), onclick: () => act({ act: 'complete', complete: false }, 'bulkIncomplete') }),
       el('button', { type: 'button', 'data-focus': 'bulk-archive', text: t('archiveCard'), onclick: () => act({ act: 'archive' }, 'bulkArchived') }),
       el('button', { type: 'button', class: 'bulk-clear', 'data-focus': 'bulk-clear', text: t('clearSelection'), onclick: () => { clear(); say(t('selectionCleared')); } })),
-    held.bulkPanel && drawPanel());
+    held.bulkPanel && drawPanel()].filter(Boolean));
   bar.hidden = false;
   if (keepFocus) bar.querySelector(`[data-focus="${keepFocus}"]`)?.focus();
 }

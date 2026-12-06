@@ -26,7 +26,7 @@ export const repeatWords = { daily: t('repeatDaily'), weekly: t('repeatWeekly'),
 export const reminderWords = { 0: t('reminderAtDue'), 5: t('reminderMinutes', '5'), 10: t('reminderMinutes', '10'), 15: t('reminderMinutes', '15'),
   60: t('reminderHour'), 120: t('reminderHours', '2'), 1440: t('reminderDay'), 2880: t('reminderDays', '2') };
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
+export const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
 export const when = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 export const day = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(iso));
 const pad = number => String(number).padStart(2, '0');

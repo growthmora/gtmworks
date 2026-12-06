@@ -717,5 +717,6 @@
   "shortcutQuickEdit": "Quick edit the card",
   "shortcutLabelNames": "Show or hide label names on the cards",
   "shortcutSelect": "Select the card, or let it go, to change many at once",
-  "shortcutClick": "Click"
+  "shortcutClick": "Click",
+  "moreMembers": "{0} more members"
 }
