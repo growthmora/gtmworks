@@ -496,7 +496,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
 // request to act with the choices this person may send. Its id on the page is the Engine's own id's number, for the card's
 // place; a press goes to the Run's own route through gtmworks, naming the Run and the Engine's id. Settled, it shows the
-// answer or the choice, or a question as closed and a request the Engine stopped waiting on as not allowed.
+// answer or the choice, or a question as closed, a request past the Engine's limit as not allowed, and one closed by a
+// stop as closed.
 const cardNumber=(id:string)=>{ let hash=0; for(const char of id) hash=(hash*31+char.charCodeAt(0))|0; return Math.abs(hash)%2147483646+1; };
 function askingCard({card,settled,at}:Asking):Card {
  const id=cardNumber(card.id);
@@ -505,7 +506,7 @@ function askingCard({card,settled,at}:Asking):Card {
   return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer}:'answers' in settled&&settled.answers[0]?{...asked,state:'answered',answer:settled.answers[0]}:{...asked,state:'closed'};
  }
  const asked={id,kind:'permission' as const,title:card.description.trim()||card.command,description:card.description,command:card.command,choices:card.choices};
- return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:{...asked,state:'open'};
+ return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
 function AskingCard({company,conversation,asking,writer,chips,settle}:{company:string,conversation:string,asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void}) {
  const card=askingCard(asking);

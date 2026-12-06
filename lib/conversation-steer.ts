@@ -112,7 +112,7 @@ const earlier=({run,question}:{run:string,question:string})=>{ const kept=answer
 // A choice on the request the Run waits on, one the Engine offered and the person's Role may send. A request the Engine
 // no longer waits on answers the choice another tab made, or, with none, not allowed: the Engine refuses an action
 // nobody allowed. One of a Run the row no longer holds is closed.
-export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean};
+export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean}|{state:'closed',first:false};
 export async function permitEngineRun(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
@@ -222,6 +222,9 @@ export async function permitConversationTurn(db:Database,steer:Steer&{permission
  const at=new Date().toISOString();
  const lapsed=():PermitOutcome=>{
   const settled=turnEvents(steer.conversation,0).findLast(event=>event.kind==='settled'&&event.settled.id===steer.permission);
+  // A request closed by a stop or a failure has no known outcome: closed, not refused. Past the Engine's limit it is not
+  // allowed, as today.
+  if(settled?.kind==='settled'&&'closed' in settled.settled) return {state:'closed',first:false};
   const choice=settled?.kind==='settled'&&'choice' in settled.settled?settled.settled.choice:'deny';
   return {state:'decided',choice,at,first:false};
  };

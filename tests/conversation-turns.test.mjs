@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { answerTurn, askedTurn, chooseTurn, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
@@ -551,6 +552,76 @@ test('Stop while a Permission request waits closes it with the Turn, and its too
  assert.equal(read(conversation).at(-1),'end stopped');
  assert.ok(!read(conversation).includes('publish done'));
  assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'gone');
+});
+
+test('the page reads a Permission request a stop closed as closed, and one past the Engine\'s limit as not allowed',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const settledLines=async(conversation,act)=>{
+  const stop=new AbortController(); const seen=[];
+  for await(const line of turnLines(conversation,stop.signal,['once','deny'])) {
+   if(line.settled) seen.push(line.settled);
+   if(line.asking) await act();
+   if(line.end) break;
+  }
+  stop.abort();
+  return seen.map(({id,...rest})=>rest);
+ };
+ const stopped=randomUUID();
+ await openTurns(connection,{conversation:stopped,session:null});
+ const sent=await sendTurn({conversation:stopped,text:'CALL publish {}\nREPLY never'});
+ assert.deepEqual(await settledLines(stopped,async()=>{ assert.equal(await stopTurn({conversation:stopped,turn:sent.turn}),'stopped'); }),[{kind:'permission',closed:true}]);
+ fake.settings.chat.approvalTimeout=50;
+ try {
+  const late=randomUUID();
+  await openTurns(connection,{conversation:late,session:null});
+  await sendTurn({conversation:late,text:'CALL publish {}\nREPLY too late'});
+  assert.deepEqual(await settledLines(late,async()=>{}),[{kind:'permission',choice:'deny',expired:true}]);
+ } finally { fake.settings.chat.approvalTimeout=300000; }
+});
+
+// #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
+// app's call is its label, a built-in tool called directly has none and keeps its name, and the bridge's tool_call is one
+// Step for each call it carries, each with its own label and its own raw preview, as the session's read draws them.
+test('a Step reads Hermes\'s label from the socket, a call with none keeps its name, and a bridge call is each call it carries, each ending as its own answer',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:args=>args.text==='Hello Karim'?{error:'no such address'}:{id:'m-1'}});
+ const calls=[
+  'CALL connectors__gmail__send_email {"context":"to mona@example.com","text":"Hello Mona"}',
+  'CALL skills_list {}',
+  'CALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Karim"}},{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Hoda"}}]}'];
+ await sendTurn({conversation,text:`${calls.join('\n')}\nREPLY Sent.`});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state==='started').map(step=>[step.tool,step.label??null,step.preview]),[
+  ['connectors__gmail__send_email','Gmail · send email','to mona@example.com'],
+  ['skills_list',null,null],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Karim'],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Hoda']]);
+ // Each call the bridge carried ends with it, by its own name and with its own answer, as the session's read draws it.
+ const bridged=steps.filter(step=>step.state==='started').slice(2).map(step=>step.call);
+ assert.deepEqual(steps.filter(step=>step.state!=='started'&&bridged.includes(step.call)).map(step=>[step.call,step.state]),[[bridged[0],'failed'],[bridged[1],'done']]);
+ assert.equal(new Set(steps.map(step=>step.call)).size,4);
+});
+
+// #1329: a bridge call refused as a whole, with no answer of each call, fails every call it carried, as the merge base's
+// one bridge Step did; one the bridge refuses runs none of them.
+test('a bridge call refused as a whole fails each call it carried, and runs none of them',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ let ran=0;
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>{ ran++; return {success:true}; }});
+ fake.settings.chat.tools.set('kanban_create',{run:()=>{ ran++; return {ok:true}; }});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}},{"name":"kanban_create","arguments":{"title":"b"}}]}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state!=='started').map(step=>[step.tool,step.state]),[['cronjob_manage','failed'],['kanban_create','failed']]);
+ assert.equal(ran,0);
+ // A call that answers only success:false, with no error and no answer of each call, reads failed too.
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}}]}\nREPLY Tried again.'});
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
 });
 
 // #1485: what leans on a Conversation's work reads its Turns from the holder: an Agent's face and the list's status.
