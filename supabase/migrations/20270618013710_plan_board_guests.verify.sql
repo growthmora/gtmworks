@@ -15,6 +15,8 @@ select json_build_object(
  'guest_links_read_only',has_table_privilege('plan_board','plan_board.guest_links','select')
   and not has_table_privilege('plan_board','plan_board.guest_links','insert')
   and not has_table_privilege('authenticated','plan_board.guest_links','select'),
+ 'turned_on_asked_by_people_alone',has_function_privilege('authenticated','public.plan_board_turned_on(uuid)','execute')
+  and not has_function_privilege('anon','public.plan_board_turned_on(uuid)','execute'),
  'links_closed_to_the_role',not has_table_privilege('plan_board','public.company_links','select'),
  'guest_link_has_no_role',(select count(*) from public.company_links where kind='guest' and role is not null)=0
 );

@@ -71,6 +71,13 @@ create or replace function public.addons_on(c uuid) returns text[] language sql 
    and (public.is_member(c) or (a.addon='plan-board' and public.is_company_guest(c)));
 $$;
 
+-- The gate's question of when the Plan board was last turned on for a Company (#1628), now answered for its Guests too:
+-- a Guest's request is let through under a turn-on as a Member's is, so the Add-on fences it as it fences a Member's.
+create or replace function public.plan_board_turned_on(c uuid) returns timestamptz language sql stable security definer set search_path='' as $$
+ select a.changed_at from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
+  where a.company_id=c and a.addon='plan-board' and a.turned_on and (public.is_member(c) or public.is_company_guest(c));
+$$;
+
 -- A Guest link made for a board Admin. The Add-on decides who is a board's Admin and calls this as its own role; here the
 -- Company is checked again: the inviter is an active Member who may write (a Viewer is never a board's Admin), the Plan
 -- board is on, and the label is the email typed. The link ends in seven days, as the Company's invite links do.
