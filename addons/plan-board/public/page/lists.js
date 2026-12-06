@@ -15,6 +15,8 @@ import { chip, datesBadge } from './front-parts.js';
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
 export function draw(focus) {
+  // A view of the board other than its lists (#1388, views.js) draws itself in their place.
+  if (held.drawView?.()) { drawHead(); drawBar(); redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;

@@ -108,9 +108,10 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * cover or a person's sticker on it, #1375), which the Add-on serves a visitor for a public board alone. The page's own
  * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens. And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
- * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
+ * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs). And a public
+ * board's views (#1388): its Dashboard's tiles, and the Timeline's and the tiles' modules and the views' look.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|app\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|timeline\\.mjs|tiles\\.mjs|views\\.css|app\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
