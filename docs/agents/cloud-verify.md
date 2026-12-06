@@ -5,8 +5,10 @@ as a person would before it pushes (Omar, 2026-11-21, #485; once per session sin
 setup of the account's own. Only the local stack's credentials are used: no production key, no outside call.
 
 CI walks the same journey too, in its own `cloud-verify` job (`./ci.sh cloud-verify`, #1221); when it runs and what it
-proves is in `docs/testing.md`, "What runs when". So a session runs `cloud:up` once, and again only when a migration or
-the seed changed or the stack stopped, and it walks its own change (step 3) before it pushes. It runs the fixed journey
+proves is in `docs/testing.md`, "What runs when". So a session runs `cloud:up` once, and again when a migration or the
+seed changed, when it changed the worker (`worker/`) or the Plan board Add-on (`addons/plan-board/`), which start with
+plain `node` and read their files once (`scripts/web.sh`) so they never take an edit on their own, or when the stack
+stopped, and it walks its own change (step 3) before it pushes. It runs the fixed journey
 (step 2) itself only when its change touches a screen or step the journey walks: CI walks it on every run that needs it
 (Omar, 2026-12-06, #1702; one session had run `cloud:up` 15 times, 44 minutes, before this rule).
 
