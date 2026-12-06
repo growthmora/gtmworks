@@ -11,6 +11,7 @@ import { startDrag } from './drag.js';
 import { visiting } from './who.js';
 import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
+import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
@@ -111,7 +112,7 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     const badge = progressOf(card);
     // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
     const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
-    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments']) card[field] = made[field];
+    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields']) card[field] = made[field];
     // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
     // one not the Company's, drops the board it linked before; any other change leaves it as it is.
     if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;
@@ -223,7 +224,8 @@ export function drawCard() {
 
   // Votes (#1379): who voted, when the board has Voting on or the card has votes.
   const voted = card.voters.includes(myself);
-  const votes = (held.board.voting || card.voters.length > 0) && el('section', { class: 'card-field', 'aria-labelledby': 'card-votes' }, el('h3', { id: 'card-votes', text: t('votes') }),
+  // Offered nowhere while the board has Voting off (#1386).
+  const votes = held.board.features?.voting && el('section', { class: 'card-field', 'aria-labelledby': 'card-votes' }, el('h3', { id: 'card-votes', text: t('votes') }),
     el('p', { class: 'vote-count', text: votesSaid(card.voters.length) }),
     el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })));
   // Watching the card is the person's own, so anyone signed in who reads the board watches it (#1376).
@@ -238,7 +240,7 @@ export function drawCard() {
     el('button', { type: 'button', 'data-focus': 'cover-action', 'aria-haspopup': 'dialog', text: t('cover'), onclick: () => openPopover('cover') }),
     el('button', { type: 'button', 'data-focus': 'checklist-action', 'aria-haspopup': 'dialog', text: t('checklist'), onclick: () => openPopover('checklist') }),
     el('button', { type: 'button', 'data-focus': 'stickers-action', 'aria-haspopup': 'dialog', text: t('stickers'), onclick: () => { readMyStickers(); openPopover('stickers'); } }),
-    held.board.voting && el('button', { type: 'button', 'data-focus': 'vote', 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }), watch)
+    held.board.features?.voting && el('button', { type: 'button', 'data-focus': 'vote', 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }), watch)
     : watch && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('cardActions') }, watch);
   const watchingMark = card.watching ? el('p', { class: 'watching-note' }, el('span', { class: 'mark watching-mark', 'aria-hidden': 'true', text: '◉' }), t('watchingCard')) : null;
   // The card's actions menu (#1379, story 53): move, copy, mirror, make template, merge, share and archive; an archived
@@ -264,7 +266,7 @@ export function drawCard() {
   const typedAt = typingIn && typeof typingIn.selectionStart === 'number' ? [typingIn.selectionStart, typingIn.selectionEnd, typingIn.selectionDirection] : null;
   const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
-    coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawDescription(card, live), drawChecklists(card),
+    coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawCardFields(card, live), drawDescription(card, live), drawChecklists(card),
     drawAttachments(card), actions, cardMenu, held.popover && drawPopover(card, list), historyBox,
     held.viewing && drawViewer(card), held.droppingOver && live ? el('div', { class: 'drop-here', text: t('dropFiles') }) : null);
   if (live) {

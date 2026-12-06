@@ -135,7 +135,9 @@ export function drawHead() {
   // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
   // person's hands.
   for (const drawn of heads) drawn();
-  if (held.menuOpen && (['menu', 'about', 'settings', 'archived'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
+  // A panel of another area that follows the board says so (`live`): the board features panel, and Custom Fields' list (#1386).
+  if (held.menuOpen && (['menu', 'about', 'settings', 'archived'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing)
+    || morePanels.find(one => one.name === held.menuPanel)?.live?.())) drawBoardMenu();
 }
 
 function openBoardMenu(panelName) {
@@ -278,14 +280,16 @@ function drawSettings(body) {
     else if (name === 'companyEditing' || name === 'addingMembers') held.menuSaid = t('settingSaved');
     drawBoardMenu();
   };
-  const choices = name => el('fieldset', { class: 'setting', id: `setting-${name}` }, el('legend', { text: t(settingWords[name][0]) }),
-    Object.keys(settingWords[name][1]).map(value => el('label', {}, el('input', { type: 'radio', name: `setting-${name}`, value, checked: settings[name] === value, disabled: !changes,
+  const choices = (name, values = Object.keys(settingWords[name][1])) => el('fieldset', { class: 'setting', id: `setting-${name}` }, el('legend', { text: t(settingWords[name][0]) }),
+    values.map(value => el('label', {}, el('input', { type: 'radio', name: `setting-${name}`, value, checked: settings[name] === value, disabled: !changes,
       onchange: () => save(name, value) }), el('span', { text: t(settingWords[name][1][value]) }))));
   const toggle = (name, said) => el('label', { class: 'setting toggle' }, el('input', { type: 'checkbox', id: `setting-${name}`, checked: settings[name], disabled: !changes,
     onchange: event => save(name, event.target.checked) }), el('span', {}, el('strong', { text: t(settingWords[name][0]) }), el('span', { class: 'note', text: t(said) })));
   if (!changes) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'settingsAdminsOnly') }));
   body.append(el('h3', { text: t('permissions') }), choices('commenting'), choices('addingMembers'), toggle('companyEditing', 'companyEditingSaid'),
-    el('h3', { text: t('cardFronts') }), toggle('showComplete', 'showCompleteSaid'), toggle('covers', 'coversSaid'), toggle('cardCounts', 'cardCountsSaid'), choices('cardAging'));
+    el('h3', { text: t('cardFronts') }), toggle('showComplete', 'showCompleteSaid'), toggle('covers', 'coversSaid'), toggle('cardCounts', 'cardCountsSaid'),
+    // Card aging's style, while the board has the feature on (#1386): turned on and off in the board features panel.
+    held.board.features?.cardAging && choices('cardAging', ['fade', 'wear']));
 }
 
 // Activity: All, or its Comments alone; newest first, fifty at a time.

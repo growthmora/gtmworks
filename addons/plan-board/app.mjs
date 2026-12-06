@@ -17,7 +17,9 @@ import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.
 import { cardsRoutes } from './routes/cards.mjs';
 import { checklistsRoutes } from './routes/checklists.mjs';
 import { collectionsRoutes } from './routes/collections.mjs';
+import { customFieldsRoutes } from './routes/custom-fields.mjs';
 import { commentsRoutes } from './routes/comments.mjs';
+import { featuresRoutes } from './routes/features.mjs';
 import { descriptionFilesRoutes } from './routes/description-files.mjs';
 import { guestsRoutes } from './routes/guests.mjs';
 import { labelsRoutes } from './routes/labels.mjs';
@@ -61,7 +63,7 @@ export { boardName, cardEmail, version };
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
 // app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/fields.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -101,6 +103,8 @@ const routes=[
  ...templatesRoutes,
  ...collectionsRoutes,
  ...calendarRoutes,
+ ...featuresRoutes,
+ ...customFieldsRoutes,
 ];
 
 /**

@@ -410,13 +410,19 @@ for(const language of ['en','ar'] as const) {
    expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
    await expect(description).toHaveValue('What we post in December, and when.');
 
-   // Settings: card counts on, the complete status off, card aging set to fade.
+   // Settings: card counts on, the complete status off, card aging set to fade. Card aging is a board feature (#1386):
+   // its style is offered in Settings once the board features panel turns it on, and fade is the style it starts with.
    await openPanel(inner,t,'settings');
    await inner.locator('#setting-cardCounts').check();
    await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
    await inner.locator('#setting-showComplete').uncheck();
    await expect(card('Finished').locator('.front-complete')).toHaveCount(0);
-   await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
+   await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
+   await openPanel(inner,t,'features');
+   await inner.locator('#feature-cardAging').click();
+   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-checked','true');
+   await openPanel(inner,t,'settings');
+   await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
    await expect(card('Stale')).toHaveAttribute('data-age','2');
    // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
    const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
@@ -449,7 +455,7 @@ for(const language of ['en','ar'] as const) {
    await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
    await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didCardCreated,'مراجع','Fresh','Ideas')})).toHaveCount(1);
-   await expect(shown.filter({hasText:fill(t.didBoardSetting,'مراجع','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
+   await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCardAging)})).toHaveCount(1);
    await inner.getByRole('tab',{name:t.activityComments}).click();
    await expect(inner.getByText(t.noComments)).toBeVisible();
 

@@ -150,7 +150,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (33)
+## Tables of the plan-board Add-on (36)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
@@ -169,6 +169,9 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `labels` | A Plan board's labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372). |
 | `card_labels` | Which of its board's labels each Plan card carries (#1372). |
 | `card_votes` | Who voted on a Plan card, one vote each, on a board with Voting on (#1379). |
+| `custom_fields` | A Plan board's Custom Fields, each of one of five kinds, in the order people put them and shown on card fronts or not (#1386): how people track their own facts on their cards. |
+| `custom_field_options` | The options of a Plan board's dropdown Custom Field, each with its colour or none, in their order (#1386). |
+| `card_field_values` | A Plan card's value of each of its board's Custom Fields, with who set it and when (#1386). |
 | `reminders` | Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it. |
 | `person_settings` | A person's own choices on the Plan board: colour-blind mode (#1372). |
 | `files` | The images people put on a Plan card from its description's editor (#1373), pasted, dropped or chosen, which the description names by address; the card's attachments (#1375) are its files too. |

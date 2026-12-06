@@ -7,6 +7,7 @@ import { drawBar, isSelected, selectFront } from './bulk.js';
 import { openQuick } from './quick-editor.js';
 import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
+import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
@@ -334,8 +335,10 @@ function badgesOf(card, mirror = null) {
     clip(), el('span', { 'aria-hidden': 'true', text: String(count) })));
   if (total) badges.push(el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
     el('span', { 'aria-hidden': 'true', text: '☑ ' }), el('bdi', { dir: 'ltr', text: t('cardCount', done, total) })));
-  if (card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
+  if (held.board.features?.voting && card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));
+  // The Custom Fields the board shows on fronts, each with a value (#1386).
+  if (!mirror) badges.push(...fieldBadges(card));
   if (mirror) badges.push(el('span', { class: 'badge mirror', title: t('mirrorOf'), text: mirror.hidden ? t('mirrorBadge') : t('mirrorFrom', mirror.boardName) }));
   // Up to three faces, then how many more (#1378).
   const shown = card.members?.length > 3 ? card.members.slice(0, 2) : card.members ?? [];
