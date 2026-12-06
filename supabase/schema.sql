@@ -8344,6 +8344,41 @@ end $$;
 ALTER FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) OWNER TO postgres;
 
 --
+-- Name: plan_board_file_stored(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_file_stored(company uuid, stored uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ perform 1 from public.plan_board_file_drops where company_id=company and file=stored and upload and taken_at is null for update;
+ if found then return true; end if;
+ insert into public.plan_board_file_drops(company_id,file) values (company,stored)
+  on conflict (company_id,file) do update set upload=false, taken_at=null, asked_at=now();
+ return false;
+end $$;
+
+ALTER FUNCTION public.plan_board_file_stored(company uuid, stored uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_files_to_drop(); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_files_to_drop() RETURNS TABLE(company_id uuid, file uuid)
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
+ from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '10 minutes'
+  order by w.asked_at limit 500 for update skip locked) next
+ where d.company_id=next.company_id and d.file=next.file
+ returning d.company_id,d.file;
+$$;
+
+ALTER FUNCTION public.plan_board_files_to_drop() OWNER TO postgres;
+
+--
 -- Name: plan_board_guest_link(uuid, uuid, text, text); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -13646,6 +13681,20 @@ CREATE TABLE public.note_runs (
 ALTER TABLE public.note_runs OWNER TO postgres;
 
 --
+-- Name: plan_board_file_drops; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_file_drops (
+    company_id uuid NOT NULL,
+    file uuid NOT NULL,
+    upload boolean DEFAULT false NOT NULL,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    taken_at timestamp with time zone
+);
+
+ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
+
+--
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14730,6 +14779,13 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_pkey PRIMARY KEY (id);
 
 --
+-- Name: plan_board_file_drops plan_board_file_drops_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_drops
+    ADD CONSTRAINT plan_board_file_drops_pkey PRIMARY KEY (company_id, file);
+
+--
 -- Name: provider_names provider_names_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15164,6 +15220,12 @@ CREATE INDEX note_runs_connection ON public.note_runs USING btree (connection_id
 --
 
 CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (outcome IS NULL);
+
+--
+-- Name: plan_board_file_drops_asked; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_drops_asked ON public.plan_board_file_drops USING btree (asked_at);
 
 --
 -- Name: reply_cards_channel_call; Type: INDEX; Schema: public; Owner: postgres
@@ -16657,6 +16719,13 @@ ALTER TABLE ONLY public.people
     ADD CONSTRAINT people_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id);
 
 --
+-- Name: plan_board_file_drops plan_board_file_drops_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_drops
+    ADD CONSTRAINT plan_board_file_drops_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: provider_names provider_names_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17701,6 +17770,18 @@ CREATE POLICY permission_read ON public.role_permissions FOR SELECT TO authentic
 --
 
 CREATE POLICY person_read ON public.people FOR SELECT TO authenticated USING ((id = ( SELECT auth.uid() AS uid)));
+
+--
+-- Name: plan_board_file_drops; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: plan_board_file_drops plan_board_file_drops_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_file_drops_plan_board ON public.plan_board_file_drops TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: provider_names; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20491,6 +20572,20 @@ REVOKE ALL ON FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administr
 GRANT ALL ON FUNCTION public.plan_board_end_guest(c uuid, guest uuid, administrator uuid) TO plan_board;
 
 --
+-- Name: FUNCTION plan_board_file_stored(company uuid, stored uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_file_stored(company uuid, stored uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_file_stored(company uuid, stored uuid) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_files_to_drop(); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_files_to_drop() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_files_to_drop() TO service_role;
+
+--
 -- Name: FUNCTION plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22149,6 +22244,13 @@ GRANT SELECT(created_at) ON TABLE public.note_runs TO authenticated;
 GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
 
 --
+-- Name: TABLE plan_board_file_drops; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO plan_board;
+
+--
 -- Name: TABLE provider_names; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22281,3 +22383,4 @@ CREATE POLICY old_board_files_closed ON storage.objects AS RESTRICTIVE FOR SELEC
 CREATE POLICY old_board_files_closed_write ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'creatives'::text) OR ((storage.foldername(name))[2] IS NULL) OR ((storage.foldername(name))[2] = ANY (ARRAY['conversations'::text, 'channels'::text]))));
 -- Storage buckets
 -- bucket creatives: public f, file size limit none, types any
+-- bucket plan-board: public f, file size limit 10485760, types any
