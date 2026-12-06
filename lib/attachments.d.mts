@@ -11,6 +11,7 @@ export function filesProblem(files:{size:number}[]):'count'|'size'|null;
 export function conversationFilesProblem(files:{name?:string,size:number,content_type?:string,type?:string}[],text?:string):'type'|'count'|'size'|'request'|null;
 export const turnRequestBytes:number;
 export const maxLinks:number;
+export const maxLinkedChats:number;
 export const pasteAttachChars:number;
 export function turnFileKind(type:string):'image'|'file';
 export function turnFilesProblem(files:{size:number}[],text?:string):'count'|'size'|'request'|null;

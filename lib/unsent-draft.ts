@@ -15,8 +15,9 @@
 // sent with, so a Run the Engine did start is the one replayed (Codex on #1575).
 // `after` holds words typed after an early Enter whose message was refused: they wait aside, as in the open box, and come
 // into the box once that message is sent (Codex on #1575).
-// `links` are the links attached to the message (#1494): words, so they always come back.
-export type KeptDraft={text:string,files:string[],key?:string,after?:string,links?:string[]};
+// `links` are the links attached to the message (#1494): words, so they always come back. `chats` are the Conversations it
+// links (#1505), each by its id and the title the list showed: they always come back too, and the server checks each again.
+export type KeptDraft={text:string,files:string[],key?:string,after?:string,links?:string[],chats?:{id:string,title:string}[]};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -61,15 +62,16 @@ export function readDraft(person:string,place:string):KeptDraft|null {
  const kept=readEntry(person).drafts[place];
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
  const links=Array.isArray(kept.links)?kept.links.filter(link=>typeof link==='string'):[];
- if(!kept.text&&!kept.files.length&&!links.length) return null;
+ const chats=Array.isArray(kept.chats)?kept.chats.filter(chat=>typeof chat?.id==='string'&&typeof chat.title==='string').map(chat=>({id:chat.id,title:chat.title})):[];
+ if(!kept.text&&!kept.files.length&&!links.length&&!chats.length) return null;
  const files=kept.files.filter(name=>typeof name==='string');
- return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{})};
+ return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
 }
-// The words, the attachments' names and their send key, and its links; an empty box keeps nothing.
-export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[]) {
+// The words, the attachments' names and their send key, its links and its linked Conversations; an empty box keeps nothing.
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[],chats:{id:string,title:string}[]=[]) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
- if(text||files.length||links.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{})}; else delete entry.drafts[place];
+ if(text||files.length||links.length||chats.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>({id:chat.id,title:chat.title}))}:{})}; else delete entry.drafts[place];
  writeEntry(entry);
 }
 

@@ -37,7 +37,11 @@ export const day = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' 
 export function valueWords(field, value, { short = false, option } = {}) {
   if (value === null || value === undefined) return '';
   switch (field.kind) {
-    case 'number': return new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(Number(value));
+    case 'number': {
+      const number = Number(value), plain = new Intl.NumberFormat(locale, { maximumFractionDigits: 20 });
+      // A value too small for twenty decimals, which would read as 0, is written in scientific notation.
+      return number !== 0 && Math.abs(number) < 1e-20 ? new Intl.NumberFormat(locale, { notation: 'scientific', maximumFractionDigits: 20 }).format(number) : plain.format(number);
+    }
     case 'date': return short ? day(value) : when(value);
     case 'dropdown': return option?.name ?? field.options?.find(one => one.id === value)?.name ?? '…';
     case 'checkbox': return '';
