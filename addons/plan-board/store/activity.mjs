@@ -1,0 +1,51 @@
+import { adminsAlone } from '../contract.mjs';
+import { readBoard } from './access.mjs';
+
+// A board's activity (#1368, #1381, #1701): every change written to it in the transaction that made it, and read back,
+// newest first, in pages, for the Activity panel.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Change} Change */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** An activity entry's columns, as the board's activity and its socket read them. */
+export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
+ json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person`;
+/**
+ * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
+ * committed. @returns {Promise<Change>}
+ * @param {Connection} db @param {Asker} by
+ * @param {{board:string,kind:string,list?:string|null,card?:string|null,before?:object|null,after?:object|null}} entry
+ */
+export async function recordActivity(db,by,{board,kind,list=null,card=null,before=null,after=null}) {
+ const [entry]=await db.query(`with a as (insert into plan_board.activity(company_id,board_id,list_id,card_id,person_id,kind,before,after)
+  values ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb) returning *) select ${entryColumns},a.board_id as board from a`,
+ [by.company,board,list,card,by.person,kind,before,after]);
+ const change={entry:{...entry,at:new Date(entry.at).toISOString()},page:by.page??null};
+ db.changes.push(change);
+ // The boards with a mirror of the card (#1379) are told once this commits, so the mirror shows the card as it is now.
+ if(card) for(const {board:there} of await db.query('select distinct board_id as board from plan_board.cards where mirror_of=$1',[card])) db.mirrors.add(there);
+ return change;
+}
+
+/** @param {StoreFrame} frame */
+export const activityStore=({inCompany})=>({
+
+  /**
+   * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it
+   * was about and the values before and after; for its Activity panel (#1381), the names its list and Plan card have now
+   * and the name of the person it was about. With `only` comments, its comments alone (the Comments tab).
+   * @param {Asker} by @param {string} boardId @param {{before?:number,limit?:number,only?:'comments'}} [page]
+   */
+  activity:(by,boardId,{before,limit=50,only}={})=>inCompany(by,async db=>{
+   const board=await readBoard(db,by,boardId);
+   // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
+   // A list or card is named as it is now only while it is on this board: one moved to another board, which the reader
+   // may not read, is named here by what its entries recorded.
+   return db.query(`select ${entryColumns},(select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
+    (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
+    (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"
+    from plan_board.activity a where a.board_id=$1 and ($2::bigint is null or a.id<$2) and a.kind<>all($4::text[]) and ($5::boolean is false or a.kind like 'comment.%')
+    order by a.id desc limit $3`,
+   [board.id,before??null,Math.min(Math.max(limit,1),200),board.role==='admin'?[]:adminsAlone,only==='comments']);
+  }),
+});

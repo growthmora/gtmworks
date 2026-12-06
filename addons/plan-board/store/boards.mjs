@@ -1,0 +1,150 @@
+import { guest, uuid } from '../contract.mjs';
+import { firstLabels } from '../labels.mjs';
+import { Refused } from '../refused.mjs';
+import { accessOf, boardOf, mayAdd, mayComment, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
+import { recordActivity } from './activity.mjs';
+import { cardColumns, cardOf, iso, labelColumns, listColumns, mirrored } from './rows.mjs';
+
+// The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
+// board's whole contents as the page reads it, and watching its changes as they happen.
+/** @typedef {import('./access.mjs').Access} Access */
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./access.mjs').BoardRole} BoardRole */
+/** @typedef {import('./frame.mjs').Watcher} Watcher */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/**
+ * A board as the Company's boards are listed: with the person's role on it (null when they only read it), so a page offers
+ * a board to change only to who may change it (#1642); whether they starred it, and whether it is closed (#1381).
+ * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean}} Board
+ */
+
+
+/** @param {StoreFrame} frame */
+export const boardsStore=({inCompany,watchers})=>({
+  /**
+   * The Company's boards the person reads, each with the person's role on it: every one for a Company Administrator; for
+   * a Guest those they are on alone (#1371); for anyone else those they are on and those of the Company or public. The open ones, the person's starred boards first
+   * (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first.
+   * @param {Asker} by @param {{closed?:boolean}} [options] @returns {Promise<Board[]>}
+   */
+  boards:(by,{closed=false}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,
+   b.company_editing as "companyEditing",m.role as member,
+   exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
+   left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
+   where b.company_id=$1 and ($2 or (b.visibility<>'private' and not $5) or m.role is not null)
+   and (b.closed_at is not null)=$4 order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
+  [by.company,by.role==='owner',by.person||null,closed,by.role===guest])).map(row=>boardOf(row,roleWith(by,row.member,row)))),
+  /**
+   * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
+   * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
+   * lets them ask. @param {Asker} by @param {string} id @returns {Promise<Access&{asked?:boolean}|null>}
+   */
+  async board(by,id) {
+   if(!uuid.test(id)) return null;
+   try {
+    return await inCompany(by,async db=>{
+     const access=await accessOf(db,by,id);
+     if(access.reads) return access;
+     // A Guest is told nothing of a board they are not on: the missing page, not a page that lets them ask (#1371).
+     if(by.role===guest) return null;
+     // Nothing of a board they do not read but whether they already asked to join it.
+     const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
+     return {...access,name:'',description:'',asked:Boolean(asked)};
+    });
+   } catch(error) { if(error instanceof Refused&&error.status===404) return null; throw error; }
+  },
+  /**
+   * A new board of the Company, its maker its first Admin, in the board's activity. It is the Company's unless the
+   * maker chose private or public.
+   * @param {Asker} by @param {string} name @param {unknown} [visibility] as the request named it @returns {Promise<Board>}
+   */
+  make:(by,name,visibility='company')=>inCompany(by,async db=>{
+   // A Guest makes no board of the Company (#1371); the page offers them none.
+   if(by.role===guest) throw new Refused(403,'readOnly');
+   if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
+   const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
+   await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
+   // A board starts with six unnamed labels, as recorded (#1372), in the picker's order.
+   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
+    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
+   await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
+   // Its maker was just put on it as Admin; a Company Viewer acts on it as the Observer they are at most.
+   return boardOf(row,roleOn(by,'admin'));
+  }),
+  /**
+   * The board a Plan card is on, for the card's own address (#1372), as `board` answers it for the person: any open card
+   * of an open list of a board of the Company, or null.
+   * @param {Asker} by @param {string} card
+   */
+  async cardBoard(by,card) {
+   if(!uuid.test(card)) return null;
+   // An archived card of an open list too (#1379): it opens saying it is archived, to be sent back or deleted.
+   const [row]=await inCompany(by,db=>db.query(`select c.board_id as board from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[card.toLowerCase(),by.company]));
+   return row?this.board(by,row.board):null;
+  },
+  /** A person's own choices on the Plan board (#1372): colour-blind mode. @param {Asker} by */
+  settings:by=>inCompany(by,async db=>{
+   const [row]=await db.query('select colour_blind as "colourBlind" from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+   return row??{colourBlind:false};
+  }),
+  /** Colour-blind mode turned on or off, for the person alone. @param {Asker} by @param {{colourBlind?:unknown}} body */
+  changeSettings:(by,body)=>inCompany(by,async db=>{
+   if(typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
+   const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values ($1,$2,$3)
+    on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind,set_at=now() returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
+   return row;
+  }),
+
+  /**
+   * A board with its open lists in order, the pinned ones first, each with its open cards in order and whether the asker
+   * watches it, and its archived lists, all as of its change `lastChange` (the id of its newest activity entry, 0 for
+   * none): every later one comes on the board's socket. With them, what the board menu shows (#1381): its description,
+   * who made it and when, whether it is closed, its settings, and the asker's star, watch and what they may do. Each card
+   * says when it was last changed (`touched`), for card aging.
+   * @param {Asker} by @param {string} id
+   */
+  contents:(by,id)=>inCompany(by,async db=>{
+   const access=await readBoard(db,by,id);
+   const {role,member,visibility,id:boardId,name}=access;
+   const board={id:boardId,name};
+   const lists=await db.query(`select ${listColumns},exists(select 1 from plan_board.list_watchers w where w.list_id=l.id and w.person_id=$2) as watching
+    from plan_board.lists l where l.board_id=$1 order by l.pinned desc,l.position,l.created_at,l.id`,[board.id,by.person||null]);
+   // Each with when it was last changed, for card aging (#1381); a mirror with the card it shows (#1379).
+   const cards=await mirrored(db,by,await db.query(`select ${cardColumns},greatest(c.created_at,(select max(a.at) from plan_board.activity a where a.card_id=c.id)) as touched
+    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id]));
+   // Its archived cards of open lists, the last archived first (#1379): opened from Archived items, sent back or deleted.
+   const archivedCards=(await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
+   const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[board.id]);
+   const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
+   // The Plan cards the asker watches (#1376), and the board's members, whom a comment mentions.
+   const watched=new Set(by.person?(await db.query('select card_id from plan_board.card_watchers where board_id=$1 and person_id=$2',[board.id,by.person])).map(row=>row.card_id):[]);
+   const members=(await db.query('select person_id from plan_board.members where board_id=$1 order by added_at,person_id',[board.id])).map(row=>row.person_id);
+   const [mine]=await db.query(`select exists(select 1 from plan_board.board_stars where board_id=$1 and person_id=$2::uuid) as starred,
+    exists(select 1 from plan_board.board_watchers where board_id=$1 and person_id=$2::uuid) as watching,
+    (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
+   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),touched:new Date(card.touched).toISOString(),watching:watched.has(card.id)}))}));
+   // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
+   // (#1372). A visitor is shown only the names of the people already on its cards.
+   const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
+   const people=by.role==='visitor'
+    ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
+    :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
+   return {...board,visibility,voting,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
+    you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
+    lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
+  },{snapshot:true}),
+  /**
+   * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told
+   * when one may have been missed, until the answer is called. @param {string} board @param {Watcher} watcher @returns {()=>void}
+   */
+  watch(board,watcher) {
+   const id=board.toLowerCase();
+   const watching=watchers.get(id)??new Set();
+   watchers.set(id,watching);
+   watching.add(watcher);
+   return ()=>{ watching.delete(watcher); if(!watching.size&&watchers.get(id)===watching) watchers.delete(id); };
+  },
+});

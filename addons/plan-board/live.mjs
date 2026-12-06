@@ -1,0 +1,97 @@
+import { createHash } from 'node:crypto';
+import { adminsAlone, cameThroughGate, guest, uuid, visitor } from './contract.mjs';
+import { frameReader } from './frames.mjs';
+import { pageNamed } from './routes/requests.mjs';
+
+// The board's live socket (#1369, #1701).
+/** @typedef {import('./routes/requests.mjs').BoardStore} BoardStore */
+/**
+ * The board's live socket on the Add-on's server, for what came through gtmworks's gate with the install's key.
+ * @param {import('node:http').Server} server @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>}} options
+ */
+export function liveSocket(server,{key,store}) {
+ // The board's live socket, /live?board=<id>&page=<the page's name>: open while gtmworks's gate lets it be (it closes it
+ // when the person's Role, membership or session ends). It says hello, then carries every change anyone makes to the
+ // board, each once it is written and in the board's activity (db.mjs `watch`, #1369): its activity entry, whether it
+ // came from this same page, and where the neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
+ // up to a change and takes every later one from here. /live alone, with no board, says hello and nothing more.
+ // A WebSocket of the RFC 6455 shape, written here so the Add-on's image needs nothing beyond Node.
+ /** @param {number} opcode @param {Buffer} payload */
+ function frame(opcode,payload) {
+  const length=payload.length;
+  const head=length<126?Buffer.from([0x80|opcode,length]):length<65536?Buffer.from([0x80|opcode,126,length>>8,length&255]):Buffer.concat([Buffer.from([0x80|opcode,127]),(()=>{ const size=Buffer.alloc(8); size.writeBigUInt64BE(BigInt(length)); return size; })()]);
+  return Buffer.concat([head,payload]);
+ }
+ const largestFrame=64*1024;
+ // Changes that may narrow who reads a board or what they may do on it (its Admins alone are told of what adminsAlone names).
+ // A board closed, reopened, deleted or its settings changed (#1381) may change what anyone may do on it too.
+ const narrowing=new Set(['board.visibility','member.role','member.removed','member.left','board.setting','board.closed','board.reopened','board.deleted']);
+ // A page that stopped reading is closed once this much waits for it, so it holds no more of the Add-on's memory; the
+ // page opens another socket and reads the board again.
+ const largestBehind=1024*1024;
+ // A beat every few seconds, so a page whose connection went silent knows it and opens another.
+ const beatEvery=15000;
+ /** @param {import('node:stream').Duplex} socket @param {number} status */
+ const refuse=(socket,status)=>{ socket.end(`HTTP/1.1 ${status} ${status===404?'Not Found':'Service Unavailable'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+ server.on('upgrade',(request,socket)=>{
+  socket.on('error',()=>{});
+  // An upgraded socket is half-open once its peer stops sending: when gtmworks's gate closes it, this side closes too.
+  socket.on('end',()=>socket.end());
+  const at=cameThroughGate(request.headers,key);
+  const asked=new URL(request.url??'/','http://plan-board');
+  const offered=request.headers['sec-websocket-key'];
+  // A visitor reads a public board without its socket: what they see is the board as it was when they opened it.
+  if(!at||at.role===visitor||asked.pathname!=='/live'||typeof offered!=='string'||String(request.headers.upgrade).toLowerCase()!=='websocket') return refuse(socket,404);
+  const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
+  void (async()=>{
+   // A board's socket opens for a board of the person's Company that they read (#1370) alone.
+   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
+   // A Guest is settled on their boards before a socket opens, as before a page is answered.
+   if(at.role===guest&&store.arrived) await store.arrived(by);
+   const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
+   if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
+   if(socket.destroyed) return;
+   const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+   // A socket that would fall more than `largestBehind` behind is closed: its page opens another and reads the board.
+   const send=(/** @type {unknown} */ message)=>{
+    if(socket.destroyed) return;
+    const framed=frame(1,Buffer.from(JSON.stringify(message)));
+    if(socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
+    socket.write(framed);
+   };
+   // Watched before the hello, so no change made after it is missed; one that may have been (a commit whose answer was
+   // lost) closes the socket, so its page reads the board again.
+   // The board's invite link and its requests to join are its Admins' alone (#1370), so is each change of them. A change
+   // that may narrow who reads the board, or what they may do on it, closes the socket once it is sent: the page opens
+   // another, and is let in, and told its role, as it is now.
+   const unwatch=board?/** @type {BoardStore} */(store).watch(board.id,{
+    change:({entry,page,spreadOut})=>{
+     if(adminsAlone.includes(entry.kind)&&board.role!=='admin') return;
+     send({kind:'change',id:entry.id,own:Boolean(ownPage)&&page===ownPage,entry,...(spreadOut?{spreadOut}:{})});
+     if(narrowing.has(entry.kind)&&!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8])));
+    },
+    lost:()=>socket.destroy(),
+    // A card a mirror on this board shows was changed (#1379): the page reads the board again, which shows it as it is
+    // now to whoever may see it.
+    mirror:()=>send({kind:'mirror'}),
+   }):()=>{};
+   const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
+   socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
+   // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
+   // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
+   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role});
+   // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
+   // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
+   const reader=frameReader(largestFrame);
+   socket.on('data',chunk=>{
+    const {frames,tooBig}=reader.read(chunk);
+    for(const {opcode,payload} of frames) {
+     if(opcode===8) { socket.removeAllListeners('data'); socket.end(frame(8,payload.subarray(0,2))); return; }
+     if(opcode===9&&socket.writableLength<=largestBehind) socket.write(frame(10,payload));
+    }
+    if(tooBig) { socket.removeAllListeners('data'); socket.end(frame(8,Buffer.from([0x03,0xf1]))); }
+   });
+  })().catch(error=>{ console.error(error); if(!socket.destroyed) refuse(socket,503); });
+ });
+}

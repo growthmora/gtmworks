@@ -1,0 +1,142 @@
+import { between, canvas, rtl } from './shared.js';
+import { idle, listOf, write } from './board.js';
+import { draw, warnPast } from './lists.js';
+import { placeListAt } from './list-menu.js';
+import { held } from './state.js';
+
+// Dragging a list or a Plan card, and moving through a wide board (#1368, #1701).
+export function startDrag(event, source, kind) {
+  if (event.button !== 0 || event.pointerType === 'touch') return;
+  if (kind === 'list' && event.target.closest('input, .list-menu-button')) return;
+  const startX = event.clientX, startY = event.clientY;
+  let ghost = null, offsetX = 0, offsetY = 0;
+  const begin = () => {
+    const box = source.getBoundingClientRect();
+    offsetX = startX - box.left; offsetY = startY - box.top;
+    ghost = source.cloneNode(true);
+    ghost.classList.add('ghost');
+    ghost.removeAttribute('data-list'); ghost.removeAttribute('data-card');
+    ghost.style.width = `${box.width}px`;
+    if (kind === 'list') ghost.style.height = `${box.height}px`;
+    document.body.append(ghost);
+    source.classList.add('is-drag-src');
+    document.body.classList.add('dragging');
+    held.dragging = true;
+  };
+  const move = moved => {
+    if (!ghost) {
+      if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
+      // The board was drawn again since the press (someone else's change): the press drags nothing.
+      if (!source.isConnected) return end(moved);
+      begin();
+    }
+    ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
+    if (kind === 'card') placeCard(moved.clientX, moved.clientY); else placeList(moved.clientX);
+  };
+  const placeCard = (x, y) => {
+    const target = [...canvas.querySelectorAll('.list')].find(list => { const box = list.getBoundingClientRect(); return x >= box.left && x <= box.right; });
+    const cards = target?.querySelector('[data-cards]');
+    if (!cards) return;
+    const next = [...cards.querySelectorAll('.card')].find(card => card !== source && card.getBoundingClientRect().top + card.offsetHeight / 2 > y);
+    if (next) cards.insertBefore(source, next); else cards.append(source);
+  };
+  // A list is dragged among the lists of its own group: the pinned ones, or the others after them.
+  const placeList = x => {
+    const lists = source.parentElement;
+    const pinned = source.classList.contains('pinned');
+    const group = [...lists.querySelectorAll(':scope > .list')].filter(list => list.classList.contains('pinned') === pinned);
+    const next = group.find(list => {
+      if (list === source) return false;
+      const box = list.getBoundingClientRect(), middle = box.left + box.width / 2;
+      return rtl ? x > middle : x < middle;
+    });
+    const end = pinned ? lists.querySelector(':scope > .list:not(.pinned), :scope > .add-list') : lists.querySelector(':scope > .add-list');
+    lists.insertBefore(source, next ?? end);
+  };
+  // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
+  const end = ended => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
+    if (!ghost) return;
+    ghost.remove();
+    document.body.classList.remove('dragging');
+    held.dragging = false;
+    // Others' changes held while it was dragged, once the drop is on its way.
+    queueMicrotask(idle);
+    // The click that ends a drag on a list's name does not also start renaming it.
+    held.dragged = true;
+    setTimeout(() => { held.dragged = false; }, 0);
+    if (ended.type === 'pointercancel') return draw();
+    if (kind === 'card') dropCard(source); else dropList(source);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+}
+function dropCard(source) {
+  const id = source.dataset.card, to = source.closest('[data-cards]').dataset.cards;
+  const from = held.board.lists.find(list => list.cards.some(card => card.id === id));
+  const card = from.cards.find(one => one.id === id);
+  const order = [...source.parentElement.querySelectorAll('.card')].map(one => one.dataset.card);
+  const index = order.indexOf(id);
+  const target = listOf(to);
+  const others = target.cards.filter(one => one.id !== id);
+  const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
+  const unmoved = from.id === to && from.cards.indexOf(card) === index;
+  if (unmoved) return draw();
+  from.cards.splice(from.cards.indexOf(card), 1);
+  card.list = to;
+  target.cards.splice(index, 0, card);
+  if (target !== from) warnPast(target);
+  draw();
+  // The position is worked out when the write's turn comes, from the neighbours' saved positions.
+  write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
+    .then(made => { if (made) card.position = made.position; });
+}
+function dropList(source) {
+  const list = listOf(source.dataset.list);
+  // Its place among the lists of its group (pinned or not), where it was dropped.
+  const order = [...source.parentElement.querySelectorAll(':scope > .list')].filter(one => one.classList.contains('pinned') === list.pinned).map(one => one.dataset.list);
+  placeListAt(list, order.indexOf(list.id), null);
+}
+
+// ---------- who is on the board, and who sees it (#1370) ----------
+// The board's visibility, beside its name: an Admin changes it from its menu, anyone else reads it. The Share dialog
+// lists the board's members with their role; an Admin invites a person of the Company by name or email with a role,
+// keeps the board's invite link, changes a member's role, removes one and answers requests to join; a member leaves
+// the board; someone who reads the board but is not on it asks to join.
+
+/** What this area sets going once every area of the page is read: its listeners and its first drawing. */
+export function start() {
+
+  // ---------- moving through a wide board ----------
+  // Shift and the wheel move it sideways, the wheel's forward toward the board's end, whichever way the page reads.
+  canvas.addEventListener('wheel', event => {
+    if (!event.shiftKey) return;
+    const amount = event.deltaY || event.deltaX;
+    if (!amount) return;
+    event.preventDefault();
+    canvas.scrollBy({ left: rtl ? -amount : amount });
+  }, { passive: false });
+  // Dragging the board's background (not a list or a card) moves it the way the pointer goes.
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    if (event.target !== canvas && !event.target.matches('.lists')) return;
+    event.preventDefault();
+    const startX = event.clientX, startLeft = canvas.scrollLeft;
+    canvas.classList.add('panning');
+    const move = moved => { canvas.scrollLeft = startLeft - (moved.clientX - startX); };
+    const end = () => { canvas.classList.remove('panning'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
+  // A press outside an open list menu closes it, and only it: the control pressed stays, so its press still works.
+  document.addEventListener('pointerdown', event => {
+    if (!held.menu || event.target.closest('.list-menu, .list-menu-button')) return;
+    held.menu = null;
+    canvas.querySelector('.list-menu')?.remove();
+    for (const button of canvas.querySelectorAll('.list-menu-button')) button.setAttribute('aria-expanded', 'false');
+  });
+}
