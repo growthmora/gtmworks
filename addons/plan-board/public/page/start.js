@@ -11,6 +11,7 @@ import './collections.js';
 import './calendar.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
+import { start as shortcuts } from './shortcuts.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
@@ -38,6 +39,8 @@ import { start as bulk } from './bulk.js';
 // order the page has always set them going; the live socket last, which reads the board once it says hello.
 card();
 cardKeys();
+// The board's other keyboard shortcuts, after the card keys, which take theirs first (#1391).
+shortcuts();
 comments();
 drag();
 sharing();

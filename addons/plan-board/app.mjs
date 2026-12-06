@@ -29,6 +29,7 @@ import { drawerRoutes } from './routes/drawer.mjs';
 import { plannerRoutes } from './routes/planner.mjs';
 import { splitRoutes } from './routes/split.mjs';
 import { templatesRoutes } from './routes/templates.mjs';
+import { undoRoutes } from './routes/undo.mjs';
 import { ownStickers } from './stickers.mjs';
 
 
@@ -101,6 +102,7 @@ const routes=[
  ...templatesRoutes,
  ...collectionsRoutes,
  ...calendarRoutes,
+ ...undoRoutes,
 ];
 
 /**

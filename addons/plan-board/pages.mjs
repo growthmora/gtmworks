@@ -61,7 +61,24 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
   +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
   +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
+  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
+  +`<dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutJK'))}</dd>`
+  +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
+  +`<dt><kbd>W</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
+  +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
+  +`<dt><kbd>D</kbd></dt><dd>${escape(t('shortcutDates'))}</dd>`
+  +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
+  +`<dt><kbd>1</kbd> … <kbd>9</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
+  +`<dt><kbd>M</kbd></dt><dd>${escape(t('shortcutMembers'))}</dd>`
+  +`<dt><kbd>N</kbd></dt><dd>${escape(t('shortcutNewCard'))}</dd>`
+  +`<dt><kbd>S</kbd></dt><dd>${escape(t('shortcutWatch'))}</dd>`
+  +`<dt><kbd>T</kbd></dt><dd>${escape(t('shortcutTitle'))}</dd>`
+  +`<dt><kbd>V</kbd></dt><dd>${escape(t('shortcutVote'))}</dd>`
+  +`<dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>${escape(t('shortcutMoveBeside'))}</dd>`
+  +`<dt><kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>${escape(t('shortcutMoveTop'))}</dd>`
+  +`<dt><kbd>Z</kbd></dt><dd>${escape(t('shortcutUndo'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>${escape(t('shortcutRedo'))}</dd>`
+  +`<dt><kbd>R</kbd></dt><dd>${escape(t('shortcutRepeat'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**

@@ -79,6 +79,19 @@ export async function copyOne(db,by,cardId,body) {
  return spreadOut?{...copy,spreadOut}:copy;
 }
 
+/** The person's vote on a Plan card put on or taken off, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {boolean} on */
+export async function voteOn(db,by,cardId,on) {
+ const card=await lockedCard(db,by,cardId);
+ if(card.mirror_of) throw new Refused(400,'mirrorCard');
+ const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[card.board]);
+ if(!voting) throw new Refused(403,'votingOff');
+ const changed=on
+  ?await db.query('insert into plan_board.card_votes(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning person_id',[by.company,card.board,card.id,by.person])
+  :await db.query('delete from plan_board.card_votes where card_id=$1 and person_id=$2 returning person_id',[card.id,by.person]);
+ if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:on?'card.voted':'card.unvoted',...on?{after:{person:by.person}}:{before:{person:by.person}}});
+ return cardRead(db,card.id);
+}
+
 /** @param {StoreFrame} frame */
 export const cardActionsStore=({inCompany})=>({
 
@@ -147,17 +160,7 @@ export const cardActionsStore=({inCompany})=>({
    * The person's vote on a Plan card given or taken back, when its board has Voting on (story 56): by its Members and
    * Admins, one vote each. @param {Asker} by @param {string} cardId @param {boolean} on
    */
-  vote:(by,cardId,on)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[card.board]);
-   if(!voting) throw new Refused(403,'votingOff');
-   const changed=on
-    ?await db.query('insert into plan_board.card_votes(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning person_id',[by.company,card.board,card.id,by.person])
-    :await db.query('delete from plan_board.card_votes where card_id=$1 and person_id=$2 returning person_id',[card.id,by.person]);
-   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:on?'card.voted':'card.unvoted',...on?{after:{person:by.person}}:{before:{person:by.person}}});
-   return cardRead(db,card.id);
-  }),
+  vote:(by,cardId,on)=>inCompany(by,db=>voteOn(db,by,cardId,on)),
 
   /**
    * A Plan card as its JSON export holds it (Share, story 53): its fields, its number, its board and list, its labels and

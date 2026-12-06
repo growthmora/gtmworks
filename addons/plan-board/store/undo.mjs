@@ -1,0 +1,215 @@
+import { Refused } from '../refused.mjs';
+import { lockedBoard, lockedCard } from './access.mjs';
+import { coverSet } from './attachments.mjs';
+import { voteOn } from './card-actions.mjs';
+import { changeDates, changeOne, memberOff, memberOn } from './cards.mjs';
+import { watchOne } from './comments.mjs';
+import { labelOff, labelOn } from './labels.mjs';
+import { step } from './positions.mjs';
+import { iso } from './rows.mjs';
+
+// Undo (Z), redo (Shift+Z) and repeat (R) (#1391, spec #1365 story 77), read from the activity record. An act is a
+// person's entries of one transaction on a board: the same person, board and `at` (the transaction's own time), so a
+// selection changed together (#1378) or the dates popover saved at once are one act each. Undo writes the change that
+// reverses the person's newest act not undone yet, redo the change that reverses their newest undo not redone yet (a
+// new act of theirs ends what is left to redo), and repeat does their newest act again to another Plan card. Each
+// writes its change through the same store a person's own change goes through (who may change what, a mirror card's
+// limits, the board's lock), so it is an activity entry like any other and reaches everyone on the board as it does;
+// an undo's entries are marked `undo` and a redo's `redo`, each naming the act it reverses. Only the acts the page made
+// since it was opened are read (`since`, the board's last change as the page first read it): a page reloaded starts
+// with nothing to undo, as recorded for this ticket (the pull request names it).
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** @typedef {{id:number,kind:string,stamp:string,list:string|null,card:string|null,before:any,after:any,undo:'undo'|'redo'|null,reverses:number|null}} Row */
+/** @typedef {{key:number,undo:'undo'|'redo'|null,entries:Row[]}} Act */
+
+const dateKinds=Object.freeze({'card.start_changed':'start','card.due_changed':'due','card.repeat_changed':'repeat','card.reminder_changed':'reminder'});
+/** The kinds of a Plan card's change that are undone, each by writing its values before again. */
+export const undoable=Object.freeze(['card.renamed','card.described','card.moved','card.archived','card.restored','card.completed','card.repeated',
+ ...Object.keys(dateKinds),'card.label_added','card.label_removed','card.member_added','card.member_removed','card.voted','card.unvoted',
+ 'card.watched','card.unwatched','card.template','card.cover_changed']);
+/** The kinds that are done again to another Plan card: what a card is given or takes, not its own words. */
+export const repeatable=Object.freeze(['card.moved','card.archived','card.completed',...Object.keys(dateKinds),'card.label_added','card.label_removed',
+ 'card.member_added','card.member_removed','card.voted','card.unvoted','card.watched','card.unwatched','card.template','card.cover_changed']);
+/** How many of the person's newest acts are read, and how many tried before there is nothing to undo, redo or repeat. */
+const largestRead=500, largestTries=20;
+
+/** The person's acts on the board since the page opened, newest first. @param {Connection} db @param {Asker} by @param {string} board @param {number} since */
+async function actsOf(db,by,board,since) {
+ /** @type {Row[]} */
+ const rows=await db.query(`select a.id,a.kind,a.at::text as stamp,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses
+  from plan_board.activity a where a.board_id=$1 and a.person_id=$2 and a.id>$3 order by a.id desc limit ${largestRead}`,[board,by.person,since]);
+ /** @type {Act[]} */
+ const acts=[];
+ for(const row of rows) {
+  const last=acts.at(-1);
+  if(last&&last.entries[0].stamp===row.stamp) { last.entries.unshift(row); last.key=row.id; }
+  else acts.push({key:row.id,undo:row.undo,entries:[row]});
+ }
+ return acts;
+}
+
+/** The dates a card has now, as the dates popover sends them, with some of them given. @param {any} card the card as read locked @param {Record<string,unknown>} given */
+const datesWith=(card,given)=>({start:iso(card.start_at),due:iso(card.due_at),repeat:card.repeat,reminder:card.reminder,zone:card.repeat_zone??'UTC',...given});
+
+/**
+ * One act's entries written the other way, its newest first: each change made back to its value before. The dates of
+ * one card are put back at once, as the popover saved them.
+ * @param {Connection} db @param {Asker} by @param {Row[]} entries
+ */
+async function reverse(db,by,entries) {
+ /** @type {Map<string,Record<string,unknown>>} */
+ const dates=new Map();
+ for(const entry of [...entries].reverse()) {
+  const {kind,card,before,after}=entry;
+  if(!card) continue;
+  if(kind in dateKinds) { const field=dateKinds[/** @type {keyof typeof dateKinds} */(kind)]; dates.set(card,{...dates.get(card),[field]:before?.[field]??null}); continue; }
+  switch(kind) {
+   case 'card.renamed': await changeOne(db,by,card,{name:before.name}); break;
+   case 'card.described': await changeOne(db,by,card,{description:before.description}); break;
+   case 'card.moved': await changeOne(db,by,card,{...before.board?{board:before.board}:{},list:before.list,position:before.position}); break;
+   case 'card.archived': await changeOne(db,by,card,{archived:false}); break;
+   case 'card.restored': await changeOne(db,by,card,{archived:true}); break;
+   case 'card.template': await changeOne(db,by,card,{template:before.template}); break;
+   case 'card.completed': await markComplete(db,by,card,before.complete); break;
+   case 'card.repeated': { const locked=await lockedCard(db,by,card); await changeDates(db,by,locked,datesWith(locked,{start:before.start,due:before.due})); break; }
+   case 'card.label_added': await labelOff(db,by,card,after.label); break;
+   case 'card.label_removed': await labelOn(db,by,card,{label:before.label}); break;
+   case 'card.member_added': await memberOff(db,by,card,after.person); break;
+   case 'card.member_removed': await memberOn(db,by,card,{person:before.person}); break;
+   case 'card.voted': await voteOn(db,by,card,false); break;
+   case 'card.unvoted': await voteOn(db,by,card,true); break;
+   case 'card.watched': case 'card.unwatched': await watchOne(db,by,card,{watching:before.watching}); break;
+   case 'card.cover_changed': await coverSet(db,by,await lockedCard(db,by,card),before.cover); break;
+   default: throw new Refused(400,'cannotUndo');
+  }
+ }
+ for(const [card,given] of dates) { const locked=await lockedCard(db,by,card); await changeDates(db,by,locked,datesWith(locked,given)); }
+}
+
+/** A card marked complete or not, naming the due date it has now. @param {Connection} db @param {Asker} by @param {string} card @param {boolean} complete */
+async function markComplete(db,by,card,complete) {
+ const [found]=await db.query('select due_at from plan_board.cards where id=$1',[card]);
+ await changeOne(db,by,card,found?.due_at?{complete,due:iso(found.due_at)}:{complete});
+}
+
+/**
+ * One act done again to another Plan card of the board: the changes it made to its first card, made to this one. A
+ * move goes to the end of the same list of this board; a cover of a colour is repeated, one of another card's image is not.
+ * @param {Connection} db @param {Asker} by @param {string} board @param {Row[]} entries @param {string} target
+ */
+async function repeatOn(db,by,board,entries,target) {
+ const first=entries.find(entry=>entry.card)?.card;
+ /** @type {Record<string,unknown>} */
+ const dates={};
+ for(const {kind,card,before,after} of entries) {
+  if(card!==first) continue;
+  if(kind in dateKinds) { const field=dateKinds[/** @type {keyof typeof dateKinds} */(kind)]; dates[field]=after?.[field]??null; continue; }
+  switch(kind) {
+   case 'card.moved': {
+    if(after.board&&after.board!==board) break;
+    const [end]=await db.query('select max(position) as at from plan_board.cards where list_id=$1 and archived_at is null and id<>$2',[after.list,target]);
+    const [now]=await db.query('select list_id as list from plan_board.cards where id=$1',[target]);
+    if(now?.list!==after.list) await changeOne(db,by,target,{list:after.list,position:end?.at===null||end?.at===undefined?2**47:end.at+step});
+    break;
+   }
+   case 'card.archived': await changeOne(db,by,target,{archived:true}); break;
+   case 'card.template': await changeOne(db,by,target,{template:after.template}); break;
+   case 'card.completed': await markComplete(db,by,target,after.complete); break;
+   case 'card.label_added': await labelOn(db,by,target,{label:after.label}); break;
+   case 'card.label_removed': await labelOff(db,by,target,before.label); break;
+   case 'card.member_added': await memberOn(db,by,target,{person:after.person}); break;
+   case 'card.member_removed': await memberOff(db,by,target,before.person); break;
+   case 'card.voted': await voteOn(db,by,target,true); break;
+   case 'card.unvoted': await voteOn(db,by,target,false); break;
+   case 'card.watched': case 'card.unwatched': await watchOne(db,by,target,{watching:after.watching}); break;
+   case 'card.cover_changed': if(!after.cover?.attachment) await coverSet(db,by,await lockedCard(db,by,target),after.cover); break;
+   default: break;
+  }
+ }
+ if(Object.keys(dates).length) { const locked=await lockedCard(db,by,target); await changeDates(db,by,locked,datesWith(locked,dates)); }
+}
+
+/**
+ * One try in a savepoint: what it wrote is kept when it wrote something, and taken back when it wrote nothing or was
+ * refused (the card is gone, its list archived, the board's voting off), so the next act is tried.
+ * @param {Connection} db @param {() => Promise<unknown>} work @returns {Promise<import('./frame.mjs').Change[]|null>}
+ */
+async function tried(db,work) {
+ const mark=db.changes.length;
+ await db.query('savepoint undo_try');
+ try {
+  await work();
+  const made=db.changes.slice(mark);
+  if(made.length) { await db.query('release savepoint undo_try'); return made; }
+ } catch(error) { if(!(error instanceof Refused)) throw error; }
+ await db.query('rollback to savepoint undo_try');
+ db.changes.length=mark;
+ return null;
+}
+
+/** An undo's or a redo's entries marked so, naming the act they reverse. @param {Connection} db @param {import('./frame.mjs').Change[]} made @param {'undo'|'redo'} undo @param {number} key */
+async function mark(db,made,undo,key) {
+ await db.query('update plan_board.activity set undo=$2,reverses=$3 where id=any($1::bigint[])',[made.map(change=>change.entry.id),undo,key]);
+ for(const change of made) Object.assign(change.entry,{undo,reverses:key});
+}
+
+/** The board's last change the page read it at; nothing before it is undone, redone or repeated. @param {unknown} since */
+const sinceOf=since=>{ if(!Number.isSafeInteger(since)||/** @type {number} */(since)<0) throw new Refused(400,'sinceInvalid'); return /** @type {number} */(since); };
+
+/** @param {StoreFrame} frame */
+export const undoStore=({inCompany})=>({
+  /**
+   * Z: the person's newest act on the board since `since` that is not undone yet, and is all of kinds undone, written
+   * the other way. An act that can no longer be undone is passed over for the one before it. Nothing to undo is refused.
+   * @param {Asker} by @param {string} boardId @param {{since?:unknown}} body
+   */
+  undo:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await lockedBoard(db,by,boardId);
+   const acts=await actsOf(db,by,board,sinceOf(body.since));
+   const reversed=new Set(acts.flatMap(act=>act.entries.map(entry=>entry.reverses)));
+   let tries=0;
+   for(const act of acts) {
+    if(act.undo==='undo'||reversed.has(act.key)||!act.entries.every(entry=>undoable.includes(entry.kind))) continue;
+    if(++tries>largestTries) break;
+    const made=await tried(db,()=>reverse(db,by,act.entries));
+    if(made) { await mark(db,made,'undo',act.key); return {act:'undo',entries:made.filter(change=>change.entry.board===board).length}; }
+   }
+   throw new Refused(409,'nothingToUndo');
+  }),
+  /**
+   * Shift+Z: the person's newest undo on the board that is not redone yet, written the other way, so the act it undid
+   * is made again. An act of theirs made after it (not an undo or a redo) leaves nothing to redo.
+   * @param {Asker} by @param {string} boardId @param {{since?:unknown}} body
+   */
+  redo:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await lockedBoard(db,by,boardId);
+   const acts=await actsOf(db,by,board,sinceOf(body.since));
+   const reversed=new Set(acts.flatMap(act=>act.entries.map(entry=>entry.reverses)));
+   let tries=0;
+   for(const act of acts) {
+    if(act.undo===null) { if(act.entries.some(entry=>undoable.includes(entry.kind))) break; continue; }
+    if(act.undo==='redo'||reversed.has(act.key)) continue;
+    if(++tries>largestTries) break;
+    const made=await tried(db,()=>reverse(db,by,act.entries));
+    if(made) { await mark(db,made,'redo',act.key); return {act:'redo',entries:made.filter(change=>change.entry.board===board).length}; }
+   }
+   throw new Refused(409,'nothingToRedo');
+  }),
+  /**
+   * R: the person's newest act on the board (not an undo) of kinds repeated, done again to the Plan card named.
+   * @param {Asker} by @param {string} boardId @param {{since?:unknown,card?:unknown}} body
+   */
+  repeat:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await lockedBoard(db,by,boardId);
+   const target=await lockedCard(db,by,typeof body.card==='string'?body.card:'');
+   if(target.board!==board) throw new Refused(400,'cardInvalid');
+   // Their newest act of a kind repeated alone: one that gives this card nothing new (it has the label already) is
+   // nothing to repeat, never an older act in its place.
+   const act=(await actsOf(db,by,board,sinceOf(body.since))).find(one=>one.undo!=='undo'&&one.entries.some(entry=>repeatable.includes(entry.kind)));
+   const made=act&&await tried(db,()=>repeatOn(db,by,board,act.entries,target.id));
+   if(made) return {act:'repeat',entries:made.filter(change=>change.entry.board===board).length};
+   throw new Refused(409,'nothingToRepeat');
+  }),
+});
