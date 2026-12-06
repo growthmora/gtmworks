@@ -1,0 +1,137 @@
+import { api, boardPage, canChange, canvas, el, failedWith, later, say, t } from './shared.js';
+import { drain, inbox } from './changes.js';
+import { draw } from './lists.js';
+import { closeCard, foundOf, openCard } from './card.js';
+import { readHistory } from './comments.js';
+import { closed, readArchived } from './board-menu.js';
+import { held } from './state.js';
+
+// The board as the page holds it (#1368, #1369, #1701): read from the Add-on's API, read again when it may be missing
+// something, and every write of it, one after another in the order they were made.
+export const boardId = boardPage.dataset.board;
+/** @type {{id:string,name:string,lists:any[],archivedLists:any[]}|null} */
+Object.assign(held, { board: null });
+// What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
+// name is being changed, and the list whose menu is open. The board menu's own state is with it, below.
+Object.assign(held, { composer: null, draft: '', addingList: false, listDraft: '', renaming: null, menu: null });
+// Which panel of the open list menu shows (#1380): its acts, or one act's own panel; and the collapsed lists a Viewer
+// opened on this page for themselves.
+Object.assign(held, { panel: 'menu' });
+export const openedHere = new Set();
+Object.assign(held, { dragged: false, dragging: false });
+export const listOf = id => held.board.lists.find(list => list.id === id);
+
+// A card's own address opens the board with that card open on it (#1372).
+let startCard = boardPage.dataset.card;
+/**
+ * The board as the store holds it, up to its change `lastChange`; asked while a read is on its way, it is read again
+ * once that one is back, as the first may have been read before something it must hold.
+ */
+Object.assign(held, { loading: false, loadAgain: false, lastChange: 0 });
+// A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
+// shown may be missing some made before them).
+export let readTries = 0, readAgain = 0, behind = false;
+export const busy = () => held.dragging || held.renaming !== null;
+export const load = () => {
+  clearTimeout(readAgain);
+  if (held.loading) { held.loadAgain = true; return; }
+  // A drag or a rename under way keeps the board it started on: the board is read once it ends (idle). A write of
+  // this page's waiting may be missing from a read now: the board is read once it is saved (write).
+  if (busy() || held.waiting > 0) { held.stale = true; return; }
+  held.loading = true;
+  const writesBefore = held.writesMade;
+  api('GET', `boards/${boardId}`).then(read => {
+    if (busy()) { held.stale = true; return; }
+    // A write made on the page while the board was read may be missing from what was read: the page keeps its own
+    // board, and reads it again once that write is saved (its own change comes back marked as its own, not applied).
+    if (held.writesMade !== writesBefore) { if (held.waiting > 0) held.stale = true; else held.loadAgain = true; return; }
+    // Closed or reopened while this page missed it (its socket was down): the page is drawn again for what it is now.
+    if (Boolean(read.closed) !== closed) { location.reload(); return; }
+    held.board = read;
+    held.lastChange = read.lastChange ?? 0;
+    // Every write of this page is saved and in what was read.
+    held.ownOnItsWay = 0;
+    readTries = 0;
+    if (behind) { behind = false; say(canChange ? '' : t('readOnly')); }
+    if (held.composer && !listOf(held.composer.list)) held.composer = null;
+    draw();
+    if (held.menuPanel === 'archived') readArchived();
+    if (startCard) { openCard(startCard, { push: false }); startCard = undefined; }
+    else if (held.opened && !foundOf(held.opened)) closeCard(false);
+    else if (held.opened) readHistory();
+  }, error => {
+    // A board deleted, or no longer the person's to see, is not read again.
+    if (error.status === 404 || error.status === 403) {
+      held.board = null;
+      canvas.replaceChildren(el('p', { class: 'empty', text: t(error.status === 404 ? 'boardMissing' : 'loadFailed') }));
+      return;
+    }
+    // The board read last stays shown, and is read again.
+    if (held.board) say(t('loadFailed'));
+    else canvas.replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
+    behind = true;
+    // Every change that came meanwhile was saved before the next read begins, which holds it.
+    inbox.length = 0;
+    readAgain = setTimeout(load, later(readTries++));
+  }).finally(() => {
+    held.loading = false;
+    if (held.loadAgain) { held.loadAgain = false; load(); } else drain();
+  });
+};
+/** The board read again: now, or once every write of this page waiting is saved, so none of them is dropped. */
+export const refresh = () => { if (held.waiting === 0) load(); else held.stale = true; };
+/** A drag or a rename ended: the board read again if it was asked for meanwhile, and others' changes put on it. */
+export const idle = () => { if (held.stale && held.waiting === 0) { held.stale = false; load(); } else drain(); };
+/**
+ * A write: the board is drawn as it will be, then the API is asked, one write after another in the order they were
+ * made, so a list or a Plan card just added has its id before the next write names it (its path and body are read
+ * when its turn comes). When the store spread a list's neighbours out again, their new positions come with the answer
+ * and are put on the page. After a refusal the board is read again, once no write waits any more, so nothing added
+ * on the page meanwhile is dropped from it.
+ */
+Object.assign(held, { writes: Promise.resolve(), waiting: 0, stale: false, writesMade: 0 });
+// This page's writes saved whose change has not come back on its socket yet: a change of someone else's that comes
+// before it was made before it, and put on the page it could undo it there, so the board is read again instead.
+Object.assign(held, { ownOnItsWay: 0 });
+/** The lists whose move is still waiting, and how many of their moves wait. */
+export const moving = new Map();
+/** @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed;
+ * @param headers go with a file sent as it is (#1375) */
+export const write = (method, path, body, { gone, headers } = {}) => {
+  held.waiting++;
+  held.writesMade++;
+  const run = held.writes.then(async () => {
+    try {
+      const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
+      held.ownOnItsWay++;
+      if (made?.spreadOut) placed(made.spreadOut);
+      return made;
+    }
+    catch (error) { say(gone && error?.status === 404 ? t(gone) : failedWith(error)); held.stale = true; return null; }
+    finally { if (--held.waiting === 0 && held.stale) { held.stale = false; await load(); } }
+  });
+  held.writes = run.then(() => {}, () => {});
+  return run;
+};
+/** Where the store put each list or Plan card it spread out. */
+export const placed = moved => {
+  const at = new Map(moved.map(one => [one.id, one.position]));
+  for (const list of [...held.board.lists, ...held.board.archivedLists]) {
+    if (at.has(list.id)) list.position = at.get(list.id);
+    for (const card of list.cards ?? []) {
+      if (at.has(card.id)) card.position = at.get(card.id);
+      // A card's checklists and their items (#1374).
+      for (const checklist of card.checklists ?? []) {
+        if (at.has(checklist.id)) checklist.position = at.get(checklist.id);
+        for (const item of checklist.items) if (at.has(item.id)) item.position = at.get(item.id);
+      }
+    }
+  }
+};
+
+// ---------- everyone's changes, as they happen ----------
+/**
+ * The changes the socket brought that are not on the page yet, in the order they were made. They are put on the
+ * board while nothing of this page's own is under way: a write of its own waiting means the board is read again once
+ * it is saved (so neither undoes the other on the page), and a drag or a rename in progress takes them when it ends.
+ */

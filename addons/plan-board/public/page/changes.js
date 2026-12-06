@@ -1,0 +1,373 @@
+import { canvas } from './shared.js';
+import { behind, boardId, busy, listOf, load, placed, refresh } from './board.js';
+import { ageOf, draw } from './lists.js';
+import { cardOf, closeCard, foundOf, myself } from './card.js';
+import { readHistory } from './comments.js';
+import { drawVisibility, readPeople, shareOpen } from './sharing.js';
+import { gone, readArchived } from './board-menu.js';
+import { readActivity } from './activity.js';
+import { held } from './state.js';
+
+// Everyone's changes, as they happen (#1369, #1701): each change the socket brings put on the board in the order it was
+// made, once nothing of this page's own is under way, and what a write saved puts back on the page.
+export const inbox = [], largestInbox = 1000;
+export const received = message => {
+  if (!(message.id > held.lastChange)) return;
+  // Waiting to read the board again after a read failed: that read will hold this change.
+  if (behind && !held.loading) return;
+  // Too many waiting (behind a slow read, a drag, a rename or this page's own writes): they are let go, and the
+  // board read again once nothing holds it, a read that holds them all.
+  if (inbox.length >= largestInbox) {
+    inbox.length = 0;
+    if (held.loading) held.loadAgain = true; else if (busy() || held.waiting > 0) held.stale = true; else load();
+    return;
+  }
+  inbox.push(message);
+  drain();
+};
+export function drain() {
+  if (!held.board || held.loading || behind || busy()) return;
+  let changed = false, ownChanged = false;
+  // A change of the open card, anyone's, is in its history: read again once the changes waiting are taken (#1376).
+  if (held.opened && inbox.some(message => message.entry?.card === held.opened)) queueMicrotask(readHistory);
+  while (inbox.length) {
+    const message = inbox.shift();
+    if (!(message.id > held.lastChange)) continue;
+    held.lastChange = message.id;
+    // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
+    const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
+    // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
+    if (message.own) { held.ownOnItsWay--; changed ||= aged; ownChanged = true; continue; }
+    if (held.waiting > 0) { held.stale = true; continue; }
+    if (held.ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
+    if (!apply(message)) { inbox.length = 0; refresh(); return; }
+    // The board was deleted: nothing more is put on it.
+    if (!held.board) { inbox.length = 0; return; }
+    changed = true;
+  }
+  // This page's own change is in the open Activity panel too.
+  if (ownChanged && held.menuOpen && held.menuPanel === 'activity') readActivity();
+  if (changed) {
+    draw();
+    // The open card's list went to another board.
+    if (held.opened && !foundOf(held.opened)) closeCard(false);
+  }
+}
+/** When a Plan card the page holds was last changed; true when that changes how old its front looks. */
+const touch = (id, at) => {
+  const aging = held.board.settings?.cardAging && held.board.settings.cardAging !== 'off';
+  for (const list of held.board.lists) {
+    const card = list.cards.find(one => one.id === id);
+    if (card) { const before = ageOf(card.touched); card.touched = at; return Boolean(aging) && ageOf(at) !== before; }
+  }
+  return false;
+};
+const byPosition = (one, other) => one.position - other.position;
+/**
+ * One change of someone else's put on the board, as the store made it; false when the page cannot (a list restored
+ * comes back with Plan cards the page does not hold, or a change it does not know), and the board is read again.
+ */
+function apply({ entry, spreadOut }) {
+  const after = entry.after ?? {};
+  const anyList = id => listOf(id) ?? held.board.archivedLists.find(list => list.id === id);
+  const cardOf = id => {
+    for (const list of held.board.lists) { const card = list.cards.find(one => one.id === id); if (card) return { list, card }; }
+    return null;
+  };
+  const anyCard = id => cardOf(id)?.card ?? held.board.archivedCards.find(one => one.id === id);
+  switch (entry.kind) {
+    case 'board.created': break;
+    case 'list.created':
+      if (!anyList(entry.list)) held.board.lists.push({ id: entry.list, name: after.name, position: after.position, archivedAt: null, colour: null, collapsed: false, pinned: false, cardLimit: null, watching: false, cards: [] });
+      break;
+    case 'list.renamed': { const list = anyList(entry.list); if (!list) return false; list.name = after.name; break; }
+    case 'list.moved': {
+      const list = anyList(entry.list);
+      // To another board (#1380): it leaves this one; one that came here with its Plan cards is read with them.
+      if (after.board && after.board !== boardId) {
+        if (!list) break;
+        const from = list.archivedAt ? held.board.archivedLists : held.board.lists;
+        from.splice(from.indexOf(list), 1);
+        if (held.composer?.list === list.id) held.composer = null;
+        if (held.menu === list.id) held.menu = null;
+        break;
+      }
+      if (!list) return false;
+      list.position = after.position;
+      break;
+    }
+    case 'list.archived': {
+      const list = listOf(entry.list);
+      if (!list) return false;
+      held.board.lists.splice(held.board.lists.indexOf(list), 1);
+      list.archivedAt = entry.at;
+      held.board.archivedLists.push(list);
+      if (held.composer?.list === list.id) held.composer = null;
+      if (held.menu === list.id) held.menu = null;
+      break;
+    }
+    case 'card.created': {
+      const list = listOf(after.list);
+      // A mirror (#1379) is read with the card it shows, as the person may see it.
+      if (!list || after.mirrorOf) return false;
+      // A copy of a card (#1380) has its dates, members and labels (#1372), or the parts of them chosen (#1379); a copy
+      // of a card of another board is read. A copy with checklists has items whose ids the page does not hold: the
+      // board is read again (#1374).
+      const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card ?? held.board.archivedCards.find(one => one.id === after.copiedFrom) : null;
+      if (after.copiedFrom && !source) return false;
+      const kept = part => source && (after.kept ?? ['labels', 'members', 'dates', 'checklists']).includes(part);
+      if (kept('checklists') && source.checklists?.length) return false;
+      // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
+      if (source?.description?.includes('](files/')) return false;
+      // Its number comes with the board read next; until then the card's Share reads it. A card made from a checklist
+      // item (#1374) has the item's member and due date.
+      if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [],
+        ...(kept('dates') && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
+        template: Boolean(source && !after.kept && source.template),
+        members: kept('members') ? [...source.members] : source ? [] : [...(after.members ?? [])], labels: kept('labels') ? [...source.labels] : [],
+        id: entry.card, list: list.id, name: after.name, position: after.position });
+      break;
+    }
+    case 'card.moved': {
+      // To another board (#1379): it leaves this one; one that came here from another is read with all it holds.
+      if (after.board && after.board !== boardId) {
+        const found = cardOf(entry.card);
+        if (found) found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
+        break;
+      }
+      if (entry.before?.board && entry.before.board !== boardId) return false;
+      const found = cardOf(entry.card), to = listOf(after.list);
+      if (!found || !to) return false;
+      found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
+      Object.assign(found.card, { list: to.id, position: after.position });
+      to.cards.push(found.card);
+      break;
+    }
+    case 'card.renamed': { const found = cardOf(entry.card); if (!found) return false; found.card.name = after.name; break; }
+    // The open card's changes (#1372): its members, its labels, its dates, and the board's labels.
+    case 'card.member_added': case 'card.member_removed': case 'card.label_added': case 'card.label_removed': {
+      const found = cardOf(entry.card);
+      const [field, id] = entry.kind.includes('member') ? ['members', (entry.after ?? entry.before).person] : ['labels', (entry.after ?? entry.before).label];
+      if (!found || (field === 'members' && !held.board.people.some(person => person.id === id)) || (field === 'labels' && !held.board.labels.some(label => label.id === id))) return false;
+      const others = found.card[field].filter(one => one !== id);
+      // A card's labels stand in the order the board's were made, as the store reads them.
+      found.card[field] = !entry.kind.endsWith('_added') ? others
+        : field === 'members' ? [...others, id] : held.board.labels.filter(label => label.id === id || others.includes(label.id)).map(label => label.id);
+      break;
+    }
+    case 'card.start_changed': case 'card.due_changed': case 'card.repeat_changed': case 'card.reminder_changed': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      const field = entry.kind.slice(5, -8);
+      found.card[field] = entry.after?.[field] ?? null;
+      // A due date changed is not done.
+      if (field === 'due') found.card.complete = false;
+      break;
+    }
+    case 'card.completed': { const found = cardOf(entry.card); if (!found) return false; found.card.complete = after.complete; break; }
+    // The open card's actions (#1379): archived, sent back, deleted, a template or not, voted on.
+    case 'card.archived': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
+      held.board.archivedCards.unshift(Object.assign(found.card, { archivedAt: entry.at }));
+      break;
+    }
+    case 'card.restored': {
+      const card = held.board.archivedCards.find(one => one.id === entry.card), list = card && listOf(card.list);
+      if (!list) return false;
+      held.board.archivedCards.splice(held.board.archivedCards.indexOf(card), 1);
+      card.archivedAt = null;
+      list.cards.push(card);
+      break;
+    }
+    case 'card.deleted': {
+      held.board.archivedCards = held.board.archivedCards.filter(one => one.id !== entry.card);
+      for (const list of held.board.lists) list.cards = list.cards.filter(one => one.id !== entry.card);
+      break;
+    }
+    case 'card.template': { const found = anyCard(entry.card); if (!found) return false; found.template = after.template; break; }
+    case 'card.voted': case 'card.unvoted': {
+      const found = anyCard(entry.card);
+      if (!found) return false;
+      const person = (entry.after ?? entry.before).person;
+      found.voters = entry.kind === 'card.voted' ? [...found.voters.filter(one => one !== person), person] : found.voters.filter(one => one !== person);
+      break;
+    }
+    case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, complete: false }); break; }
+    // Its description (#1373); an image put on it is in the description once that is saved.
+    case 'card.described': { const found = cardOf(entry.card); if (!found) return false; found.card.description = after.description; break; }
+    case 'card.file_added': break;
+    // A card's checklists and their items (#1374).
+    case 'checklist.added': case 'checklist.renamed': case 'checklist.moved': case 'checklist.deleted':
+    case 'item.added': case 'item.renamed': case 'item.checked': case 'item.unchecked': case 'item.moved': case 'item.deleted':
+    case 'item.member_changed': case 'item.due_changed': case 'item.converted':
+      if (!applyChecklist(entry)) return false;
+      break;
+    // A card's attachments, its cover and its stickers (#1375).
+    case 'card.attachment_added': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      if (!found.card.attachments.some(one => one.id === after.attachment.id)) found.card.attachments.unshift(after.attachment);
+      break;
+    }
+    case 'card.attachment_renamed': {
+      const attachment = cardOf(entry.card)?.card.attachments.find(one => one.id === after.attachment);
+      if (!attachment) return false;
+      attachment.name = after.name;
+      break;
+    }
+    case 'card.attachment_deleted': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      found.card.attachments = found.card.attachments.filter(one => one.id !== entry.before.attachment);
+      if (found.card.cover?.attachment === entry.before.attachment) found.card.cover = null;
+      if (held.viewing?.attachment === entry.before.attachment) held.viewing = null;
+      break;
+    }
+    case 'card.cover_changed': { const found = cardOf(entry.card); if (!found) return false; found.card.cover = after.cover ?? null; break; }
+    case 'card.sticker_placed': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      if (!found.card.stickers.some(one => one.id === after.sticker.id)) found.card.stickers.push(after.sticker);
+      break;
+    }
+    case 'card.sticker_moved': {
+      const sticker = cardOf(entry.card)?.card.stickers.find(one => one.id === after.sticker);
+      if (!sticker) return false;
+      Object.assign(sticker, { x: after.x, y: after.y, rotate: after.rotate });
+      break;
+    }
+    case 'card.sticker_removed': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      found.card.stickers = found.card.stickers.filter(one => one.id !== entry.before.sticker);
+      break;
+    }
+    case 'label.created':
+      if (!held.board.labels.some(label => label.id === after.label)) held.board.labels.push({ id: after.label, name: after.name, colour: after.colour });
+      break;
+    case 'label.changed': { const label = held.board.labels.find(one => one.id === after.label); if (!label) return false; Object.assign(label, { name: after.name, colour: after.colour }); break; }
+    case 'label.deleted': {
+      const gone = entry.before.label;
+      held.board.labels = held.board.labels.filter(label => label.id !== gone);
+      for (const list of held.board.lists) for (const card of list.cards) card.labels = card.labels.filter(one => one !== gone);
+      break;
+    }
+    // Who is on the board, its visibility, its invite link and requests to join (#1370): nothing of the canvas
+    // changes; the visibility shown and an open Share dialog follow.
+    case 'board.visibility': if (!held.savingVisibility) { held.visibility = after.visibility; drawVisibility(); } break;
+    case 'member.added': case 'member.role': case 'member.removed': case 'member.left': case 'member.joined':
+    case 'link.made': case 'link.deleted': case 'join.asked': case 'join.declined': {
+      // The board's members are the people a comment mentions (#1376).
+      const person = (entry.after ?? entry.before)?.person;
+      if (['member.added', 'member.joined'].includes(entry.kind) && person && !held.board.members.includes(person)) {
+        // A person the page has no name for (a private board reads only its own people) is read with the board.
+        if (!held.board.people.some(one => one.id === person)) return false;
+        held.board.members.push(person);
+      }
+      if (['member.removed', 'member.left'].includes(entry.kind)) held.board.members = held.board.members.filter(one => one !== person);
+      if (shareOpen) readPeople();
+      break;
+    }
+    // The board menu (#1381): its name, description and settings follow; a board closed or reopened, or whose
+    // Company editing changed, is drawn again for what it now lets the person do; one deleted is gone.
+    case 'board.renamed': held.board.name = after.name; break;
+    case 'board.described': held.board.description = after.description; break;
+    case 'board.setting':
+      if ('companyEditing' in after || 'addingMembers' in after) { location.reload(); return true; }
+      held.board.settings = { ...held.board.settings, ...after };
+      break;
+    case 'board.closed': case 'board.reopened': location.reload(); return true;
+    case 'board.deleted': gone(); return true;
+    // Someone's own watch of the board is theirs.
+    case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;
+    // A card's comments and their reactions are in its history, read again when one comes (drain); who watches a card
+    // or a list is each person's own, so only their own pages follow it (#1376).
+    case 'comment.added': case 'comment.edited': case 'comment.deleted': case 'comment.reacted': case 'comment.unreacted': break;
+    case 'card.watched': case 'card.unwatched': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      if (entry.person.id === myself) found.card.watching = after.watching;
+      break;
+    }
+    case 'list.watched': case 'list.unwatched': {
+      const list = anyList(entry.list);
+      if (!list) return false;
+      if (entry.person.id === myself) list.watching = after.watching;
+      break;
+    }
+    default: return false;
+  }
+  if (spreadOut) placed(spreadOut);
+  // The pinned lists first (#1380), each group in its order.
+  held.board.lists.sort((one, other) => Number(other.pinned) - Number(one.pinned) || byPosition(one, other));
+  held.board.archivedLists.sort(byPosition);
+  for (const list of held.board.lists) list.cards.sort(byPosition);
+  if (held.menuPanel === 'activity') readActivity();
+  if (held.menuPanel === 'archived') readArchived();
+  // A composer below a Plan card that went to another list stays open at the end of its own.
+  if (held.composer && held.composer.after !== 'end' && held.composer.after !== null && !listOf(held.composer.list)?.cards.some(card => card.id === held.composer.after)) held.composer.after = 'end';
+  return true;
+}
+
+/** One change of a card's checklists (#1374) put on the board as the store made it; false when the page cannot. */
+function applyChecklist({ kind, card: cardId, before, after }) {
+  const found = cardOf(cardId);
+  if (!found) return false;
+  const card = found.card;
+  const checklistOf = id => card.checklists.find(one => one.id === id);
+  const itemOf = id => { for (const checklist of card.checklists) { const item = checklist.items.find(one => one.id === id); if (item) return { checklist, item }; } return null; };
+  const newItem = (id, name, position) => ({ id, name, position, checked: false, member: null, due: null });
+  if (kind === 'checklist.added') {
+    if (!checklistOf(after.checklist)) card.checklists.push({ id: after.checklist, name: after.name, position: after.position, items: after.items.map(one => newItem(one.item, one.name, one.position)) });
+  } else if (kind.startsWith('checklist.')) {
+    const checklist = checklistOf((after ?? before).checklist);
+    if (!checklist) return false;
+    if (kind === 'checklist.deleted') card.checklists.splice(card.checklists.indexOf(checklist), 1);
+    else Object.assign(checklist, kind === 'checklist.renamed' ? { name: after.name } : { position: after.position });
+  } else if (kind === 'item.added') {
+    const checklist = checklistOf(after.checklist);
+    if (!checklist) return false;
+    if (!itemOf(after.item)) checklist.items.push(newItem(after.item, after.name, after.position));
+  } else {
+    const at = itemOf((after ?? before).item ?? before.item);
+    if (!at) return false;
+    if (kind === 'item.deleted' || kind === 'item.converted') at.checklist.items.splice(at.checklist.items.indexOf(at.item), 1);
+    else if (kind === 'item.moved') {
+      const to = checklistOf(after.checklist);
+      if (!to) return false;
+      at.checklist.items.splice(at.checklist.items.indexOf(at.item), 1);
+      at.item.position = after.position;
+      to.items.push(at.item);
+    } else {
+      const field = { 'item.renamed': 'name', 'item.checked': 'checked', 'item.unchecked': 'checked', 'item.member_changed': 'member', 'item.due_changed': 'due' }[kind];
+      at.item[field] = after[field];
+    }
+  }
+  card.checklists.sort(byPosition);
+  for (const checklist of card.checklists) checklist.items.sort(byPosition);
+  return true;
+}
+
+Object.assign(held, { pending: 0 });
+/**
+ * A list or a Plan card added on the page gets its id and its position once saved, here and on the page. Nothing
+ * else: a change made to it meanwhile (a rename, an archive) is already on the page and queued after this, so the
+ * answer must not undo it.
+ *
+ * The page keeps the order of lists and Plan cards by where they stand in its arrays; `position` is only ever what
+ * the store saved. A write works out the number it sends from its neighbours' saved positions when its turn comes,
+ * so a move made later on the page never shifts one queued before it.
+ */
+export const saved = (item, made, attribute) => {
+  const was = item.id;
+  item.id = made.id;
+  item.position = made.position;
+  for (const name of attribute === 'card' ? ['data-card'] : ['data-list', 'data-cards']) {
+    for (const element of canvas.querySelectorAll(`[${name}="${was}"]`)) element.setAttribute(name, made.id);
+  }
+  if (held.composer?.after === was) held.composer.after = made.id;
+  if (held.composer?.list === was) held.composer.list = made.id;
+};
+

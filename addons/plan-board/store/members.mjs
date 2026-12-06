@@ -1,0 +1,147 @@
+import { guest, uuid } from '../contract.mjs';
+import { Refused } from '../refused.mjs';
+import { accessOf, actingRole, boardFor, cappedRole, guestLock, idOf, mayAdd, notFound, readBoard, roleOf, roleRefused } from './access.mjs';
+import { recordActivity } from './activity.mjs';
+
+// Who is on a board (#1370, #1701): its members, the people a member is invited from, added, given a role and removed.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/**
+ * The board, locked unless `lock` is false, when the person may add and remove its members (mayAdd).
+ * @param {Connection} db @param {Asker} by @param {string} id @param {{lock?:boolean}} [options]
+ */
+const adderBoard=async(db,by,id,{lock=true}={})=>{
+ const access=await readBoard(db,by,id,{lock});
+ // Who may change the board is told it is closed; anyone else that adding members is not theirs (#1370's word).
+ if(access.closed&&(access.role==='admin'||access.role==='member')) throw new Refused(409,'boardClosed');
+ if(!mayAdd(access)) throw new Refused(403,'adminOnly');
+ return access;
+};
+/**
+ * A person of the Company, by their id or by their email typed whole, with their Role in the Company ('guest' for a Guest
+ * of it, #1371); refused when the Company has nobody so, whom an Admin invites as a Guest instead (inviteGuest).
+ * @param {Connection} db @param {Asker} by @param {{person?:unknown,email?:unknown}} body @returns {Promise<{id:string,name:string,companyRole:string}>}
+ */
+async function personOf(db,by,body) {
+ const [found]=typeof body.person==='string'&&uuid.test(body.person)
+  ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where person_id=$1 and company_id=$2',[body.person.toLowerCase(),by.company])
+  :typeof body.email==='string'&&body.email.trim()
+   ?await db.query('select person_id as id,name,role as "companyRole" from plan_board.people where email=lower($1) and company_id=$2',[body.email.trim(),by.company])
+   :[];
+ if(!found) throw new Refused(404,'noSuchPerson');
+ return found;
+}
+/**
+ * Whether the board would be left with no member who acts as its Admin if this person stopped being one: a member still
+ * in the Company who acts as Admin (actingRole) counts, so a Company Administrator on it whatever they were given, and a
+ * Viewer never. @param {Connection} db @param {Asker} by @param {string} board @param {string} person
+ */
+const lastAdmin=async(db,by,board,person)=>{
+ const admins=(await db.query(`select m.person_id from plan_board.members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
+  where m.board_id=$1 and (p.role='owner' or (m.role='admin' and p.role not in ('viewer','guest')))`,[board,by.company])).map(row=>row.person_id);
+ return admins.length===1&&admins[0]===person;
+};
+
+/** @param {StoreFrame} frame */
+export const membersStore=({inCompany})=>({
+
+  // ---------- who is on a board, and who may see it (#1370) ----------
+
+  /**
+   * The board's people as anyone who reads it sees them: its members with their role (an Administrator's or a Viewer's
+   * as it acts), its visibility and the asker's own standing. Its Admins see too its invite link and the requests to join.
+   * @param {Asker} by @param {string} boardId
+   */
+  members:(by,boardId)=>inCompany(by,async db=>{
+   const access=await readBoard(db,by,boardId);
+   const members=(await db.query(`select m.person_id as id,coalesce(p.name,'') as name,m.role,p.role as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.board_id=$1 order by m.added_at,m.person_id`,[access.id,by.company]))
+    .map(row=>({...row,role:actingRole(row.companyRole,row.role)}));
+   const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
+   const answer={visibility:access.visibility,members,you:{id:by.person||null,role:access.role,member:access.member,asked:Boolean(asked),mayAdd:mayAdd(access)}};
+   if(access.role!=='admin') return answer;
+   const [link]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
+   const requests=await db.query(`select r.person_id as id,coalesce(p.name,'') as name,p.role as "companyRole",r.asked_at as "askedAt" from plan_board.join_requests r
+    left join plan_board.people p on p.person_id=r.person_id and p.company_id=$2 where r.board_id=$1 order by r.asked_at,r.person_id`,[access.id,by.company]);
+   return {...answer,link:link??null,requests};
+  }),
+
+  /**
+   * People of the Company a board Admin may invite: not on the board yet, whose name holds what was typed, or whose
+   * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
+   * Nobody's email is answered back. @param {Asker} by @param {string} boardId @param {string} typed
+   */
+  invitable:(by,boardId,typed)=>inCompany(by,async db=>{
+   const access=await adderBoard(db,by,boardId);
+   const said=typed.replace(/\s+/g,' ').trim();
+   if(!said) return [];
+   return db.query(`select p.person_id as id,p.name,p.role as "companyRole" from plan_board.people p where p.company_id=$2
+    and not exists(select 1 from plan_board.members m where m.board_id=$1 and m.person_id=p.person_id)
+    and (strpos(lower(p.name),lower($3))>0 or p.email=lower($3)) order by p.name,p.person_id limit 10`,[access.id,by.company,said]);
+  }),
+
+  /**
+   * A person of the Company put on the board by an Admin, by their id or email, with a role: a Viewer of the Company as
+   * an Observer only. One who asked to join is answered so.
+   * @param {Asker} by @param {string} boardId @param {{person?:unknown,email?:unknown,role?:unknown}} body
+   */
+  addMember:(by,boardId,body)=>inCompany(by,async db=>{
+   await adderBoard(db,by,boardId,{lock:false});
+   const role=roleOf(body.role);
+   let person=await personOf(db,by,body);
+   // A Guest is added holding their lock before the board's, the order their removal takes, and read again under it: a
+   // removal under way ends first and they are no one to add, or it waits and finds this board among theirs.
+   if(person.companyRole===guest) { await guestLock(db,person.id); person=await personOf(db,by,body); }
+   const access=await adderBoard(db,by,boardId);
+   // A Member who may add members (#1381) adds no Admin.
+   if(role==='admin'&&access.role!=='admin') throw new Refused(403,'adminOnly');
+   if(cappedRole(person.companyRole,role)!==role) throw roleRefused(person.companyRole);
+   const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$5)
+    on conflict (board_id,person_id) do nothing returning person_id`,[by.company,access.id,person.id,role,by.person]);
+   if(!made) throw new Refused(409,'alreadyMember');
+   await db.query('delete from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,person.id]);
+   await recordActivity(db,by,{board:access.id,kind:'member.added',after:{person:person.id,role}});
+   return {id:person.id,name:person.name,role,companyRole:person.companyRole};
+  }),
+
+  /**
+   * A member's role changed by an Admin; a Company Viewer is an Observer only, and the board keeps one Admin at least.
+   * @param {Asker} by @param {string} boardId @param {string} personId @param {{role?:unknown}} body
+   */
+  changeMember:(by,boardId,personId,body)=>inCompany(by,async db=>{
+   const access=await boardFor(db,by,boardId,'admin');
+   const role=roleOf(body.role);
+   const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
+   if(!member) throw notFound();
+   if(cappedRole(member.companyRole,role)!==role) throw roleRefused(member.companyRole);
+   if(member.role===role) return {id:member.id,role};
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   await db.query('update plan_board.members set role=$3 where board_id=$1 and person_id=$2',[access.id,member.id,role]);
+   await recordActivity(db,by,{board:access.id,kind:'member.role',before:{person:member.id,role:member.role},after:{person:member.id,role}});
+   return {id:member.id,role};
+  }),
+
+  /**
+   * A member taken off the board: by an Admin, or by themselves, leaving it. The board keeps one Admin at least.
+   * @param {Asker} by @param {string} boardId @param {string} personId
+   */
+  removeMember:(by,boardId,personId)=>inCompany(by,async db=>{
+   const leaving=Boolean(by.person)&&idOf(personId)===by.person;
+   const access=leaving?await accessOf(db,by,boardId,{lock:true}):await adderBoard(db,by,boardId);
+   if(leaving&&!access.member) throw notFound();
+   // Nobody leaves a closed board either: it is kept as it was closed until it is reopened.
+   if(leaving&&access.closed) throw new Refused(409,'boardClosed');
+   const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$3 where m.board_id=$1 and m.person_id=$2`,[access.id,idOf(personId),by.company]);
+   if(!member) throw notFound();
+   // A Member who may remove members (#1381) removes no one who acts as Admin.
+   if(!leaving&&access.role!=='admin'&&actingRole(member.companyRole,member.role)==='admin') throw new Refused(403,'adminOnly');
+   if(member.role==='admin'&&await lastAdmin(db,by,access.id,member.id)) throw new Refused(409,'lastAdmin');
+   await db.query('delete from plan_board.members where board_id=$1 and person_id=$2',[access.id,member.id]);
+   await recordActivity(db,by,leaving?{board:access.id,kind:'member.left',before:{person:member.id,role:member.role}}
+    :{board:access.id,kind:'member.removed',before:{person:member.id,role:member.role}});
+   return {id:member.id};
+  }),
+});

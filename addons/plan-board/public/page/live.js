@@ -1,0 +1,69 @@
+import { api, later, pageId, say, t } from './shared.js';
+import { boardId, load, refresh } from './board.js';
+import { received } from './changes.js';
+import { role, visiting } from './who.js';
+import { held } from './state.js';
+
+// The board's live socket (#1369, #1701).
+const live = document.getElementById('live');
+// The person's Role in the Company, as the page was drawn for it (`role` is their role on this board).
+const companyRole = document.body.dataset.role;
+const show = state => { live.dataset.live = state; live.textContent = live.dataset[state] ?? ''; };
+let tries = 0, over = false, silenceAfter = 40000;
+// The board is still shown as it was last read, or read once, so the page is never left empty.
+const stayClosed = () => { over = true; show('closed'); if (!held.board && !held.loading) load(); };
+function connect() {
+  const url = new URL(`live?board=${encodeURIComponent(boardId)}&page=${pageId}`, document.baseURI);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const socket = new WebSocket(url.href);
+  let silence = 0;
+  const heard = () => { clearTimeout(silence); silence = setTimeout(() => socket.close(), silenceAfter); };
+  // A socket that never says hello is taken as dropped too, and the board read without it.
+  heard();
+  socket.addEventListener('message', event => {
+    heard();
+    let message;
+    try { message = JSON.parse(event.data); } catch { return; }
+    if (message.kind === 'hello') {
+      // Told another Role than the page was drawn for: what the page offers is no longer what the person may do.
+      if (message.role !== companyRole) { over = true; socket.close(); return; }
+      // Told another role on this board than the page was drawn for (#1370): the same.
+      if ('boardRole' in message && (message.boardRole ?? null) !== role) { over = true; socket.close(); return; }
+      tries = 0;
+      // Two beats missed, and a little more, is a connection gone.
+      if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
+      heard();
+      show('open');
+      refresh();
+    } else if (message.kind === 'change') received(message);
+    // A card a mirror on this board shows was changed (#1379): the board is read again, the mirror with it.
+    else if (message.kind === 'mirror') refresh();
+  });
+  socket.addEventListener('close', () => { clearTimeout(silence); void dropped(); });
+}
+/**
+ * The socket closed. The gate closes it when the person's Role, membership or session ends, and then says so when
+ * asked who they are (the missing page, or another Role): the page stays as it is, its socket closed. Otherwise it
+ * was dropped, and another is opened, at once and then less often while none opens.
+ */
+async function dropped() {
+  if (over) return stayClosed();
+  show('reconnecting');
+  if (!held.board && !held.loading) load();
+  let me = null;
+  try { me = await api('GET', 'me'); } catch (error) { if (error.status === 404 || error.status === 403) return stayClosed(); }
+  if (me && me.role !== companyRole) return stayClosed();
+  // A board deleted meanwhile has no socket to open again.
+  if (me) {
+    try { await api('GET', `boards/${boardId}/activity?before=1`); } catch (error) {
+      if (error.status === 404) { say(t('boardMissing')); return stayClosed(); }
+    }
+  }
+  setTimeout(connect, later(tries++));
+}
+
+/** What this area sets going once every area of the page is read: its listeners and its first drawing. */
+export function start() {
+  // A visitor to a public board has no socket (lib/plan-board-gate.mjs): the board is read once, as it is.
+  if (visiting) { show('off'); load(); } else connect();
+}

@@ -1,0 +1,75 @@
+import { companyLock } from './frame.mjs';
+
+// Erasing a Company's boards (#1628, #1701), once an Administrator asked for its data to be deleted.
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** @param {StoreFrame} frame */
+export const eraseStore=({pool})=>({
+
+  /**
+   * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
+   * the request, so a board made after the Add-on was installed again stays, and marks it erased with how many went.
+   * gtmworks only records the request; this role, which owns the boards, deletes them. @returns {Promise<number>} requests done
+   *
+   * The writes already let through are fenced by a lock, not swept for again (#1628). The gate lets a request through
+   * while the Plan board is on, and the request may reach the database only after the Administrator turned it off and
+   * this erased the Company: its board, setting or activity would then stay, and come back on a reinstall. A second
+   * sweep cannot know when the last such request is done (it may wait on a board's lock, or come through the gate late),
+   * so instead every person's transaction (inCompany, fenced) takes the Company's lock shared and asks the database
+   * whether the Plan board is still on for the Company, and this takes the same lock alone before it deletes anything:
+   * - a transaction that held it first is waited for, and what it wrote is dated (its transaction's time) before it
+   *   asked, so before the request: it is deleted with the rest. That holds whatever order the turn-off and the request
+   *   commit in, because public.delete_addon_data takes the Company's lock alone too and dates the request only once
+   *   it holds it, after every such write is done;
+   * - one that takes it after is refused: the Plan board is off, or on again under another turn-on than the one the gate
+   *   let the request through under (the gate names it, contract.mjs onSince). A reinstall therefore starts empty, and a
+   *   request let through before the turn-off writes nothing in it, however late it comes.
+   * Each request is erased in a transaction of its own, under its Company's lock alone: another Company's people wait for
+   * nothing, and one Company's long write holds back no other Company's erasure.
+   */
+  async erase() {
+   const {rows}=await pool.query("select id from public.addon_erasures where addon='plan-board' and erased_at is null order by id");
+   let done=0;
+   for(const {id} of rows) {
+    const client=await pool.connect();
+    try {
+     await client.query('begin');
+     const [pending]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null",[id])).rows;
+     if(!pending) { await client.query('rollback'); continue; }
+     // The Company's lock, alone (above), before the request's row, in the order public.delete_addon_data takes them, so
+     // the two never wait for each other: every write under way is done first, and none starts until this commits.
+     await client.query(`select pg_advisory_xact_lock(${companyLock})`,[pending.company_id]);
+     // Taken by no other erase meanwhile, and not done yet.
+     const [row]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null for update skip locked",[id])).rows;
+     if(!row) { await client.query('rollback'); continue; }
+     // The boards' policies let a transaction reach one Company's rows at a time: this request's. A board's lists, Plan
+     // cards and activity go with it.
+     await client.query("select set_config('plan_board.company',$1::text,true)",[row.company_id]);
+     // Their attached files, and the stickers people uploaded before the request (#1375), go with their rows: listed for
+     // gtmworks's worker to delete from storage (lib/plan-board-files.mjs) in this transaction. A file attached under way
+     // has committed by now: it was written under the Company's lock, taken here alone. The cutoff stays in Postgres, to
+     // the microsecond: a JavaScript Date would round it to the millisecond.
+     await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
+      join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
+      where a.file is not null on conflict do nothing`,[id]);
+     const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
+      where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[id]);
+     await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.created_at<=e.requested_at returning s.company_id,s.file)
+      insert into public.plan_board_file_drops(company_id,file) select company_id,file from gone on conflict do nothing`,[id]);
+     // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
+     await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);
+     // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
+     // too; a board made later lists it again.
+     if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[id])).rowCount) {
+      await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[id]);
+     }
+     await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[id,gone.rowCount??0]);
+     await client.query('commit');
+     done++;
+    } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
+    finally { client.release(); }
+   }
+   return done;
+  },
+});

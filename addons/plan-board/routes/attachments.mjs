@@ -1,0 +1,47 @@
+import { fileHeaders, uploadHeader, uuid } from '../contract.mjs';
+import { viewable } from '../files.mjs';
+import { bodyOf, id } from './requests.mjs';
+
+// The routes of a Plan card's attachments and cover (#1375, #1701), and how a file is answered.
+/** @typedef {import('./requests.mjs').Route} Route */
+/**
+ * The file gtmworks's gate stored for a request (#1375, contract.mjs fileHeaders), with the name the page sent it by;
+ * null when the request carries none. @param {import('node:http').IncomingMessage} request
+ */
+export function storedOf(request) {
+ const id=request.headers[fileHeaders.stored], size=Number(request.headers[fileHeaders.size]), type=request.headers[fileHeaders.type];
+ if(typeof id!=='string'||!uuid.test(id)||!Number.isSafeInteger(size)||size<0||typeof type!=='string') return null;
+ let name='';
+ try { name=decodeURIComponent(String(request.headers[uploadHeader]??'')); } catch { name=''; }
+ return {stored:{id:id.toLowerCase(),size,type},name};
+}
+/**
+ * How a file is answered (#1375): the gate sends it from storage in this answer's place. An image (not drawn as a page:
+ * no SVG) or a PDF is shown in place; any other file is saved, never opened as a page of gtmworks's address.
+ * @param {{name:string,type:string}} file @param {string} id @param {boolean} save
+ */
+export function fileAnswer(file,id,save) {
+ const inPlace=!save&&viewable(file.type);
+ const named=encodeURIComponent(file.name).replace(/['()*]/g,mark=>`%${mark.charCodeAt(0).toString(16).toUpperCase()}`);
+ return {[fileHeaders.send]:id,'Content-Type':inPlace?file.type:'application/octet-stream',
+  'Content-Disposition':`${inPlace?'inline':'attachment'}; filename*=UTF-8''${named}`,
+  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+  ...(file.type==='application/pdf'&&inPlace?{}:{'Content-Security-Policy':"sandbox; default-src 'none'; img-src 'self'"})};
+}
+
+/** @type {Route[]} */
+export const attachmentsRoutes=[
+ // A Plan card's attachments, cover and stickers (#1375). A file comes as the file the gate stored for the request; a
+ // link as JSON. A file deleted is named for the gate to delete from storage.
+ ['POST',new RegExp(`^/api/cards/${id}/attachments$`,'i'),async(store,by,[card],request)=>{
+  const file=storedOf(request);
+  const cover=new URL(request.url??'/','http://plan-board').searchParams.get('cover')==='true';
+  if(file) return [201,await store.attach(by,card,{stored:file.stored,name:file.name,cover})];
+  const body=await bodyOf(request);
+  return [201,await store.attach(by,card,{url:body.url,name:body.name})];
+ }],
+ ['PATCH',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment],request)=>[200,await store.renameAttachment(by,attachment,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/attachments/${id}$`,'i'),async(store,by,[attachment])=>[200,await store.deleteAttachment(by,attachment)]],
+ ['PUT',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card],request)=>[200,await store.setCover(by,card,await bodyOf(request))]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/cover$`,'i'),async(store,by,[card])=>[200,await store.setCover(by,card,null)]],
+];

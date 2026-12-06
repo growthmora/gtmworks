@@ -1,0 +1,129 @@
+import pg from 'pg';
+import { notFound } from './access.mjs';
+
+// The store's frame (#1367, #1369, #1628, #1701): its pool of connections to gtmworks's database, who watches each board,
+// and the transaction in a Company that every read and write runs in, which sends each change once it has committed, in
+// the order the board's changes were made. The kinds every area writes with are declared here.
+/** @typedef {ReturnType<typeof storeFrame>} StoreFrame */
+/**
+ * A Company's lock, which a person's transaction takes shared and erase takes alone (#1628): the key of the advisory lock
+ * on the Company the query's first value names. public.delete_addon_data takes the same key alone too, written the same
+ * way (supabase/migrations/20270617016280_plan_board_on.sql).
+ */
+export const companyLock="hashtextextended('plan_board company '||$1::uuid::text,0)";
+
+/**
+ * Who is asking and where: the gate's person, Company and Role there (contract.mjs), and the open page the change came
+ * from, if it named one, so that page knows its own changes when they come back on its socket, and the turn-on of the
+ * Plan board the gate let the request through under (`onSince`, #1628; none for a visitor). A visitor, who came by a
+ * public board's address and is no Member of the Company, has no person and the Role `visitor`.
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null}} Asker
+ */
+/**
+ * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
+ * spread the change's neighbours out again, where each of them stands now.
+ * @typedef {{entry:Entry,page:string|null,spreadOut?:Array<{id:string,position:number}>}} Change
+ */
+/**
+ * Who watches a board: handed each change once it is committed, told when one may have been missed (a commit whose
+ * answer was lost), and told when a card a mirror on the board shows was changed (#1379).
+ * @typedef {{change:(change:Change)=>void,lost:()=>void,mirror?:()=>void}} Watcher
+ */
+/** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},board:string}} Entry */
+/**
+ * A transaction's place in the line of a board's changes, taken when it locks the board: its changes are sent once it
+ * has committed and every transaction that locked the board before it is done. @typedef {{changes:Change[],done:boolean}} Turn
+ */
+/**
+ * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
+ * on each board it locked, and the boards with a mirror of a card it changed (#1379).
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>}} Connection
+ */
+
+/** The store's frame: its pool of connections, who watches each board, and its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
+export function storeFrame(url) {
+ // The activity's ids are bigints, which are numbers the page pages by: well within a double.
+ const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
+ pool.on('error',()=>{});
+ /** Who watches each board's changes, by the board's id. @type {Map<string,Set<Watcher>>} */
+ const watchers=new Map();
+ /** A committed change, handed to everyone watching its board. @param {Change} change */
+ const broadcast=change=>{
+  for(const watcher of watchers.get(change.entry.board)??[]) {
+   try { watcher.change(change); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
+  }
+ };
+ /**
+  * Each board's line of transactions, in the order they locked it. A board's changes are made one at a time, but two
+  * commits answered on two connections can reach this process in either order: the line sends each transaction's
+  * changes only once every one before it is done, so they go out in the order they were made.
+  * @type {Map<string,Turn[]>}
+  */
+ const lines=new Map();
+ /** @param {string} board */
+ const takeTurn=board=>{
+  const turn={changes:[],done:false};
+  const line=lines.get(board)??[];
+  lines.set(board,line);
+  line.push(turn);
+  return turn;
+ };
+ /** @param {string} board */
+ const sendInTurn=board=>{
+  const line=lines.get(board)??[];
+  while(line[0]?.done) for(const change of /** @type {Turn} */(line.shift()).changes) broadcast(change);
+  if(!line.length) lines.delete(board);
+ };
+ /**
+  * A transaction in a Company: the database lets it reach that Company's rows alone (the policies of the Add-on's
+  * tables), and each query names the Company too. The changes it recorded are sent once it has committed, never before.
+  * `snapshot` reads every query from one view of the database (a board and the newest of its changes it holds).
+  * Every other transaction is `fenced` (#1628): it holds the Company's lock shared and goes on only while the Plan board
+  * is still on for the Company under the turn-on the gate let the request through under (erase says why). A snapshot is
+  * read only, so it leaves nothing behind for the fence to keep out; the Add-on's own work, not a person's, leaves it
+  * out too (remind).
+  * @template T @param {{company:string,onSince?:string|null}} by the Company, and the turn-on the gate named (Asker)
+  * @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean,fenced?:boolean}} [options] @returns {Promise<T>}
+  */
+ const inCompany=async({company,onSince=null},work,{snapshot=false,fenced=!snapshot}={})=>{
+  const client=await pool.connect();
+  /** @type {Change[]} */
+  const changes=[];
+  /** @type {Map<string,Turn>} */
+  const turns=new Map();
+  /** @type {Set<string>} */
+  const mirrors=new Set();
+  let committed=false, committing=false;
+  try {
+   await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
+   await client.query("select set_config('plan_board.company',$1,true)",[company]);
+   if(fenced) {
+    await client.query(`select pg_advisory_xact_lock_shared(${companyLock})`,[company]);
+    // Turned off since the gate let the request through, even if turned on again since: the gate's own answer now, the
+    // missing page.
+    if(!(await client.query('select public.plan_board_on($1::uuid,$2::timestamptz) as "on"',[company,onSince])).rows[0].on) throw notFound();
+   }
+   // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
+   const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors});
+   committing=true;
+   await client.query('commit');
+   committed=true;
+   return done;
+  } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
+  finally {
+   client.release();
+   // A change is sent once its transaction has committed, never before; one that rolled back sends nothing, and its
+   // turn lets the next go.
+   if(committed) for(const change of changes) { const turn=turns.get(change.entry.board); if(turn) turn.changes.push(change); else broadcast(change); }
+   // A commit whose answer was lost may have been saved all the same: whoever watches its boards may have missed a
+   // change, and is told so (their page reads the board again).
+   else if(committing) for(const board of new Set(changes.map(change=>change.entry.board))) for(const watcher of watchers.get(board)??[]) watcher.lost();
+   for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
+   if(committed) for(const board of mirrors) for(const watcher of watchers.get(board)??[]) {
+    try { watcher.mirror?.(); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
+   }
+  }
+ };
+ return {pool,watchers,inCompany};
+}

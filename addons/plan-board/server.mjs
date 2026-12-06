@@ -5,6 +5,7 @@ import { planBoardServer, version } from './app.mjs';
 // The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
 // and its own role's connection to gtmworks's database, after its migrations, and refuses to start without either.
 //   PLAN_BOARD_KEY=<the install's gate key> PLAN_BOARD_DATABASE_URL=<its role's connection> PORT=8080 node server.mjs
+// Which area of the Add-on lives in which file: README.md (#1701).
 const key=process.env.PLAN_BOARD_KEY??'';
 if(!isGateKey(key)) { console.error('PLAN_BOARD_KEY must be the install\'s gate key: 64 hexadecimal characters.'); process.exit(1); }
 const databaseUrl=process.env.PLAN_BOARD_DATABASE_URL??'';
