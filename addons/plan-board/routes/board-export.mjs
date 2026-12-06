@@ -4,7 +4,8 @@ import { wordsOf } from '../pages.mjs';
 import { id } from './requests.mjs';
 
 // The routes of a board's export (#1382, #1701): the board as JSON and as CSV, for whoever reads it (a Viewer and an
-// Observer too), saved as a file. Printing and the QR code of its link are the page's own (public/page/board-export.js).
+// Observer too), saved as a file. A visitor to a public board is not offered it: its page has no board menu, and the
+// gate passes a visitor none of these paths (contract.mjs visitorPath). Printing and the QR code of its link are the page's own (public/page/board-export.js).
 /** @typedef {import('./requests.mjs').Route} Route */
 /** The most activity entries a JSON export holds, newest first. */
 const exportedActivity=1000;

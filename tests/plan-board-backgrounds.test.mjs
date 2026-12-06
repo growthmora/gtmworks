@@ -54,6 +54,10 @@ test('the photo library is offered only with the install owner\'s key, which sta
  assert.deepEqual(photoLibrary({PLAN_BOARD_PHOTOS_KEY:' k-1 '}),{origin:'https://api.unsplash.com',key:'k-1'});
  const library=photoLibrary({PLAN_BOARD_PHOTOS_KEY:'owner-key',PLAN_BOARD_PHOTOS_ADDRESS:'http://127.0.0.1:9/'});
  assert.deepEqual(library,{origin:'http://127.0.0.1:9',key:'owner-key'});
+ // The key never goes in the clear past this machine: plain HTTP only to a loopback address.
+ assert.equal(photoLibrary({PLAN_BOARD_PHOTOS_KEY:'owner-key',PLAN_BOARD_PHOTOS_ADDRESS:'http://photos.example.com'}),null);
+ assert.deepEqual(photoLibrary({PLAN_BOARD_PHOTOS_KEY:'owner-key',PLAN_BOARD_PHOTOS_ADDRESS:'http://127.0.0.140:8645'}),{origin:'http://127.0.0.140:8645',key:'owner-key'});
+ assert.deepEqual(photoLibrary({PLAN_BOARD_PHOTOS_KEY:'owner-key',PLAN_BOARD_PHOTOS_ADDRESS:'https://photos.example.com'}),{origin:'https://photos.example.com',key:'owner-key'});
  const described=(id,name='Mona')=>({id,urls:{regular:`http://127.0.0.1:9/i/${id}.jpg`,small:`http://127.0.0.1:9/i/${id}-s.jpg`},
   links:{html:`http://127.0.0.1:9/photos/${id}`,download_location:`http://127.0.0.1:9/photos/${id}/download?ixid=1`},user:{name,links:{html:`http://127.0.0.1:9/@${name}`}}});
  /** @type {Array<{url:string,headers:Record<string,string>}>} */
@@ -79,6 +83,9 @@ test('the photo library is offered only with the install owner\'s key, which sta
  const newest=await searchPhotos(library,'',99,fetching);
  assert.deepEqual([newest?.photos.length,newest?.more,new URL(asked[1].url).searchParams.get('page')],[18,true,'1']);
  assert.ok(!JSON.stringify([found,newest]).includes('owner-key'));
+ // The last page the gate reads says no more follow, whatever the library says.
+ assert.equal((await searchPhotos(library,'',50,fetching))?.more,false);
+ assert.equal((await searchPhotos(library,'sea',50,async()=>Response.json({total_pages:90,results:[described('one')]})))?.more,false);
  // A photo chosen is read from the library, and its use reported at the library's own address alone.
  const chosen=await photoById(library,'one',fetching);
  assert.equal(chosen?.photo.by,'Mona');
