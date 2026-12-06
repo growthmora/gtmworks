@@ -8,7 +8,7 @@ import { readBoard } from './access.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** An activity entry's columns, as the board's activity and its socket read them. */
-export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
+export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,a.undo,a.reverses,
  json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person`;
 /**
  * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has

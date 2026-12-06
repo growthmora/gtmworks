@@ -25,7 +25,7 @@ let startCard = boardPage.dataset.card;
  * The board as the store holds it, up to its change `lastChange`; asked while a read is on its way, it is read again
  * once that one is back, as the first may have been read before something it must hold.
  */
-Object.assign(held, { loading: false, loadAgain: false, lastChange: 0 });
+Object.assign(held, { loading: false, loadAgain: false, lastChange: 0, since: undefined });
 // A read that failed is tried again, at once and then less often; until one is back, others' changes wait (the board
 // shown may be missing some made before them).
 export let readTries = 0, readAgain = 0, behind = false;
@@ -47,6 +47,8 @@ export const load = () => {
     if (Boolean(read.closed) !== closed) { location.reload(); return; }
     held.board = read;
     held.lastChange = read.lastChange ?? 0;
+    // Undo, redo and repeat (#1391) read the acts made since the page first read the board.
+    held.since ??= held.lastChange;
     // Every write of this page is saved and in what was read.
     held.ownOnItsWay = 0;
     readTries = 0;

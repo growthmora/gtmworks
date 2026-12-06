@@ -360,7 +360,7 @@ function setTemplate(card) {
   saveCard(card, '', 'PATCH', { template: card.template });
 }
 /** The person's vote on the card, given or taken back. */
-function vote(card) {
+export function vote(card) {
   const on = !card.voters.includes(myself);
   card.voters = on ? [...card.voters, myself] : card.voters.filter(one => one !== myself);
   draw();
