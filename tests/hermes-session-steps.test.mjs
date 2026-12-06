@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
+import { stepsBetween } from '../lib/engine/sessions.mjs';
 
 // #346 on the fake Engine server, which serves a session's messages as the pinned release's management listener does
 // (hermes_cli/web_routers/sessions.py get_session_messages): a Run's steps are read from the session, never kept.
@@ -299,4 +300,29 @@ test('a bridge call that failed as a whole reads failed for each call it carried
   const read=await engineFor(connection(fake)).session('session-bw');
   assert.deepEqual(read.turns[0].steps.map(step=>[step.tool,step.state]),[['cronjob_manage','failed']]);
  } finally { await fake.close(); }
+});
+
+// #1475: once the reply is in, what a Step opens to is read from the session too, only when asked for: each call's
+// arguments, its answer, the error a failed one answered, a bridge call's each its own, and how long each took.
+test('a turn\'s steps carry what they open to only when asked: the arguments, the answer and the time from the read',async()=>{
+ const messages=[
+  user(1000,'Plan the ads'),
+  asked(1002,[call('call_1','web_search',{query:'accounting courses Cairo'}),call('call_2','read_file',{path:'campaigns.csv'})]),
+  result(1005.5,'call_1','web_search',{data:{web:[{url:'https://example.com/a'}]}}),
+  result(1006,'call_2','read_file',{success:false,error:'not found'}),
+  asked(1007,[call('m1','tool_call',{calls:[{name:'connectors__gmail__send',arguments:{text:'Hello Mona'}},{name:'connectors__gmail__send',arguments:{text:'Hello Karim'}}]})]),
+  result(1008,'m1','tool_call',{results:[{index:0,response:{id:'m-1'}},{index:1,error:{message:'to is required'}}]}),
+  asked(1009,[call('call_4','terminal',{command:'ls'})]),
+  replied(1041,'Here is the plan.')];
+ assert.ok(stepsBetween(messages,0,7)?.list.every(step=>!('detail' in step)),'a page of messages carries none');
+ const list=stepsBetween(messages,0,7,{details:true})?.list??[];
+ assert.deepEqual(list.map(step=>[step.tool,step.state,step.detail?.fields,step.detail?.links,step.detail?.error,step.detail?.seconds]),[
+  ['web_search','done',[{name:'query',text:'accounting courses Cairo'}],['https://example.com/a'],null,3.5],
+  ['read_file','failed',[{name:'path',text:'campaigns.csv'}],[],'not found',4],
+  ['connectors__gmail__send','done',[],[],null,1],
+  ['connectors__gmail__send','failed',[],[],'to is required',1],
+  ['terminal','started',[{name:'command',text:'ls'}],[],null,null]]);
+ assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.args)),{text:'Hello Mona'});
+ assert.deepEqual(JSON.parse(/** @type {string} */(list[2].detail?.answer)),{id:'m-1'});
+ assert.equal(list[4].detail?.answer,null);
 });

@@ -58,6 +58,9 @@ test('the install\'s managed configuration is this module\'s list, for the Run A
   assert.equal(managed.skills.write_approval,false,'no Skill waits for an approval');
   assert.equal(managedSettings['memory.write_approval'],'heldLearning');
   assert.equal(managedSettings['skills.write_approval'],'heldLearning');
+  // #1492: every Agent hears of a person's reaction to its message at the start of its next Turn.
+  assert.equal(managed.display.message_reactions,true);
+  assert.equal(managedSettings['display.message_reactions'],'heldReactions');
   const plugin=readFileSync('lib/engine/gtmworks-plugin/__init__.py','utf8');
   assert.deepEqual(JSON.parse(`[${/^SHARED_SKILLS = \(([^)]*)\)$/m.exec(plugin)?.[1]}]`),[...sharedSkillNames],'the make-Agent tool locks every shared Skill');
 });

@@ -9,6 +9,7 @@ import { Refused } from './refused.mjs';
 import { largestFile, viewable } from './files.mjs';
 import { colours } from './labels.mjs';
 import { ownStickers } from './stickers.mjs';
+import { reactions, longestComment } from './comments.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -66,6 +67,7 @@ function page(at,title,body,canChange=writes(at.role)) {
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
+  +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
@@ -73,7 +75,8 @@ function page(at,title,body,canChange=writes(at.role)) {
   +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
   +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
   +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
-  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd></dl>`
+  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**
@@ -191,6 +194,11 @@ function fileAnswer(file,id,save) {
 
 // A Plan card's change may carry its whole description: 16384 characters, each up to six bytes as JSON writes it (#1373).
 const largestCardBody=128*1024;
+/**
+ * The largest body of a comment's write (#1376): its longest text with every character sent as an escaped surrogate pair
+ * (12 bytes in JSON), and room for the rest of the JSON. Its length in characters is the store's to refuse.
+ */
+const largestComment=longestComment*12+1024;
 /**
  * A write's JSON body, at most 64 KiB (or `largest`), or a Refused.
  * @param {import('node:http').IncomingMessage} request @param {number} [largest] @returns {Promise<Record<string,unknown>>}
@@ -321,6 +329,14 @@ const routes=[
  ['POST',new RegExp(`^/api/boards/${id}/labels$`,'i'),async(store,by,[board],request)=>[201,await store.makeLabel(by,board,await bodyOf(request))]],
  ['PATCH',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label],request)=>[200,await store.changeLabel(by,label,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/labels/${id}$`,'i'),async(store,by,[label])=>[200,await store.deleteLabel(by,label)]],
+ // A Plan card's comments and history, and watching a card (#1376). Watching is the person's own, so a Viewer
+ // watches too; who may comment is the store's to say.
+ ['GET',new RegExp(`^/api/cards/${id}/history$`,'i'),async(store,by,[card])=>[200,await store.history(by,card)]],
+ ['POST',new RegExp(`^/api/cards/${id}/comments$`,'i'),async(store,by,[card],request)=>[201,await store.addComment(by,card,await bodyOf(request,largestComment))]],
+ ['PATCH',new RegExp(`^/api/comments/${id}$`,'i'),async(store,by,[comment],request)=>[200,await store.editComment(by,comment,await bodyOf(request,largestComment))]],
+ ['DELETE',new RegExp(`^/api/comments/${id}$`,'i'),async(store,by,[comment])=>[200,await store.deleteComment(by,comment)]],
+ ['PUT',new RegExp(`^/api/comments/${id}/reactions$`,'i'),async(store,by,[comment],request)=>[200,await store.react(by,comment,await bodyOf(request))]],
+ ['PUT',new RegExp(`^/api/cards/${id}/watch$`,'i'),async(store,by,[card],request)=>[200,await store.watchCard(by,card,await bodyOf(request))],true],
  // A Plan card's attachments, cover and stickers (#1375). A file comes as the file the gate stored for the request; a
  // link as JSON. A file deleted is named for the gate to delete from storage.
  ['POST',new RegExp(`^/api/cards/${id}/attachments$`,'i'),async(store,by,[card],request)=>{
