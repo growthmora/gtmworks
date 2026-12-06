@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
 
@@ -445,10 +446,10 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-// Section 7 of the record (#1488): the cards a Turn leaves. The fake is compared on the lines of 11.1 to 11.3, 11.5 but
-// the session's order (the Engine's own Turn that answers the result is played with no Step here) and 11.6 to 11.7; 11.4,
-// 11.8 to 11.10 (the Engine's own Turn's words, and compaction) are read from the record by hand.
-test('11. a sub-agent and the files a Turn changed answer as the pinned Engine did', async()=>{
+// Section 7 of the record (#1488): the cards a Turn leaves. The fake is compared on the lines of 15.1 to 15.3, 15.5 but
+// the session's order (the Engine's own Turn that answers the result is played with no Step here) and 15.6 to 15.7; 15.4,
+// 15.8 to 15.10 (the Engine's own Turn's words, and compaction) are read from the record by hand.
+test('15. a sub-agent and the files a Turn changed answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const keysOf=value=>Object.keys(value??{}).sort().join(', ');
  const kinds=events=>[...new Set(events.map(event=>event.type))].sort().join(', ');
@@ -459,24 +460,24 @@ test('11. a sub-agent and the files a Turn changed answer as the pinned Engine d
  const firstEnd=own().find(event=>event.type==='message.complete').seq;
  await waitTurn(socket,a.session_id,1);
  const delegated=own().find(event=>event.type==='tool.complete'&&event.payload.name==='delegate_task').payload.result;
- line('11.1','delegate_task on the socket answers at once',`status ${delegated.status}, mode ${delegated.mode}; result holds ${keysOf(delegated)}`);
+ line('15.1','delegate_task on the socket answers at once',`status ${delegated.status}, mode ${delegated.mode}; result holds ${keysOf(delegated)}`);
  const subs=own().filter(event=>event.type.startsWith('subagent.'));
- line('11.2','the sub-agent\'s events on the parent\'s session, by name',kinds(subs));
- line('11.2','those after the dispatching Turn\'s message.complete',kinds(subs.filter(event=>event.seq>firstEnd)));
- line('11.2','every one carries subagent_id, goal and a seq',String(subs.every(event=>!!event.payload.subagent_id&&!!event.payload.goal&&Number.isInteger(event.seq))));
- line('11.2','every one from subagent.start on carries the delegation_id the tool answered',String(subs.filter(event=>event.type!=='subagent.spawn_requested').every(event=>event.payload.delegation_id===delegated.delegation_id)));
- line('11.2','the subagent_ids the tool answered name them',String(subs.every(event=>delegated.subagent_ids.includes(event.payload.subagent_id))));
+ line('15.2','the sub-agent\'s events on the parent\'s session, by name',kinds(subs));
+ line('15.2','those after the dispatching Turn\'s message.complete',kinds(subs.filter(event=>event.seq>firstEnd)));
+ line('15.2','every one carries subagent_id, goal and a seq',String(subs.every(event=>!!event.payload.subagent_id&&!!event.payload.goal&&Number.isInteger(event.seq))));
+ line('15.2','every one from subagent.start on carries the delegation_id the tool answered',String(subs.filter(event=>event.type!=='subagent.spawn_requested').every(event=>event.payload.delegation_id===delegated.delegation_id)));
+ line('15.2','the subagent_ids the tool answered name them',String(subs.every(event=>delegated.subagent_ids.includes(event.payload.subagent_id))));
  const tool=subs.find(event=>event.type==='subagent.tool').payload;
- line('11.3','subagent.tool carries',`tool_name ${tool.tool_name}, tool_preview "${short(tool.tool_preview)}"`);
- line('11.3','subagent.progress carries text',`"${short(subs.find(event=>event.type==='subagent.progress')?.payload.text)}"`);
+ line('15.3','subagent.tool carries',`tool_name ${tool.tool_name}, tool_preview "${short(tool.tool_preview)}"`);
+ line('15.3','subagent.progress carries text',`"${short(subs.find(event=>event.type==='subagent.progress')?.payload.text)}"`);
  const done=subs.find(event=>event.type==='subagent.complete').payload;
- line('11.3','subagent.complete carries',`status ${done.status}, summary "${short(done.summary)}", duration_seconds ${typeof done.duration_seconds}, output_tail of ${done.output_tail?.length} (${keysOf(done.output_tail?.[0])})`);
+ line('15.3','subagent.complete carries',`status ${done.status}, summary "${short(done.summary)}", duration_seconds ${typeof done.duration_seconds}, output_tail of ${done.output_tail?.length} (${keysOf(done.output_tail?.[0])})`);
  const stored=await storedMessages(a.stored_session_id);
  const call=JSON.parse(stored.find(row=>row.role==='tool'&&row.tool_name==='delegate_task').content);
- line('11.5','the stored delegate_task row holds',`status ${call.status}, ${'subagent_ids' in call?'subagent_ids':'no subagent_ids'}, ${'delegation_id' in call?'delegation_id':'no delegation_id'}`);
+ line('15.5','the stored delegate_task row holds',`status ${call.status}, ${'subagent_ids' in call?'subagent_ids':'no subagent_ids'}, ${'delegation_id' in call?'delegation_id':'no delegation_id'}`);
  const back=stored.find(row=>row.display_kind==='async_delegation_complete');
- line('11.5','the result is stored as',`role ${back.role}, display_kind ${back.display_kind}, display_metadata ${keysOf(back.display_metadata)}; delegation_id the tool's: ${back.display_metadata.delegation_id===delegated.delegation_id}; content starts "${short(back.content).slice(0,34)}"`);
- line('11.5','its display_metadata counts',`task_count ${back.display_metadata.task_count}, completed_count ${back.display_metadata.completed_count}, failed_count ${back.display_metadata.failed_count}, duration_seconds ${typeof back.display_metadata.duration_seconds}`);
+ line('15.5','the result is stored as',`role ${back.role}, display_kind ${back.display_kind}, display_metadata ${keysOf(back.display_metadata)}; delegation_id the tool's: ${back.display_metadata.delegation_id===delegated.delegation_id}; content starts "${short(back.content).slice(0,34)}"`);
+ line('15.5','its display_metadata counts',`task_count ${back.display_metadata.task_count}, completed_count ${back.display_metadata.completed_count}, failed_count ${back.display_metadata.failed_count}, duration_seconds ${typeof back.display_metadata.duration_seconds}`);
 
  const b=await create(socket);
  const w1=JSON.stringify({path:'/work/probe-cards/plan.md',content:'# Plan\none\ntwo\n'});
@@ -485,11 +486,65 @@ test('11. a sub-agent and the files a Turn changed answer as the pinned Engine d
  await turn(socket,b.session_id,`${mark()}\nCALL write_file ${w1}\nCALL write_file ${w2}\nCALL patch ${w3}\nREPLY wrote two`);
  const ends=socket.events.filter(event=>event.session_id===b.session_id&&event.type==='tool.complete').map(event=>event.payload);
  const plain=text=>String(text).replace(/\u001b\[[0-9;]*m/g,'');
- const changes=record.split('\n').filter(each=>each.startsWith('11.6 tool.complete of '));
- assert.deepEqual(ends.map(each=>`11.6 tool.complete of ${each.name}: inline_diff ${typeof each.inline_diff}, its hunk "${plain(each.inline_diff).split('\n').find(text=>text.startsWith('@@'))}"; result holds ${keysOf(each.result)}`),changes);
- line('11.6','inline_diff\'s lines once its colours are taken out',`"${plain(ends[2].inline_diff).split('\n').slice(0,2).map(short).join(' | ')}"`);
+ const changes=record.split('\n').filter(each=>each.startsWith('15.6 tool.complete of '));
+ assert.deepEqual(ends.map(each=>`15.6 tool.complete of ${each.name}: inline_diff ${typeof each.inline_diff}, its hunk "${plain(each.inline_diff).split('\n').find(text=>text.startsWith('@@'))}"; result holds ${keysOf(each.result)}`),changes);
+ line('15.6','inline_diff\'s lines once its colours are taken out',`"${plain(ends[2].inline_diff).split('\n').slice(0,2).map(short).join(' | ')}"`);
  const rows=(await storedMessages(b.stored_session_id)).filter(row=>row.role==='tool');
- line('11.7','the stored tool rows carry display_metadata.tool_result_metadata.inline_diff',rows.map((row,at)=>`${row.tool_name} ${plain(row.display_metadata?.tool_result_metadata?.inline_diff??'none')===plain(ends[at].inline_diff)?'the same':'not the same'}`).join(', '));
- line('11.7','their content (the tool\'s answer) names the file',rows.map(row=>`${row.tool_name} resolved_path ${JSON.parse(row.content).resolved_path}`).join(', '));
+ line('15.7','the stored tool rows carry display_metadata.tool_result_metadata.inline_diff',rows.map((row,at)=>`${row.tool_name} ${plain(row.display_metadata?.tool_result_metadata?.inline_diff??'none')===plain(ends[at].inline_diff)?'the same':'not the same'}`).join(', '));
+ line('15.7','their content (the tool\'s answer) names the file',rows.map(row=>`${row.tool_name} resolved_path ${JSON.parse(row.content).resolved_path}`).join(', '));
+ await socket.close();
+});
+
+test('a session from another app is put on the Engine\'s disk through its files route and imported by its handle (#1498)', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const listedFirst=await socket.must('session.foreign.list',{});
+ assert.equal(recorded('14.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
+ const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
+ const put=async(path,text)=>(await fetch(`${fake.managementAddress}/api/files/upload`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
+  body:JSON.stringify({path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false})})).json();
+ const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ // The probe's own two logs (probe.mjs section 14).
+ const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
+  {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
+  {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
+ const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+  {type:'response_item',payload:{type:'function_call',name:'shell'}},
+  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+ const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
+ const handle=handleOf('claude',placed.path);
+ const row=(await socket.must('session.foreign.list',{})).sessions.find(one=>one.id===handle);
+ line('14.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
+ const preview=await socket.must('session.foreign.preview',{id:handle,profile:PROFILE});
+ line('14.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ const imported=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
+ assert.deepEqual((await storedMessages(imported.session_id)).map(message=>`${message.role} "${short(message.content)}"`),
+  recorded('14.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
+ const resumed=await socket.must('session.resume',{session_id:imported.session_id,profile:PROFILE});
+ const goOn=await turn(socket,resumed.session_id,`${mark()}\nREPLY continued here`);
+ line('14.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
+ const run=await runOn(imported.session_id,'REPLY by a Run');
+ line('14.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
+ const again=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
+ const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
+ const second=await socket.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
+ line('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
+ const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
+ line('14.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
+ const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
+ assert.equal(codex.already_imported,false);
+ const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
+  return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
+ line('14.14','files that are not a session',[
+  await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
+  await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
+  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+ const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
+ line('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  await socket.close();
 });

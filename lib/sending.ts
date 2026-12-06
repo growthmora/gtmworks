@@ -15,7 +15,8 @@ import { reportWait } from './waits';
 // (app/c/[slug]/conversations/[id]/conversation.tsx): a reload shows the words the Engine dropped.
 export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true};
 export type Accepted={run?:string,queued?:boolean,row?:number};
-export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>void;
+// The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
+export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>boolean;
 // The messages this tab sent to one Conversation, as it keeps them: every accepted send, until a read of the session
 // holds it and the page lets it go.
 const keptAt=(conversation:string)=>`gw-sending:${conversation}`;
@@ -30,7 +31,7 @@ function remembered(conversation:string|undefined):Sending[] {
 // In a Conversation (`place`), the time from the press until the message is drawn is reported once (#762).
 // `release` (#876) lets go of the drawn messages a read already holds, by their drawn ids, and of no other.
 // `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
-// person's, never the Agent working, once their Run is over.
+// person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
 export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
@@ -45,6 +46,10 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
  },[list,conversation]);
  const [calls]=useState(()=>{
   const accepted=new Set<string>();
+  // The Runs whose end this page was told (#1101). A Run can fail and end before the send that started it is answered,
+  // while the page still follows the Conversation after an earlier reply: the answer naming that Run then ends its
+  // message at once.
+  const over=new Set<string>();
   // Above the ids kept from an earlier page load (#1101): a new send must not share a kept message's id, or letting its
   // stored row go would remove the kept one.
   let sent=list.reduce((high,sending)=>Math.max(high,sending.id),0);
@@ -53,16 +58,18 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    // One entry per send key, and every send keeps its own history: the same words said twice are two messages.
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:files.map(file=>file.name),at:new Date().toISOString(),posting:true}]);
    return (failure,answer)=>{
-    if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return; }
+    if(failure) { change(current=>current.filter(sending=>sending.key!==key)); return false; }
     accepted.add(key);
     const run=typeof answer?.run==='string'?answer.run:undefined;
+    const ended=!!run&&over.has(run);
     change(current=>current.map(sending=>{
      if(sending.key!==key) return sending;
      const next={...sending,posting:false,...(run?{run}:{}),...(run&&answer?.queued===true?{queued:true as const}:{})};
-     // A Run answers its message: whatever end a Run before it had marked is not this send's.
-     delete next.ended;
+     // A Run answers its message: whatever end a Run before it had marked is not this send's, unless it is its own.
+     if(ended) next.ended=true; else delete next.ended;
      return next;
     }));
+    return ended;
    };
   };
   // A read of the record begins: what was answered by now is in it. Call what it returns once that read is drawn.
@@ -80,6 +87,7 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
   };
   const end=(run:string|null)=>{
    if(!run) return;
+   over.add(run);
    // A message handed from the Agent's empty chat carries no Run id (#876) until the live read names it; the Run that
    // just ended is then its own. A send still on its way is left for its answer.
    change(current=>current.map(sending=>sending.run===run||(sending.handed&&!sending.run&&!sending.posting)?{...sending,ended:true as const}:sending));

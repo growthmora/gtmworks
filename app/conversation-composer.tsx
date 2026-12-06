@@ -1,5 +1,5 @@
 'use client';
-import { createContext, lazy, Suspense, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
@@ -24,6 +24,7 @@ import type { Accepted } from '@/lib/sending';
 import { earlyEnterBox, earlyEnterKept, earlyEnterTaken } from '@/lib/early-enter';
 import { claimDrafts, draftOwnedBy, keepDraft, keepDraftFiles, readDraft, readDraftFiles } from '@/lib/unsent-draft';
 import { commandUses, countCommandUse } from '@/lib/command-notes';
+import { useBoxFloat } from '@/app/floating-box';
 
 // Loaded when drawn, so a composer outside a Company's pages loads neither.
 const ConnectApps=lazy(()=>import('./plus-menu-apps'));
@@ -580,8 +581,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   if(failure) setError(failure);
  }
+ // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
+ // Conversation only; any other box gets none.
+ const floated=useBoxFloat();
+ const attachBox=floated?.attach;
+ // The floating box watches this element: live voice replaces it, and the box drawn again after is a new one.
+ const boxRef=useCallback((node:HTMLDivElement|null)=>{ box.current=node; attachBox?.(node); },[attachBox]);
  if(live.panel) return live.panel;
- return <div ref={box} className={`composer${dictation.recording?' is-rec':''}`}>
+ return <div ref={boxRef} className={`composer${dictation.recording?' is-rec':''}${floated?.className??''}`}>{floated?.head}
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
   {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">

@@ -155,8 +155,8 @@ test('where the Engine compacted messages it can no longer show, one plain line 
  test.setTimeout(120000);
  const now=new Date(); const pad=(n:number)=>String(n).padStart(2,'0');
  const session=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_000000_${randomUUID().slice(0,6)}`;
- // The rows a compaction archived (`compacted`, as the read with include_compacted gives them, line 11.9), here with no
- // words left; the Engine's summary carried by a hidden assistant row with a call (11.10); then the session goes on.
+ // The rows a compaction archived (`compacted`, as the read with include_compacted gives them, line 15.9), here with no
+ // words left; the Engine's summary carried by a hidden assistant row with a call (15.10); then the session goes on.
  fake.settings.sessions.set(session,{profile,started_at:1,messages:[
   {id:901,role:'user',content:'',active:0,compacted:1,timestamp:1},
   {id:902,role:'assistant',content:'',active:0,compacted:1,timestamp:2},

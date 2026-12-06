@@ -58,8 +58,8 @@ await main(async()=>{
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
  const socket=openSocket(); await socket.ready;
 
- // --- 11.1 A sub-agent ---------------------------------------------------------------------------------------------------
- say('--- 11. the cards a Turn leaves');
+ // --- 15.1 A sub-agent ---------------------------------------------------------------------------------------------------
+ say('--- 15. the cards a Turn leaves');
  const a=await socket.must('session.create',{profile:PROFILE});
  const child=JSON.stringify({goal:'probe child\nCALL skills_list {"category":"none"}\nREPLY child done',context:''});
  await turn(socket,a.session_id,`m-${randomUUID().slice(0,8)}\nCALL delegate_task ${child}\nREPLY parent done`);
@@ -68,29 +68,29 @@ await main(async()=>{
  // The child's result comes back as a Turn the Engine begins itself: its end is the second message.complete.
  for(let i=0;i<120&&own().filter(event=>event.type==='message.complete').length<2;i++) await sleep(500);
  const delegated=own().find(event=>event.type==='tool.complete'&&event.payload.name==='delegate_task').payload.result;
- answer('11.1','delegate_task on the socket answers at once',`status ${delegated.status}, mode ${delegated.mode}; result holds ${keysOf(delegated)}`);
+ answer('15.1','delegate_task on the socket answers at once',`status ${delegated.status}, mode ${delegated.mode}; result holds ${keysOf(delegated)}`);
  const subs=own().filter(event=>event.type.startsWith('subagent.'));
- answer('11.2','the sub-agent\'s events on the parent\'s session, by name',kinds(subs));
- answer('11.2','those after the dispatching Turn\'s message.complete',kinds(subs.filter(event=>event.seq>firstEnd)));
- answer('11.2','every one carries subagent_id, goal and a seq',subs.every(event=>event.payload.subagent_id&&event.payload.goal&&Number.isInteger(event.seq)));
- answer('11.2','every one from subagent.start on carries the delegation_id the tool answered',subs.filter(event=>event.type!=='subagent.spawn_requested').every(event=>event.payload.delegation_id===delegated.delegation_id));
- answer('11.2','the subagent_ids the tool answered name them',subs.every(event=>delegated.subagent_ids.includes(event.payload.subagent_id)));
+ answer('15.2','the sub-agent\'s events on the parent\'s session, by name',kinds(subs));
+ answer('15.2','those after the dispatching Turn\'s message.complete',kinds(subs.filter(event=>event.seq>firstEnd)));
+ answer('15.2','every one carries subagent_id, goal and a seq',subs.every(event=>event.payload.subagent_id&&event.payload.goal&&Number.isInteger(event.seq)));
+ answer('15.2','every one from subagent.start on carries the delegation_id the tool answered',subs.filter(event=>event.type!=='subagent.spawn_requested').every(event=>event.payload.delegation_id===delegated.delegation_id));
+ answer('15.2','the subagent_ids the tool answered name them',subs.every(event=>delegated.subagent_ids.includes(event.payload.subagent_id)));
  const tool=subs.find(event=>event.type==='subagent.tool').payload;
- answer('11.3','subagent.tool carries',`tool_name ${tool.tool_name}, tool_preview "${short(tool.tool_preview)}"`);
- answer('11.3','subagent.progress carries text',`"${short(subs.find(event=>event.type==='subagent.progress')?.payload.text)}"`);
+ answer('15.3','subagent.tool carries',`tool_name ${tool.tool_name}, tool_preview "${short(tool.tool_preview)}"`);
+ answer('15.3','subagent.progress carries text',`"${short(subs.find(event=>event.type==='subagent.progress')?.payload.text)}"`);
  const done=subs.find(event=>event.type==='subagent.complete').payload;
- answer('11.3','subagent.complete carries',`status ${done.status}, summary "${short(done.summary)}", duration_seconds ${typeof done.duration_seconds}, output_tail of ${done.output_tail?.length} (${keysOf(done.output_tail?.[0])})`);
+ answer('15.3','subagent.complete carries',`status ${done.status}, summary "${short(done.summary)}", duration_seconds ${typeof done.duration_seconds}, output_tail of ${done.output_tail?.length} (${keysOf(done.output_tail?.[0])})`);
  const second=own().filter(event=>event.type==='message.complete')[1].payload;
- answer('11.4','then the Engine begins a Turn of its own, which ends with',`"${short(second.text)}"`);
+ answer('15.4','then the Engine begins a Turn of its own, which ends with',`"${short(second.text)}"`);
  const stored=await messages(a.stored_session_id,'&include_compacted=true');
  const call=stored.find(row=>row.role==='tool'&&row.tool_name==='delegate_task');
- answer('11.5','the stored delegate_task row holds',`status ${JSON.parse(call.content).status}, ${keysOf(JSON.parse(call.content)).includes('subagent_ids')?'subagent_ids':'no subagent_ids'}, ${keysOf(JSON.parse(call.content)).includes('delegation_id')?'delegation_id':'no delegation_id'}`);
+ answer('15.5','the stored delegate_task row holds',`status ${JSON.parse(call.content).status}, ${keysOf(JSON.parse(call.content)).includes('subagent_ids')?'subagent_ids':'no subagent_ids'}, ${keysOf(JSON.parse(call.content)).includes('delegation_id')?'delegation_id':'no delegation_id'}`);
  const back=stored.find(row=>row.display_kind==='async_delegation_complete');
- answer('11.5','the result is stored as',`role ${back.role}, display_kind ${back.display_kind}, display_metadata ${keysOf(back.display_metadata)}; delegation_id the tool's: ${back.display_metadata.delegation_id===delegated.delegation_id}; content starts "${short(back.content).slice(0,34)}"`);
- answer('11.5','its display_metadata counts',`task_count ${back.display_metadata.task_count}, completed_count ${back.display_metadata.completed_count}, failed_count ${back.display_metadata.failed_count}, duration_seconds ${typeof back.display_metadata.duration_seconds}`);
- answer('11.5','the session holds, in order',stored.map(row=>row.display_kind?`${row.role}(${row.display_kind})`:row.tool_name?`tool ${row.tool_name}`:row.role).join(', '));
+ answer('15.5','the result is stored as',`role ${back.role}, display_kind ${back.display_kind}, display_metadata ${keysOf(back.display_metadata)}; delegation_id the tool's: ${back.display_metadata.delegation_id===delegated.delegation_id}; content starts "${short(back.content).slice(0,34)}"`);
+ answer('15.5','its display_metadata counts',`task_count ${back.display_metadata.task_count}, completed_count ${back.display_metadata.completed_count}, failed_count ${back.display_metadata.failed_count}, duration_seconds ${typeof back.display_metadata.duration_seconds}`);
+ answer('15.5','the session holds, in order',stored.map(row=>row.display_kind?`${row.role}(${row.display_kind})`:row.tool_name?`tool ${row.tool_name}`:row.role).join(', '));
 
- // --- 11.6 Files a Turn changed ------------------------------------------------------------------------------------------
+ // --- 15.6 Files a Turn changed ------------------------------------------------------------------------------------------
  docker('exec','-u','0',engine.container,'sh','-c','mkdir -p /work && chmod 777 /work');
  const b=await socket.must('session.create',{profile:PROFILE});
  const w1=JSON.stringify({path:'/work/probe-cards/plan.md',content:'# Plan\none\ntwo\n'});
@@ -99,26 +99,26 @@ await main(async()=>{
  await turn(socket,b.session_id,`m-${randomUUID().slice(0,8)}\nCALL write_file ${w1}\nCALL write_file ${w2}\nCALL patch ${w3}\nREPLY wrote two`);
  const completes=socket.events.filter(event=>event.session_id===b.session_id&&event.type==='tool.complete').map(event=>event.payload);
  const plain=text=>String(text).replace(/\u001b\[[0-9;]*m/g,'');
- for(const each of completes) answer('11.6',`tool.complete of ${each.name}`,`inline_diff ${typeof each.inline_diff}, its hunk "${plain(each.inline_diff).split('\n').find(line=>line.startsWith('@@'))}"; result holds ${keysOf(each.result)}`);
- answer('11.6','inline_diff\'s lines once its colours are taken out',`"${plain(completes[2].inline_diff).split('\n').slice(0,2).map(short).join(' | ')}"`);
+ for(const each of completes) answer('15.6',`tool.complete of ${each.name}`,`inline_diff ${typeof each.inline_diff}, its hunk "${plain(each.inline_diff).split('\n').find(line=>line.startsWith('@@'))}"; result holds ${keysOf(each.result)}`);
+ answer('15.6','inline_diff\'s lines once its colours are taken out',`"${plain(completes[2].inline_diff).split('\n').slice(0,2).map(short).join(' | ')}"`);
  const files=await messages(b.stored_session_id,'&include_compacted=true');
  const rows=files.filter(row=>row.role==='tool');
- answer('11.7','the stored tool rows carry display_metadata.tool_result_metadata.inline_diff',rows.map(row=>`${row.tool_name} ${plain(row.display_metadata?.tool_result_metadata?.inline_diff??'none')===plain(completes[rows.indexOf(row)].inline_diff)?'the same':'not the same'}`).join(', '));
- answer('11.7','their content (the tool\'s answer) names the file',rows.map(row=>`${row.tool_name} resolved_path ${JSON.parse(row.content).resolved_path}`).join(', '));
+ answer('15.7','the stored tool rows carry display_metadata.tool_result_metadata.inline_diff',rows.map(row=>`${row.tool_name} ${plain(row.display_metadata?.tool_result_metadata?.inline_diff??'none')===plain(completes[rows.indexOf(row)].inline_diff)?'the same':'not the same'}`).join(', '));
+ answer('15.7','their content (the tool\'s answer) names the file',rows.map(row=>`${row.tool_name} resolved_path ${JSON.parse(row.content).resolved_path}`).join(', '));
 
- // --- 11.8 A compacted session -------------------------------------------------------------------------------------------
+ // --- 15.8 A compacted session -------------------------------------------------------------------------------------------
  const c=await socket.must('session.create',{profile:PROFILE});
  for(let i=0;i<4;i++) await turn(socket,c.session_id,`m-${randomUUID().slice(0,8)} turn ${i} ${'filler words '.repeat(2000)}\nCALL skills_list {"category":"none"}\nREPLY answer ${i}`);
  const compressed=await socket.must('session.compress',{session_id:c.session_id},180000);
- answer('11.8','session.compress {session_id} answers',`status ${compressed.status}, ${compressed.before_messages} → ${compressed.after_messages} messages, removed ${compressed.removed}`);
+ answer('15.8','session.compress {session_id} answers',`status ${compressed.status}, ${compressed.before_messages} → ${compressed.after_messages} messages, removed ${compressed.removed}`);
  const withArchived=await messages(c.stored_session_id,'&include_compacted=true');
  const without=await messages(c.stored_session_id);
  const archived=withArchived.filter(row=>row.compacted===1);
- answer('11.9','the read with include_compacted=true gives the archived rows',archived.map(row=>`${row.role} active ${row.active} "${short(row.content).replace(/m-[0-9a-f]{8}/,'<marker>').replace(/(filler words ?)+/,'<filler> ').slice(0,40)}"`).join(', '));
- answer('11.9','each archived row keeps its words',archived.every(row=>short(row.content).length>0));
- answer('11.9','the read without it leaves them out',archived.every(row=>!without.some(other=>other.id===row.id)));
+ answer('15.9','the read with include_compacted=true gives the archived rows',archived.map(row=>`${row.role} active ${row.active} "${short(row.content).replace(/m-[0-9a-f]{8}/,'<marker>').replace(/(filler words ?)+/,'<filler> ').slice(0,40)}"`).join(', '));
+ answer('15.9','each archived row keeps its words',archived.every(row=>short(row.content).length>0));
+ answer('15.9','the read without it leaves them out',archived.every(row=>!without.some(other=>other.id===row.id)));
  const carrier=withArchived.find(row=>/CONTEXT COMPACTION/.test(String(row.content)));
- answer('11.10','the Engine\'s summary is stored as',`role ${carrier.role}, display_kind ${carrier.display_kind}, tool_calls ${Array.isArray(carrier.tool_calls)?carrier.tool_calls.length:0}, content starts "${short(carrier.content).slice(0,40)}"`);
- answer('11.10','the person\'s messages and the Agent\'s replies the read gives, in order',withArchived.filter(row=>row.role!=='tool'&&!row.tool_calls?.length&&row!==carrier).map(row=>`${row.role}${row.compacted?' (archived)':''} ${short(row.content).match(/turn \d|answer \d/)?.[0]}`).join(', '));
+ answer('15.10','the Engine\'s summary is stored as',`role ${carrier.role}, display_kind ${carrier.display_kind}, tool_calls ${Array.isArray(carrier.tool_calls)?carrier.tool_calls.length:0}, content starts "${short(carrier.content).slice(0,40)}"`);
+ answer('15.10','the person\'s messages and the Agent\'s replies the read gives, in order',withArchived.filter(row=>row.role!=='tool'&&!row.tool_calls?.length&&row!==carrier).map(row=>`${row.role}${row.compacted?' (archived)':''} ${short(row.content).match(/turn \d|answer \d/)?.[0]}`).join(', '));
  socket.ws.close();
 });
