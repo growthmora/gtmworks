@@ -8,6 +8,8 @@
 //   LIMIT <seconds>                 refuse every call 429, a provider's rate limit, until that many seconds after the
 //                                   first call of this message, with the reset in the body as OpenAI-style providers name
 //                                   it (`error.resets_at`, epoch seconds); then answer as usual (#1493)
+//   REFUSE <model>                  answer a request for that model 429 insufficient_quota, as a provider whose account
+//                                   ran out (the Engine's fallback chain then moves the turn, #1485)
 //
 // A request that offers no tools (the Engine's title or compaction call) gets a one-line summary.
 //
@@ -93,6 +95,12 @@ const server=createServer((request,response)=>{
  let raw=''; request.on('data',chunk=>{ raw+=chunk; }); request.on('end',async()=>{
   if(!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
   const body=JSON.parse(raw||'{}');
+  const newest=text((body.messages||[]).findLast(message=>message.role==='user')?.content).split('\n').map(line=>line.trim());
+  if(body.tools?.length&&newest.includes(`REFUSE ${body.model}`)) {
+   kept.push({at:Date.now(),model:body.model??null,refused:true,tools:[],users:[]});
+   response.writeHead(429,{'Content-Type':'application/json'});
+   return response.end(JSON.stringify({error:{message:'You exceeded your current quota.',type:'insufficient_quota',code:'insufficient_quota'}}));
+  }
   const {delay,call,reply,resetsAt}=plan(body.messages||[],body.tools);
   const system=text((body.messages||[]).find(message=>message.role==='system')?.content).split('\n');
   bodies.push(raw);

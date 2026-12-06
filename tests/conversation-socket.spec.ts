@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
+import { readFileSync } from 'node:fs';
 
 // #1473 (ADR 0046): with its Company's switch on, a private Conversation's message is a Turn on the Engine's own chat
 // socket, which gtmworks's web server holds, not a Run. The reply and each Step show live and stay after a reload; the
@@ -18,6 +19,7 @@ const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
+const manager='20000000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`;
 const agent=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
@@ -39,7 +41,7 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ fake.settings.chatRefused=false; });
+test.afterEach(()=>{ fake.settings.chatRefused=false; fake.settings.chat.replyFrom=null; fake.settings.chat.fallbackFor=null; });
 
 // The live session the fake Engine holds for a Conversation's stored session.
 type LiveChat={stored:string,live:string,running:boolean,queue:unknown[],pending:Map<string,{settle:(answer:object,how:string)=>void}>};
@@ -49,7 +51,7 @@ const storedOf=(conversation:string)=>String(list(`select hermes_session_id from
 const allow=(stored:string)=>{ for(const pending of [...liveOf(stored).pending.values()]) pending.settle({choice:'once'},'resolved'); };
 // A new Conversation of `person`, whose first Turn this is: it holds no session yet, and its first send names one that
 // the Engine does not hold, so the Engine makes it.
-const fresh=(person=omar,{id=agent,name='Ads'}={})=>{
+const fresh=(person:string=omar,{id=agent as string,name='Ads'}:{id?:string,name?:string}={})=>{
  const conversation=randomUUID();
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${id}','${name}',null)`);
  return conversation;
@@ -191,11 +193,17 @@ test('a page names a Conversation and an act, and another Member\'s request for 
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/mine/,{timeout:20000});
 });
 
+// The Company's main Agent, on the same profile, made once for the tests that talk to it.
+let leadId:string='';
+const leadOf=()=>{
+ if(!leadId) { leadId=randomUUID(); query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${leadId}','${company}','${randomUUID()}','Lead','General',true,'${profile}')`); }
+ return leadId;
+};
+
 test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and shows in the sidebar at once',async({page})=>{
  test.setTimeout(120000);
- // The Company's main Agent on the same profile, and the plugin's tool that makes an Agent (its profile, as the Engine lists it).
- const lead=randomUUID(); const made=`ag-${randomUUID().replaceAll('-','')}`;
- query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',true,'${profile}')`);
+ // The plugin's tool that makes an Agent (its profile, as the Engine lists it).
+ const lead=leadOf(); const made=`ag-${randomUUID().replaceAll('-','')}`;
  fake.settings.chat.tools.set('gtmworks_make_agent',{run:()=>{
   fake.settings.profiles.set(made,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'Sorter',description:'Sorts the new leads'});
   return {success:true,profile:made,name:'Sorter'};
@@ -208,6 +216,7 @@ test('an Agent the main Agent makes in a Turn is added as the Owner\'s ask, and 
  await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Sorter/})).toBeVisible({timeout:20000});
  const row=list(`select requested_by from public.hermes_agents where company_id='${company}' and profile='${made}'`);
  expect(row).toEqual([{requested_by:omar}]);
+ fake.settings.chat.tools.delete('gtmworks_make_agent');
 });
 
 test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its words once more, drawn once',async({page})=>{
@@ -240,7 +249,7 @@ test('a Turn a rate limit ends shows the retry at its reset counting down, also 
  // An earlier exchange first: the retry cuts the session before its message's row, and that row is no longer drawn.
  await send(page,'REPLY before the limit');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/before the limit/,{timeout:20000});
- // The fake model refuses the words 429 until 12 s from their first call, as the probe's line 10.1 says the Engine ends it.
+ // The fake model refuses the words 429 until 12 s from their first call, as the probe's line 11.1 says the Engine ends it.
  await send(page,'LIMIT 12\nREPLY after the reset');
  const retry=page.locator('[data-outcome="retry-at"]');
  await expect(retry).toContainText('Ads hit the rate limit of its model’s provider. Retrying at',{timeout:20000});
@@ -275,7 +284,7 @@ test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and th
  await expect(limited.getByRole('button',{name:'Try again'})).toBeVisible();
  await expect(retry).toHaveCount(0);
  expect(liveOf(stored).running).toBe(false);
- // The session keeps the message and the Engine's failed_turn row, and no second try of it (the probe's line 10.3).
+ // The session keeps the message and the Engine's failed_turn row, and no second try of it (the probe's line 11.3).
  const held=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages.filter(row=>['user','assistant'].includes(row.role));
  expect(held.map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`)).toEqual(['user','assistant(failed_turn)']);
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
@@ -360,4 +369,202 @@ test('with no socket to hold, the Conversation still opens on its last messages'
  await send(page,'REPLY later');
  await expect(page.getByText('The agent engine could not be reached.')).toBeVisible({timeout:20000});
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('REPLY later');
+});
+
+// #1485: everything that leaned on a Conversation's Run is carried by a socket Turn, as each Run test proves it.
+
+test('while a Turn runs its Agent\'s face works for everyone who sees it, and the list reads it Running, then Waiting on you while it asks',async({page,browser})=>{
+ test.setTimeout(120000);
+ // As tests/agent-details.spec.ts and tests/all-conversations.spec.ts prove for a Run the row holds.
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nCALL web_search {"query":"courses"}\nREPLY searched');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ // A Contributor who sees Ads, on another page, sees it at work from the sidebar's poll.
+ const other=await browser.newPage();
+ try {
+  await signIn(other,'reviewer@example.com','/c/rs-learning/home');
+  await expect(other.locator(`.sidebar .agent-tile[data-agent="${agent}"] .fw > .dot`)).toHaveClass('dot dot--working',{timeout:20000});
+  // The person's own list: Running while it works.
+  const row=page.locator('.cv-list .cv-row').filter({has:page.locator(`a[href$="/conversations/${conversation}"]`)});
+  await page.goto('/c/rs-learning/conversations');
+  await expect(row).toContainText('Running',{timeout:20000});
+  // It asks the Engine's approval: Waiting on you.
+  fake.settings.chat.release(liveOf(stored).live);
+  await expect.poll(()=>liveOf(stored).pending.size,{timeout:20000}).toBe(1);
+  await expect(async()=>{ await page.reload(); await expect(row).toContainText('Waiting on you',{timeout:2000}); }).toPass({timeout:30000});
+  allow(stored);
+  await expect.poll(()=>liveOf(stored).running,{timeout:20000}).toBe(false);
+  await expect(other.locator(`.sidebar .agent-tile[data-agent="${agent}"] .fw > .dot`)).toHaveClass('dot dot--idle',{timeout:20000});
+  await page.reload();
+  await expect(row).not.toContainText('Running');
+  await expect(row).not.toContainText('Waiting on you');
+ } finally { await other.close(); }
+});
+
+test('the usage the Engine counted shows under the Conversation once its Turn ends',async({page})=>{
+ test.setTimeout(120000);
+ // As tests/engine-handle-roles.spec.ts reads a Run's session's usage.
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'CALL skills_list {}\nREPLY counted');
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/counted/,{timeout:20000});
+ await expect(page.locator('[data-usage]')).toHaveText('1,212 tokens used (1,200 in, 12 out)',{timeout:20000});
+});
+
+test('a Conversation a Run made before the switch takes its next Turn on the socket and shows its whole history, migrated nowhere',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ query(`update public.companies set conversation_socket=false where id='${company}'`);
+ let session='';
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'Write the plan');
+  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Write the plan/,{timeout:20000});
+  session=storedOf(conversation);
+ } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
+ const runs=fake.settings.runs.length;
+ await page.reload();
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'REPLY on the socket now');
+ const replies=page.locator('.msg[data-author=agent]');
+ await expect(replies).toHaveText([/Reply to: Write the plan/,/on the socket now/],{timeout:20000});
+ await page.reload();
+ await expect(replies).toHaveText([/Reply to: Write the plan/,/on the socket now/],{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]')).toHaveText([/Write the plan/,/REPLY on the socket now/]);
+ // The same session, resumed: the row names it still, and no Run carried the second message.
+ expect(storedOf(conversation)).toBe(session);
+ expect(liveOf(session)).toBeTruthy();
+ expect(fake.settings.runs.length).toBe(runs);
+});
+
+test('an Administrator\'s socket Conversation with the main Agent makes an Agent; a Manager\'s same ask is refused with today\'s words',async({page})=>{
+ test.setTimeout(180000);
+ // As tests/main-agent-makes-agent.spec.ts proves on a Run: the plugin's gate reads the Owner mark gtmworks sets on the
+ // session's stored id before each Turn. The fake model says what its tool answered.
+ const lead=leadOf();
+ fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
+ fake.settings.chat.replyFrom=(reply,answers)=>answers.map(answer=>answer?.success?`I made ${answer.name}.`:String(answer?.error??'')).join(' ')||reply;
+ const made=fake.settings.agentsMade.length;
+ try {
+  const mine=fresh(omar,{id:lead,name:'Lead'});
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${mine}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'CALL gtmworks_make_agent {"name":"Pricer","speciality":"Prices the courses"}');
+  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/I made Pricer\./,{timeout:20000});
+  expect(fake.settings.agentsMade.length).toBe(made+1);
+  const stored=storedOf(mine);
+  expect(fake.settings.ownerSessions.get(profile)?.get(stored)).toMatchObject({person:omar,tools:['make','connections']});
+  await expect(page.getByRole('region',{name:'Agents'}).getByRole('link',{name:/^Pricer/})).toBeVisible({timeout:20000});
+  await page.context().clearCookies();
+
+  const theirs=fresh(manager,{id:lead,name:'Lead'});
+  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${theirs}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'CALL gtmworks_make_agent {"name":"Lister","speciality":"Lists the leads"}');
+  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Only an Administrator of this Company can make an Agent\. Ask an Administrator to make it\./,{timeout:20000});
+  expect(fake.settings.agentsMade.length,'nothing more was made').toBe(made+1);
+  expect(fake.settings.ownerSessions.get(profile)?.has(storedOf(theirs)),'a Manager\'s session is never marked').toBe(false);
+ } finally { query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+});
+
+test('an Administrator who stops being one loses the mark, and their next ask in the same socket Conversation is refused',async({page,browser})=>{
+ test.setTimeout(180000);
+ const lead=leadOf();
+ fake.settings.pluginsLoaded.set(profile,'gtmworks plugin.');
+ fake.settings.chat.replyFrom=(reply,answers)=>answers.map(answer=>answer?.success?`I made ${answer.name}.`:String(answer?.error??'')).join(' ')||reply;
+ query(`update public.members set role='owner' where company_id='${company}' and person_id='${manager}'`);
+ try {
+  const conversation=fresh(manager,{id:lead,name:'Lead'});
+  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'REPLY Hello');
+  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hello/,{timeout:20000});
+  const stored=storedOf(conversation);
+  expect(fake.settings.ownerSessions.get(profile)?.get(stored)?.person).toBe(manager);
+  // Omar changes their Role in Settings, as an Owner does (tests/main-agent-makes-agent.spec.ts).
+  const other=await browser.newContext(); const owner=await other.newPage();
+  try {
+   await signIn(owner,'omar@example.com','/c/rs-learning/settings?section=members');
+   await owner.getByRole('combobox',{name:'Member role · مدير',exact:true}).selectOption('manager');
+   await owner.getByRole('button',{name:'Save · مدير'}).click();
+   await expect(owner.getByRole('dialog',{name:'Settings'}).getByRole('row').filter({has:owner.locator('.ta-name bdi',{hasText:/^مدير$/})}).locator('.ta-role')).toHaveText('Manager');
+  } finally { await other.close(); }
+  expect(fake.settings.ownerSessions.get(profile)?.has(stored),'the mark was taken off').toBe(false);
+  const made=fake.settings.agentsMade.length;
+  await send(page,'CALL gtmworks_make_agent {"name":"Lister","speciality":"Lists the leads"}');
+  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Only an Administrator of this Company can make an Agent\./,{timeout:20000});
+  expect(fake.settings.agentsMade.length,'nothing was made').toBe(made);
+  expect(fake.settings.ownerSessions.get(profile)?.has(stored),'no new mark').toBe(false);
+ } finally { query(`update public.members set role='manager' where company_id='${company}' and person_id='${manager}'`); }
+});
+
+test('a Turn the Fallback model answered is one line in the Activity log, though two tabs read it',async({page,context})=>{
+ test.setTimeout(120000);
+ // As tests/provider-fallback.spec.ts proves for a Run: the Agent's profile holds Claude Sonnet as its Fallback model,
+ // and the Engine moves the Turn to it.
+ const moves=()=>list(`select details from public.company_log where company_id='${company}' and action='fallback_model_used' order by id`);
+ const before=moves().length;
+ const held=fake.settings.profiles.get(profile)!;
+ const was={provider:held.provider,model:held.model,config:held.config};
+ Object.assign(held,{provider:'custom',model:'fake-model',config:{...held.config,fallback_providers:[{provider:'anthropic',model:'claude-sonnet-4-6'}]}});
+ fake.settings.chat.fallbackFor=name=>name===profile?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  const conversation=fresh();
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  const second=await context.newPage(); await open(second,conversation);
+  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await send(page,'REPLY answered on the fallback');
+  for(const tab of [page,second]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/answered on the fallback/,{timeout:20000});
+  await expect.poll(()=>moves().length,{timeout:20000}).toBe(before+1);
+  expect(moves().at(-1)).toEqual({details:{from_provider:'custom',from_model:'fake-model',to_provider:'anthropic',to_model:'claude-sonnet-4-6'}});
+  await page.goto('/c/rs-learning/log');
+  await expect(page.locator('.lgp-body .lg-row').filter({hasText:'answered a request with the Fallback model'})).toHaveCount(before+1);
+  // A Turn on the chosen model logs nothing.
+  fake.settings.chat.fallbackFor=null;
+  await open(second,conversation);
+  await send(second,'REPLY on the chosen model');
+  await expect(second.locator('.msg[data-author=agent]').last()).toHaveText(/on the chosen model/,{timeout:20000});
+  await second.reload();
+  await expect(second.locator('.msg[data-author=agent]').last()).toHaveText(/on the chosen model/,{timeout:20000});
+  expect(moves().length).toBe(before+1);
+ } finally { Object.assign(held,was); }
+});
+
+test('a socket Conversation exports the Engine\'s own file, and deletes only once its Turn has ended',async({page})=>{
+ test.setTimeout(120000);
+ // As tests/conversation-delete.spec.ts proves for a Conversation a Run made.
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'DELAY 30\nREPLY kept');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ const menu=async(item:string)=>{
+  await page.getByRole('button',{name:'More: this conversation'}).click();
+  await page.getByRole('menuitem',{name:item}).click();
+ };
+ const deleting=()=>page.getByRole('dialog',{name:'Delete this conversation?'});
+ // Its Turn holds the session: the Engine refuses, and nothing is deleted.
+ await menu('Delete the conversation');
+ await deleting().getByRole('button',{name:'Delete for good'}).click();
+ await expect(page.locator('.toast').filter({hasText:'The Agent is still working in this conversation, so nothing was deleted. Stop it first, then delete.'})).toBeVisible({timeout:20000});
+ expect(fake.settings.sessions.has(stored)).toBe(true);
+ fake.settings.chat.release(liveOf(stored).live);
+ await expect(page.locator('.msg[data-author=agent]')).toHaveText(/kept/,{timeout:20000});
+ const downloading=page.waitForEvent('download');
+ await menu('Export the conversation');
+ const file=JSON.parse(readFileSync((await (await downloading).path())!,'utf8'));
+ expect(file.id).toBe(stored);
+ expect(file.messages.map((message:{role:string})=>message.role)).toEqual(['user','assistant']);
+ await menu('Delete the conversation');
+ await deleting().getByRole('button',{name:'Delete for good'}).click();
+ // Deleted: the page moves to the list (the refusal's toast above also holds the word).
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations$/,{timeout:20000});
+ expect(fake.settings.sessions.has(stored)).toBe(false);
+ expect(list(`select count(*)::int as n from public.conversations where id='${conversation}'`)[0].n).toBe(0);
 });

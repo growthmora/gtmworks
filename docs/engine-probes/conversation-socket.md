@@ -43,8 +43,8 @@ same answers; the stack's header lines, which name its addresses, are left out o
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
 probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and lines
-10.1 and 10.3 to 10.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 10.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+11.1 and 11.3 to 11.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 11.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -197,7 +197,7 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   is for items 1 to 8, so a v0.23.5 Desktop could call nothing for them that the pinned Engine lacks. The pinned image's
   own Desktop (`apps/desktop`) names every method items 1 to 8 use.
 
-## 10. A rate limit's reset (#1493)
+## 11. A rate limit's reset (#1493)
 
 Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
 the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
@@ -314,7 +314,7 @@ approval route to `approval.respond`.
 # 4. The run
 
 The lines below are the first of two runs, which printed the same answers and left no container, volume or network
-behind; section 10 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent and the shape of each answer.
+behind; section 11 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent and the shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -393,14 +393,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
---- 10. a rate limit's reset
-10.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-10.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
-10.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
-10.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
-10.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
-10.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
-10.6 the same row cut a second time: error 4018: target user message is no longer in session history
+--- 11. a rate limit's reset
+11.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+11.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+11.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+11.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+11.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+11.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+11.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)
@@ -422,3 +422,45 @@ idle, before any Conversation: memory 204 MiB
 
 The first Turn costs the most: the dashboard loads the agent's code once (about 105 MiB, kept after). Each further
 Conversation adds about 1 to 2 MiB, and 8 Turns at once use under a quarter of one core.
+
+# 6. What a Turn feeds (#1485)
+
+`sh docs/engine-probes/conversation-socket/feeds.sh` drives a profile's chat on the socket, as `probe.mjs` does, against
+the pinned Engine. It reads what a Conversation's Turn feeds besides its reply. The fake model answers `429
+insufficient_quota` for a model a turn's words name (`REFUSE <model>`, `engine-stack/fake-model.mjs`), as a provider
+whose accounts ran out, and the profile's fallback chain is written as gtmworks writes it (`lib/engine/models.mjs`:
+provider and model only). Two runs on 2026-12-05 printed the same answers and left no container, volume or network
+behind:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 10.1 the model that served a Turn
+10.1 after a Turn on the chosen model, the session.info after message.complete: running false, custom/fake-model
+10.2 a Turn whose chosen model answers 429 insufficient_quota: the model calls: fake-model (refused), fake-model-b
+10.3 its message.complete: status complete, text "moved"
+10.4 its session.info events, in order (running, provider/model; the last after message.complete): true custom/fake-model; false custom/fake-model-b
+10.5 the session's next Turn, nothing refused: its model calls, and the settled session.info: fake-model-b; custom/fake-model-b
+--- 10.6 a delete while a Turn runs
+10.6 DELETE /p/<profile>/api/sessions/<stored id> while the socket's Turn runs: 409 session_active_turn
+10.7 the same DELETE once the Turn ended: 200 hermes.session.deleted
+--- 10.8 the stored row's usage
+10.8 the stored row of a socket session after a Turn of two model calls, its token fields: cache_read_tokens, cache_write_tokens, input_tokens, output_tokens, reasoning_tokens
+10.9 input_tokens and output_tokens are counted (above 0): true, true
+10.10 message.complete's usage input and output equal the stored row's: true, true
+```
+
+- **The model that served a Turn** is named by the `session.info` the Engine sends once the Turn settles, after
+  `message.complete` (10.1, 10.4). A Turn the fallback chain moved ends `complete`, with the reply of the fallback
+  model. Its settled `session.info` names that model, and the one sent as the Turn began names the chosen model.
+  gtmworks's socket holder reads the settled one (`lib/engine/turns.mjs`, the `served` event) to log a Fallback move
+  once, under the Turn's name, as it logs a Run's.
+- **The session's next Turn stays on the fallback model** (10.5). It goes back to the chosen model only when the chosen
+  model's cooldown ends. Read in code: `agent/agent_runtime_helpers.py`, `restore_primary_runtime` returns early while
+  `_rate_limited_until` is ahead. So each Turn the fallback model serves logs its own one line.
+- **A delete while a Turn runs** is refused, as for a Run (10.6; `session-delete.md`), and the session is deleted once
+  the Turn ends (10.7).
+- **Usage**: the stored row of a socket session counts its tokens as a Run's does (10.8 to 10.10). The usage under a
+  reply reads that row.
+
+`tests/fake-hermes-socket.mjs` speaks these lines: `fallbackFor` stands for the fallback chain's move, the stored row
+counts each turn's tokens, and `tests/fake-hermes.mjs` refuses a delete under a socket Turn.

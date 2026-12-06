@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
 // line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
-// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 10 of the
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 11 of the
 // probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
@@ -22,7 +22,7 @@ const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user 
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
 // A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
-// model's rate limit ended (10.3).
+// model's rate limit ended (11.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
 const rateLimited='HTTP 429: Rate limit reached for requests';
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
@@ -61,7 +61,7 @@ function planOf(text) {
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any}} engine
  */
 export function chatSocket(settings,engine) {
  const state={
@@ -76,6 +76,13 @@ export function chatSocket(settings,engine) {
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
   commands:[...knownCommands],
+  // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
+  // `reply`): (the REPLY line's text, the answers in order) → the reply. Null: the REPLY line's text.
+  replyFrom:/** @type {((reply:string,answers:any[])=>string)|null} */(null),
+  // The provider and model the Engine moves a profile's turns to, as its fallback chain does once the chosen model's
+  // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
+  // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
+  fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
@@ -105,12 +112,12 @@ export function chatSocket(settings,engine) {
  // The session's usage in its seventeen fields, counted from the model calls its turns made.
  const usageOf=chat=>{
   const used=chat.calls*1200;
-  const counted={model:chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
+  const counted={model:chat.served?.model??chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
    context_used:used,context_max:200000,context_percent:Math.round(used/2000),context_source:'estimate',context_estimated:true,compressions:0,
    avg_latency_s:0,avg_tps:0,active_subagents:0};
   return Object.fromEntries(usageFields.map(field=>[field,counted[field]]));
  };
- const infoOf=chat=>({model:chat.model,provider:'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   const params={type,session_id:chat.live,...(payload!==undefined?{payload}:{}),seq:++chat.seq};
@@ -121,7 +128,7 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 10.3).
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 11.3).
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
   ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
@@ -169,7 +176,8 @@ export function chatSocket(settings,engine) {
    return {answer:{responses:[{question,choices_offered:choices,status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?(got?.withdrawn?'undelivered':'timeout'):'submitted'}};
   }
   const tool=state.tools.get(name);
-  if(!tool) return {answer:{success:true}};
+  // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
+  if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
   const gate=tool.approval?.(args);
   if(gate&&!chat.allowed.has(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
@@ -194,6 +202,8 @@ export function chatSocket(settings,engine) {
   chat.running=true; chat.interrupted=false;
   const plan=planOf(text);
   emit(chat,'session.info',infoOf(chat));
+  // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
+  chat.served=state.fallbackFor?.(chat.profile)??null;
   emit(chat,'message.start',{turn_id:hex(12)});
   if(plan.limit) {
    if(!state.limits.has(text)) state.limits.set(text,Math.ceil(at()+plan.limit));
@@ -202,7 +212,7 @@ export function chatSocket(settings,engine) {
   }
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
-  let reply=plan.reply; let stepped=0;
+  let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
    emit(chat,'thinking.delta',{text:'thinking…'});
    for(const call of plan.calls) {
@@ -212,7 +222,7 @@ export function chatSocket(settings,engine) {
     push(chat,{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}],finish_reason:'tool_calls'});
     const ran=await runTool(chat,call.name,call.args);
     if(ran.stopped) break;
-    stepped++; chat.calls++;
+    stepped++; chat.calls++; answers.push(ran.answer);
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer)});
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,duration_s:(Date.now()-started)/1000,result:ran.answer});
     emit(chat,'session.usage',{usage:usageOf(chat)});
@@ -221,6 +231,7 @@ export function chatSocket(settings,engine) {
    }
   }
   state.held.delete(chat.live);
+  if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
    push(chat,stepped?{role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
@@ -231,12 +242,16 @@ export function chatSocket(settings,engine) {
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }
   }
   chat.running=false; chat.interrupted=false;
+  // The session's stored row counts its tokens as the turn's model calls did (the row a Run's session also keeps; conversation-socket.md, 10.8 to 10.10).
+  // A session a Run began keeps what its Runs counted: this turn's calls are added to it.
+  const kept=store(chat); const turnCalls=chat.calls-callsBefore;
+  if(kept&&turnCalls) { kept.input_tokens=(Number(kept.input_tokens)||0)+turnCalls*1200; kept.output_tokens=(Number(kept.output_tokens)||0)+turnCalls*12; }
   emit(chat,'session.info',infoOf(chat));
   const next=chat.steers.shift()??chat.queue.shift();
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
- // A turn whose model calls the provider refused for its rate limit, every try (10.1–10.3): the Engine's waits and status
+ // A turn whose model calls the provider refused for its rate limit, every try (11.1–11.3): the Engine's waits and status
  // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
  async function limitedTurn(chat,text,resetsAt) {
   state.held.delete(chat.live);
@@ -293,7 +308,7 @@ export function chatSocket(settings,engine) {
    const text=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
-   // A rewind (Desktop's regenerate and Retry, 10.4–10.6): the session is cut before the person's row named, which must
+   // A rewind (Desktop's regenerate and Retry, 11.4–11.6): the session is cut before the person's row named, which must
    // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
    // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
    let survivors=null;
