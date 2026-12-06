@@ -14,7 +14,8 @@ export type MadeAgent={id:string,connection_id:string,name:string,job:string,app
 // answer (a claimed answer still on its way to the Engine is drawn answered), or closed once the Engine no longer waits.
 type Permission={id:number,kind:'permission',title:string,description:string,command:string,choices:PermissionChoice[]};
 type Question={id:number,kind:'question',title:string,question:string,choices:string[],multiple:boolean};
-export type ReplyCard=(Question&({state:'open'}|{state:'answered',answer:string|string[]}|{state:'closed'}))
+// A part of a question of several the person skipped (#1484) is `skipped`.
+export type ReplyCard=(Question&({state:'open'}|{state:'answered',answer:string|string[]}|{state:'skipped'}|{state:'closed'}))
  |(Permission&({state:'open'}|{state:'decided',choice:PermissionChoice,at:string}|{state:'closed'}));
 export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard};
 // The tool calls the Engine made for the Run of an Agent's reply (#141), in the Engine's order, and the Run's length in
@@ -72,7 +73,7 @@ export const conversationColumns='id,agent_id,kept_agent_id,agent_name,hermes_se
 // The buttons one person sees on the Engine's open permission request: the choices their role may send (`may`,
 // permission_choices) that the Engine offered, in the reference's order.
 export const offeredChoices=(card:Extract<ReplyCard,{kind:'permission'}>,may:readonly PermissionChoice[]):PermissionChoice[]=>
- (['deny','always','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
+ (['deny','always','session','once'] as const).filter(choice=>card.choices.includes(choice)&&may.includes(choice));
 // A chat is named by its first message: its first line, or, for a message that carries images alone, its first file
 // (design-reference: send's title). A chat with no message yet keeps the Agent's name.
 // The Agent's face is asked for by the Agent's id (components/agent-face). A Conversation keeps its Agent's id when

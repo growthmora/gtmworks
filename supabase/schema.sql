@@ -8033,7 +8033,7 @@ CREATE FUNCTION public.permission_choices(c uuid) RETURNS text[]
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select coalesce((select case when m.role in ('owner','manager') then array['once','always','deny'] when m.role='contributor' then array['once','deny'] end
+ select coalesce((select case when m.role in ('owner','manager') then array['once','session','always','deny'] when m.role='contributor' then array['once','session','deny'] end
   from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null),'{}'::text[]);
 $$;
 
