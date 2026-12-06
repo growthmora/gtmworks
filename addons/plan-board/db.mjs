@@ -7,6 +7,7 @@ import { adminsAlone, uuid } from './contract.mjs';
 import { Refused } from './refused.mjs';
 import { firstLabels, isColour } from './labels.mjs';
 import { isZone, nextDue, reminders, repeats } from './dates.mjs';
+import { imageType, largestFile } from './files.mjs';
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
 // Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to. So a backup of the install
@@ -121,11 +122,12 @@ async function mirrorsOfLabel(db,label) {
 const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
 /** An instant as the API sends it, written in SQL: ISO 8601 in UTC to the millisecond, as Date#toISOString writes it. @param {string} column */
 const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-// A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), and its
-// checklists in their order, each with its items in theirs, ticked or not, with an item's own member and due date (#1374).
-// With its number on the board, whether it is a template, the card it mirrors and who voted on it (#1379).
+// A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), its
+// description (#1373), and its checklists in their order, each with its items in theirs, ticked or not, with an item's
+// own member and due date (#1374). With its number on the board, whether it is a template, the card it mirrors and who
+// voted on it (#1379).
 const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
- c.repeat,c.reminder,c.number,c.template,c.mirror_of as "mirrorOf",
+ c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
  coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
  coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
  coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels,
@@ -168,6 +170,41 @@ function dateOf(value,reason) {
  const at=new Date(value);
  if(Number.isNaN(at.getTime())) throw new Refused(400,reason);
  return at;
+}
+/**
+ * A card's description as a person wrote it (#1373): Markdown kept exactly as written, its line ends as \n, at most 16384
+ * characters; one of nothing but spaces is no description, ''. @param {unknown} value
+ */
+function descriptionOf(value) {
+ if(typeof value!=='string') throw new Refused(400,'descriptionInvalid');
+ const description=value.replace(/\r\n?/g,'\n');
+ if(!description.trim()) return '';
+ if([...description].length>16384) throw new Refused(400,'descriptionTooLong');
+ return description;
+}
+/** A file's name as its sender gave it: its folders and control characters dropped, at most 255 characters, or `image`. @param {unknown} value */
+function fileName(value) {
+ const name=(typeof value==='string'?value:'').replace(/^.*[\\/]/,'').replace(/[\u0000-\u001f\u007f]/g,'').trim();
+ return name?[...name].slice(0,255).join(''):'image';
+}
+/**
+ * A copied card's files (#1373): each of its source's copied as its own, and its description naming the copies, so it
+ * keeps its images whatever becomes of its source. @param {Connection} db @param {string} from @param {string} to @param {string} person
+ */
+async function copyFiles(db,from,to,person) {
+ const sources=await db.query('select id from plan_board.files where card_id=$1 order by added_at,id',[from]);
+ if(!sources.length) return;
+ /** @type {Map<string,string>} */
+ const copied=new Map();
+ for(const {id} of sources) {
+  const [copy]=await db.query(`insert into plan_board.files(company_id,board_id,card_id,name,type,size,bytes,added_by,added_at)
+   select f.company_id,c.board_id,c.id,f.name,f.type,f.size,f.bytes,$3,f.added_at from plan_board.files f, plan_board.cards c where f.id=$1 and c.id=$2 returning id`,[id,to,person]);
+  copied.set(id,copy.id);
+ }
+ const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);
+ // Only an image's own address names a file of the card; the same id in a link elsewhere, or in text, is left as written.
+ const renamed=description.replace(/\]\(files\/([0-9a-f-]{36})\)/gi,(/** @type {string} */ whole,/** @type {string} */ id)=>copied.has(id.toLowerCase())?`](files/${copied.get(id.toLowerCase())})`:whole);
+ if(renamed!==description) await db.query('update plan_board.cards set description=$2 where id=$1',[to,renamed]);
 }
 /** A label's name: trimmed, its lines joined, at most 100 characters; it may be empty. @param {unknown} value */
 function labelName(value) {
@@ -528,7 +565,7 @@ export function boardStore(url) {
   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
   if(!found) throw notFound();
   if(found.board!==board) await lockedBoard(db,by,found.board);
-  const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position,c.start_at,c.due_at,c.complete,c.repeat,c.repeat_zone,c.reminder,
+  const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position,c.start_at,c.due_at,c.complete,c.repeat,c.repeat_zone,c.reminder,c.description,
    c.number,c.template,c.mirror_of,c.archived_at
    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and l.archived_at is null
    ${archived==='any'?'':archived?'and c.archived_at is not null':'and c.archived_at is null'}`,[idOf(id)]);
@@ -857,13 +894,15 @@ export function boardStore(url) {
    // Each card copied on its own, so its entry names the very card it was copied from.
    const cards=[];
    for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
-    // With its dates, its members and its labels (#1372); a template stays one, and a mirror shows the same card (#1379).
-    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,template,mirror_of,created_by)
-     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,template,mirror_of,$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
+    // With its dates, its members and its labels (#1372), and its description (#1373), whose images are copied as the new
+    // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379).
+    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,created_by)
+     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
      select company_id,board_id,$2,person_id,$3,added_at from plan_board.card_members where card_id=$1`,[source.id,made.id,by.person]);
     await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
      select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
+    await copyFiles(db,source.id,made.id,by.person);
     // And its checklists, each item ticked or not with its own member and due date (#1374).
     await copyChecklists(db,by,source.id,made.id);
     const card=await cardRead(db,made.id);
@@ -961,6 +1000,7 @@ export function boardStore(url) {
    * nothing:
    * - `{list?, position}`: moved to a position in its own list or in another open list of its board;
    * - `{name}`: its title;
+   * - `{description}`: its description (#1373), the Markdown as the person wrote it, one entry with before and after;
    * - `{dates:{start, due, repeat, reminder, zone}}`: its dates as the dates popover saves them, all four at once, each
    *   one that changed an entry (null takes one off); a repeating rule needs the time zone it was set in;
    * - `{complete, due}`: its due date marked done or not, naming the due date the person saw. A repeating card marked
@@ -968,10 +1008,10 @@ export function boardStore(url) {
    *   A mark sent for a due date the card no longer has (two people marking one occurrence, or a retry after a lost
    *   answer) changes nothing, so no occurrence is skipped.
    * A card in an archived list is out of the board, and is not changed.
-   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown}} body
+   * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown}} body
    */
   changeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
-   const asked=['position','name','dates','complete','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
+   const asked=['position','name','dates','complete','description','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
    const [field]=asked;
    // A move to another board (#1379) locks both boards, always in the same order, as a list's move does; a board to move
    // to that the person does not read is no board they may name.
@@ -991,8 +1031,8 @@ export function boardStore(url) {
    card??=await lockedCard(db,by,cardId,{archived:field==='archived'?'any':false});
    if(asked.length!==1||((body.list!==undefined||body.board!==undefined)&&field!=='position')||(body.due!==undefined&&field!=='complete')) throw new Refused(400,'oneChange');
    if(to===undefined) throw new Refused(400,'boardInvalid');
-   // A mirror card shows another card: its name, dates and template are that card's, never its own.
-   if(card.mirror_of&&['name','dates','complete','template'].includes(field)) throw new Refused(400,'mirrorCard');
+   // A mirror card shows another card: its name, dates, description and template are that card's, never its own.
+   if(card.mirror_of&&['name','dates','complete','description','template'].includes(field)) throw new Refused(400,'mirrorCard');
    const about=aboutCard(card);
    if(body.archived!==undefined) {
     if(typeof body.archived!=='boolean') throw new Refused(400,'archivedInvalid');
@@ -1020,6 +1060,14 @@ export function boardStore(url) {
    }
    if(body.dates!==undefined) {
     await changeDates(db,by,card,body.dates);
+    return cardRead(db,card.id);
+   }
+   if(body.description!==undefined) {
+    const description=descriptionOf(body.description);
+    if(description!==card.description) {
+     await db.query('update plan_board.cards set description=$2 where id=$1',[card.id,description]);
+     await recordActivity(db,by,{...about,kind:'card.described',before:{description:card.description},after:{description}});
+    }
     return cardRead(db,card.id);
    }
    if(body.complete!==undefined) {
@@ -1076,7 +1124,7 @@ export function boardStore(url) {
 
   /**
    * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
-   * another of the Company): with the parts chosen of its labels, its members (those who read that board) and its dates.
+   * another of the Company): with its description and its images (#1373), and the parts chosen of its labels, its members (those who read that board) and its dates.
    * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
    * made on, naming the card it came from and what it kept.
    * @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
@@ -1089,9 +1137,11 @@ export function boardStore(url) {
    const name=nameOf(body.name,16384);
    if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
    const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
-   const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,created_by)
-    select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},$7
+   // Its description always comes with it, its images copied as the copy's own files (#1373).
+   const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,created_by)
+    select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,$7
     from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
+   await copyFiles(db,source.id,made.id,by.person);
    if(keep.includes('members')) {
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
      select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
@@ -1250,6 +1300,39 @@ export function boardStore(url) {
    }
    return cardRead(db,card.id);
   }),
+
+  /**
+   * An image put on a Plan card from its description's editor (#1373): pasted, dropped or chosen, a PNG, JPEG, GIF or WebP
+   * read from its own bytes, up to 10 MiB. It is the card's file, an activity entry, and the description names it by its
+   * address, `files/<id>`. @param {Asker} by @param {string} cardId @param {{name?:unknown,bytes:Buffer}} file
+   */
+  addFile:(by,cardId,{name,bytes})=>inCompany(by.company,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(!bytes.length) throw new Refused(400,'fileEmpty');
+   if(bytes.length>largestFile) throw new Refused(413,'fileTooLarge');
+   const type=imageType(bytes);
+   if(!type) throw new Refused(415,'imageOnly');
+   const [file]=await db.query(`insert into plan_board.files(company_id,board_id,card_id,name,type,size,bytes,added_by) values ($1,$2,$3,$4,$5,$6,$7,$8)
+    returning id,name,type,size`,[by.company,card.board,card.id,fileName(name),type,bytes.length,bytes,by.person]);
+   await recordActivity(db,by,{...aboutCard(card),kind:'card.file_added',after:{file:file.id,name:file.name,type,size:file.size}});
+   return {...file,address:`files/${file.id}`};
+  }),
+  /**
+   * A file of a Plan card, for anyone who reads its board (a visitor a public board's), or null: its name, its type and
+   * its bytes. @param {Asker} by @param {string} id
+   */
+  async file(by,id) {
+   if(!uuid.test(id)) return null;
+   try {
+    return await inCompany(by.company,async db=>{
+     const [found]=await db.query('select board_id as board from plan_board.files where id=$1 and company_id=$2',[id.toLowerCase(),by.company]);
+     if(!found) return null;
+     await readBoard(db,by,found.board);
+     const [file]=await db.query('select name,type,bytes from plan_board.files where id=$1',[id.toLowerCase()]);
+     return file??null;
+    },{snapshot:true});
+   } catch(error) { if(error instanceof Refused&&error.status===404) return null; throw error; }
+  },
 
   /** A new label of a board: one of the thirty colours and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
   makeLabel:(by,boardId,body)=>inCompany(by.company,async db=>{
@@ -1435,11 +1518,14 @@ export function boardStore(url) {
    const position=last===null?origin:last+step;
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,due_at,created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
     [by.company,card.board,card.list,item.name,position,item.due,by.person]);
-   if(item.member) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
+   // The item's member goes on the card while they still read its board (#1370): one taken off a private board is not.
+   const [reads]=item.member?await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,item.member]):[];
+   const members=reads?[item.member]:[];
+   if(reads) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
    await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'item.converted',before:{item:item.id,checklist:item.checklist,name:item.name},after:{card:made.id}});
    const change=await recordActivity(db,by,{board:card.board,list:card.list,card:made.id,kind:'card.created',
-    after:{name:item.name,list:card.list,position,fromItem:item.id,members:item.member?[item.member]:[],due:iso(item.due)}});
+    after:{name:item.name,list:card.list,position,fromItem:item.id,members,due:iso(item.due)}});
    await spreadAfter(db,change,'cards',card.list);
    return cardWith(db,card.id,await cardRead(db,made.id));
   }),
@@ -1457,15 +1543,21 @@ export function boardStore(url) {
    let recorded=0;
    for(const company of companies) {
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')`;
+    // The card's members who still read its board, for an item whose own member does not.
+    const readingMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id
+     and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoard.replaceAll('$2','c.board_id')})),'{}')`;
     try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length
-     // A checklist item's due date (#1374), not ticked, a day before: for its own member, or the card's when it has none.
-     +(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
-     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when i.person_id is null then ${cardMembers} else array[i.person_id] end
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+    catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
+    // A checklist item's due date (#1374), not ticked, a day before: for its own member while they read the board, or
+    // else the card's members who do. Its own transaction, so a card's reminders are recorded whatever happens to its items'.
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
+     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when exists(select 1 from plan_board.people p where p.company_id=i.company_id
+       and p.person_id=i.person_id and ${readsBoard.replaceAll('$2','i.board_id')}) then array[i.person_id] else ${readingMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
@@ -1474,7 +1566,10 @@ export function boardStore(url) {
    }
    return recorded;
   },
-  /** A card's recorded reminders, its own and its checklist items' (`item`), newest first. @param {Asker} by @param {string} cardId */
+  /**
+   * A card's recorded reminders, its own and its checklist items' (`item`), newest first: the card, who reads its board
+   * and its reminders from one view of the database. @param {Asker} by @param {string} cardId
+   */
   reminders:(by,cardId)=>inCompany(by.company,async db=>{
    const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
@@ -1483,7 +1578,7 @@ export function boardStore(url) {
    return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
     union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
     order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
-  }),
+  },{snapshot:true}),
 
   /**
    * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it

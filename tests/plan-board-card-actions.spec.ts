@@ -105,8 +105,17 @@ test('through the gate, a Plan card is moved to another board, copied with the p
   const copied=cardIn(await contents(request,to),listed.id) as unknown as {checklists:Array<{name:string,items:Array<{name:string,checked:boolean}>}>};
   expect(copied.checklists.map(one=>({name:one.name,items:one.items.map(item=>({name:item.name,checked:item.checked}))})))
    .toEqual([{name:'Steps',items:[{name:'Draft',checked:true},{name:'Send',checked:false}]}]);
+  // Whatever parts are kept, the copy has the card's description, and its image as the copy's own file (#1373).
+  const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
+  const image=await (await request.fetch(`${addon}/api/cards/${two.id}/files?name=dot.png`,{method:'POST',headers:{'content-type':'image/png'},data:pixel})).json();
+  expect((await call(request,'PATCH',`cards/${two.id}`,{description:`See ![dot.png](files/${image.id})`})).status).toBe(200);
   const bare=(await call(request,'POST',`cards/${two.id}/copy`,{name:'Two bare',board:to,list:doing,position:2**51,keep:[]})).body as Card;
-  expect((cardIn(await contents(request,to),bare.id) as unknown as {checklists:unknown[]}).checklists).toEqual([]);
+  const bareRead=cardIn(await contents(request,to),bare.id) as unknown as {checklists:unknown[],description:string};
+  expect(bareRead.checklists).toEqual([]);
+  const own=/^See !\[dot\.png\]\(files\/([0-9a-f-]{36})\)$/.exec(bareRead.description)?.[1];
+  expect(own).toBeTruthy();
+  expect(own).not.toBe(image.id);
+  expect((await request.get(`${addon}/files/${own}`)).status()).toBe(200);
 
   // Made a template, and a card made from it is no template; a template is not a mirror's.
   expect((await call(request,'PATCH',`cards/${two.id}`,{template:true})).body.template).toBe(true);

@@ -7,6 +7,7 @@ import { adminsAlone, cameThroughGate, uuid, visitor, visitorPath } from './cont
 import { frameReader } from './frames.mjs';
 import { Refused } from './refused.mjs';
 import { colours } from './labels.mjs';
+import { largestFile } from './files.mjs';
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
 // container on the install's network with no published port. People reach it only through gtmworks's web server, under
@@ -38,8 +39,8 @@ const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${ma
 
 // The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
 /** @type {Record<string,{type:string,body:Buffer}>} */
-// The QR code of a card's link is drawn by the Add-on's own module (#1379).
-const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/qr.mjs','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8']]
+// The QR code of a card's link is drawn by the Add-on's own module (#1379); a description's Markdown by its own (#1373).
+const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8']]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -58,7 +59,7 @@ function page(at,title,body,canChange=writes(at.role)) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="app.js" defer></script></head>`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script><script src="app.js" defer></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -132,8 +133,13 @@ const pageHeaders={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no
 const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(body===undefined?undefined:JSON.stringify(body)); };
 
 const largestBody=64*1024;
-/** A write's JSON body, at most 64 KiB, or a Refused. @param {import('node:http').IncomingMessage} request @returns {Promise<Record<string,unknown>>} */
-function bodyOf(request) {
+// A Plan card's change may carry its whole description: 16384 characters, each up to six bytes as JSON writes it (#1373).
+const largestCardBody=128*1024;
+/**
+ * A write's JSON body, at most 64 KiB (or `largest`), or a Refused.
+ * @param {import('node:http').IncomingMessage} request @param {number} [largest] @returns {Promise<Record<string,unknown>>}
+ */
+function bodyOf(request,largest=largestBody) {
  return new Promise((resolve,reject)=>{
   if(!/^application\/json\b/i.test(String(request.headers['content-type']??''))) { request.resume(); reject(new Refused(415,'notJson')); return; }
   /** @type {Buffer[]} */
@@ -142,15 +148,33 @@ function bodyOf(request) {
   // Past the limit nothing more is kept and the 413 is answered at once; the rest of the body is read and dropped (Node
   // closes the connection after the answer if too much of it is left), so the caller gets the answer, not a reset.
   request.on('data',(/** @type {Buffer} */ part)=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    size+=part.length;
-   if(size>largestBody) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
+   if(size>largest) { parts.length=0; reject(new Refused(413,'tooLarge')); } else parts.push(part);
   });
   request.on('end',()=>{
-   if(size>largestBody) return;
+   if(size>largest) return;
    try { const body=JSON.parse(Buffer.concat(parts).toString('utf8')); if(body&&typeof body==='object'&&!Array.isArray(body)) resolve(body); else reject(new Refused(400,'notJson')); }
    catch { reject(new Refused(400,'notJson')); }
   });
+  request.on('error',reject);
+ });
+}
+/**
+ * A file's bytes as sent, at most `largestFile`, or a Refused (413) past it, answered at once as bodyOf answers.
+ * @param {import('node:http').IncomingMessage} request @returns {Promise<Buffer>}
+ */
+function bytesOf(request) {
+ return new Promise((resolve,reject)=>{
+  /** @type {Buffer[]} */
+  const parts=[];
+  let size=0;
+  request.on('data',(/** @type {Buffer} */ part)=>{
+   if(size>largestFile) return;
+   size+=part.length;
+   if(size>largestFile) { parts.length=0; reject(new Refused(413,'fileTooLarge')); } else parts.push(part);
+  });
+  request.on('end',()=>{ if(size<=largestFile) resolve(Buffer.concat(parts)); });
   request.on('error',reject);
  });
 }
@@ -206,7 +230,7 @@ const routes=[
  ['POST',new RegExp(`^/api/lists/${id}/move-cards$`,'i'),async(store,by,[list],request)=>[200,await store.moveAllCards(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/sort$`,'i'),async(store,by,[list],request)=>[200,await store.sortCards(by,list,await bodyOf(request))]],
  ['POST',new RegExp(`^/api/lists/${id}/archive-cards$`,'i'),async(store,by,[list],request)=>[200,await store.archiveCards(by,list,await bodyOf(request))]],
- ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request))]],
+ ['PATCH',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card],request)=>[200,await store.changeCard(by,card,await bodyOf(request,largestCardBody))]],
  // The open card (#1372): its members, its labels and the board's, and the reminders that came due.
  ['POST',new RegExp(`^/api/cards/${id}/members$`,'i'),async(store,by,[card],request)=>[200,await store.addCardMember(by,card,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/cards/${id}/members/${id}$`,'i'),async(store,by,[card,person])=>[200,await store.removeCardMember(by,card,person)]],
@@ -222,6 +246,9 @@ const routes=[
  ['PUT',new RegExp(`^/api/cards/${id}/vote$`,'i'),async(store,by,[card])=>[200,await store.vote(by,card,true)]],
  ['DELETE',new RegExp(`^/api/cards/${id}/vote$`,'i'),async(store,by,[card])=>[200,await store.vote(by,card,false)]],
  ['DELETE',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card])=>[200,await store.deleteCard(by,card)]],
+ // An image put on a card from its description's editor (#1373): the file's own bytes, its name in the address.
+ ['POST',new RegExp(`^/api/cards/${id}/files$`,'i'),async(store,by,[card],request)=>
+  [201,await store.addFile(by,card,{name:new URL(request.url??'/','http://plan-board').searchParams.get('name'),bytes:await bytesOf(request)})]],
  // A card's checklists and their items (#1374); an item turned into a card.
  ['POST',new RegExp(`^/api/cards/${id}/checklists$`,'i'),async(store,by,[card],request)=>[201,await store.addChecklist(by,card,await bodyOf(request))]],
  ['PATCH',new RegExp(`^/api/checklists/${id}$`,'i'),async(store,by,[checklist],request)=>[200,await store.changeChecklist(by,checklist,await bodyOf(request))]],
@@ -325,6 +352,16 @@ export function planBoardServer({key,store,receiving}) {
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
   if(reading&&path==='/api/boards') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(by)));
+  // A Plan card's file (#1373), shown in its description: for anyone who reads its board, a visitor a public board's. Only
+  // an image the store read from its own bytes is ever served, and as nothing but that image.
+  const filed=reading&&/^\/files\/([^/]+)$/.exec(path);
+  if(filed&&store.file) {
+   const file=await store.file(by,filed[1]);
+   if(!file) return missing(response);
+   return response.writeHead(200,{'Content-Type':file.type,'Content-Length':file.bytes.length,'Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff',
+    'Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`})
+    .end(request.method==='HEAD'?undefined:file.bytes);
+  }
   for(const [method,pattern,route,viewerMay] of routes) {
    const matched=pattern.exec(path);
    // A HEAD is answered as its GET is, with no body.

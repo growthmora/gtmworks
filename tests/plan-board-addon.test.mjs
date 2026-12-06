@@ -9,6 +9,7 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
+import { imageType } from '../addons/plan-board/files.mjs';
 import { visitorPath } from '../addons/plan-board/contract.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -211,14 +212,14 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1374)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1379)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
   ['POST',`/api/cards/${plan.id}/members`],['DELETE',`/api/cards/${plan.id}/members/${person}`],['POST',`/api/cards/${plan.id}/labels`],
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
-  // The list menu's acts (#1380).
-  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
+  // The list menu's acts (#1380), and an image put in a card's description (#1373).
+  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),['POST',`/api/cards/${plan.id}/files`],
   // The open card's actions (#1379).
   ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`],
   // A card's checklists and their items (#1374).
@@ -230,6 +231,11 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  const page=await (await ask(`/b/${plan.id}`,gate())).text();
  assert.match(page,new RegExp(`data-board="${plan.id}"`));
  assert.match(page,/<script type="application\/json" id="words">/);
+ // The script that reads a card's description, served beside the page's own (#1373).
+ assert.match(page,/<script src="markdown\.js" defer><\/script><script src="app\.js" defer><\/script>/);
+ const reader=await ask('/markdown.js',gate());
+ assert.equal(reader.status,200);
+ assert.match(await reader.text(),/globalThis\.planBoardMarkdown/);
 });
 
 test('a socket that sends a frame larger than the Add-on keeps is closed as too big, and the Add-on still answers',{timeout:10000},async()=>{
@@ -536,6 +542,17 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
  assert.equal(served.status,200);
  assert.match(served.headers.get('content-type'),/^text\/javascript/);
  assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
+});
+
+test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whatever it is called, and anything else is not one (#1373)',()=>{
+ const bytes=(/** @type {string} */ hex)=>Buffer.from(hex,'hex');
+ assert.equal(imageType(bytes('89504e470d0a1a0a0000000d49484452')),'image/png');
+ assert.equal(imageType(bytes('ffd8ffe000104a464946')),'image/jpeg');
+ assert.equal(imageType(Buffer.from('GIF87a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.from('GIF89a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.concat([Buffer.from('RIFF'),bytes('24000000'),Buffer.from('WEBPVP8 ')])),'image/webp');
+ for(const other of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ','latin1'),bytes('ffd8'),Buffer.alloc(0)])
+  assert.equal(imageType(other),null,other.toString('latin1'));
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{
