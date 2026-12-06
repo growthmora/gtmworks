@@ -435,5 +435,5 @@ export async function conversationUsage(db:Database,company:string,found:Found):
 // A Conversation's files, a reply read aloud and one Step opened each read the session as the thread draws it, in a file
 // of their own (#1753): lib/conversation-messages/.
 export { conversationFiles, readConversationFile, type ConversationFile } from './conversation-messages/files';
-export { speakConversationReply, type SpokenPart } from './conversation-messages/speak';
-export { conversationStep, type OpenedStep } from './conversation-messages/step';
+export { speakConversationReply } from './conversation-messages/speak';
+export { conversationStep } from './conversation-messages/step';
