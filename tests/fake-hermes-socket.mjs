@@ -371,7 +371,7 @@ export function chatSocket(settings,engine) {
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer}:planOf(text);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:planOf(text);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
