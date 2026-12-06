@@ -1143,3 +1143,27 @@ test('an undo of a reference picked with "@" takes its chip back with it, and a 
  await expect.element(screen.getByLabelText('File brief.md', { exact: true })).toBeVisible();
  await expect.element(message).toHaveValue('');
 });
+
+test('taking a chip off with its cross or Backspace is one undo step: the undo gives the chip back and keeps the words (#1501)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
+ const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ const chip = screen.getByLabelText('File brief.md', { exact: true });
+ await userEvent.type(message, '@bri');
+ await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await userEvent.type(message, 'hi');
+ await screen.getByRole('button', { name: 'Remove brief.md' }).click();
+ await expect.element(chip).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}z{/Control}');
+ await expect.element(chip).toBeVisible();
+ await expect.element(message).toHaveValue('hi');
+ // Backspace at the start of the box takes the last chip off, and an undo gives it back too.
+ (message.element() as HTMLTextAreaElement).setSelectionRange(0, 0);
+ await userEvent.keyboard('{Backspace}');
+ await expect.element(chip).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}z{/Control}');
+ await expect.element(chip).toBeVisible();
+ await expect.element(message).toHaveValue('hi');
+});

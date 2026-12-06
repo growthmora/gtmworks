@@ -416,6 +416,11 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
  }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
+ function dropReference(reference:Reference) {
+  undo.record({text,caret:field.current?.selectionStart??text.length,references});
+  setReferences(current=>current.filter(each=>each!==reference));
+ }
  function travel(way:'undo'|'redo') {
   if(busy) return;
   const current={text,caret:field.current?.selectionStart??text.length,references};
@@ -552,7 +557,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
   // Backspace at the very start of the words takes the Skill's chip out (design-reference-conversation/NOTES.md).
   // References go first, one at a time, the last picked first (#1501).
-  if(event.key==='Backspace'&&references.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); setReferences(current=>current.slice(0,-1)); return; }
+  if(event.key==='Backspace'&&references.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); dropReference(references.at(-1)!); return; }
   if(event.key==='Backspace'&&chips.length&&event.currentTarget.selectionStart===0&&event.currentTarget.selectionEnd===0) { event.preventDefault(); setChips([]); if(blocked) setBlocked(null); return; }
   const arrow=event.key==='ArrowUp'||event.key==='ArrowDown';
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
@@ -684,7 +689,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}
-   remove={()=>{ setReferences(current=>current.filter(each=>each!==reference)); field.current?.focus(); }}/>)}</div>}
+   remove={()=>{ dropReference(reference); field.current?.focus(); }}/>)}</div>}
   {/* Read replies aloud is on (#1482): the quiet line at the top of the box, with Turn off. */}
   <ReadRepliesLine off={()=>field.current?.focus()}/>
   {files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
