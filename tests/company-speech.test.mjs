@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
-import { readSpeech, writeSpeech } from '../lib/engine/speech.mjs';
+import { readSpeech, writeSpeech, readConversing } from '../lib/engine/speech.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
-import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic } from '../lib/company-speech.mjs';
+import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic, openingLiveVoice } from '../lib/company-speech.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
-const DRIVER={'read':'speech.read','write':'speech.write'};
+const DRIVER={'read':'speech.read','write':'speech.write','conversing':'speech.conversing'};
 
 // #430: the Company's speech-to-text provider, written by gtmworks to every profile of the Company in its Engine.
 const hex=n=>`10000000000000000000000000000${String(n).padStart(3,'0')}`;
@@ -25,7 +25,7 @@ const profileOf=(fake,name)=>fake.settings.profiles.get(name);
 const key='dg-0123456789abcdef0123456789abcdef';
 
 // The person's own session: is_company_owner, the Company's Engine target and its profiles.
-function sessions({owner,removed=[]}) {
+function sessions({owner,removed=[],unlogged=false}) {
  const asked=[];
  const rows=[{profile:one.space,kind:'space',agent:null,name:null},...[one.main,...one.agents].map(profile=>({profile,kind:profile.startsWith('co-')?'company':'agent',agent:agentId(profile),name:names[profile]})),
   ...removed.map(profile=>({profile,kind:'removed',agent:null,name:null}))];
@@ -33,12 +33,13 @@ function sessions({owner,removed=[]}) {
   if(name==='is_company_owner') return {data:owner,error:null};
   if(name==='company_engine_target') return {data:[{profile:one.main,profiles:[]}],error:null};
   if(name==='company_key_profiles') return {data:rows,error:null};
+  if(name==='log_live_voice') return unlogged?{data:null,error:{code:'XX000',message:'not logged'}}:{data:null,error:null};
   return {data:null,error:{message:'unexpected'}}; }};
  return {db,asked};
 }
 // The fake's management listener is not on port 9119 of the run address, so the driver is pointed at it.
 const pointedAt=fake=>{ const at=target=>({...target,managementAddress:fake.managementAddress});
- return {read:(target,asked)=>readSpeech(at(target),asked),write:(target,change)=>writeSpeech(at(target),change)}; };
+ return {read:(target,asked)=>readSpeech(at(target),asked),write:(target,change)=>writeSpeech(at(target),change),conversing:target=>readConversing(at(target))}; };
 const change=(person,fake,request)=>withDriver(DRIVER,pointedAt(fake),()=>changeCompanySpeech(person.db,{company,...request}));
 const read=(person,fake)=>withDriver(DRIVER,pointedAt(fake),()=>readCompanySpeech(person.db,{company}));
 
@@ -56,7 +57,7 @@ test('an Owner sets the language once: Automatic is a blank stt.language on ever
   const automatic=await voice(owner,fake,{language:''});
   assert.equal(automatic.status,200);
   assert.deepEqual(automatic.body,{provider:'openai',keys:['openai'],language:'',model:'whisper-1',prompt:'',trimSilence:true,
-   languages:['','ar','en'],models:['whisper-1','gpt-4o-mini-transcribe','gpt-4o-transcribe','gpt-transcribe'],failed:[]});
+   languages:['','ar','en'],models:['whisper-1','gpt-4o-mini-transcribe','gpt-4o-transcribe','gpt-transcribe'],live:false,liveReady:true,liveApart:[],failed:[]});
   for(const name of all) assert.equal(profileOf(fake,name).config.stt.language,'',name);
   const arabic=await voice(owner,fake,{language:'ar'});
   assert.equal(arabic.body.language,'ar');
@@ -73,7 +74,7 @@ test('the model, the vocabulary and the silence trim reach every profile of the 
   await change(owner,fake,{provider:'groq',intent:'set',value:key});
   const set=await voice(owner,fake,{model:'whisper-large-v3',prompt:'  gtmworks, Hermes, Omar  ',trimSilence:false});
   assert.deepEqual(set.body,{provider:'groq',keys:['groq'],language:'en',model:'whisper-large-v3',prompt:'gtmworks, Hermes, Omar',trimSilence:false,
-   languages:['','ar','en'],models:['whisper-large-v3-turbo','whisper-large-v3'],failed:[]});
+   languages:['','ar','en'],models:['whisper-large-v3-turbo','whisper-large-v3'],live:false,liveReady:false,liveApart:[],failed:[]});
   for(const name of all) {
    const {stt}=profileOf(fake,name).config;
    assert.deepEqual([stt.provider,stt.groq,stt.prompt,stt.cloud_trim_silence],['groq',{model:'whisper-large-v3'},'gtmworks, Hermes, Omar',false],name);
@@ -89,7 +90,7 @@ test('the model, the vocabulary and the silence trim reach every profile of the 
   await voice(owner,fake,{language:'ar'});
   for(const name of all) assert.deepEqual([profileOf(fake,name).config.stt.language,profileOf(fake,name).config.stt.elevenlabs.language_code],['ar',''],name);
   assert.deepEqual(await readVoice(owner,fake),{provider:'elevenlabs',keys:['elevenlabs','groq'],language:'ar',model:'scribe_v1',prompt:'gtmworks, Hermes, Omar',trimSilence:false,
-   languages:['','ar','en'],models:['scribe_v2','scribe_v1']});
+   languages:['','ar','en'],models:['scribe_v2','scribe_v1'],live:false,liveReady:false,liveApart:[]});
  } finally { await fake.close(); }
 });
 
@@ -329,5 +330,134 @@ test('the route never answers the key back, and the key is removable', async () 
   for(const name of all) assert.equal(profileOf(fake,name).env.DEEPGRAM_API_KEY,undefined,name);
   const member=await loadRoute(fake,false);
   assert.equal((await post(member,{company,provider:'deepgram',intent:'set',value:key})).status,403);
+ } finally { await fake.close(); }
+});
+
+// #1496: GPT-Live, the live voice engine billed by the minute on the Company's own OpenAI key, is off until an
+// Administrator turns it on, and turns on only with a speech-to-text provider and an OpenAI key the Engine finds for it.
+// The switch is Hermes's own `voice.voice_chat_mode` on every profile of the Company, and each switch is logged.
+test('GPT-Live is off by default, and cannot be turned on without a speech-to-text provider and the Company\'s OpenAI key', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  const owner=sessions({owner:true});
+  const before=await readVoice(owner,fake);
+  assert.equal(before.live,false); assert.equal(before.liveReady,false);
+  const refused=await voice(owner,fake,{live:true});
+  assert.deepEqual([refused.status,refused.body],[409,{error:'liveVoiceNotReady'}]);
+  await change(owner,fake,{provider:'deepgram',intent:'set',value:key});
+  assert.equal((await readVoice(owner,fake)).liveReady,false,'a provider with no OpenAI key');
+  assert.equal((await voice(owner,fake,{live:true})).status,409);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
+  assert.equal(owner.asked.filter(call=>call.name==='log_live_voice').length,0,'nothing switched, nothing logged');
+ } finally { await fake.close(); }
+});
+
+test('an Administrator turns GPT-Live on and off for every profile of the Company, and each switch is logged once', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one); madeCompany(fake,two);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  assert.equal((await readVoice(owner,fake)).liveReady,true);
+  const on=await voice(owner,fake,{live:true});
+  assert.equal(on.status,200);
+  assert.deepEqual([on.body.live,on.body.liveReady,on.body.failed],[true,true,[]]);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice.voice_chat_mode,'gpt-live',name);
+  for(const name of [two.space,two.main,...two.agents]) assert.equal(profileOf(fake,name).config.voice,undefined,`${name} of another Company`);
+  await voice(owner,fake,{live:true});
+  const off=await voice(owner,fake,{live:false});
+  assert.equal(off.body.live,false);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice.voice_chat_mode,'chained',name);
+  assert.deepEqual(owner.asked.filter(call=>call.name==='log_live_voice').map(call=>call.args),[{c:company,switched_on:true},{c:company,switched_on:false}],
+   'a switch to what it already was is not logged again');
+  assert.equal(fake.settings.liveSessions.length,0,'switching opens no session with OpenAI');
+ } finally { await fake.close(); }
+});
+
+test('only an Administrator switches GPT-Live, and a value that is not on or off is refused', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  await change(sessions({owner:true}),fake,{provider:'openai',intent:'set',value:key});
+  const manager=sessions({owner:false});
+  assert.deepEqual((await voice(manager,fake,{live:true})).body,{error:'speechNotAllowed'});
+  assert.deepEqual((await voice(sessions({owner:true}),fake,{live:'yes'})).body,{error:'speechInvalid'});
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
+ } finally { await fake.close(); }
+});
+
+test('a GPT-Live switch the log does not take is not made: no profile changes, so nothing is billed unlogged', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  await change(sessions({owner:true}),fake,{provider:'openai',intent:'set',value:key});
+  const answer=await voice(sessions({owner:true,unlogged:true}),fake,{live:true});
+  assert.deepEqual([answer.status,answer.body],[502,{error:'speechFailed'}]);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice,undefined,name);
+ } finally { await fake.close(); }
+});
+
+test('two GPT-Live switches sent at once are made one after the other, so every profile ends on the last one', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  const [on,off]=await Promise.all([voice(owner,fake,{live:true}),voice(owner,fake,{live:false})]);
+  assert.deepEqual([on.body.live,off.body.live],[true,false]);
+  for(const name of all) assert.equal(profileOf(fake,name).config.voice.voice_chat_mode,'chained',name);
+  assert.deepEqual(owner.asked.filter(call=>call.name==='log_live_voice').map(call=>call.args.switched_on),[true,false]);
+ } finally { await fake.close(); }
+});
+
+test('an Agent whose profile does not hold the GPT-Live switch once written, or cannot be read, is named, from what the Engine reads back', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  fake.settings.staleConfigOf.add(one.agents[1]);
+  const on=await voice(owner,fake,{live:true});
+  assert.deepEqual([on.body.live,on.body.failed],[true,[{agent:agentId(one.agents[1]),name:'Designer'}]]);
+  // A later read, as after a reload, still names it, and once a switch reaches it, none.
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[{agent:agentId(one.agents[1]),name:'Designer'}]);
+  fake.settings.staleConfigOf.clear();
+  await voice(owner,fake,{live:true});
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[]);
+  // An Agent whose profile cannot be read is not known to be on the switch, so it is named too.
+  fake.settings.envReadFail.add(one.agents[1]);
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[{agent:agentId(one.agents[1]),name:'Designer'}]);
+ } finally { await fake.close(); }
+});
+
+test('a GPT-Live open waits for a switch under way and reads the Company after it, and a switch waits for an open under way', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  await voice(owner,fake,{live:true});
+  const mode=()=>profileOf(fake,one.space).config.voice.voice_chat_mode;
+  // Off pressed just before a session is asked for: the open reads the Company once Off is written.
+  const order=[];
+  const off=voice(owner,fake,{live:false}).then(()=>order.push('switched'));
+  const opened=openingLiveVoice(company,async()=>{ order.push(`opened on ${mode()}`); });
+  await Promise.all([off,opened]);
+  assert.deepEqual(order,['switched','opened on chained']);
+  // A switch pressed while a session is being asked for waits for it.
+  let finish=()=>{};
+  const open=openingLiveVoice(company,()=>new Promise(resolve=>{ finish=resolve; }));
+  const on=voice(owner,fake,{live:true});
+  for(let turn=0;turn<20;turn++) await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(mode(),'chained','the switch waits for the open');
+  finish(); await open; await on;
+  assert.equal(mode(),'gpt-live');
  } finally { await fake.close(); }
 });

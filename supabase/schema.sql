@@ -6606,6 +6606,7 @@ begin
     when new.action='business_line_removed' then jsonb_build_object('slug',new.line_slug,'name',new.old_name)
     when new.action in ('skill_hub_installed','skill_hub_updated','skill_hub_removed') then jsonb_build_object('skill',new.skill)
      ||case when new.agent_id is null then jsonb_build_object('for','company') else jsonb_strip_nulls(jsonb_build_object('for','agent','agent_name',(select a.name from public.hermes_agents a where a.id=new.agent_id))) end
+    when new.action in ('live_voice_on','live_voice_off') then '{}'::jsonb
     when new.action in ('subscription_connected','subscription_disconnected','provider_key_set','provider_key_removed') then jsonb_build_object('provider',new.provider)
     when new.action='provider_switched' then jsonb_build_object('provider',new.provider,'from_name',new.from_name,'to_name',new.to_name)
     when new.action='fallback_model_used' then jsonb_build_object('from_provider',new.from_provider,'from_model',new.from_model,'to_provider',new.to_provider,'to_model',new.to_model)
@@ -6796,6 +6797,22 @@ begin
 end $_$;
 
 ALTER FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) OWNER TO postgres;
+
+--
+-- Name: log_live_voice(uuid, boolean); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.log_live_voice(c uuid, switched_on boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+ if not public.is_company_owner(c) then raise exception 'liveVoiceNotAllowed' using errcode='42501'; end if;
+ if switched_on is null then raise exception 'liveVoiceInvalid' using errcode='22023'; end if;
+ insert into public.company_audit(company_id,actor_id,action) values (c,auth.uid(),case when switched_on then 'live_voice_on' else 'live_voice_off' end);
+end $$;
+
+ALTER FUNCTION public.log_live_voice(c uuid, switched_on boolean) OWNER TO postgres;
 
 --
 -- Name: log_member_action(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -12672,11 +12689,11 @@ CREATE TABLE public.company_audit (
     env_names text[],
     line_slug text,
     skill text,
-    CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text]))),
+    CONSTRAINT company_audit_action_check CHECK ((action = ANY (ARRAY['company_renamed'::text, 'agent_level_changed'::text, 'company_knowledge_changed'::text, 'app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'subscription_connected'::text, 'subscription_disconnected'::text, 'provider_key_set'::text, 'provider_key_removed'::text, 'provider_switched'::text, 'fallback_model_used'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text, 'business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text, 'skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text, 'live_voice_on'::text, 'live_voice_off'::text]))),
     CONSTRAINT company_audit_env_names CHECK ((((env_names IS NULL) AND (action <> ALL (ARRAY['app_keys_replaced'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text]))) OR ((env_names IS NOT NULL) AND (action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text, 'tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text])) AND ((cardinality(env_names) >= 1) AND (cardinality(env_names) <= 20)) AND (array_position(env_names, NULL::text) IS NULL) AND (array_to_string(env_names, ' '::text) ~ '^[A-Z_][A-Z0-9_]{0,63}( [A-Z_][A-Z0-9_]{0,63})*$'::text)))),
     CONSTRAINT company_audit_line_slug CHECK ((((line_slug IS NULL) AND (action <> ALL (ARRAY['business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text]))) OR ((line_slug IS NOT NULL) AND (action = ANY (ARRAY['business_line_made'::text, 'business_line_edited'::text, 'business_line_removed'::text])) AND (line_slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (line_slug <> 'none'::text) AND (char_length(line_slug) <= 40)))),
     CONSTRAINT company_audit_skill CHECK ((((skill IS NULL) AND (action <> ALL (ARRAY['skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text]))) OR ((skill IS NOT NULL) AND (action = ANY (ARRAY['skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text])) AND (skill ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)))),
-    CONSTRAINT company_audit_values CHECK ((((action = 'company_renamed'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL)) OR ((action = 'agent_level_changed'::text) AND ((old_level >= 1) AND (old_level <= 3)) AND ((new_level >= 1) AND (new_level <= 3))) OR ((action = 'company_knowledge_changed'::text) AND (knowledge_part IS NOT NULL) AND (knowledge_cleared IS NOT NULL)) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text])) AND (app IS NOT NULL)) OR ((action = ANY (ARRAY['subscription_connected'::text, 'subscription_disconnected'::text])) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text]))) OR ((action = ANY (ARRAY['provider_key_set'::text, 'provider_key_removed'::text])) AND (provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)) OR ((action = ANY (ARRAY['tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text])) AND (cardinality(env_names) = 1)) OR ((action = 'business_line_made'::text) AND (new_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'business_line_edited'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'business_line_removed'::text) AND (old_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'provider_switched'::text) AND (actor_id IS NULL) AND (switch_id IS NOT NULL) AND (from_account IS NOT NULL) AND (to_account IS NOT NULL) AND (from_name IS NOT NULL) AND (to_name IS NOT NULL) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text])) AND (switch_id ~ '^[0-9a-f]{32}$'::text) AND (from_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (to_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (from_account <> to_account) AND (from_name = btrim(from_name)) AND ((char_length(from_name) >= 1) AND (char_length(from_name) <= 80)) AND (from_name !~ '[[:cntrl:]]'::text) AND (to_name = btrim(to_name)) AND ((char_length(to_name) >= 1) AND (char_length(to_name) <= 80)) AND (to_name !~ '[[:cntrl:]]'::text)) OR ((action = 'fallback_model_used'::text) AND (actor_id IS NULL) AND (run_id IS NOT NULL) AND (from_provider IS NOT NULL) AND (from_model IS NOT NULL) AND (to_provider IS NOT NULL) AND (to_model IS NOT NULL) AND (run_id ~ '^[\w.:-]{1,200}$'::text) AND (from_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (to_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (from_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND (to_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND ((from_provider IS DISTINCT FROM to_provider) OR (from_model IS DISTINCT FROM to_model))) OR ((action = ANY (ARRAY['skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text])) AND (skill IS NOT NULL))))
+    CONSTRAINT company_audit_values CHECK ((((action = 'company_renamed'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL)) OR ((action = 'agent_level_changed'::text) AND ((old_level >= 1) AND (old_level <= 3)) AND ((new_level >= 1) AND (new_level <= 3))) OR ((action = 'company_knowledge_changed'::text) AND (knowledge_part IS NOT NULL) AND (knowledge_cleared IS NOT NULL)) OR ((action = ANY (ARRAY['app_connected'::text, 'app_disconnected'::text, 'app_keys_replaced'::text])) AND (app IS NOT NULL)) OR ((action = ANY (ARRAY['subscription_connected'::text, 'subscription_disconnected'::text])) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text]))) OR ((action = ANY (ARRAY['provider_key_set'::text, 'provider_key_removed'::text])) AND (provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text)) OR ((action = ANY (ARRAY['tool_key_entered'::text, 'tool_key_replaced'::text, 'tool_key_removed'::text])) AND (cardinality(env_names) = 1)) OR ((action = 'business_line_made'::text) AND (new_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'business_line_edited'::text) AND (old_name IS NOT NULL) AND (new_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'business_line_removed'::text) AND (old_name IS NOT NULL) AND (line_slug IS NOT NULL)) OR ((action = 'provider_switched'::text) AND (actor_id IS NULL) AND (switch_id IS NOT NULL) AND (from_account IS NOT NULL) AND (to_account IS NOT NULL) AND (from_name IS NOT NULL) AND (to_name IS NOT NULL) AND (provider = ANY (ARRAY['openai-codex'::text, 'anthropic'::text])) AND (switch_id ~ '^[0-9a-f]{32}$'::text) AND (from_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (to_account ~ '^[A-Za-z0-9_-]{1,64}$'::text) AND (from_account <> to_account) AND (from_name = btrim(from_name)) AND ((char_length(from_name) >= 1) AND (char_length(from_name) <= 80)) AND (from_name !~ '[[:cntrl:]]'::text) AND (to_name = btrim(to_name)) AND ((char_length(to_name) >= 1) AND (char_length(to_name) <= 80)) AND (to_name !~ '[[:cntrl:]]'::text)) OR ((action = 'fallback_model_used'::text) AND (actor_id IS NULL) AND (run_id IS NOT NULL) AND (from_provider IS NOT NULL) AND (from_model IS NOT NULL) AND (to_provider IS NOT NULL) AND (to_model IS NOT NULL) AND (run_id ~ '^[\w.:-]{1,200}$'::text) AND (from_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (to_provider ~ '^[a-z0-9][a-z0-9._-]{0,63}$'::text) AND (from_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND (to_model ~ '^[^\s[:cntrl:]]{1,200}$'::text) AND ((from_provider IS DISTINCT FROM to_provider) OR (from_model IS DISTINCT FROM to_model))) OR ((action = ANY (ARRAY['skill_hub_installed'::text, 'skill_hub_updated'::text, 'skill_hub_removed'::text])) AND (skill IS NOT NULL)) OR (action = ANY (ARRAY['live_voice_on'::text, 'live_voice_off'::text]))))
 );
 
 ALTER TABLE public.company_audit OWNER TO postgres;
@@ -19879,6 +19896,13 @@ REVOKE ALL ON FUNCTION public.log_held_change(held public.held_agent_changes, co
 
 REVOKE ALL ON FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.log_library_change(c uuid, agent uuid, act text, root text, path text) TO authenticated;
+
+--
+-- Name: FUNCTION log_live_voice(c uuid, switched_on boolean); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.log_live_voice(c uuid, switched_on boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.log_live_voice(c uuid, switched_on boolean) TO authenticated;
 
 --
 -- Name: FUNCTION log_member_action(action text); Type: ACL; Schema: public; Owner: postgres

@@ -655,3 +655,10 @@ test('a Routine\'s text, model and Skills changed read with the Routine and what
  assert.deepEqual(['en', 'ar'].map(language => [i18n(language).t('logActRoutineModelChanged', 'Ads'), i18n(language).t('logRoutineAgentSkills')]),
   [['changed the model of a recurring task of Ads', 'the agent’s own skills'], ['غيّر موديل مهمة متكررة لـAds', 'مهارات الوكيل نفسه']]);
 });
+
+test('GPT-Live turned on or off for the Company names the engine and which way it went, in both languages (#1496)', () => {
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_on', details: {} }), { act: ['logActLiveVoiceOn'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });
+ assert.deepEqual(describeEntry({ subject: 'company', action: 'live_voice_off', details: {} }), { act: ['logActLiveVoiceOff'], obj: 'GPT-Live', from: undefined, to: undefined, note: undefined });
+ assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('en').t(key)), ['turned on live voice conversations with', 'turned off live voice conversations with']);
+ assert.deepEqual(['logActLiveVoiceOn', 'logActLiveVoiceOff'].map(key => i18n('ar').t(key)), ['شغّل المحادثات الصوتية المباشرة بـ', 'قفل المحادثات الصوتية المباشرة بـ']);
+});
