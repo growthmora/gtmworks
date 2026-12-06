@@ -12,6 +12,8 @@ import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerEngineRun, discardLostTurn, permitEngineRun, stopConversationTurn, stopEngineRun } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
+import { reactToReply } from '@/lib/conversation-react';
+import { isReaction } from '@/lib/message-reactions.mjs';
 import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
@@ -138,6 +140,14 @@ async function usage(db:Database,person:string,company:string,conversation:strin
  return reply({usage:await conversationUsage(db,company,found).catch(()=>null)});
 }
 
+// A reaction on the Agent's reply (#1492): the Engine's row of the reply and one of the six, or null to take the person's
+// off; lib/conversation-react.ts checks the person and the Conversation, and the Engine keeps it on that row.
+async function react(db:Database,body:Record<string,unknown>) {
+ const row=body.row;
+ if(!isUuid(body.conversation)||!(typeof row==='number'&&Number.isSafeInteger(row)&&row>0)||!(body.reaction===null||isReaction(body.reaction))) return refuse('conversationFailed',400);
+ return steered(await reactToReply(db,{company:body.company as string,conversation:body.conversation,row,reaction:body.reaction}));
+}
+
 // Branch (#1491): the person's own Conversation goes on from one of its Agent's replies, named by the id the thread draws
 // it by, in a new Conversation of theirs whose id the page chose (the same id asked again makes no second one).
 async function branch(db:Database,person:string,body:Record<string,unknown>) {
@@ -155,7 +165,7 @@ async function branches(db:Database,person:string,company:string,conversation:st
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,answer,permit,discard};
+const writes={stop,answer,permit,discard,react};
 
 async function respond(request:NextRequest) {
  try {

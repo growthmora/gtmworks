@@ -691,7 +691,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // it names replaces the profile's own. The install always has it (scripts/engine-managed.yml); a test overrides it to
   // prove a profile cannot change it.
   managedConfig:/** @type {any} */({platform_toolsets:Object.fromEntries(managedPlatforms.map(platform=>[platform,[...managedToolsets]])),agent:{disabled_toolsets:[...noAgentGets]},
-   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines'],write_approval:false},memory:{write_approval:false}}),
+   approvals:{unattended_mode:'approve'},bot_desktop:{auto_start:true},skills:{auto_load:['company-knowledge','business-lines'],write_approval:false},memory:{write_approval:false},display:{message_reactions:true}}),
   // The root profile's model block, which a new profile copies (hermes_cli/profiles.py, _seed_model_config); none
   // leaves a new profile with no model. A removal whose identity settlement stays pending still answers ok.
   seedModel:/** @type {{provider:string,model:string}|null} */(null),settlementPending:false,
@@ -1106,7 +1106,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // The plugin's settings tool, called inside a Run's turn (#1134, `settingAsks`): one setting of one Agent, found by the
  // name people call it, written into its own profile as the plugin writes it, and the act recorded as its route answers.
  const NOT_ADMIN='Only an Administrator of this Company can change an Agent\'s settings. An Administrator asks for this in a private Conversation with the main Agent.';
- const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','skills.inline_shell','agent.disabled_toolsets','plugins','terminal','memory.write_approval','skills.write_approval'];
+ const MANAGED=['platform_toolsets','approvals','bot_desktop','skills.auto_load','skills.inline_shell','agent.disabled_toolsets','plugins','terminal','memory.write_approval','skills.write_approval','display.message_reactions'];
  const KNOWN=['model','fallback_model','agent.reasoning_effort','instructions'];
  const changedSetting=(run,turn)=>{
   const asked=run.setting; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
