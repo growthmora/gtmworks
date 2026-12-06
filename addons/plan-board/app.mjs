@@ -315,7 +315,7 @@ export function planBoardServer({key,store,receiving}) {
  }
 
  /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role}):{colourBlind:false};
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false};
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
@@ -325,7 +325,7 @@ export function planBoardServer({key,store,receiving}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
   if(reading&&path==='/') return send(homePage(at,await store.boards(by),false,await store.boards(by,{closed:true})));
@@ -368,7 +368,11 @@ export function planBoardServer({key,store,receiving}) {
    if(!writes(at.role)) return missing(response);
    const form=await formOf(request);
    const name=boardName(form?.get('name'));
-   if(!name) return response.writeHead(400,pageHeaders).end(homePage(at,await store.boards(by),true,await store.boards(by,{closed:true})));
+   if(!name) {
+    // Read before the answer starts, so a refusal is still the missing page.
+    const boards=await store.boards(by), closed=await store.boards(by,{closed:true});
+    return response.writeHead(400,pageHeaders).end(homePage(at,boards,true,closed));
+   }
    const board=await store.make(by,name,form?.get('visibility')??undefined);
    return seeOther(`b/${board.id}`);
   }
@@ -376,7 +380,9 @@ export function planBoardServer({key,store,receiving}) {
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
   if(reading&&path==='/api/boards') {
    const closed=new URL(request.url??'/','http://plan-board').searchParams.get('closed')==='1';
-   return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await store.boards(by,{closed})));
+   // Read before the answer starts, so a refusal is still the missing page.
+   const boards=await store.boards(by,{closed});
+   return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(boards));
   }
   // A Plan card's file (#1373), shown in its description: for anyone who reads its board, a visitor a public board's. Only
   // an image the store read from its own bytes is ever served, and as nothing but that image.
@@ -418,6 +424,9 @@ export function planBoardServer({key,store,receiving}) {
  }
  const server=createServer((request,response)=>{
   answer(request,response).catch(error=>{
+   // The store's missing page from anywhere a route does not answer it itself: a page or a read made while the Plan board
+   // was being turned off for the Company is refused as the gate now refuses it (db.mjs inCompany, #1628).
+   if(error instanceof Refused&&error.status===404&&!response.headersSent) { request.resume(); return missing(response); }
    console.error(error);
    if(!response.headersSent) response.writeHead(503,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
    response.end('Unavailable');
@@ -459,7 +468,7 @@ export function planBoardServer({key,store,receiving}) {
   const boardAsked=asked.searchParams.get('board'), ownPage=pageNamed(asked.searchParams.get('page'));
   void (async()=>{
    // A board's socket opens for a board of the person's Company that they read (#1370) alone.
-   const by={person:at.person,company:at.company,role:at.role};
+   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
    const board=boardAsked===null?null:uuid.test(boardAsked)?await store.board(by,boardAsked):null;
    if(boardAsked!==null&&!board?.reads) return refuse(socket,404);
    if(socket.destroyed) return;

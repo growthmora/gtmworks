@@ -10,9 +10,11 @@ import { isZone, nextDue, reminders, repeats } from './dates.mjs';
 import { imageType, largestFile } from './files.mjs';
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
-// Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to. So a backup of the install
-// holds the boards and a restore puts them back. Its tables are made by its own migrations (./migrations), each applied
-// once, in name order, when the container starts; every table they make is on supabase/register.json under the Add-on.
+// Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to, and whether the Plan board
+// is still on for one (public.plan_board_on, asked in each person's transaction but a snapshot read; erase says why). So
+// a backup of the install holds the boards and a restore puts them back. Its tables are made by its own migrations
+// (./migrations), each applied once, in name order, when the container starts; every table they make is on
+// supabase/register.json under the Add-on.
 //
 // A board holds lists and Plan cards (#1368, spec #1365), and every change people make is written to the board's
 // activity in the same transaction as the change itself, with who made it, when, and the values before and after. Every
@@ -29,6 +31,12 @@ import { imageType, largestFile } from './files.mjs';
 // its Plan cards, moves, sorts or archives all its cards, and sets its colour, collapse, pin, card limit and who watches
 // it; each act is an activity entry, and an act that changes each card is an entry for each card.
 const here=dirname(fileURLToPath(import.meta.url));
+/**
+ * A Company's lock, which a person's transaction takes shared and erase takes alone (#1628): the key of the advisory lock
+ * on the Company the query's first value names. public.delete_addon_data takes the same key alone too, written the same
+ * way (supabase/migrations/20270617016280_plan_board_on.sql).
+ */
+const companyLock="hashtextextended('plan_board company '||$1::uuid::text,0)";
 const migrationsAt=join(here,'migrations');
 
 /**
@@ -67,9 +75,10 @@ const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); }
 
 /**
  * Who is asking and where: the gate's person, Company and Role there (contract.mjs), and the open page the change came
- * from, if it named one, so that page knows its own changes when they come back on its socket. A visitor, who came by a
+ * from, if it named one, so that page knows its own changes when they come back on its socket, and the turn-on of the
+ * Plan board the gate let the request through under (`onSince`, #1628; none for a visitor). A visitor, who came by a
  * public board's address and is no Member of the Company, has no person and the Role `visitor`.
- * @typedef {{person:string,company:string,role:string,page?:string}} Asker
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
@@ -552,9 +561,14 @@ export function boardStore(url) {
   * A transaction in a Company: the database lets it reach that Company's rows alone (the policies of the Add-on's
   * tables), and each query names the Company too. The changes it recorded are sent once it has committed, never before.
   * `snapshot` reads every query from one view of the database (a board and the newest of its changes it holds).
-  * @template T @param {string} company @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean}} [options] @returns {Promise<T>}
+  * Every other transaction is `fenced` (#1628): it holds the Company's lock shared and goes on only while the Plan board
+  * is still on for the Company under the turn-on the gate let the request through under (erase says why). A snapshot is
+  * read only, so it leaves nothing behind for the fence to keep out; the Add-on's own work, not a person's, leaves it
+  * out too (remind).
+  * @template T @param {{company:string,onSince?:string|null}} by the Company, and the turn-on the gate named (Asker)
+  * @param {(db:Connection)=>Promise<T>} work @param {{snapshot?:boolean,fenced?:boolean}} [options] @returns {Promise<T>}
   */
- const inCompany=async(company,work,{snapshot=false}={})=>{
+ const inCompany=async({company,onSince=null},work,{snapshot=false,fenced=!snapshot}={})=>{
   const client=await pool.connect();
   /** @type {Change[]} */
   const changes=[];
@@ -566,6 +580,12 @@ export function boardStore(url) {
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
    await client.query("select set_config('plan_board.company',$1,true)",[company]);
+   if(fenced) {
+    await client.query(`select pg_advisory_xact_lock_shared(${companyLock})`,[company]);
+    // Turned off since the gate let the request through, even if turned on again since: the gate's own answer now, the
+    // missing page.
+    if(!(await client.query('select public.plan_board_on($1::uuid,$2::timestamptz) as "on"',[company,onSince])).rows[0].on) throw notFound();
+   }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
    const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors});
@@ -719,7 +739,7 @@ export function boardStore(url) {
    * (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first.
    * @param {Asker} by @param {{closed?:boolean}} [options] @returns {Promise<Board[]>}
    */
-  boards:(by,{closed=false}={})=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,
+  boards:(by,{closed=false}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,
    b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
@@ -734,7 +754,7 @@ export function boardStore(url) {
   async board(by,id) {
    if(!uuid.test(id)) return null;
    try {
-    return await inCompany(by.company,async db=>{
+    return await inCompany(by,async db=>{
      const access=await accessOf(db,by,id);
      if(access.reads) return access;
      // Nothing of a board they do not read but whether they already asked to join it.
@@ -748,7 +768,7 @@ export function boardStore(url) {
    * maker chose private or public.
    * @param {Asker} by @param {string} name @param {unknown} [visibility] as the request named it @returns {Promise<Board>}
    */
-  make:(by,name,visibility='company')=>inCompany(by.company,async db=>{
+  make:(by,name,visibility='company')=>inCompany(by,async db=>{
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    const [row]=await db.query('insert into plan_board.boards(company_id,name,made_by,visibility) values($1,$2,$3,$4) returning id,name,made_at,visibility',[by.company,name,by.person,visibility]);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
@@ -767,17 +787,17 @@ export function boardStore(url) {
   async cardBoard(by,card) {
    if(!uuid.test(card)) return null;
    // An archived card of an open list too (#1379): it opens saying it is archived, to be sent back or deleted.
-   const [row]=await inCompany(by.company,db=>db.query(`select c.board_id as board from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+   const [row]=await inCompany(by,db=>db.query(`select c.board_id as board from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[card.toLowerCase(),by.company]));
    return row?this.board(by,row.board):null;
   },
   /** A person's own choices on the Plan board (#1372): colour-blind mode. @param {Asker} by */
-  settings:by=>inCompany(by.company,async db=>{
+  settings:by=>inCompany(by,async db=>{
    const [row]=await db.query('select colour_blind as "colourBlind" from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
    return row??{colourBlind:false};
   }),
   /** Colour-blind mode turned on or off, for the person alone. @param {Asker} by @param {{colourBlind?:unknown}} body */
-  changeSettings:(by,body)=>inCompany(by.company,async db=>{
+  changeSettings:(by,body)=>inCompany(by,async db=>{
    if(typeof body.colourBlind!=='boolean') throw new Refused(400,'colourBlindInvalid');
    const [row]=await db.query(`insert into plan_board.person_settings(company_id,person_id,colour_blind) values ($1,$2,$3)
     on conflict (company_id,person_id) do update set colour_blind=excluded.colour_blind,set_at=now() returning colour_blind as "colourBlind"`,[by.company,by.person,body.colourBlind]);
@@ -792,7 +812,7 @@ export function boardStore(url) {
    * says when it was last changed (`touched`), for card aging.
    * @param {Asker} by @param {string} id
    */
-  contents:(by,id)=>inCompany(by.company,async db=>{
+  contents:(by,id)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,id);
    const {role,member,visibility,id:boardId,name}=access;
    const board={id:boardId,name};
@@ -834,7 +854,7 @@ export function boardStore(url) {
   },
 
   /** A new list at the end of a board. @param {Asker} by @param {string} boardId @param {{name?:unknown}} body */
-  addList:(by,boardId,body)=>inCompany(by.company,async db=>{
+  addList:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await lockedBoard(db,by,boardId);
    const name=nameOf(body.name,512);
    const [{last}]=await db.query('select max(position) as last from plan_board.lists where board_id=$1',[board]);
@@ -849,7 +869,7 @@ export function boardStore(url) {
    * asker watches it. Each is its own activity entry; a change to what it already is writes nothing.
    * @param {Asker} by @param {string} listId @param {Record<string,unknown>} body
    */
-  changeList:(by,listId,body)=>inCompany(by.company,async db=>{
+  changeList:(by,listId,body)=>inCompany(by,async db=>{
    const asked=['name','position','archived','colour','collapsed','pinned','cardLimit','watching'].filter(field=>body[field]!==undefined);
    // A move to another board names the board with the position there; anything else is one change at a time. A list
    // that is not there is missing whatever the body says.
@@ -948,7 +968,7 @@ export function boardStore(url) {
    * same order; its colour and card limit come with it. The copy is an activity entry, and so is each card made.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,board?:unknown}} body
    */
-  copyList:(by,listId,body)=>inCompany(by.company,async db=>{
+  copyList:(by,listId,body)=>inCompany(by,async db=>{
    const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    const name=nameOf(body.name,512);
@@ -985,7 +1005,7 @@ export function boardStore(url) {
    * card moved is an activity entry.
    * @param {Asker} by @param {string} listId @param {{list?:unknown,board?:unknown}} body
    */
-  moveAllCards:(by,listId,body)=>inCompany(by.company,async db=>{
+  moveAllCards:(by,listId,body)=>inCompany(by,async db=>{
    const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    if(typeof body.list!=='string'||!uuid.test(body.list)) throw new Refused(400,'listInvalid');
@@ -1010,7 +1030,7 @@ export function boardStore(url) {
    * card's place writes nothing.
    * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
-  sortCards:(by,listId,body)=>inCompany(by.company,async db=>{
+  sortCards:(by,listId,body)=>inCompany(by,async db=>{
    const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
@@ -1029,7 +1049,7 @@ export function boardStore(url) {
    * A list's open Plan cards archived: all of them, or only the complete ones. Each card archived is an activity entry.
    * @param {Asker} by @param {string} listId @param {{which?:unknown,board?:unknown}} body
    */
-  archiveCards:(by,listId,body)=>inCompany(by.company,async db=>{
+  archiveCards:(by,listId,body)=>inCompany(by,async db=>{
    const list=await lockedList(db,by,listId,body.board);
    if(list.archivedAt) throw notFound();
    if(body.which!=='all'&&body.which!=='complete') throw new Refused(400,'whichInvalid');
@@ -1045,7 +1065,7 @@ export function boardStore(url) {
    * that the composer below a card sends.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown}} body
    */
-  addCard:(by,listId,body)=>inCompany(by.company,async db=>{
+  addCard:(by,listId,body)=>inCompany(by,async db=>{
    const list=await lockedList(db,by,listId);
    if(list.archivedAt) throw notFound();
    const name=nameOf(body.name,16384);
@@ -1076,7 +1096,7 @@ export function boardStore(url) {
    * A card in an archived list is out of the board, and is not changed.
    * @param {Asker} by @param {string} cardId @param {{list?:unknown,position?:unknown,name?:unknown,dates?:unknown,complete?:unknown,due?:unknown,description?:unknown}} body
    */
-  changeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
+  changeCard:(by,cardId,body)=>inCompany(by,async db=>{
    const asked=['position','name','dates','complete','description','archived','template'].filter(field=>body[/** @type {'name'} */(field)]!==undefined);
    const [field]=asked;
    // A move to another board (#1379) locks both boards, always in the same order, as a list's move does; a board to move
@@ -1195,7 +1215,7 @@ export function boardStore(url) {
    * made on, naming the card it came from and what it kept.
    * @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
    */
-  copyCard:(by,cardId,body)=>inCompany(by.company,async db=>{
+  copyCard:(by,cardId,body)=>inCompany(by,async db=>{
    const {source,board,list,position}=await placeFrom(db,by,cardId,body);
    if(source.mirror_of) throw new Refused(400,'mirrorCard');
    // An archived card is sent back to its board before it is copied, as before it is mirrored.
@@ -1231,7 +1251,7 @@ export function boardStore(url) {
    * whoever reads the card's board, and to nobody else. A mirror is not mirrored again: its card is.
    * @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
    */
-  mirrorCard:(by,cardId,body)=>inCompany(by.company,async db=>{
+  mirrorCard:(by,cardId,body)=>inCompany(by,async db=>{
    const {source,board,list,position}=await placeFrom(db,by,cardId,body);
    if(source.mirror_of) throw new Refused(400,'mirrorCard');
    if(source.archived_at) throw notFound();
@@ -1244,7 +1264,7 @@ export function boardStore(url) {
   }),
 
   /** An archived Plan card deleted for good, as its board's activity says; its mirrors go with it. @param {Asker} by @param {string} cardId */
-  deleteCard:(by,cardId)=>inCompany(by.company,async db=>{
+  deleteCard:(by,cardId)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId,{archived:true});
    // Written before the card goes, while its mirrors still name it, so their boards are told.
    await recordActivity(db,by,{...aboutCard(card),kind:'card.deleted',before:{name:card.name,number:card.number}});
@@ -1257,7 +1277,7 @@ export function boardStore(url) {
    * dates come when this card has none, and it is archived, its entry naming the card it was merged into.
    * @param {Asker} by @param {string} cardId @param {{card?:unknown}} body
    */
-  mergeCard:(by,cardId,body)=>inCompany(by.company,async db=>{
+  mergeCard:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    const otherId=typeof body.card==='string'&&uuid.test(body.card)?body.card.toLowerCase():null;
@@ -1283,7 +1303,7 @@ export function boardStore(url) {
    * The person's vote on a Plan card given or taken back, when its board has Voting on (story 56): by its Members and
    * Admins, one vote each. @param {Asker} by @param {string} cardId @param {boolean} on
    */
-  vote:(by,cardId,on)=>inCompany(by.company,async db=>{
+  vote:(by,cardId,on)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[card.board]);
@@ -1300,7 +1320,7 @@ export function boardStore(url) {
    * members by name, whether it is archived, and its board's activity about it, newest first. For whoever reads its board.
    * @param {Asker} by @param {string} cardId
    */
-  card:(by,cardId)=>inCompany(by.company,async db=>{
+  card:(by,cardId)=>inCompany(by,async db=>{
    const [found]=await db.query(`select c.board_id as board,c.archived_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
    if(!found) throw notFound();
@@ -1321,7 +1341,7 @@ export function boardStore(url) {
    * nothing is written.
    * @param {Asker} by @param {string} cardId @param {{person?:unknown}} body
    */
-  addCardMember:(by,cardId,body)=>inCompany(by.company,async db=>{
+  addCardMember:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
@@ -1334,7 +1354,7 @@ export function boardStore(url) {
    return cardRead(db,card.id);
   }),
   /** A member taken off a Plan card. Not a member, nothing is written. @param {Asker} by @param {string} cardId @param {string} person */
-  removeCardMember:(by,cardId,person)=>inCompany(by.company,async db=>{
+  removeCardMember:(by,cardId,person)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
@@ -1343,7 +1363,7 @@ export function boardStore(url) {
   }),
 
   /** A label of the card's board put on a Plan card. Already on it, nothing is written. @param {Asker} by @param {string} cardId @param {{label?:unknown}} body */
-  addCardLabel:(by,cardId,body)=>inCompany(by.company,async db=>{
+  addCardLabel:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    if(typeof body.label!=='string'||!uuid.test(body.label)) throw new Refused(400,'labelInvalid');
@@ -1355,7 +1375,7 @@ export function boardStore(url) {
    return cardRead(db,card.id);
   }),
   /** A label taken off a Plan card. Not on it, nothing is written. @param {Asker} by @param {string} cardId @param {string} labelId */
-  removeCardLabel:(by,cardId,labelId)=>inCompany(by.company,async db=>{
+  removeCardLabel:(by,cardId,labelId)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
    const [label]=await db.query(`select ${labelColumns} from plan_board.labels l join plan_board.card_labels x on x.label_id=l.id where x.card_id=$1 and l.id=$2`,[card.id,idOf(labelId)]);
@@ -1371,7 +1391,7 @@ export function boardStore(url) {
    * read from its own bytes, up to 10 MiB. It is the card's file, an activity entry, and the description names it by its
    * address, `files/<id>`. @param {Asker} by @param {string} cardId @param {{name?:unknown,bytes:Buffer}} file
    */
-  addFile:(by,cardId,{name,bytes})=>inCompany(by.company,async db=>{
+  addFile:(by,cardId,{name,bytes})=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(!bytes.length) throw new Refused(400,'fileEmpty');
    if(bytes.length>largestFile) throw new Refused(413,'fileTooLarge');
@@ -1389,7 +1409,7 @@ export function boardStore(url) {
   async file(by,id) {
    if(!uuid.test(id)) return null;
    try {
-    return await inCompany(by.company,async db=>{
+    return await inCompany(by,async db=>{
      const [found]=await db.query('select board_id as board from plan_board.files where id=$1 and company_id=$2',[id.toLowerCase(),by.company]);
      if(!found) return null;
      await readBoard(db,by,found.board);
@@ -1400,7 +1420,7 @@ export function boardStore(url) {
   },
 
   /** A new label of a board: one of the thirty colours and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
-  makeLabel:(by,boardId,body)=>inCompany(by.company,async db=>{
+  makeLabel:(by,boardId,body)=>inCompany(by,async db=>{
    const board=await lockedBoard(db,by,boardId);
    const name=labelName(body.name??''), colour=colourOf(body.colour);
    const [label]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by) values ($1,$2,$3,$4,$5) returning ${labelColumns}`,[by.company,board,name,colour,by.person]);
@@ -1408,7 +1428,7 @@ export function boardStore(url) {
    return label;
   }),
   /** A label's name or colour changed, on every card it is on. @param {Asker} by @param {string} labelId @param {{name?:unknown,colour?:unknown}} body */
-  changeLabel:(by,labelId,body)=>inCompany(by.company,async db=>{
+  changeLabel:(by,labelId,body)=>inCompany(by,async db=>{
    const label=await lockedLabel(db,by,labelId);
    if(body.name===undefined&&body.colour===undefined) throw new Refused(400,'oneChange');
    const name=body.name===undefined?label.name:labelName(body.name), colour=body.colour===undefined?label.colour:colourOf(body.colour);
@@ -1420,7 +1440,7 @@ export function boardStore(url) {
    return {id:label.id,name,colour};
   }),
   /** A label deleted from its board and every card it was on. @param {Asker} by @param {string} labelId */
-  deleteLabel:(by,labelId)=>inCompany(by.company,async db=>{
+  deleteLabel:(by,labelId)=>inCompany(by,async db=>{
    const label=await lockedLabel(db,by,labelId);
    await mirrorsOfLabel(db,label.id);
    await db.query('delete from plan_board.labels where id=$1',[label.id]);
@@ -1437,7 +1457,7 @@ export function boardStore(url) {
    * of the board (their names, none ticked, with no member or due date).
    * @param {Asker} by @param {string} cardId @param {{name?:unknown,copyFrom?:unknown}} body
    */
-  addChecklist:(by,cardId,body)=>inCompany(by.company,async db=>{
+  addChecklist:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    // A mirror has no checklists of its own: it shows its card's (#1379).
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
@@ -1468,7 +1488,7 @@ export function boardStore(url) {
    * One change to a checklist: its name, or its position among its card's checklists. A change to what it already is
    * writes nothing. @param {Asker} by @param {string} checklistId @param {{name?:unknown,position?:unknown}} body
    */
-  changeChecklist:(by,checklistId,body)=>inCompany(by.company,async db=>{
+  changeChecklist:(by,checklistId,body)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
    if((body.name===undefined)===(body.position===undefined)) throw new Refused(400,'oneChange');
    const about={...aboutCard(card)};
@@ -1490,7 +1510,7 @@ export function boardStore(url) {
   }),
 
   /** A checklist deleted with its items. @param {Asker} by @param {string} checklistId */
-  deleteChecklist:(by,checklistId)=>inCompany(by.company,async db=>{
+  deleteChecklist:(by,checklistId)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
    await db.query('delete from plan_board.checklists where id=$1',[checklist.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'checklist.deleted',before:{checklist:checklist.id,name:checklist.name}});
@@ -1501,7 +1521,7 @@ export function boardStore(url) {
    * A new item of a checklist, not ticked: at its end, or at the position the page sends.
    * @param {Asker} by @param {string} checklistId @param {{name?:unknown,position?:unknown}} body
    */
-  addItem:(by,checklistId,body)=>inCompany(by.company,async db=>{
+  addItem:(by,checklistId,body)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
    const name=nameOf(body.name,16384);
    const position=await endOf(db,'items',checklist.id,body.position);
@@ -1521,7 +1541,7 @@ export function boardStore(url) {
    * - `{due}`: its due date, an instant with its offset, or null for none.
    * @param {Asker} by @param {string} itemId @param {Record<string,unknown>} body
    */
-  changeItem:(by,itemId,body)=>inCompany(by.company,async db=>{
+  changeItem:(by,itemId,body)=>inCompany(by,async db=>{
    const {card,item}=await lockedItem(db,by,itemId);
    const asked=['name','checked','position','member','due'].filter(field=>body[field]!==undefined);
    if(asked.length!==1||(body.checklist!==undefined&&asked[0]!=='position')) throw new Refused(400,'oneChange');
@@ -1566,7 +1586,7 @@ export function boardStore(url) {
   }),
 
   /** An item deleted from its checklist. @param {Asker} by @param {string} itemId */
-  deleteItem:(by,itemId)=>inCompany(by.company,async db=>{
+  deleteItem:(by,itemId)=>inCompany(by,async db=>{
    const {card,item}=await lockedItem(db,by,itemId);
    await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'item.deleted',before:{item:item.id,checklist:item.checklist,name:item.name}});
@@ -1579,7 +1599,7 @@ export function boardStore(url) {
    * item turned into the card, on its card, and the card made, which carries its member and due date.
    * @param {Asker} by @param {string} itemId
    */
-  convertItem:(by,itemId)=>inCompany(by.company,async db=>{
+  convertItem:(by,itemId)=>inCompany(by,async db=>{
    const {card,item}=await lockedItem(db,by,itemId);
    const [{last}]=await db.query('select max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[card.list]);
    const position=last===null?origin:last+step;
@@ -1604,7 +1624,8 @@ export function boardStore(url) {
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
    * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
    * (#1663). A transaction that fails is written to the log; the Company's other one and the next Companies are still
-   * visited. @returns {Promise<number>} reminders recorded
+   * visited. It is the Add-on's own work, not a person's, so it is not fenced (erase): it records only what the cards
+   * already there say, and a card erased takes its reminders with it. @returns {Promise<number>} reminders recorded
    */
   async remind() {
    const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>row.company_id);
@@ -1614,23 +1635,23 @@ export function boardStore(url) {
     // place on the card but is not reminded of it.
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m
      where m.card_id=c.id and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoardOf('c.board_id')})),'{}')`;
-    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
+    try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length,{fenced:false}); }
     catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
     // A checklist item's due date (#1374), not ticked, a day before, in its own transaction (#1663): one that fails does
     // not take the cards' reminders with it. It goes to the item's member while they read the board, and otherwise to
     // the card's members, as an item with no member's does.
     const itemMember=`exists(select 1 from plan_board.people p where p.company_id=i.company_id and p.person_id=i.person_id and ${readsBoardOf('i.board_id')})`;
-    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
+    try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
      select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when ${itemMember} then array[i.person_id] else ${cardMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
-     on conflict (item_id,due_at) do nothing returning id`,[company,itemReminder])).length); }
+     on conflict (item_id,due_at) do nothing returning id`,[company,itemReminder])).length,{fenced:false}); }
     catch(error) { console.error(`Recording checklist item reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
    }
    return recorded;
@@ -1639,7 +1660,7 @@ export function boardStore(url) {
    * A card's recorded reminders, its own and its checklist items' (`item`), newest first: the card, who reads its board
    * and its reminders from one view of the database. @param {Asker} by @param {string} cardId
    */
-  reminders:(by,cardId)=>inCompany(by.company,async db=>{
+  reminders:(by,cardId)=>inCompany(by,async db=>{
    const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
    // Read by whoever reads the board (#1370).
@@ -1657,7 +1678,7 @@ export function boardStore(url) {
    * and the name of the person it was about. With `only` comments, its comments alone (the Comments tab).
    * @param {Asker} by @param {string} boardId @param {{before?:number,limit?:number,only?:'comments'}} [page]
    */
-  activity:(by,boardId,{before,limit=50,only}={})=>inCompany(by.company,async db=>{
+  activity:(by,boardId,{before,limit=50,only}={})=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
    // A list or card is named as it is now only while it is on this board: one moved to another board, which the reader
@@ -1677,7 +1698,7 @@ export function boardStore(url) {
    * as it acts), its visibility and the asker's own standing. Its Admins see too its invite link and the requests to join.
    * @param {Asker} by @param {string} boardId
    */
-  members:(by,boardId)=>inCompany(by.company,async db=>{
+  members:(by,boardId)=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
    const members=(await db.query(`select m.person_id as id,coalesce(p.name,'') as name,m.role,p.role as "companyRole" from plan_board.members m
     left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.board_id=$1 order by m.added_at,m.person_id`,[access.id,by.company]))
@@ -1696,7 +1717,7 @@ export function boardStore(url) {
    * email is what was typed, whole. Each comes with their Role in the Company, so a Viewer is offered Observer alone.
    * Nobody's email is answered back. @param {Asker} by @param {string} boardId @param {string} typed
    */
-  invitable:(by,boardId,typed)=>inCompany(by.company,async db=>{
+  invitable:(by,boardId,typed)=>inCompany(by,async db=>{
    const access=await adderBoard(db,by,boardId);
    const said=typed.replace(/\s+/g,' ').trim();
    if(!said) return [];
@@ -1710,7 +1731,7 @@ export function boardStore(url) {
    * an Observer only. One who asked to join is answered so.
    * @param {Asker} by @param {string} boardId @param {{person?:unknown,email?:unknown,role?:unknown}} body
    */
-  addMember:(by,boardId,body)=>inCompany(by.company,async db=>{
+  addMember:(by,boardId,body)=>inCompany(by,async db=>{
    const access=await adderBoard(db,by,boardId);
    const role=roleOf(body.role);
    // A Member who may add members (#1381) adds no Admin.
@@ -1729,7 +1750,7 @@ export function boardStore(url) {
    * A member's role changed by an Admin; a Company Viewer is an Observer only, and the board keeps one Admin at least.
    * @param {Asker} by @param {string} boardId @param {string} personId @param {{role?:unknown}} body
    */
-  changeMember:(by,boardId,personId,body)=>inCompany(by.company,async db=>{
+  changeMember:(by,boardId,personId,body)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
    const role=roleOf(body.role);
    const [member]=await db.query(`select m.person_id as id,m.role,p.role as "companyRole" from plan_board.members m
@@ -1747,7 +1768,7 @@ export function boardStore(url) {
    * A member taken off the board: by an Admin, or by themselves, leaving it. The board keeps one Admin at least.
    * @param {Asker} by @param {string} boardId @param {string} personId
    */
-  removeMember:(by,boardId,personId)=>inCompany(by.company,async db=>{
+  removeMember:(by,boardId,personId)=>inCompany(by,async db=>{
    const leaving=Boolean(by.person)&&idOf(personId)===by.person;
    const access=leaving?await accessOf(db,by,boardId,{lock:true}):await adderBoard(db,by,boardId);
    if(leaving&&!access.member) throw notFound();
@@ -1771,7 +1792,7 @@ export function boardStore(url) {
    * to what it already is writes nothing. A closed board takes no change but its reopening.
    * @param {Asker} by @param {string} boardId @param {Record<string,unknown>} body
    */
-  changeBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
+  changeBoard:(by,boardId,body)=>inCompany(by,async db=>{
    const asked=['name','description','visibility','closed',...Object.keys(settingColumns)].filter(field=>body[field]!==undefined);
    const [field]=asked;
    const access=await boardFor(db,by,boardId,field==='name'||field==='description'?'member':'admin',{closed:field==='closed'&&body.closed===false});
@@ -1817,7 +1838,7 @@ export function boardStore(url) {
    * The person's star on a board they read (#1381): their own, so a starred board comes first in their list of boards.
    * It writes no activity. @param {Asker} by @param {string} boardId @param {{starred?:unknown}} body
    */
-  star:(by,boardId,body)=>inCompany(by.company,async db=>{
+  star:(by,boardId,body)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const access=await readBoard(db,by,boardId);
    if(typeof body.starred!=='boolean') throw new Refused(400,'starredInvalid');
@@ -1829,7 +1850,7 @@ export function boardStore(url) {
    * Whether the person watches a board they read (#1381), for the notifications a later ticket of #1365 sends: their own,
    * and an activity entry, as watching a list is. @param {Asker} by @param {string} boardId @param {{watching?:unknown}} body
    */
-  watchBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
+  watchBoard:(by,boardId,body)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const access=await readBoard(db,by,boardId,{lock:true});
    if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
@@ -1847,7 +1868,7 @@ export function boardStore(url) {
    * was copied from. @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
    * @returns {Promise<Board>}
    */
-  copyBoard:(by,boardId,body)=>inCompany(by.company,async db=>{
+  copyBoard:(by,boardId,body)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    // Locked, so a change made to the board meanwhile is copied whole or not at all.
    const source=await readBoard(db,by,boardId,{lock:true});
@@ -1879,7 +1900,7 @@ export function boardStore(url) {
    * A closed board deleted for good by one of its Admins (#1381), with its lists, Plan cards and activity: 409 notClosed
    * for one still open. Whoever has it open is told, and their page says it is gone. @param {Asker} by @param {string} boardId
    */
-  deleteBoard:(by,boardId)=>inCompany(by.company,async db=>{
+  deleteBoard:(by,boardId)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin',{closed:true});
    if(!access.closed) throw new Refused(409,'notClosed');
    // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
@@ -1891,7 +1912,7 @@ export function boardStore(url) {
    * A Member of the Company joins a board whose Company editing is on (#1381) as its Member, without asking: the role
    * they already act in there. @param {Asker} by @param {string} boardId
    */
-  joinBoard:(by,boardId)=>inCompany(by.company,async db=>{
+  joinBoard:(by,boardId)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const access=await boardFor(db,by,boardId,'member');
    if(access.member) throw new Refused(409,'alreadyMember');
@@ -1910,7 +1931,7 @@ export function boardStore(url) {
    * each with how many open cards it holds; with `q`, those whose name holds it, in any case.
    * @param {Asker} by @param {string} boardId @param {string} [q]
    */
-  archived:(by,boardId,q='')=>inCompany(by.company,async db=>{
+  archived:(by,boardId,q='')=>inCompany(by,async db=>{
    const access=await readBoard(db,by,boardId);
    const said=q.replace(/\s+/g,' ').trim();
    // A mirror (#1379) has no name of its own: it comes with the card it shows, as the person may see it.
@@ -1928,7 +1949,7 @@ export function boardStore(url) {
    * restored before cards, so a card and its list restored together both come back. Each item is an activity entry.
    * @param {Asker} by @param {string} boardId @param {{act?:unknown,cards?:unknown,lists?:unknown}} body
    */
-  archivedAct:(by,boardId,body)=>inCompany(by.company,async db=>{
+  archivedAct:(by,boardId,body)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'member');
    if(body.act!=='restore'&&body.act!=='delete') throw new Refused(400,'actInvalid');
    const ids=(/** @type {unknown} */ value)=>{
@@ -1968,7 +1989,7 @@ export function boardStore(url) {
    * The board's invite link, made by an Admin with the role it gives (Member or Observer), or its role changed. Its
    * address stays while it lives. @param {Asker} by @param {string} boardId @param {{role?:unknown}} body
    */
-  setLink:(by,boardId,body)=>inCompany(by.company,async db=>{
+  setLink:(by,boardId,body)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
    const role=roleOf(body.role,['member','observer']);
    const [was]=await db.query('select token,role from plan_board.invite_links where board_id=$1',[access.id]);
@@ -1979,7 +2000,7 @@ export function boardStore(url) {
    return link;
   }),
   /** The board's invite link deleted by an Admin: its address leads nowhere from now on. @param {Asker} by @param {string} boardId */
-  deleteLink:(by,boardId)=>inCompany(by.company,async db=>{
+  deleteLink:(by,boardId)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
    const [gone]=await db.query('delete from plan_board.invite_links where board_id=$1 returning role',[access.id]);
    if(!gone) throw notFound();
@@ -1992,7 +2013,7 @@ export function boardStore(url) {
    * Viewer of the Company an Observer), whether they are on it already and whether it is closed; the missing page for an address that is
    * no live link. @param {Asker} by @param {string} token
    */
-  invitation:(by,token)=>inCompany(by.company,async db=>{
+  invitation:(by,token)=>inCompany(by,async db=>{
    const [link]=await db.query(`select l.board_id as board,b.name,l.role,m.role as member,b.closed_at is not null as closed from plan_board.invite_links l join plan_board.boards b on b.id=l.board_id
     left join plan_board.members m on m.board_id=l.board_id and m.person_id=$3::uuid where l.token=$1 and l.company_id=$2`,[String(token),by.company,by.person||null]);
    if(!link||!by.person) throw notFound();
@@ -2002,7 +2023,7 @@ export function boardStore(url) {
    * The person joins a board by its invite link, with the role it gives (a Viewer of the Company as an Observer). One
    * already on it keeps their role. @param {Asker} by @param {string} token
    */
-  join:(by,token)=>inCompany(by.company,async db=>{
+  join:(by,token)=>inCompany(by,async db=>{
    const linked='select board_id as board,role from plan_board.invite_links where token=$1 and company_id=$2';
    const [found]=await db.query(linked,[String(token),by.company]);
    if(!found||!by.person) throw notFound();
@@ -2029,7 +2050,7 @@ export function boardStore(url) {
    * A Member of the Company asks to be on a board they are not on, the board's Admins to answer. A private board can
    * be asked by its address, with nothing of it shown. @param {Asker} by @param {string} boardId
    */
-  ask:(by,boardId)=>inCompany(by.company,async db=>{
+  ask:(by,boardId)=>inCompany(by,async db=>{
    if(!by.person) throw notFound();
    const access=await accessOf(db,by,boardId,{lock:true});
    if(access.member) throw new Refused(409,'alreadyMember');
@@ -2044,7 +2065,7 @@ export function boardStore(url) {
    * An Admin answers a request to join: approved with a role (a Viewer of the Company an Observer only), or declined.
    * @param {Asker} by @param {string} boardId @param {string} personId @param {{role?:unknown}|null} approved null declines
    */
-  answer:(by,boardId,personId,approved)=>inCompany(by.company,async db=>{
+  answer:(by,boardId,personId,approved)=>inCompany(by,async db=>{
    const access=await boardFor(db,by,boardId,'admin');
    const [asked]=await db.query(`select r.person_id as id,p.name,p.role as "companyRole" from plan_board.join_requests r
     left join plan_board.people p on p.person_id=r.person_id and p.company_id=$3 where r.board_id=$1 and r.person_id=$2`,[access.id,idOf(personId),by.company]);
@@ -2069,36 +2090,59 @@ export function boardStore(url) {
    * Deletes each Company's boards an Administrator asked to delete (#1367, public.addon_erasures): the boards made before
    * the request, so a board made after the Add-on was installed again stays, and marks it erased with how many went.
    * gtmworks only records the request; this role, which owns the boards, deletes them. @returns {Promise<number>} requests done
+   *
+   * The writes already let through are fenced by a lock, not swept for again (#1628). The gate lets a request through
+   * while the Plan board is on, and the request may reach the database only after the Administrator turned it off and
+   * this erased the Company: its board, setting or activity would then stay, and come back on a reinstall. A second
+   * sweep cannot know when the last such request is done (it may wait on a board's lock, or come through the gate late),
+   * so instead every person's transaction (inCompany, fenced) takes the Company's lock shared and asks the database
+   * whether the Plan board is still on for the Company, and this takes the same lock alone before it deletes anything:
+   * - a transaction that held it first is waited for, and what it wrote is dated (its transaction's time) before it
+   *   asked, so before the request: it is deleted with the rest. That holds whatever order the turn-off and the request
+   *   commit in, because public.delete_addon_data takes the Company's lock alone too and dates the request only once
+   *   it holds it, after every such write is done;
+   * - one that takes it after is refused: the Plan board is off, or on again under another turn-on than the one the gate
+   *   let the request through under (the gate names it, contract.mjs onSince). A reinstall therefore starts empty, and a
+   *   request let through before the turn-off writes nothing in it, however late it comes.
+   * Each request is erased in a transaction of its own, under its Company's lock alone: another Company's people wait for
+   * nothing, and one Company's long write holds back no other Company's erasure.
    */
   async erase() {
-   const client=await pool.connect();
-   try {
-    await client.query('begin');
-    const {rows}=await client.query("select id from public.addon_erasures where addon='plan-board' and erased_at is null order by id for update skip locked");
-    // A board whose insert began before the request may not have committed yet: the lock waits for every insert under
-    // way, so the delete below sees it.
-    if(rows.length) await client.query('lock table plan_board.boards in share mode');
-    for(const row of rows) {
+   const {rows}=await pool.query("select id from public.addon_erasures where addon='plan-board' and erased_at is null order by id");
+   let done=0;
+   for(const {id} of rows) {
+    const client=await pool.connect();
+    try {
+     await client.query('begin');
+     const [pending]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null",[id])).rows;
+     if(!pending) { await client.query('rollback'); continue; }
+     // The Company's lock, alone (above), before the request's row, in the order public.delete_addon_data takes them, so
+     // the two never wait for each other: every write under way is done first, and none starts until this commits.
+     await client.query(`select pg_advisory_xact_lock(${companyLock})`,[pending.company_id]);
+     // Taken by no other erase meanwhile, and not done yet.
+     const [row]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null for update skip locked",[id])).rows;
+     if(!row) { await client.query('rollback'); continue; }
      // The boards' policies let a transaction reach one Company's rows at a time: this request's. A board's lists, Plan
      // cards and activity go with it.
-     await client.query("select set_config('plan_board.company',company_id::text,true) from public.addon_erasures where id=$1",[row.id]);
+     await client.query("select set_config('plan_board.company',$1::text,true)",[row.company_id]);
      // The cutoff stays in Postgres, to the microsecond: a JavaScript Date would round it to the millisecond.
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
-      where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[row.id]);
+      where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[id]);
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
-      where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[row.id]);
+      where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);
      // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
      // too; a board made later lists it again.
-     if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[row.id])).rowCount) {
-      await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[row.id]);
+     if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[id])).rowCount) {
+      await client.query('delete from plan_board.companies c using public.addon_erasures e where e.id=$1 and c.company_id=e.company_id',[id]);
      }
-     await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[row.id,gone.rowCount??0]);
-    }
-    await client.query('commit');
-    return rows.length;
-   } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
-   finally { client.release(); }
+     await client.query('update public.addon_erasures set erased_at=now(),boards=$2 where id=$1',[id,gone.rowCount??0]);
+     await client.query('commit');
+     done++;
+    } catch(error) { await client.query('rollback').catch(()=>{}); throw error; }
+    finally { client.release(); }
+   }
+   return done;
   },
   end:()=>pool.end(),
  };
