@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -395,6 +395,52 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
 
+test('a branch is a new session with the messages up to the reply; its own Turn leaves the original as it was, and a branch asked again is the same',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY the first reply'}); await ended(conversation);
+ await sendTurn({conversation,text:'REPLY the second reply'}); await ended(conversation,2);
+ const person=randomUUID(), branch=randomUUID();
+ // Up to the first reply: the person's message and the reply, the two rows a person reads.
+ const branched=await branchTurns({conversation,person,branch,count:2,name:'First · branch'});
+ assert.equal(branched.state,'branched');
+ assert.notEqual(branched.session,session);
+ const copied=fake.settings.sessions.get(branched.session);
+ assert.deepEqual(copied.messages.map(row=>`${row.role} ${row.content}`),['user REPLY the first reply','assistant the first reply']);
+ assert.equal(copied.parent_session_id,session);
+ assert.equal((await branchTurns({conversation,person,branch,count:2,name:'First · branch'})).session,branched.session,'the same branch asked again is the same');
+ // The branch's own Conversation takes its Turn on its own session; the original's holds none of it.
+ const child=randomUUID();
+ assert.equal((await openTurns(connection,{conversation:child,session:branched.session})).made,false);
+ await sendTurn({conversation:child,text:'REPLY only in the branch'}); await ended(child);
+ assert.ok(!fake.settings.sessions.get(session).messages.some(row=>String(row.content).includes('only in the branch')));
+ assert.equal(fake.settings.sessions.get(branched.session).messages.at(-1).content,'only in the branch');
+});
+
+// The fake Engine answers a key asked again with its branch whatever session asks (the widest the Engine could key them):
+// the same branch id from another Conversation, or from another person, is still a branch of its own (#1678).
+test('the same branch id asked of another Conversation or by another person never answers the first branch',async()=>{
+ const person=randomUUID(), branch=randomUUID();
+ const sessions=[];
+ for(const asker of [person,person,randomUUID()]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await sendTurn({conversation,text:'REPLY a reply'}); await ended(conversation);
+  const made=await branchTurns({conversation,person:asker,branch,count:2});
+  assert.equal(made.state,'branched');
+  assert.equal(fake.settings.sessions.get(made.session).parent_session_id,session,'the branch is of the Conversation that asked');
+  sessions.push(made.session);
+ }
+ assert.equal(new Set(sessions).size,3);
+});
+
+test('a branch of a Conversation not open, or with nothing to carry, makes nothing',async()=>{
+ assert.equal((await branchTurns({conversation:randomUUID(),person:randomUUID(),branch:randomUUID(),count:1})).state,'notOpen');
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ assert.equal((await branchTurns({conversation,person:randomUUID(),branch:randomUUID(),count:1})).state,'empty');
+});
+
 // #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
 // app's call is its label, a built-in tool called directly has none and keeps its name, and the bridge's tool_call is one
 // Step for each call it carries, each with its own label and its own raw preview, as the session's read draws them.
@@ -476,6 +522,88 @@ test('a Turn the Engine moved to the Fallback model settles naming the provider 
   assert.deepEqual(await settling,{outcome:'stopped',served:null});
  } finally { fake.settings.chat.fallbackFor=null; }
  assert.deepEqual(read(conversation).filter(line=>line.startsWith('end')),['end done','end stopped']);
+});
+
+test('a Turn whose socket dropped after its end, before the Engine said what served it, names that model once the session is resumed',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  fake.settings.chat.dropSettled=true;
+  const sent=await sendTurn({conversation,text:'REPLY dropped after'});
+  assert.deepEqual(await turnSettled(conversation,sent.turn),{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+  assert.deepEqual(read(conversation),['turn','dropped ','after','end done'],'the Turn ends once');
+  assert.equal(liveOf(session).running,false);
+ } finally { fake.settings.chat.fallbackFor=null; fake.settings.chat.dropSettled=false; }
+});
+
+test('a resumed session\'s model is not given to a Turn that ended while the socket came back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  fake.settings.chat.dropSettled=true;
+  // The next Turn begins and ends while the holder asks what it missed, and its settled session.info is lost too.
+  fake.settings.chat.beforeReplay=chat=>{
+   const socket=chat.socket; chat.socket=null;
+   fake.settings.chat.dropSettled=true; fake.settings.chat.begin(chat,'REPLY later');
+   chat.socket=socket;
+  };
+  const first=await sendTurn({conversation,text:'REPLY dropped after'});
+  await ended(conversation,2);
+  const later=turnEvents(conversation,0).filter(event=>event.kind==='turn').at(-1);
+  assert.notEqual(later.turn,first.turn);
+  // The resumed info was read before the later Turn ran: it names neither Turn for certain, so neither takes it.
+  assert.deepEqual(await turnSettled(conversation,later.turn,{wait:300}),{outcome:'done',served:null},'the resumed model is not taken for the later Turn');
+  assert.deepEqual(await turnSettled(conversation,first.turn,{wait:300}),{outcome:'done',served:null});
+  assert.equal(liveOf(session).running,false);
+ } finally { fake.settings.chat.fallbackFor=null; fake.settings.chat.dropSettled=false; fake.settings.chat.beforeReplay=null; }
+});
+
+test('a session attached again only for its ended Turn\'s model, whose playback fails, holds up no Turn open on the socket',async()=>{
+ const settlingOne=randomUUID(); const working=randomUUID();
+ const settlingOpened=await openTurns(connection,{conversation:settlingOne,session:null});
+ const workingOpened=await openTurns(connection,{conversation:working,session:null});
+ const held=await sendTurn({conversation:working,text:'DELAY 30\nREPLY still working'});
+ await until(()=>openTurn(working)===held.turn&&liveOf(workingOpened.session)?.running,'the working Turn');
+ // Every playback of the settling session fails; the working session's is answered.
+ const failSettling=chat=>{ if(chat.stored===settlingOpened.session) fake.settings.chat.failReplay=1; fake.settings.chat.beforeReplay=failSettling; };
+ fake.settings.chat.beforeReplay=failSettling;
+ try {
+  fake.settings.chat.dropSettled=true;
+  const sent=await sendTurn({conversation:settlingOne,text:'REPLY dropped after'});
+  assert.deepEqual(await turnSettled(settlingOne,sent.turn,{wait:3000}),{outcome:'done',served:null});
+  await until(()=>liveOf(workingOpened.session)?.socket,'the working session attached again');
+  fake.settings.chat.release(liveOf(workingOpened.session).live);
+  await ended(working);
+  assert.deepEqual(read(working),['turn','still ','working','end done']);
+ } finally { fake.settings.chat.dropSettled=false; fake.settings.chat.beforeReplay=null; fake.settings.chat.failReplay=0; }
+});
+
+test('an approval the Engine asked while the socket was away waits on its person once the socket is back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null,of:{company:randomUUID(),agent:randomUUID()}});
+ fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
+ try {
+  const sent=await sendTurn({conversation,text:'DELAY 1\nCALL web_search {"query":"courses"}\nREPLY found'});
+  await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+  fake.settings.chat.release(liveOf(session).live);
+  const live=await until(()=>liveOf(session).pending.size&&liveOf(session),'the approval, asked with no socket');
+  await until(()=>turnWaits(conversation),'the Turn to wait on its person');
+  for(const pending of [...live.pending.values()]) pending.settle({choice:'once'},'resolved');
+  await ended(conversation);
+  assert.equal(turnWaits(conversation),false);
+ } finally { fake.settings.chat.tools.delete('web_search'); }
+});
+
+test('a turnSettled whose signal has already aborted answers at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'REPLY quick'});
+ assert.equal(await turnSettled(conversation,sent.turn,{signal:AbortSignal.abort()}),null);
+ await ended(conversation);
 });
 
 test('a Turn that ended while the socket was away, past what the Engine plays back, names the model that served it from the resumed session',async()=>{

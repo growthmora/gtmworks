@@ -881,6 +881,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // sandbox, which is the same volume `files` lists under /opt/data/work.
   libraryWrites:/** @type {{act:string,target:string,folder:string,name:string}[]} */([]),
   libraryCut:false,
+  // Awaited once just before an upload's file is placed (#1497): a test lands another write there.
+  beforeLibraryUpload:/** @type {(()=>Promise<unknown>)|null} */(null),
   // The work sandbox is stopped (#395, #398): the profile's ssh workspace cannot be reached, so `/api/fs/*` answers 503
   // while the Engine's own read-only mount still lists the work folder.
   sandboxDown:false,
@@ -1675,7 +1677,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  });
  // The routes and answers observed on the pinned release's dashboard (port 9119), authenticated by its session token.
  const manage=(/** @type {import('node:http').IncomingMessage} */ request,/** @type {import('node:http').ServerResponse} */ response)=>{
-  const chunks=/** @type {Buffer[]} */([]); request.on('data',chunk=>{chunks.push(chunk);}); request.on('end',()=>{
+  const chunks=/** @type {Buffer[]} */([]); request.on('data',chunk=>{chunks.push(chunk);}); request.on('end',async()=>{
    const bytes=Buffer.concat(chunks); const raw=bytes.toString('utf8');
    let body=null; try { body=raw?JSON.parse(raw):null; } catch { body=null; }
    settings.managementRequests.push({method:request.method,path:request.url,authorization:request.headers.authorization,range:request.headers.range,body});
@@ -1882,13 +1884,23 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(entry.isFolder) settings.files.delete(full); else settings.fileBytes.delete(full);
      return send(response,200,{ok:true,path,kind:entry.isFolder?'folder':'file'});
     }
-    if(entry) return send(response,409,{detail:{code:'exists'}});
+    // With `replace` (#1497) a file of that name is replaced; a folder or a link of that name stays `exists`.
+    const replacing=act==='upload'&&url.searchParams.get('replace')==='true'&&!!entry&&!entry.isFolder&&!entry.broken&&(!entry.resolves||entry.resolves===full);
+    if(entry&&!replacing) return send(response,409,{detail:{code:'exists'}});
     if(act==='folder') { settings.files.set(at,[...held,{name:given.name,isFolder:true}]); settings.files.set(full,[]); return send(response,200,{ok:true,path}); }
     const size=Number(request.headers['content-length']);
     if(!Number.isSafeInteger(size)) return send(response,411,{detail:{code:'length'}});
     if(size>25*1024*1024) return send(response,413,{detail:{code:'tooLarge',limit:25*1024*1024}});
     if(bytes.length!==size) return send(response,400,{detail:{code:'cut'}});
-    settings.files.set(at,[...held,{name:given.name,size,mtime:Math.floor(Date.now()/1000)}]);
+    // With `expect` (#1497), only while the file is still the one the writer read: its SHA-256, or `none` for no file.
+    const expect=url.searchParams.get('expect');
+    // Awaited once just before an upload's file is placed: a test lands another write there, as the Agent might.
+    if(settings.beforeLibraryUpload) { const held=settings.beforeLibraryUpload; settings.beforeLibraryUpload=null; await held(); }
+    if(expect!==null) {
+     const now=entry||(entriesAt(at)||[]).some(one=>one.name===given.name)?createHash('sha256').update(settings.fileBytes.get(full)?.body??Buffer.alloc(0)).digest('hex'):'none';
+     if(now!==expect) return send(response,409,{detail:{code:'changed'}});
+    }
+    settings.files.set(at,[...held.filter(one=>one!==entry),{name:given.name,size,mtime:Math.floor(Date.now()/1000)}]);
     settings.fileBytes.set(full,{body:Buffer.from(bytes)});
     return send(response,200,{ok:true,path,size});
    }
@@ -2029,7 +2041,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       last_active:Math.max(started,...times),message_count:session.messages.length,archived:settings.archivedSessions.has(`${profile}:${id}`),pinned:false,
       // The pinned release's list rows carry every column of the session (hermes_state_portability.py _compact_session_cols),
       // its token counts among them (#1495).
-      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0};
+      input_tokens:session.input_tokens??0,output_tokens:session.output_tokens??0,parent_session_id:session.parent_session_id??null};
     }).filter(row=>(archived==='include'||(archived==='only')===row.archived)&&!settings.listSkips.has(row.id));
     if(url.searchParams.get('order')==='recent') rows.sort((a,b)=>b.last_active-a.last_active||b.started_at-a.started_at||(a.id<b.id?1:-1));
     else rows.sort((a,b)=>b.started_at-a.started_at||(a.id<b.id?1:-1));
@@ -2101,7 +2113,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const found=settings.sessions.get(id)??(ran&&{profile:asked,messages:[]});
     if(!found||found.profile!==asked) return send(response,404,{detail:'Session not found'});
     // A session the Engine's socket made reads `source: tui` with its model (#1462, line 7.1).
-    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
+    return send(response,200,{id,profile:found.profile,started_at:found.started_at??Date.now()/1000,message_count:found.messages.length,input_tokens:found.input_tokens??0,output_tokens:found.output_tokens??0,parent_session_id:found.parent_session_id??null,...(found.source?{source:found.source}:{}),...(found.model!==undefined?{model:found.model}:{})});
    }
    // A profile list that answers with this status instead (an Engine busy or going away).
    if(url.pathname==='/api/profiles'&&request.method==='GET'&&settings.profilesListStatus) return send(response,settings.profilesListStatus,{detail:'Service unavailable'});
@@ -2902,8 +2914,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
   // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
-  // profile has the plugin loaded (`pluginsLoaded`).
-  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&settings.pluginsLoaded.has(profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+  // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
+  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{
