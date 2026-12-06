@@ -60,7 +60,7 @@ create policy own_company on plan_board.card_votes using (company_id=nullif(curr
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
 
 -- Every act of the open card is an entry of the board's activity (contract.mjs activityKinds holds the same list): the
--- board menu's kinds (0009_board_menu.sql) and the card's actions'.
+-- board menu's (0009_board_menu.sql), the guests' (0010_guests.sql) and the card's actions'.
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
  'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
@@ -73,5 +73,5 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
- 'card.restored','card.deleted',
+ 'card.restored','card.deleted','guest.invited',
  'card.template','card.merged','card.voted','card.unvoted'));

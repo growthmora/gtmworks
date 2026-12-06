@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
@@ -545,6 +545,52 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
  assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
 });
 
+test('a Guest, passed by the gate with the standing guest, lands on their boards before anything is answered, makes none, and a Company Administrator alone has the Guests page (#1371)',async()=>{
+ const asked=[];
+ const guests=[{id:person,name:'Sara <Guest>',boards:[{id:plan.id,name:'Content plan',role:'member'}]}];
+ const guestStore={...store,
+  arrived:async by=>{ asked.push(['arrived',by.role]); return []; },
+  boards:async by=>{ asked.push(['boards',by.role]); return by.role==='guest'?[shown(boards[0])]:boards.filter(board=>board.company===by.company).map(shown); },
+  guests:async by=>{ if(by.role!=='owner') throw new Refused(403,'adminOnly'); return guests; },
+  removeGuest:async(by,id)=>{ asked.push(['removed',id]); guests.length=0; return {id}; },
+ };
+ const own=planBoardServer({key,store:guestStore});
+ const ownPort=port+1000;
+ await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ const at=(path,headers,init={})=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual',...init});
+ try {
+  const guest=gate({'x-gtmworks-role':'guest'});
+  assert.equal((await (await at('/api/me',guest)).json()).role,'guest','the gate\'s guest standing is a standing the Add-on takes');
+  const home=await (await at('/',guest)).text();
+  // The boards' page reads the open boards and the closed ones (#1381), each after the Guest has arrived.
+  assert.deepEqual(asked.slice(-4),[['arrived','guest'],['arrived','guest'],['boards','guest'],['boards','guest']],'arrived is asked first, on each request');
+  assert.match(home,/Open Content plan/);
+  assert.doesNotMatch(home,/<form class="make"/,'a Guest is offered no board to make');
+  assert.doesNotMatch(home,/href="guests"/);
+  assert.equal((await at('/boards',{...guest,'content-type':'application/x-www-form-urlencoded'},{method:'POST',body:'name=Mine'})).status,404);
+  assert.deepEqual(await (await at('/api/boards',{...guest,'content-type':'application/json'},{method:'POST',body:'{"name":"Mine"}'})).json(),{error:'readOnly'});
+  assert.equal((await at('/guests',guest)).status,404);
+  // A Member who is no Company Administrator gets the missing page too, and is never asked to arrive.
+  const before=asked.length;
+  assert.equal((await at('/guests',gate({'x-gtmworks-role':'manager'}))).status,404);
+  assert.equal(asked.length,before);
+  // The Company Administrator sees the link, the page, and removes a Guest by its form.
+  const owner=gate({'x-gtmworks-role':'owner'});
+  assert.match(await (await at('/',owner)).text(),/<a class="guests-link" href="guests">Guests<\/a>/);
+  const page=await (await at('/guests',owner)).text();
+  assert.match(page,/<bdi class="who">Sara &#60;Guest&#62;<\/bdi>/);
+  assert.match(page,/<a href="b\/70000000-0000-4000-8000-000000000001"><bdi>Content plan<\/bdi><\/a> <span class="note">Member<\/span>/);
+  assert.match(page,/<form method="post" action="guests\/20000000-0000-0000-0000-000000000004\/remove">/);
+  const removed=await at(`/guests/${person}/remove`,owner,{method:'POST'});
+  assert.equal(removed.status,303);
+  assert.equal(removed.headers.get('location'),'/c/rs-learning/plan/addon/guests?removed=Sara%20%3CGuest%3E');
+  assert.deepEqual(asked.at(-1),['removed',person]);
+  const after=await (await at('/guests?removed=Sara%20%3CGuest%3E',owner)).text();
+  assert.match(after,/<p class="said" role="status">Sara &#60;Guest&#62; is no longer a Guest of the Company\.<\/p>/);
+  assert.match(after,/The Company has no Guests\./);
+ } finally { own.closeAllConnections(); own.close(); }
+});
+
 test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
  const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
  // As Postgres writes a timestamptz through the gate's client, to the microsecond.
@@ -584,7 +630,8 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
 });
 
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
- const migrations=readFileSync('addons/plan-board/migrations/0010_card_actions.sql','utf8');
+ // The list the database ends with: the last migration, in the order they are applied, that sets it.
+ const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const script=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';
