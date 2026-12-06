@@ -26,6 +26,7 @@ import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type Messag
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { ReadAloudBar, ReadAloudNotSetUp, ReadAloudPlace } from '@/app/read-aloud';
 import { useLiveHeld } from '@/app/live-voice';
+import { WakeEar } from '@/app/wake-word';
 import { FirstRunToast } from '@/app/first-run-toast';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import { ShellIcon } from '@/components/shell-icon';
@@ -106,7 +107,7 @@ function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:D
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<ProjectHead conversation={conversation.id}/>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/></>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
