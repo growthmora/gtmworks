@@ -47,7 +47,8 @@ export const calendarStore=({inCompany})=>({
   }),
   /**
    * The feed a calendar link `link` of the Company opens, or null: none when the link was regenerated or switched off,
-   * or its person no longer reads its board (their Role in the Company ended, or the board went private to them).
+   * or its person no longer reads its board (their Role in the Company ended, or the board went private to them). A
+   * card template is no date of the work, and a mirror's dates are its card's, on its own board's feed: neither is in it.
    * @param {string} company @param {string} link @returns {Promise<Feed|null>}
    */
   async calendarFeed(company,link) {
@@ -57,10 +58,10 @@ export const calendarStore=({inCompany})=>({
     if(!found||!(await personReads(db,company,found.board,found.person))) return null;
     const [board]=await db.query('select id,name from plan_board.boards where id=$1',[found.board]);
     const cards=await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,l.name as list,c.number from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-     where c.board_id=$1 and c.due_at is not null and c.archived_at is null and l.archived_at is null order by c.due_at,c.id`,[board.id]);
+     where c.board_id=$1 and c.due_at is not null and not c.template and c.mirror_of is null and c.archived_at is null and l.archived_at is null order by c.due_at,c.id`,[board.id]);
     const items=await db.query(`select i.id,i.name,i.due_at as due,i.checked,c.name as card from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id
      join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
-     where i.board_id=$1 and i.due_at is not null and c.archived_at is null and l.archived_at is null order by i.due_at,i.id`,[board.id]);
+     where i.board_id=$1 and i.due_at is not null and not c.template and c.archived_at is null and l.archived_at is null order by i.due_at,i.id`,[board.id]);
     return {board,cards,items};
    },{snapshot:true});
   },

@@ -13,7 +13,7 @@ const port=19000+Math.floor(Math.random()*1000);
 const company='10000000-0000-0000-0000-000000000001';
 const link='72000000-0000-4000-8000-000000000001', gone='72000000-0000-4000-8000-000000000002';
 const feed={board:{id:'70000000-0000-4000-8000-000000000001',name:'Content plan; December, 2026'},
- cards:[{id:'71000000-0000-4000-8000-000000000001',name:'Launch post',start:null,due:new Date('2026-12-10T09:30:00Z'),complete:false,list:'Doing',number:7},
+ cards:[{id:'71000000-0000-4000-8000-000000000001',name:'Launch post',start:new Date('2026-12-08T07:00:00Z'),due:new Date('2026-12-10T09:30:00Z'),complete:false,list:'Doing',number:7},
   {id:'71000000-0000-4000-8000-000000000002',name:`A card whose name runs on past one line: ${'كلام '.repeat(20)}`,start:null,due:new Date('2026-12-11T00:00:00Z'),complete:true,list:'Done',number:8}],
  items:[{id:'73000000-0000-4000-8000-000000000001',name:'Write the caption\nand the alt text',due:new Date('2026-12-09T15:00:00Z'),checked:false,card:'Launch post'}]};
 /** Who asked the store for which feed, and the feeds it holds: the link switched off or regenerated, `gone`, answers none. */
@@ -50,7 +50,7 @@ test('a calendar link answers the board\'s dated cards and items as iCalendar wh
  assert.match(text,/^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/);
  assert.match(text,/\r\nEND:VCALENDAR\r\n$/);
  assert.match(text,/\r\nX-WR-CALNAME:Content plan\\; December\\, 2026\r\n/);
- assert.match(text,/UID:card-71000000-0000-4000-8000-000000000001@plan-board\r\nDTSTAMP:\d{8}T\d{6}Z\r\nDTSTART:20261210T093000Z\r\nSUMMARY:Launch post\r\nDESCRIPTION:#7 · Doing\r\n/);
+ assert.match(text,/UID:card-71000000-0000-4000-8000-000000000001@plan-board\r\nDTSTAMP:\d{8}T\d{6}Z\r\nDTSTART:20261208T070000Z\r\nDTEND:20261210T093000Z\r\nSUMMARY:Launch post\r\nDESCRIPTION:#7 · Doing\r\n/);
  assert.match(text,/UID:item-73000000-0000-4000-8000-000000000001@plan-board\r\nDTSTAMP:\d{8}T\d{6}Z\r\nDTSTART:20261209T150000Z\r\nSUMMARY:Write the caption\\nand the alt text\r\nDESCRIPTION:Launch post\r\n/);
  assert.match(text,/SUMMARY:✓ A card whose name/,'a complete card is marked');
  assert.equal((text.match(/BEGIN:VEVENT/g)??[]).length,3);

@@ -1,4 +1,4 @@
-import { guest, uuid } from '../contract.mjs';
+import { guest, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { listColumns } from './rows.mjs';
 
@@ -18,6 +18,8 @@ export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCa
  */
 export const readsBoardOf=board=>`(p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
  or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))`;
+/** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
+export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
 /** Whether the person `p` reads the board $2. */
 export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */

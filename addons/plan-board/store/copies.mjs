@@ -1,6 +1,7 @@
 import { Refused } from '../refused.mjs';
 import { readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { listColumns } from './rows.mjs';
 
 // A Plan card's parts as they are copied, moved or mirrored with it (#1375, #1379, #1380, #1701): its files, its labels
 // on the board it goes to, its checklists, and the storage files the install deletes once nothing names them.
@@ -92,4 +93,28 @@ export async function copyChecklists(db,by,from,to) {
     case when exists(select 1 from plan_board.people p where p.company_id=i.company_id and p.person_id=i.person_id and ${readsBoard}) then i.person_id end,
     i.due_at,$4 from plan_board.checklist_items i where i.checklist_id=$1`,[checklist.id,made.board,made.id,by.person]);
  }
+}
+/**
+ * A new board copied from `source` (#1381, #1383), by its name and visibility, with the columns named copied: its maker
+ * its first Admin and only member, an activity entry with `after`, and each open list in order with what is set on it,
+ * each an activity entry naming the list it came from. `made` copies what else the board brings before its lists,
+ * and `eachList` what each list brings with it to the new board.
+ * @param {Connection} db @param {Asker} by @param {string} source
+ * @param {{name:string,visibility:string,columns:string[],after:object,made?:(board:string)=>Promise<void>,eachList?:(from:string,to:{id:string},board:string)=>Promise<void>}} made
+ * @returns {Promise<{id:string,name:string,made_at:Date,visibility:string,template?:boolean}>}
+ */
+export async function boardCopied(db,by,source,{name,visibility,columns,after,made,eachList}) {
+ const copied=columns.join(',');
+ const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${copied})
+  select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,made_at,visibility,template`,[source,name,by.person,visibility]);
+ await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
+ await recordActivity(db,by,{board:row.id,kind:'board.created',after});
+ if(made) await made(row.id);
+ for(const list of await db.query('select id from plan_board.lists where board_id=$1 and archived_at is null order by pinned desc,position,created_at,id',[source])) {
+  const [copy]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,colour,collapsed,pinned,card_limit,created_by)
+   select company_id,$2,name,position,colour,collapsed,pinned,card_limit,$3 from plan_board.lists where id=$1 returning ${listColumns}`,[list.id,row.id,by.person]);
+  await recordActivity(db,by,{board:row.id,list:copy.id,kind:'list.created',after:{name:copy.name,position:copy.position,copiedFrom:list.id}});
+  if(eachList) await eachList(list.id,copy,row.id);
+ }
+ return row;
 }

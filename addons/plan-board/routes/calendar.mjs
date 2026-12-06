@@ -40,18 +40,20 @@ function folded(line) {
  return out.join('\r\n ');
 }
 /**
- * A board's calendar feed as iCalendar text: an event at each dated Plan card's due time and each dated checklist
+ * A board's calendar feed as iCalendar text: an event at each dated Plan card's due time (from its start, when it has one) and each dated checklist
  * item's, a complete card and a ticked item marked ✓. Each event's id is its card's or item's, so a calendar moves it
  * when its date changes. @param {Feed} feed @param {Date} [now]
  */
 export function calendarText(feed,now=new Date()) {
  const stamp=instant(now);
- /** @param {string} uid @param {Date} due @param {string} summary @param {string} description */
- const event=(uid,due,summary,description)=>['BEGIN:VEVENT',`UID:${uid}@plan-board`,`DTSTAMP:${stamp}`,`DTSTART:${instant(due)}`,
+ // A card with a start date before its due date spans from one to the other; any other is an instant at its due time.
+ /** @param {string} uid @param {Date|null} start @param {Date} due @param {string} summary @param {string} description */
+ const event=(uid,start,due,summary,description)=>['BEGIN:VEVENT',`UID:${uid}@plan-board`,`DTSTAMP:${stamp}`,
+  ...start&&start<due?[`DTSTART:${instant(start)}`,`DTEND:${instant(due)}`]:[`DTSTART:${instant(due)}`],
   `SUMMARY:${escaped(summary)}`,`DESCRIPTION:${escaped(description)}`,'END:VEVENT'];
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//gtmworks//Plan board//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH',`X-WR-CALNAME:${escaped(feed.board.name)}`,
-  ...feed.cards.flatMap(card=>event(`card-${card.id}`,new Date(card.due),`${card.complete?'✓ ':''}${card.name}`,`#${card.number} · ${card.list}`)),
-  ...feed.items.flatMap(item=>event(`item-${item.id}`,new Date(item.due),`${item.checked?'✓ ':''}${item.name}`,item.card)),
+  ...feed.cards.flatMap(card=>event(`card-${card.id}`,card.start&&new Date(card.start),new Date(card.due),`${card.complete?'✓ ':''}${card.name}`,`#${card.number} · ${card.list}`)),
+  ...feed.items.flatMap(item=>event(`item-${item.id}`,null,new Date(item.due),`${item.checked?'✓ ':''}${item.name}`,item.card)),
   'END:VCALENDAR'];
  return lines.map(folded).join('\r\n')+'\r\n';
 }
