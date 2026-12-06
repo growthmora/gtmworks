@@ -273,7 +273,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await adding.getByRole('button',{name:t.addChecklistButton}).click();
    await open.getByRole('textbox',{name:t.addItemPlaceholder}).press('Escape');
    const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
+   // The move is saved before the next drag: the card window is drawn again once it is, and a drag under way would lose its drop.
+   const checklistMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/checklists\/[^/]+$/.test(answer.url()));
    await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
+   await checklistMoved;
    await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
    // An item dragged into the other checklist.
    await shoot.locator('.item',{hasText:'Review'}).locator('.item-handle').dragTo(later.locator('.progress'));
