@@ -3,11 +3,10 @@ import { boardId, refresh } from './board.js';
 import { isAdmin, me, visiting } from './who.js';
 import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
+import { roleWord, visibilityWord } from './activity-words.js';
 
 // Who is on the board, and who sees it (#1370, #1371, #1701): its visibility, Share, and asking to join it.
 export const tools = document.getElementById('board-tools');
-export const roleWord = one => t({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' }[one]);
-export const visibilityWord = one => t({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' }[one]);
 export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid'].includes(error?.reason) ? error.reason : 'saveFailed');
 // What the board's visibility is as the server last said it; one change is sent at a time, the menu offering no other
 // choice until it is answered, and a refused one goes back to what the server said.
