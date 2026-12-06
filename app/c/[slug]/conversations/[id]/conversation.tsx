@@ -17,7 +17,8 @@ import { useReplyWait } from '@/lib/waits';
 import { useSentIntoNewChat } from '@/lib/arrivals';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
-import type { LiveDelta, LiveHeld, LiveLine, LiveThought } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveThought } from '@/lib/live-steps.mjs';
+import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
@@ -352,6 +353,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
  const [view,setView]=useState<LiveRun|null>(null);
+ // What each call of the open Turn opens to (#1475), by its `call`, as its `{detail}` lines send it; let go with the view.
+ const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
  const [reply,setReply]=useState('');
  // A socket Turn's thinking as it is written (#1487), and whether the model reasons now: it folds once a Step or the reply's
  // words come after it, and opens live again when it reasons again.
@@ -408,7 +411,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveThought|LiveAskingLine|LiveMade|LiveHeld; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld; buffer=buffer.slice(at+1);
        if('heldBy' in line) heldBy=line.heldBy.run;
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
@@ -419,6 +422,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
         // was stopped has no reply to wait for: only one that ended well is timed.
         if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
        }
+       else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
        else if('thought' in line) { thoughtSaid+=line.thought; seen=true; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); setThinking(true); setWorking(true); }
        else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setThinking(false); setWorking(true); }
        else if('asking' in line) {
@@ -441,7 +445,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    // A follow asked while this read ran (a Discard, or a send) is read next: the Engine may no longer hold it back.
    if(heldBy) {
     const asked=again.current;
-    reading.current=null; again.current=false; setView(null); setReply(''); setThought(null); setThinking(false); setAsking(null);
+    reading.current=null; again.current=false; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
     setWorking(false); setFollowing(false); setLostRun(heldBy);
     if(asked) follow(true);
     return;
@@ -451,7 +455,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=()=>{
-     reading.current=null; setView(null); setReply(''); setThought(null); setThinking(false); setAsking(null);
+     reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
@@ -501,7 +505,7 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
  useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
- return {view,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun};
 }
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
@@ -873,7 +877,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {team&&<PrivateLine agent={conversation.agent_name}/>}
   {welcome&&agent&&<LeadWelcome agent={agent} askOf={owner?null:[]} suggest={writer?suggest:undefined}/>}
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
-  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
+  {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}

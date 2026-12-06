@@ -652,6 +652,28 @@ export function chatSocket(settings,engine) {
    if(Object.hasOwn(sendingCommands,name)) return arg?ok({type:'send',message:sendingCommands[name](arg)}):fail(4004,`usage: /${name} <prompt>`),true;
    return fail(4018,`not a quick/plugin/bundle/skill command: ${name}`),true;
   }
+  // A reaction on one of the session's rows (docs/engine-probes/message-reactions.md, lines 1.2 to 1.8): kept in the row's
+  // display_metadata.reactions, one per author; another emoji replaces, the same one or null takes it off.
+  case 'message.react': {
+   const chat=chatOf(); if(!chat) return true;
+   const rowId=params.row_id;
+   if(rowId===undefined||rowId===null) return fail(4023,'row_id or newest_role required'),true;
+   let emoji=params.emoji;
+   if(emoji!==undefined&&emoji!==null&&!(emoji=String(emoji).trim())) return fail(4024,'emoji must be a non-empty string or null'),true;
+   const author=String(params.author||'user').trim();
+   if(!['user','agent'].includes(author)) return fail(4025,"author must be 'user' or 'agent'"),true;
+   const row=store(chat)?.messages.find(message=>message.id===Number(rowId));
+   if(!row) return fail(4040,'message not found in this session'),true;
+   const existing=Array.isArray(row.display_metadata?.reactions)?row.display_metadata.reactions:[];
+   const previous=existing.find(each=>each.author===author);
+   const reactions=existing.filter(each=>each.author!==author);
+   if(emoji&&previous?.emoji!==emoji) reactions.push({emoji,author,at:at()});
+   const rest={...row.display_metadata}; delete rest.reactions;
+   if(reactions.length) row.display_metadata={...rest,reactions};
+   else if(Object.keys(rest).length) row.display_metadata=rest;
+   else delete row.display_metadata;
+   return ok({row_id:Number(rowId),reactions}),true;
+  }
   // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
   // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
   // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).

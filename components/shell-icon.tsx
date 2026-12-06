@@ -127,6 +127,12 @@ const paths = {
  // design-reference-conversation/7-conversations-list.html: the Conversations list's Filter and its order (#1495).
  filter: <path d="M4 5.5h16l-6.5 7.5v5.5l-3 1.5v-7z"/>,
  sort: <><path d="M7.5 4.5v15"/><path d="M4.5 16.5l3 3 3-3"/><path d="M13.5 6.5h6.5M13.5 11.5h4.5M13.5 16.5h2.5"/></>,
+ // Reactions on a message (#1492; design-reference-conversation/6-acting-on-a-message.html, ICONS react, good, notRight
+ // and love): React in the row, and the marks of three of the six (Done is `passed`, Looking `eye`, Idea `bulb`).
+ react: <><path d="M20.5 12.5A8.5 8.5 0 1 1 11.5 3.5"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 10h.01M15 10h.01" strokeWidth="2.5"/><path d="M19 2.5v6M16 5.5h6"/></>,
+ good: <><path d="M7.5 10.5V20h-3a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1z"/><path d="M7.5 10.5L11 3.6a2.1 2.1 0 0 1 2.6 2.3L13 9.5h5.4a2 2 0 0 1 2 2.3l-1.1 6.5a2 2 0 0 1-2 1.7H7.5"/></>,
+ notRight: <g transform="matrix(1 0 0 -1 0 24)"><path d="M7.5 10.5V20h-3a1 1 0 0 1-1-1v-7.5a1 1 0 0 1 1-1z"/><path d="M7.5 10.5L11 3.6a2.1 2.1 0 0 1 2.6 2.3L13 9.5h5.4a2 2 0 0 1 2 2.3l-1.1 6.5a2 2 0 0 1-2 1.7H7.5"/></g>,
+ love: <path d="M12 19.5s-7.5-4.4-7.5-9.8A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.4c0 5.4-7.5 9.8-7.5 9.8z"/>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {
