@@ -20,7 +20,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const [open,setOpen]=useState(false);
  const [preview,setPreview]=useState<string|null>(null);
  const [menu,setMenu]=useState<string|null>(null);
- const [undo,setUndo]=useState<{entry:Queued,at:number}|null>(null);
+ const [undo,setUndo]=useState<{entry:Queued,at:number,next:boolean}|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{ if(!undo) return; const timer=setTimeout(()=>setUndo(null),undoFor); return ()=>clearTimeout(timer); },[undo]);
  // The menu closes on a press outside it, and its first choice takes the keyboard as it opens.
@@ -36,10 +36,10 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const remove=(entry:Queued)=>{
   const at=entries.indexOf(entry);
   change(now=>queueActs.remove(now,entry.id));
-  setMenu(null); setUndo({entry,at});
+  setMenu(null); setUndo({entry,at,next:queue.next===entry.id});
  };
  const undoLine=undo&&<li key="undo" className="qundo" role="status"><span className="qundo__t">{c('queueDeleted')}</span>
-  <button type="button" className="link-btn link-btn--strong" onClick={()=>{ change(now=>queueActs.restore(now,undo.entry,undo.at)); setUndo(null); }}><ShellIcon name="sendBackLtr"/>{c('queueUndo')}</button></li>;
+  <button type="button" className="link-btn link-btn--strong" onClick={()=>{ change(now=>queueActs.restore(now,undo.entry,undo.at,undo.next)); setUndo(null); }}><ShellIcon name="sendBackLtr"/>{c('queueUndo')}</button></li>;
  if(!count) return <div className="strip"><section className="queue queue--solo" aria-label={c('queuePanel')}><ul className="queue__list">{undoLine}</ul></section></div>;
  const listId='queue-list';
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{
@@ -49,6 +49,8 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
   else if(event.key==='ArrowDown'||event.key==='ArrowUp') { event.preventDefault(); items[(at+(event.key==='ArrowDown'?1:items.length-1))%items.length]?.focus(); }
  };
  const sendNext=(entry:Queued)=>{
+  // The message being edited in the box goes once it is saved, with its new words.
+  if(editing===entry.id) return;
   setMenu(null);
   // While a Turn runs it goes right after it; with none running (the queue paused after Stop) it goes now, alone.
   if(busy) change(now=>queueActs.first(now,entry.id)); else acts.sendNow(entry);
@@ -65,7 +67,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
     <button type="button" className="ibtn qrow__quick" aria-label={c('queueDeleteRow',number)} title={c('queueDelete')} onClick={()=>remove(entry)}><ShellIcon name="trash"/></button>
     <span className="qrow__more"><button type="button" className="ibtn" data-queue-more={entry.id} aria-label={c('queueMore',number)} aria-haspopup="menu" aria-expanded={menu===entry.id} onClick={()=>setMenu(menu===entry.id?null:entry.id)}><ShellIcon name="dots"/></button>
      {menu===entry.id&&<div ref={menuRef} className="menu qmenu" role="menu" aria-label={c('queueMenu',number)} onKeyDown={keys}>
-      <button type="button" role="menuitem" className="menu__item" onClick={()=>sendNext(entry)}><ShellIcon name="sendNext"/><span className="menu__t"><span>{c('queueSendNext')}</span><span className="menu__d">{c(busy?'queueSendNextAfter':'queueSendNextNow')}</span></span></button>
+      <button type="button" role="menuitem" className="menu__item" aria-disabled={editingThis||undefined} onClick={()=>sendNext(entry)}><ShellIcon name="sendNext"/><span className="menu__t"><span>{c('queueSendNext')}</span><span className="menu__d">{c(busy?'queueSendNextAfter':'queueSendNextNow')}</span></span></button>
       <div className="menu__sep" role="separator"/>
       <button type="button" role="menuitem" className="menu__item" aria-disabled={editingThis||undefined} onClick={()=>{ if(editingThis) return; setMenu(null); acts.edit(entry); }}><ShellIcon name="pencil"/><span className="menu__t"><span>{c('queueEdit')}</span></span></button>
       <button type="button" role="menuitem" className="menu__item is-danger" onClick={()=>remove(entry)}><ShellIcon name="trash"/><span className="menu__t"><span>{c('queueDelete')}</span></span></button>

@@ -68,8 +68,8 @@ function subscribe(listener:()=>void) {
 export const queueActs={
  add:(queue:Queue,text:string,id=crypto.randomUUID()):Queue=>({...queue,entries:[...queue.entries,{id,key:id,text,at:new Date().toISOString()}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
- // A message deleted and brought back by Undo takes its place again.
- restore:(queue:Queue,entry:Queued,at:number):Queue=>queue.entries.some(each=>each.id===entry.id)?queue:{...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)]},
+ // A message deleted and brought back by Undo takes its place again, and is Next again if it was.
+ restore:(queue:Queue,entry:Queued,at:number,next=false):Queue=>queue.entries.some(each=>each.id===entry.id)?queue:{...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],...(next?{next:entry.id}:{})},
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{...each,text,key:crypto.randomUUID()}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); return entry?{...queue,entries:[entry,...queue.entries.filter(each=>each!==entry)],next:id}:queue; },

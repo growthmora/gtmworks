@@ -341,6 +341,7 @@
   "queueDeleted": "Queued message deleted",
   "queueUndo": "Undo",
   "queueEditingLine": "Editing queued message",
+  "queueEditPlaceholder": "Edit the queued message",
   "queueEditCancel": "Cancel",
   "queueSave": "Save queued message",
   "queueSend": "Queue for its own Turn",

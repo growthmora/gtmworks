@@ -64,6 +64,11 @@ test('Send next while a Turn runs puts a message first, marked Next', async () =
  await menu.getByRole('menuitem', { name: /Send next/ }).click();
  expect(words()).toEqual(['three', 'one', 'two']);
  await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);
+ // Deleted and brought back, it is Next again.
+ await screen.getByRole('button', { name: 'Delete queued message 1' }).click();
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(words()).toEqual(['three', 'one', 'two']);
+ await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);
 });
 
 test('Send next with no Turn running sends that message now, alone', async () => {

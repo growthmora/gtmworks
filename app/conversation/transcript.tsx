@@ -223,7 +223,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  useEffect(()=>{ replyWait.drawn(waitMessages); },[waitMessages]); // eslint-disable-line react-hooks/exhaustive-deps
  // The queue above the box (#1500) hands its next message on only once nothing runs: no Turn works, no message sent here
  // waits its Turn, no retry waits for its reset and no lost turn holds the rest back. A retry waiting holds it (`held`).
- const busy=run.working||!!run.retry||!!run.lostRun||sent.waiting.some(message=>!message.ended);
+ // A side task followed here (/background) is no Turn of this Conversation: a message sent beside it is answered at once.
+ const busy=(run.working&&!run.view?.background)||!!run.retry||!!run.lostRun||sent.waiting.some(message=>!message.ended);
  const held=!!run.retry;
  useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
