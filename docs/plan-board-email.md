@@ -88,8 +88,8 @@ The install answers:
 | `404` | An address that is nobody's (`{"error":"noSuchAddress"}`). Any other `404` is the install not taking mail: receiving is off, or the secret is wrong. |
 | `413` | Larger than 1 MiB. |
 
-Have the service bounce a message answered with `404` and `noSuchAddress` to its sender, and try any other answer again
-later. A message answered with `202` is not bounced:
+Have the service bounce a message answered with `404` and `noSuchAddress` to its sender, take `201` and `202` as
+delivered, and try any other answer again later. A message answered with `202` is not bounced:
 a reply would tell whoever sent it that the address is one.
 
 The install reads a message's sender from its `From` line, which a sender can write as anything. The address itself is
@@ -103,12 +103,24 @@ Route the domain's mail (a catch-all rule) to an Email Worker. Give the Worker t
 `PLAN_BOARD_SECRET`, with this code:
 
 ```js
+// Cloudflare's own verdict on the sender, as its documentation says to read it: the first Authentication-Results field
+// of the message as received, never a later one and never `message.headers.get`, which joins repeated fields.
+function dmarcPassed(raw) {
+  const head = new TextDecoder('latin1').decode(raw).split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
+  const field = head.split(/\r?\n/).find(line => /^authentication-results:/i.test(line));
+  if (!field) return false;
+  const [authserv, ...results] = field.slice(field.indexOf(':') + 1).split(';').map(part => part.trim());
+  return authserv.split(/\s+/)[0].toLowerCase() === 'mx.cloudflare.net' && results.some(result => /^dmarc=pass\b/i.test(result));
+}
+
 export default {
   async email(message, env) {
+    const raw = await new Response(message.raw).arrayBuffer();
+    if (!dmarcPassed(raw)) return message.setReject('The sender could not be verified.');
     const answer = await fetch(`https://your-install.example.com/api/plan-board-email?to=${encodeURIComponent(message.to)}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${env.PLAN_BOARD_SECRET}`, 'content-type': 'message/rfc822' },
-      body: message.raw,
+      body: raw,
     });
     const said = await answer.json().catch(() => ({}));
     if (answer.status === 404 && said.error === 'noSuchAddress') message.setReject('No such address.');

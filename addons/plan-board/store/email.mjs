@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { boardFor, idOf, notFound, readBoard } from './access.mjs';
+import { boardFor, idOf, lockedBoard, notFound, readBoard } from './access.mjs';
 import { addOne, changeOne } from './cards.mjs';
 import { commentOne } from './comments.mjs';
 import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
@@ -145,10 +145,12 @@ export const emailStore=({inCompany,pool,mailing,mail})=>({
      /** @type {Asker} */
      const by={person:found.person,company,role:found.role,onSince:null};
      return takenAs(()=>inCompany(by,async db=>{
+      // The address's board is locked first, as every change of a list locks its board before the list (store/lists.mjs):
+      // no list moves off it until the card is made (#1836).
+      await lockedBoard(db,by,found.board,{cards:true});
       // Their list while it is open on the board, or else the board's first open list.
-      // Held until the card is made, so it is not moved off the board meanwhile (#1836).
-      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1
-       for update`,[found.board,found.list]);
+      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,
+       [found.board,found.list]);
       if(!list) throw new Refused(422,'noList');
       const name=cardName(message.subject,message.text);
       if(!name) throw new Refused(422,'nameNeeded');
