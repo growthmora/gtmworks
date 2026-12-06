@@ -1,0 +1,79 @@
+import { Refused } from '../refused.mjs';
+import { accessOf } from './access.mjs';
+
+// How the store reads its rows for the page (#1368, #1372, #1375, #1379, #1701): the columns of a list, a Plan card and
+// a label, a card as the page draws it, a mirror's card as its reader may see it, and a name, a date and a card's
+// place in the activity as each write takes them.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** A name as kept: trimmed, its lines joined (a Plan card's name is one line), and within its length. @param {unknown} value @param {number} longest */
+export function nameOf(value,longest) {
+ if(typeof value!=='string') throw new Refused(400,'nameMissing');
+ const name=value.replace(/\s*[\r\n]+\s*/g,' ').trim();
+ if(!name) throw new Refused(400,'nameMissing');
+ if([...name].length>longest) throw new Refused(400,'nameTooLong');
+ return name;
+}
+
+export const listColumns='l.id,l.name,l.position,l.archived_at as "archivedAt",l.colour,l.collapsed,l.pinned,l.card_limit as "cardLimit"';
+/** An instant as the API sends it, written in SQL: ISO 8601 in UTC to the millisecond, as Date#toISOString writes it. @param {string} column */
+const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+// A Plan card as the page draws it: its place, its name, its dates, the people and labels on it (#1372), its
+// description (#1373), its checklists in their order, each with its items in theirs, ticked or not, with an item's own
+// member and due date (#1374), and its attachments, newest first, its cover and the stickers on its front, in the order
+// they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
+// it (#1379).
+export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
+ c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
+ coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
+ coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
+ coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels,
+ coalesce((select json_agg(json_build_object('id',k.id,'name',k.name,'position',k.position,'items',
+  coalesce((select json_agg(json_build_object('id',i.id,'name',i.name,'position',i.position,'checked',i.checked,'member',i.person_id,'due',${isoSql('i.due_at')})
+   order by i.position,i.created_at,i.id) from plan_board.checklist_items i where i.checklist_id=k.id),'[]'::json)) order by k.position,k.created_at,k.id)
+  from plan_board.checklists k where k.card_id=c.id),'[]'::json) as checklists,
+ coalesce((select json_agg(json_build_object('id',a.id,'name',a.name,'file',a.file,'type',a.type,'size',a.size,'url',a.url,'by',a.created_by,'at',a.created_at)
+  order by a.created_at desc,a.id) from plan_board.attachments a where a.card_id=c.id),'[]') as attachments,
+ case when c.cover_attachment is null and c.cover_colour is null then null
+  else json_build_object('attachment',c.cover_attachment,'colour',c.cover_colour,'size',c.cover_size) end as cover,
+ coalesce((select json_agg(json_build_object('id',s.id,'sticker',s.sticker,'file',(select u.file from plan_board.sticker_uploads u where u.id=s.upload),
+  'x',s.x,'y',s.y,'rotate',s.rotate) order by s.placed_at,s.id) from plan_board.card_stickers s where s.card_id=c.id),'[]') as stickers`;
+export const labelColumns='id,name,colour';
+/** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
+export const iso=at=>at?at.toISOString():null;
+/** An attachment row as the API sends it. @param {any} row */
+export const attachmentOf=row=>({...row,size:row.size===null?null:Number(row.size),at:new Date(row.at).toISOString()});
+/** A card row with its dates as the API sends them. @param {any} card */
+export const cardOf=card=>({...card,start:iso(card.start),due:iso(card.due),attachments:(card.attachments??[]).map(attachmentOf)});
+/**
+ * The cards of a board as the person sees them, each mirror card with the card it shows (#1379): that card's name, its
+ * labels, its due date and where it is, read live, when the person reads that card's board; and nothing of it but that it
+ * is hidden when they do not. @param {Connection} db @param {Asker} by @param {any[]} cards
+ */
+export async function mirrored(db,by,cards) {
+ const shown=[...new Set(cards.filter(card=>card.mirrorOf).map(card=>card.mirrorOf))];
+ if(!shown.length) return cards;
+ const sources=await db.query(`select c.id,c.board_id as board,b.name as "boardName",c.name,c.number,c.due_at as due,c.complete,c.archived_at is not null as archived,
+  coalesce((select json_agg(json_build_object('name',l.name,'colour',l.colour) order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'[]') as labels
+  from plan_board.cards c join plan_board.boards b on b.id=c.board_id where c.id=any($1::uuid[])`,[shown]);
+ /** @type {Map<string,boolean>} */
+ const reads=new Map();
+ for(const board of new Set(sources.map(source=>source.board))) reads.set(board,(await accessOf(db,by,board)).reads);
+ const views=new Map(sources.map(source=>[source.id,reads.get(source.board)?{...source,due:iso(source.due),hidden:false}:{hidden:true}]));
+ return cards.map(card=>card.mirrorOf?{...card,mirror:views.get(card.mirrorOf)??{hidden:true}}:card);
+}
+/** A date a person set: an ISO 8601 instant with its offset (Z or ±hh:mm, so it names one instant wherever the Add-on runs), or null to take it off. @param {unknown} value @param {string} reason */
+export function dateOf(value,reason) {
+ if(value===null) return null;
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value)) throw new Refused(400,reason);
+ const at=new Date(value);
+ if(Number.isNaN(at.getTime())) throw new Refused(400,reason);
+ return at;
+}
+
+/** What a change to a Plan card is about, for its activity entry. @param {{board:string,list:string,id:string}} card */
+export const aboutCard=card=>({board:card.board,list:card.list,card:card.id});
+/** Two dates the same instant, or both missing. @param {Date|null} a @param {Date|null} b */
+export const sameDate=(a,b)=>(a?.getTime()??null)===(b?.getTime()??null);
+/** A card as the page draws it. @param {Connection} db @param {string} id */
+export const cardRead=async(db,id)=>cardOf((await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[id]))[0]);

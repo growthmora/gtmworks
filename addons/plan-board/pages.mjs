@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { reactions } from './comments.mjs';
+import { guest, visitor } from './contract.mjs';
+import { colours } from './labels.mjs';
+import { ownStickers } from './stickers.mjs';
+
+// The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
+// light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
+export const here=dirname(fileURLToPath(import.meta.url));
+/** The Add-on's version, from its package. */
+export const version=JSON.parse(readFileSync(join(here,'package.json'),'utf8')).version;
+
+/** @type {Record<'en'|'ar',Record<string,string>>} */
+const catalogues={en:JSON.parse(readFileSync(join(here,'messages/en.json'),'utf8')),ar:JSON.parse(readFileSync(join(here,'messages/ar.json'),'utf8'))};
+/** @param {'en'|'ar'} language */
+export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} */ ...values)=>{
+ const said=catalogues[language][name];
+ if(said===undefined) throw new Error(`Missing message: ${name}`);
+ return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+};
+const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
+
+const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
+// A Company Viewer reads the boards and makes none (spec #1365: a Viewer is at most an Observer); a visitor only reads a
+// public board. A Guest (#1371) changes the boards they are on as their role there lets them, and makes none.
+export const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visitor;
+export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==guest;
+
+/**
+ * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
+ * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
+ * @param {boolean} [canChange] @param {boolean} [board]
+ */
+function page(at,title,body,canChange=writes(at.role),board=false) {
+ const t=wordsOf(at.language);
+ const scheme=at.theme==='device'?'light dark':at.theme;
+ // The words the page's script draws the board with, in the person's language.
+ const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
+ return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
+  +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}<script type="module" src="app.js"></script></head>`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
+  +`<script type="application/json" id="words">${said}</script>`
+  +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
+  +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
+  +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
+  +`<p class="status" id="status" role="status" aria-live="polite"></p>`
+  +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
+  +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
+  +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
+}
+/**
+ * The Company's boards, the person's starred ones first and marked (#1381), the form that makes one for a Member who may
+ * write, and the closed boards, each opened to reopen or delete it.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {boolean} refused
+ * @param {import('./db.mjs').Board[]} [closed]
+ */
+export function homePage(at,boards,refused=false,closed=[]) {
+ const t=wordsOf(at.language);
+ const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}><a href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
+  +`${board.starred?`<span class="star-mark" aria-hidden="true">★</span>`:''}</a></li>`;
+ // A Company Administrator sees and removes the Company's Guests (#1371).
+ const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
+ const list=boards.length?`<ul class="boards">${boards.map(link).join('')}</ul>`
+  :`<p class="empty">${escape(t(at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
+ const make=makesBoards(at.role)?`<form class="make" method="post" action="boards"><label for="board-name">${escape(t('boardName'))}</label>`
+  +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off">`
+  +`<label for="board-visibility">${escape(t('visibility'))}</label><select id="board-visibility" name="visibility">`
+  +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>'
+  +`<button type="submit">${escape(t('makeBoard'))}</button>${refused?`<p class="error" role="alert">${escape(t('boardNameNeeded'))}</p>`:''}</form>`:'';
+ const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
+ return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${list}${closedBoards}</main>`);
+}
+const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
+/**
+ * One board: its name, the person's role on it, its visibility and its people (public/app.js draws the Share dialog),
+ * and its lists and Plan cards, which public/app.js draws from the API. Only its Members and Admins are offered changes.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Access} board
+ */
+export function boardPage(at,board,card,settings) {
+ const t=wordsOf(at.language);
+ const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
+ return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
+  +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
+  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true);
+}
+/**
+ * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
+ * they may ask its Admins to join.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {{id:string,asked?:boolean,closed?:boolean}} board
+ */
+export function privatePage(at,board) {
+ const t=wordsOf(at.language);
+ const ask=board.asked?`<p class="asked" role="status">${escape(t('askedToJoin'))}</p>`
+  // A closed board takes no request until it is reopened (#1381).
+  :board.closed?`<p class="asked" role="status">${escape(t('closedNoRequests'))}</p>`
+  :`<form method="post" action="b/${escape(board.id)}/ask"><button type="submit">${escape(t('askToJoin'))}</button></form>`;
+ return page(at,t('privateBoard'),`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('privateBoard'))}</h1>`
+  +`<p>${escape(t('privateBoardSaid'))}</p>${ask}</main>`);
+}
+/**
+ * An invite link opened by a Member of the Company: the board it leads to and the role it gives them, and a button
+ * that joins. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} token @param {{board:string,name:string,role:keyof typeof roleWords,member:boolean,closed?:boolean}} invitation
+ */
+export function invitationPage(at,token,invitation) {
+ const t=wordsOf(at.language);
+ // A closed board takes no one by its link until it is reopened (#1381).
+ const act=invitation.member?`<a class="button" href="b/${escape(invitation.board)}">${escape(t('openBoard',invitation.name))}</a>`
+  :invitation.closed?'':`<form method="post" action="join/${escape(token)}"><button type="submit">${escape(t('joinBoard'))}</button></form>`;
+ return page(at,invitation.name,`<main class="home closed"><a class="back" href="./">${escape(t('allBoards'))}</a><h1><bdi>${escape(invitation.name)}</bdi></h1>`
+  +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
+}
+
+/**
+ * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
+ * and Remove, which takes them off every board and ends their standing in the Company.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {Array<{id:string,name:string,boards:Array<{id:string,name:string,role:keyof typeof roleWords}>}>} guests
+ * @param {string} [said] what the last removal did
+ */
+export function guestsPage(at,guests,said='') {
+ const t=wordsOf(at.language);
+ const rows=guests.length?`<ul class="guests" id="guests">${guests.map(one=>`<li data-guest="${escape(one.id)}"><bdi class="who">${escape(one.name)}</bdi>`
+  +`<ul class="guest-boards" aria-label="${escape(t('guestBoardsOf',one.name))}">${one.boards.map(board=>`<li><a href="b/${escape(board.id)}"><bdi>${escape(board.name)}</bdi></a>`
+  +` <span class="note">${escape(t(roleWords[board.role]))}</span></li>`).join('')||`<li class="note">${escape(t('guestOnNoBoard'))}</li>`}</ul>`
+  +`<form method="post" action="guests/${escape(one.id)}/remove"><button type="submit" aria-label="${escape(t('removeGuestNamed',one.name))}">${escape(t('removeGuest'))}</button></form></li>`).join('')}</ul>`
+  :`<p class="empty">${escape(t('noGuests'))}</p>`;
+ return page(at,t('guests'),`<main class="home guests-page"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('guestsTitle'))}</h1>`
+  +`<p>${escape(t('guestsSaid'))}</p>${said?`<p class="said" role="status">${escape(said)}</p>`:''}${rows}</main>`);
+}
+

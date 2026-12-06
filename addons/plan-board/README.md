@@ -1,0 +1,48 @@
+# The Plan board Add-on
+
+The people's board (ADR 0045, spec #1365), a program of its own behind gtmworks's gate. Its code is a file per area of
+the board (#1701), so two tickets that change two areas never edit one file. Before you change the Add-on, find your
+area below and edit its files; a file that would pass 600 lines holds more than one area, and is split
+(`tests/plan-board-shape.test.mjs` fails it). A new area gets its own files in each of the three folders it needs, and
+a line here.
+
+## Where each area lives
+
+| Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
+| --- | --- | --- | --- |
+| The Company's boards, opening and making one, a person's own settings | `boards.mjs` | `boards.mjs` | `board.js` (the board read and written) |
+| A board drawn: its lists, their heads and each Plan card's front | | | `lists.js` |
+| Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js` |
+| A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
+| A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js` |
+| The open card's actions: copy, mirror, merge, votes, delete, export, share | `card-actions.mjs` | `card-actions.mjs` | `card-popovers.js` |
+| Labels | `labels.mjs` | `labels.mjs` | `labels.js` |
+| A card's description and its images | `description-files.mjs` | `description-files.mjs` | `description.js` |
+| Attachments and covers | `attachments.mjs` | `attachments.mjs` | `attachments.js` |
+| Stickers | `stickers.mjs` | `stickers.mjs` | `attachments.js` |
+| Checklists and their items | `checklists.mjs` | `checklists.mjs` | `checklists.js` |
+| Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
+| Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
+| Dragging a list or a card, and moving through a wide board | | | `drag.js` |
+| Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
+| Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
+| The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
+| A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
+| Erasing a Company's boards | `erase.mjs` | | |
+
+## What every area shares
+
+- **The store** (`db.mjs`, the one entry `app.mjs`, `server.mjs` and the tests import): `store/frame.mjs` is the
+  transaction that names the Company and sends each change once it has committed; `store/access.mjs` who may read and
+  change a board, and the board, list or card a write locks; `store/positions.mjs` where lists, cards, checklists and
+  items stand; `store/rows.mjs` how rows are read for the page; `store/activity.mjs` the activity every write records;
+  `store/copies.mjs` a card's parts as they are copied or moved; `store/migrations.mjs` the migrations under
+  `migrations/`.
+- **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
+  `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
+- **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
+  every area and sets each one's listeners going in order. `page/shared.js` holds the words, the API and `el`;
+  `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
+
+Its words are in `messages/en.json` and `messages/ar.json`, both catalogues for every string; its look is `public/app.css`
+and gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).
