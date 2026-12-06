@@ -39,7 +39,7 @@ tree() {
 }
 running() { local p; for p in "$@"; do [[ $(ps -o stat= -p "$p" 2> /dev/null) =~ ^[^Z] ]] && return 0; done; return 1; }
 stop_tree() { stop $(tree "$1"); }
-# Stops these processes: SIGTERM, then SIGKILL for whatever is still running after 5 s, and returns once none runs.
+# Stops these processes: SIGTERM, then SIGKILL for whatever is still running after 5 s, and returns once none runs (or 10 s after that).
 stop() {
   local pids="$*"
   [[ -n $pids ]] || return 0
@@ -47,7 +47,8 @@ stop() {
   for _ in $(seq 1 20); do running $pids || return 0; sleep 0.25; done
   # Whatever ignored SIGTERM is killed, and the machine is removed only once none of them runs.
   kill -KILL $pids 2> /dev/null
-  while running $pids; do sleep 0.1; done
+  # For at most 10 s more: a PID the system has since given to another process would otherwise hold the trap open.
+  for _ in $(seq 1 100); do running $pids || return 0; sleep 0.1; done
 }
 
 # True only once Docker has listed no machine of this run: a listing Docker refuses is not an empty one.
