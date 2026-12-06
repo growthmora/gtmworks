@@ -160,7 +160,7 @@ function draw(read, guests) {
     if (!keyAgain.value.trim() || !tokenAgain.value.trim()) return;
     const credential = { key: keyAgain.value.trim(), token: tokenAgain.value.trim() };
     keyAgain.value = ''; tokenAgain.value = '';
-    await report(read.board, [], credential);
+    await report(read.board, guests, credential);
   } }, el('p', { class: 'note', text: t('importWaiting', String(read.files.length)) }),
     el('ul', { class: 'import-notes', id: 'import-waiting-list' }, read.files.map(file => el('li', { 'data-attachment': file.id }, el('bdi', { text: file.name }),
       file.failed ? ` — ${t(`importFail${capital(file.failed)}`)}` : null))),

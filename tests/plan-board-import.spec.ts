@@ -222,11 +222,19 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('body')).not.toContainText('null');
    await expect(inner.getByRole('heading',{name:t.importMissedTitle})).toBeVisible();
    await expect(inner.getByText(t.importWhyNoCard,{exact:false})).toBeVisible();
-   // The files brought in later with the key, which the page forgets once they are in.
+   // The files brought in later with the key, which the page forgets once they are in. The report read after them is
+   // lost once: the Guest's link stays on the page, shown once, with a way to read the report again.
+   let reads=0;
+   await owner.page.route(/\/api\/imports\/[0-9a-f-]{36}$/,route=>route.request().method()==='GET'&&++reads===2?route.abort():route.fallback());
    await inner.locator('#import-key').fill(key);
    await inner.locator('#import-token').fill(token);
    await inner.getByRole('button',{name:t.importBringFiles}).click();
+   await expect(inner.getByText(t.importReportFailed)).toBeVisible();
+   await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
+   await expect(inner.locator('#import-key')).toHaveCount(0);
+   await inner.getByRole('button',{name:t.importRetry}).click();
    await expect(inner.locator('#import-counts tr[data-part="files"] td').first()).toHaveText('2');
+   await expect(inner.locator('#import-guests input')).toHaveValue(/\/join#code=[a-f0-9]{64}$/);
    await expect(inner.locator('#import-key')).toHaveCount(0);
    await owner.page.screenshot({path:test.info().outputPath(`import-report-${language}.png`),fullPage:true});
    await inner.locator('#import-open').click();
