@@ -1,0 +1,232 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
+import { prepareReferences } from '../lib/conversation-references.mjs';
+import { attachReference, detachImage, openTurn, openTurns, readToolsets, sendTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { fake, connection, PROFILE, until, read, ended, liveOf, fileOf, pixel, tooLarge, sendWith, userRows, filesOn, stagedAt, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+// The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
+// goes with a message (#1494, #1501): its files, link and images staged the Engine's own way, and the references
+// written with "@".
+
+onTheFakeEngine();
+
+test('a message\'s files and link go with its Turn: any file named by its reference, the link by its own, an image staged',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (18.8).
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY Harbour Deli sold 41 cans\n');
+ const sent=await sendWith(conversation,{text:'What sold best?',files:[pixel,sheet,fileOf('brief.pdf','application/pdf','%PDF-1.4 brief')],links:['https://tidewater.example/launch']});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).filter(each=>!each.startsWith('end')&&each!=='turn').join(''),'Harbour Deli sold 41 cans');
+ // A PDF is not inlined: the model is told where it is, for its tools (18.6).
+ assert.match(fake.settings.chat.prompts.at(-1),/brief(-\d+)?\.pdf — binary file, not inlined as text/);
+ // The row keeps the message as it was sent: the references at its head, the words, then the image the Engine took.
+ const [sheetName,briefName]=filesOn(session);
+ assert.deepEqual(userRows(session),[`@file:${stagedAt}/${sheetName}\n@file:${stagedAt}/${briefName}\n@url:https://tidewater.example/launch\n\nWhat sold best?\n${userRows(session)[0].split('\n').at(-1)}`]);
+ assert.match(userRows(session)[0].split('\n').at(-1),new RegExp(`^@image:/opt/data/profiles/${PROFILE}/images/upload_\\w+\\.png$`));
+ assert.match(sheetName,/^week1(-\d+)?\.csv$/); assert.match(briefName,/^brief(-\d+)?\.pdf$/);
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>each.kind),['file','file','image']);
+});
+
+test('images alone go with the Engine\'s own words for them, and a file alone with its reference',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendWith(conversation,{text:'',files:[pixel]});
+ await ended(conversation);
+ await sendWith(conversation,{text:'',files:[fileOf('plan.txt','text/plain','REPLY read the plan')]});
+ await ended(conversation,2);
+ assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,`@file:${stagedAt}/${filesOn(session)[0]}`]);
+});
+
+test('a file the Engine refuses sends nothing, and the images staged for that message are let go',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]});
+ assert.deepEqual(sent,{state:'refused',error:'attachFileNotTaken',status:422});
+ assert.deepEqual(liveOf(session).images,[],'the first image is no longer staged');
+ assert.equal(fake.settings.sessions.get(session).messages.length,0);
+ // The next message goes alone.
+ await sendWith(conversation,{text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+});
+
+// #1696 review: the pinned Engine cannot take back a file file.attach wrote (it has no file.detach), so a message that was
+// not sent and is sent again names the copy already written, rather than writing a second.
+test('a file written for a message that was not sent is named again when that message is sent again, not written twice',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY read it once\n');
+ assert.equal((await sendWith(conversation,{text:'the sheet',files:[sheet,tooLarge]})).state,'refused');
+ await sendWith(conversation,{text:'the sheet',files:[sheet]});
+ await ended(conversation);
+ const [written]=filesOn(session);
+ assert.equal(filesOn(session).length,1);
+ assert.deepEqual(userRows(session),[`@file:${stagedAt}/${written}\n\nthe sheet`]);
+ // Once sent, the same file in a later message is that message's own copy.
+ await sendWith(conversation,{text:'again',files:[sheet]});
+ await ended(conversation,2);
+ assert.equal(filesOn(session).length,2);
+ assert.notEqual(filesOn(session)[1],written);
+});
+
+// #1696 review: an image the Engine staged but whose answer came after the wait is let go when it comes, before the send
+// is refused, and a message sent meanwhile waits for that, so it goes without the image.
+test('an image whose answer comes too late is let go when it comes, and the next message goes without it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=16000;
+ const [sent,after]=await Promise.all([sendWith(conversation,{text:'one image',files:[pixel]}),sendWith(conversation,{text:'REPLY words alone'})]);
+ assert.deepEqual(sent,{state:'refused',error:'conversationHermesFailed',status:502});
+ assert.equal(after.state,'started');
+ await ended(conversation);
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ assert.deepEqual(liveOf(session).images,[]);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+});
+
+test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const [queued,after]=await Promise.all([sendWith(conversation,{text:'DELAY 1\nREPLY second',files:[pixel]}),sendWith(conversation,{text:'REPLY third'})]);
+ assert.equal(queued.state,'queued'); assert.equal(after.state,'queued');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ // Its row is found though the Engine wrote it with the image's line after the words (#1696 review).
+ await until(()=>openTurn(conversation)===queued.turn,'the queued image message\'s Turn to begin');
+ await until(()=>turnRows(conversation).length===2,'the queued image message\'s row');
+ const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n@image:')).id;
+ assert.equal(turnRows(conversation)[1],imageRow);
+ fake.settings.chat.release(liveOf(session).live);
+ // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
+ await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
+ assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
+});
+
+test('a file, a folder and an image referenced with "@" are read in the sandbox and staged for the Turn; a link the Engine fetches; the reply reads them',async()=>{
+ const conversation=randomUUID();
+ const work=`/opt/data/work/${PROFILE}`;
+ fake.settings.files.set(work,[{name:'plans',isFolder:true}]);
+ fake.settings.files.set(`${work}/plans`,[{name:'brief.md',size:40,mtime:1},{name:'shot.png',size:8,mtime:1}]);
+ fake.settings.fileBytes.set(`${work}/plans/brief.md`,{body:'The brief.\nREPLY The brief asks for spring.',type:'text/markdown'});
+ fake.settings.fileBytes.set(`${work}/plans/shot.png`,{body:new Uint8Array([137,80,78,71,13,10,26,10]),type:'image/png'});
+ fake.settings.chat.pages.set('https://example.com/launch','The launch page.');
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.equal(opened.state,'open');
+ const engine={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},attach:staged=>attachReference({conversation,...staged}),detach:path=>detachImage({conversation,path})};
+ const ready=await prepareReferences(engine,'@file:plans/brief.md @folder:plans @image:plans/shot.png @url:https://example.com/launch what is asked?');
+ assert.equal(ready.state,'ready');
+ const text=ready.state==='ready'?ready.text:'';
+ assert.equal(text,`@file:/opt/data/profiles/${PROFILE}/attachments/brief.md @file:/opt/data/profiles/${PROFILE}/attachments/plans-folder.txt @image:plans/shot.png @url:https://example.com/launch what is asked?`);
+ const mine=fake.settings.chat.attachedImages.filter(image=>image.live===liveOf(opened.session).live);
+ assert.deepEqual(mine.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
+ const shot=mine[0].path;
+ assert.deepEqual(ready.state==='ready'&&ready.images,[shot]);
+ await sendTurn({conversation,text});
+ await ended(conversation);
+ // The model read the file's words, the folder's list and the page, and its reply comes from the file.
+ const prompt=fake.settings.chat.prompts.at(-1);
+ assert.match(prompt,/--- Attached Context ---/);
+ assert.match(prompt,/The brief\./);
+ assert.match(prompt,/The folder plans\/ of your work folder holds:\n- brief\.md \(40 B\)\n- shot\.png \(8 B\)/);
+ assert.match(prompt,/🌐 @url:https:\/\/example\.com\/launch .*\nThe launch page\./);
+ assert.deepEqual(fake.settings.chat.fetched.slice(-1),['https://example.com/launch']);
+ // The image went with this Turn.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
+ assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
+ // The session keeps the message as it was sent, the references in it, and the line the Engine writes for the image it
+ // took (probe line 18.18).
+ assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,`${text}\n@image:${shot}`);
+ // The toolsets "@" offers are the session's own.
+ const toolsets=await readToolsets({conversation});
+ assert.equal(toolsets.state,'read');
+ assert.deepEqual(toolsets.state==='read'&&toolsets.rows.map(row=>row.name),['web','memory','image_gen','browser','tts']);
+ // An image staged for a message that did not go is let go, and the next Turn goes without it.
+ const again=await prepareReferences(engine,'@image:plans/shot.png look');
+ assert.equal(again.state,'ready');
+ for(const path of again.state==='ready'?again.images:[]) assert.equal((await detachImage({conversation,path})).state,'detached');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Nothing to see.'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ // An image whose answer comes late on an open socket is staged all the same: it is waited for and let go, so the next
+ // Turn does not take it.
+ fake.settings.chat.attachLate=300;
+ const slow=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true,wait:50});
+ assert.equal(slow.state,'unreachable');
+ const next=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Still nothing.'});
+ await until(()=>fake.settings.chat.turnImages.length===next+1,'the Turn after it to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('a rate-limited Turn that carried an image is retried with the same image staged again (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const shot=staged.state==='attached'?staged.ref:'';
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY seen'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','end failed','turn','seen','end done']);
+ // The first try and its retry each went with the image.
+ assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
+});
+
+test('a retry whose submit is refused after it staged its images again lets them go, so the next message goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ // The person's row leaves the session between the retry's read and its submit: the Engine refuses the cut.
+ fake.settings.chat.onImageAttach=()=>{ const rows=fake.settings.sessions.get(session).messages; rows.splice(rows.findIndex(row=>row.role==='user')); };
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY refused retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn),'the retry to end');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY plain'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('a message sent while the retry stages its images again lets the retry go and waits for it to let them go, so it goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY raced retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ // The person sends a new message the moment the Engine stages the retry's image again, before it answers.
+ /** @type {Promise<any>|null} */
+ let racing=null;
+ fake.settings.chat.onImageAttach=()=>{ racing=sendTurn({conversation,text:'REPLY the new one'}); };
+ await until(()=>racing,'the new message to be sent');
+ const raced=await racing;
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===raced.turn),'the new message to reply');
+ // The retry was let go, and the new message went without its image.
+ const letGo=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn);
+ assert.equal(letGo?.outcome,'stopped');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('images staged while a queued Turn begins stay the later message\'s, and its retry goes with them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const queued=await sendTurn({conversation,text:'REPLY second'});
+ assert.equal(queued.state,'queued');
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ const shot=staged.state==='attached'?staged.ref:'';
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY third'});
+ await until(()=>read(conversation).join(' ').endsWith('third end done'),'the retry to reply');
+ // The retry of the message the image was staged for stages it again.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
+});
