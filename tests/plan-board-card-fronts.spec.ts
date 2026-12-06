@@ -44,7 +44,7 @@ const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards).find(ca
 const names=(read:Read,list:string)=>read.lists.find(one=>one.id===list)?.cards.map(card=>card.name);
 const bulk=(request:APIRequestContext,board:string,body:unknown)=>call(request,'POST',`boards/${board}/cards/bulk`,body);
 
-test('through the gate, a card front reads its comments, a card with no due date is marked complete, and a name makes a separator or a link card (#1378)',async({browser})=>{
+test('through the gate, a card front reads its comments, a card with no due date is marked complete, and a name makes a separator or a link card (#1378)',async({browser,playwright})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
  const other=await signedIn(browser,'manager@example.com');
@@ -93,6 +93,17 @@ test('through the gate, a card front reads its comments, a card with no due date
   // The module that says so is served to the page, a visitor's too (contract.mjs).
   expect((await request.get(`${addon}/card-role.mjs`)).status()).toBe(200);
   expect((await request.get(`${addon}/fronts.css`)).status()).toBe(200);
+  // Someone signed out on a public board loads them too, and is told nothing of a linked board they do not read, as if
+  // it were not there (a Guest likewise, rows.mjs `linked`).
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'public'})).status).toBe(200);
+  const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
+  try {
+   for(const asset of ['card-role.mjs','fronts.css']) expect((await visitor.get(`${addon}/${asset}`)).status(),asset).toBe(200);
+   const seen=await (await visitor.get(`${addon}/api/boards/${board}`)).json() as Read;
+   expect(cardIn(seen,toHidden.id)).toBeDefined();
+   expect(cardIn(seen,toHidden.id)?.linked).toBeUndefined();
+   expect(cardIn(seen,link.id)?.linked).toBeUndefined();
+  } finally { await visitor.dispose(); }
  } finally { await Promise.all([context.close(),other.context.close()]); }
 });
 
@@ -122,7 +133,7 @@ test('through the gate, up to 20 cards of a board are moved, copied, labelled, m
   const many=Array.from({length:21},(_,index)=>`70000000-0000-4000-8000-${String(index).padStart(12,'0')}`);
   for(const [body,reason] of [[{cards:[],act:'archive'},'cardsInvalid'],[{cards:many,act:'archive'},'tooManyCards'],[{cards:[ids.A,ids.A],act:'archive'},'cardsInvalid'],
    [{cards:[ids.A,stranger],act:'archive'},'cardsInvalid'],[{cards:[ids.A],act:'delete'},'actInvalid'],[{cards:[ids.A],act:'label',label:'nope',on:true},'labelInvalid'],
-   [{cards:[ids.A],act:'move',list:doing,positions:[]},'positionInvalid']] as const) {
+   [{cards:[ids.A],act:'move',list:doing,positions:[]},'positionInvalid'],[{cards:[ids.A],act:'label',label:(await contents(request,other)).labels[0].id,on:true},'labelInvalid']] as const) {
    expect(await bulk(request,board,body),JSON.stringify(body)).toEqual({status:400,body:{error:reason}});
   }
   // A Member changes them; an Observer and a Company Viewer do not.
@@ -141,6 +152,10 @@ test('through the gate, up to 20 cards of a board are moved, copied, labelled, m
   const completed=(await bulk(request,board,{cards:[ids.A,ids.C],act:'complete',complete:true})).body.cards as Card[];
   expect(completed.map(card=>[card.complete,card.due])).toEqual([[true,null],[false,'2027-05-02T09:00:00.000Z']]);
   expect((await bulk(request,board,{cards:[ids.A],act:'complete',complete:false})).body.cards[0].complete).toBe(false);
+  // Sent again naming the due date the person saw, the repeating card has moved on and is not marked a second time.
+  const again=(await bulk(request,board,{cards:[ids.C],act:'complete',complete:true,dues:['2027-05-01T09:00:00.000Z']})).body.cards as Card[];
+  expect(again[0].due).toBe('2027-05-02T09:00:00.000Z');
+  expect(await bulk(request,board,{cards:[ids.C],act:'complete',complete:true,dues:[]})).toEqual({status:400,body:{error:'dueInvalid'}});
   // Moved together into Doing, in the order selected, between nothing; then to another board, at its end.
   await bulk(request,board,{cards:[ids.B,ids.A],act:'move',list:doing,positions:[2**47,2**47+16384]});
   let read=await contents(request,board);
@@ -217,7 +232,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const doingList=inner.locator('.list',{has:inner.locator('.list-name:text-is("Doing")')});
    await doingList.getByRole('button',{name:`+ ${t.addCard}`}).click();
    const composer=doingList.locator('.composer textarea');
-   for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
+   for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`,`https://other.example${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
    await composer.press('Escape');
 
    // The front: the label as a bar, the dates in their state, the description, comments, checklist and the face.
@@ -252,12 +267,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // Separator and link cards, as made.
    const madeCards=(await contents(request,board)).lists[1].cards;
-   const [separator,link,toBoard]=madeCards.map(card=>card.id);
+   const [separator,link,toBoard,foreign]=madeCards.map(card=>card.id);
    await expect(frontOf(inner,separator)).toHaveClass(/separator-card/);
    await expect(frontOf(inner,separator)).toHaveAttribute('aria-label',t.separatorCard);
    await expect(frontOf(inner,link).locator('.link-site')).toHaveText('example.com');
    await expect(frontOf(inner,link).locator('a')).toHaveAttribute('href','https://example.com/guide');
    await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText(`Elsewhere ${language}`);
+   // The same path on another site is a page there, not the Company's board.
+   await expect(frontOf(inner,foreign)).toHaveClass(/link-card/);
+   await expect(frontOf(inner,foreign).locator('a')).toHaveAttribute('href',`https://other.example${frame}/b/${elsewhere}`);
    await page.screenshot({path:test.info().outputPath(`plan-board-card-fronts-${language}.png`)});
 
    // The quick editor: E on the front with focus; the name changed and saved with Enter.

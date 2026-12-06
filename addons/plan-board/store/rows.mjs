@@ -1,4 +1,5 @@
 import { roleOf } from '../public/card-role.mjs';
+import { guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf } from './access.mjs';
 
@@ -76,7 +77,13 @@ export async function linked(db,by,cards) {
  const found=await db.query('select id,name from plan_board.boards where id=any($1::uuid[]) and company_id=$2',[[...new Set(boards.values())],by.company]);
  /** @type {Map<string,{board:string,name?:string,hidden:boolean}>} */
  const views=new Map();
- for(const board of found) views.set(board.id,(await accessOf(db,by,board.id)).reads?{board:board.id,name:board.name,hidden:false}:{board:board.id,hidden:true});
+ for(const board of found) {
+  // The name comes from the same read that says whether the person reads the board. Someone outside the Company (a
+  // Guest, a visitor to a public board) is told nothing of a board they do not read, as if it were not there (#1371).
+  const access=await accessOf(db,by,board.id);
+  if(access.reads) views.set(board.id,{board:board.id,name:access.name,hidden:false});
+  else if(by.role!==guest&&by.role!=='visitor') views.set(board.id,{board:board.id,hidden:true});
+ }
  return cards.map(card=>boards.has(card.id)&&views.has(boards.get(card.id))?{...card,linked:views.get(boards.get(card.id))}:card);
 }
 /** A date a person set: an ISO 8601 instant with its offset (Z or ±hh:mm, so it names one instant wherever the Add-on runs), or null to take it off. @param {unknown} value @param {string} reason */

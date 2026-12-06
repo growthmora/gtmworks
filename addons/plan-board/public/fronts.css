@@ -72,6 +72,9 @@
 .quick-actions button { justify-self: start; background: color-mix(in srgb, var(--pb-text-1) 75%, transparent); color: var(--pb-on-primary); }
 .quick-actions button:hover { background: var(--pb-text-1); }
 .quick-editor .popover { inset-block-start: 0; inset-inline-start: calc(100% + var(--pb-space-sm)); inset-inline-end: auto; max-height: calc(100vh - var(--quick-top, 0px) - var(--pb-space-md)); }
+/* Where the window has no room beyond the editor (quick-editor.js `fit`): its popovers on its near side, or over it. */
+.quick-editor[data-popovers="near"] .popover { inset-inline-start: auto; inset-inline-end: calc(100% + var(--pb-space-sm)); }
+.quick-editor[data-popovers="over"] .popover { inset-inline-start: 0; inset-inline-end: auto; width: min(320px, calc(100vw - 2 * var(--pb-space-md))); }
 @media (max-width: 640px) {
   .card-window.quick-editor { inset: var(--pb-space-md) !important; flex-direction: column; overflow-y: auto; }
   .quick-card { width: 100%; }

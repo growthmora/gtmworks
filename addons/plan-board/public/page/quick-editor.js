@@ -20,9 +20,9 @@ export function openQuick(id) {
   if (!held.opened) held.windowKept = document.activeElement;
   Object.assign(held, { opened: id, quick: true, quickDraft: null, popover: null, popoverFor: null, editing: null, search: '' });
   drawCard();
-  const name = cardWindow.querySelector('.quick-name');
-  name?.focus();
-  name?.select();
+  // The name, to type over at once; a mirror's, which is not its own to change, leaves the focus on its first act.
+  const name = cardWindow.querySelector('.quick-name:not(:disabled)');
+  if (name) { name.focus(); name.select(); } else cardWindow.querySelector('.quick-actions button:not(:disabled)')?.focus();
 }
 
 /** The quick editor of a card: its name, Save, and its acts. */
@@ -83,6 +83,31 @@ function place(box, id) {
   box.style.setProperty('--quick-top', `${top}px`);
   box.style.insetInlineStart = `${Math.max(8, rtl ? innerWidth - front.right : front.left)}px`;
   box.style.setProperty('--front-width', `${front.width}px`);
+  requestAnimationFrame(() => fit(box));
+}
+/** The most a popover of the editor takes across, with its gap (app.css `.popover`). */
+const popoverRoom = 336;
+/**
+ * The editor kept inside the window, measured once drawn: moved up, and back from the window's end, when it runs past
+ * them; its popovers beyond it where there is room for one, else on its near side, else over it (either way round in
+ * Arabic).
+ */
+function fit(box) {
+  if (!box.isConnected || matchMedia('(max-width: 640px)').matches) return;
+  const edge = 8;
+  const drawn = box.getBoundingClientRect();
+  // Up from the window's foot when its acts run past it.
+  const below = drawn.bottom - (innerHeight - edge);
+  if (below > 0) {
+    const top = Math.max(edge, drawn.top - below);
+    box.style.insetBlockStart = `${top}px`;
+    box.style.setProperty('--quick-top', `${top}px`);
+  }
+  const over = rtl ? edge - drawn.left : drawn.right - (innerWidth - edge);
+  if (over > 0) box.style.insetInlineStart = `${Math.max(edge, parseFloat(box.style.insetInlineStart) - over)}px`;
+  const now = box.getBoundingClientRect();
+  const beyond = rtl ? now.left : innerWidth - now.right, near = rtl ? innerWidth - now.right : now.left;
+  box.dataset.popovers = beyond >= popoverRoom ? 'beyond' : near >= popoverRoom ? 'near' : 'over';
 }
 
 /** The editor's keys: Tab stays in it; Escape closes its popover, else the editor. */

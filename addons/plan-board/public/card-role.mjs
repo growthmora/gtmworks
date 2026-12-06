@@ -9,10 +9,12 @@ const boardPath = /\/plan\/b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 
 /**
  * A card's kind by its name: `{role:'separator'}`, `{role:'link',url}`, `{role:'board',url,board}` (the id of the
- * board its address names), or null for a card of words. Only http and https addresses make a link.
- * @param {unknown} name @returns {{role:'separator'}|{role:'link',url:string}|{role:'board',url:string,board:string}|null}
+ * board its address names), or null for a card of words. Only http and https addresses make a link. Given the origin
+ * gtmworks is served at (the page knows it, the store does not), an address on another site is a web link whatever
+ * its path, so a front never opens one of the Company's boards in place of a page somewhere else.
+ * @param {unknown} name @param {string} [here] @returns {{role:'separator'}|{role:'link',url:string}|{role:'board',url:string,board:string}|null}
  */
-export function roleOf(name) {
+export function roleOf(name, here) {
   if (typeof name !== 'string') return null;
   const text = name.trim();
   if (separator.test(text)) return { role: 'separator' };
@@ -20,6 +22,6 @@ export function roleOf(name) {
   let url;
   try { url = new URL(text); } catch { return null; }
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) return null;
-  const board = boardPath.exec(url.pathname)?.[1];
+  const board = here === undefined || url.origin === here ? boardPath.exec(url.pathname)?.[1] : undefined;
   return board ? { role: 'board', url: url.href, board: board.toLowerCase() } : { role: 'link', url: url.href };
 }

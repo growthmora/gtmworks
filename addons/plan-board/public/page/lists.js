@@ -12,6 +12,7 @@ import { held } from './state.js';
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
 export function draw(focus) {
+  const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
@@ -25,6 +26,7 @@ export function draw(focus) {
   drawBar();
   redraw();
   if (focus) canvas.querySelector(focus)?.focus();
+  onFront?.();
   if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
 }
 
@@ -123,7 +125,7 @@ function drawList(list) {
  */
 export function drawFront(card) {
   const mirror = card.mirrorOf ? card.mirror ?? { hidden: true } : null;
-  const role = mirror ? null : roleOf(card.name);
+  const role = mirror ? null : roleOf(card.name, location.origin);
   const name = mirror ? (mirror.hidden ? t('mirrorHidden') : mirror.name) : card.name;
   const open = () => {
     if (!mirror) return openCard(card.id);
@@ -174,6 +176,17 @@ export function drawFront(card) {
     })));
   }
   return front;
+}
+/**
+ * Where the keyboard is on a card front, to put it back once the front is drawn again (#1378): on the front itself, or
+ * on its complete box, so the arrow keys, E and `;` go on working there. Returns nothing when the focus is elsewhere.
+ */
+export function frontFocus() {
+  const active = document.activeElement;
+  const front = active?.closest?.('#canvas [data-card]');
+  if (!front) return null;
+  const id = front.dataset.card, part = active.matches('.front-complete') ? ' .front-complete' : '';
+  return () => (canvas.querySelector(`[data-card="${CSS.escape(id)}"]${part}`) ?? canvas.querySelector(`[data-card="${CSS.escape(id)}"]`))?.focus();
 }
 /** The edit button on a card front, shown under the pointer or with the front's focus: the quick editor (#1378). */
 const editButton = (card, name) => el('button', { type: 'button', class: 'front-edit front-act', 'aria-label': t('quickEdit', name), title: t('quickEdit', name),

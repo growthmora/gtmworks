@@ -1,6 +1,6 @@
 import { api, boardPage, canChange, canvas, el, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
-import { coverOf, draw, drawFront, progressOf, votesSaid } from './lists.js';
+import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
@@ -114,9 +114,11 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     if (made) { saved?.(made); keepPositions(card, made); }
     if (!made || left) { if (!made) redrawFront(card); return made; }
     const badge = progressOf(card);
+    const renamed = made.name !== card.name;
     for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments']) card[field] = made[field];
-    // A link to a board comes with the board when a rename made it one (#1378); a name that links to none drops it.
-    if (made.linked) card.linked = made.linked; else if (roleOf(card.name)?.role !== 'board') delete card.linked;
+    // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
+    // one not the Company's, drops the board it linked before; any other change leaves it as it is.
+    if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;
     const answered = progressOf(card);
     if (answered.done !== badge.done || answered.total !== badge.total) draw(); else { redrawFront(card); redraw(); }
     return made;
@@ -134,9 +136,11 @@ function keepPositions(card, made) {
 export function redrawFront(card) {
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (!was || held.dragging) return;
+  const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
   was.replaceWith(front);
+  onFront?.();
 }
 export function toggleMember(card, person) {
   const on = card.members.includes(person);
@@ -386,7 +390,9 @@ export function drawPlace(card, list, mode, moving = [card.id]) {
     const chosen = into();
     if (!chosen) { placeSelect.replaceChildren(); return; }
     const here = now(), count = others(chosen).length + 1;
-    const at = target.id === held.board.id && chosen.id === here.list.id ? here.list.cards.indexOf(here.card) + (mode === 'move' ? 0 : 1) : count - 1;
+    // Where it stands now, counting only the cards it is put among (several moved together stand where the first is).
+    const before = here.list.cards.slice(0, here.list.cards.indexOf(here.card)).filter(one => mode !== 'move' || !moving.includes(one.id)).length;
+    const at = target.id === held.board.id && chosen.id === here.list.id ? before + (mode === 'move' ? 0 : 1) : count - 1;
     placeSelect.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === at,
       text: mode === 'move' && target.id === held.board.id && chosen.id === here.list.id && index === at ? t('currentPosition', String(index + 1)) : String(index + 1) })));
   };

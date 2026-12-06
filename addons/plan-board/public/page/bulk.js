@@ -34,7 +34,10 @@ function clear() {
 const chosen = () => held.selected.map(cardOf).filter(Boolean);
 /** One act on every card selected, then the board read again with them as they are now. */
 async function act(body, done) {
-  const cards = chosen().map(found => found.card.id).filter(id => !id.startsWith('pending-'));
+  const selected = chosen().map(found => found.card).filter(card => !card.id.startsWith('pending-'));
+  const cards = selected.map(card => card.id);
+  // Marked complete naming each card's due date as shown, as a card marked alone does: sent again, it marks none twice.
+  if (body.act === 'complete') body = { ...body, dues: selected.map(card => card.due ?? null) };
   // One act at a time: a second press while the first is on its way would act on the same cards again (a repeating
   // card marked complete twice moves on twice); the bar's acts are off until the answer, and a failed one may be tried again.
   if (!cards.length || held.bulkBusy) return;
@@ -71,12 +74,24 @@ export function drawBar() {
       el('button', { type: 'button', 'data-focus': 'bulk-incomplete', text: t('markIncomplete'), onclick: () => act({ act: 'complete', complete: false }, 'bulkIncomplete') }),
       el('button', { type: 'button', 'data-focus': 'bulk-archive', text: t('archiveCard'), onclick: () => act({ act: 'archive' }, 'bulkArchived') }),
       el('button', { type: 'button', class: 'bulk-clear', 'data-focus': 'bulk-clear', text: t('clearSelection'), onclick: () => { clear(); say(t('selectionCleared')); } })),
-    held.bulkPanel && drawPanel()].filter(Boolean));
+    held.bulkPanel && keptPanel()].filter(Boolean));
   bar.hidden = false;
+  if (!held.bulkPanel) kept = { key: '', panel: null };
   for (const button of bar.querySelectorAll('.bulk-acts button')) button.disabled = held.bulkBusy;
   if (keepFocus) bar.querySelector(`[data-focus="${keepFocus}"]`)?.focus();
 }
 
+/**
+ * The panel drawn again with the bar: where the cards go is kept as chosen while the board is drawn again around it
+ * (someone else's change, say), for the same panel and the same cards; the labels' panel is drawn as they are now.
+ */
+let kept = { key: '', panel: null };
+function keptPanel() {
+  const key = `${held.bulkPanel}:${held.selected.join()}`;
+  if (held.bulkPanel !== 'labels' && kept.key === key && kept.panel) return kept.panel;
+  kept = { key, panel: drawPanel() };
+  return kept.panel;
+}
 /** The bar's panel: where the cards go (Move, Copy), or the board's labels to put on them all or take off (Labels). */
 function drawPanel() {
   const shell = (title, ...body) => el('div', { class: 'bulk-panel popover', role: 'dialog', 'aria-label': title,
@@ -108,8 +123,9 @@ export function start() {
   boardPage.append(bar);
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || held.opened || !held.selected.length) return;
-    if (held.bulkPanel) return;
     event.preventDefault();
+    // An open panel closes first, wherever the focus is (a card just selected, say), and its button takes the focus.
+    if (held.bulkPanel) { const was = held.bulkPanel; held.bulkPanel = null; drawBar(); bar.querySelector(`[data-focus="bulk-${was}"]`)?.focus(); return; }
     clear();
     say(t('selectionCleared'));
   });

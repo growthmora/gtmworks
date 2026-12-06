@@ -298,10 +298,12 @@ function editComment(comment) {
 }
 async function deleteComment(comment) {
   deletingComment = null;
+  // The card whose comment it was, as it is now: another may be open by the time the answer comes.
+  const owner = cardHistory?.card;
   const gone = await write('DELETE', `comments/${comment.id}`);
   if (gone) historyTurn++;
-  if (gone && cardHistory) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
-  if (gone && cardHistory) countComments(cardHistory.card, -1);
+  if (gone && owner) countComments(owner, -1);
+  if (gone && cardHistory?.card === owner) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
   drawHistory();
   historyBox.querySelector('.comment-input, .details')?.focus();
 }

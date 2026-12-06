@@ -47,12 +47,13 @@ export const bulkStore=({inCompany})=>({
    *   another the person may change, as a card is moved alone;
    * - `{act:'copy', board?, list, positions}`: a copy of each, by its name and with all of it, there;
    * - `{act:'label', label, on}`: a label of the board put on each, or taken off;
-   * - `{act:'complete', complete}`: each marked complete or not, naming the due date it has;
+   * - `{act:'complete', complete, dues?}`: each marked complete or not, naming the due date the person saw on it
+   *   (`dues`, one a card, null for none), or the one it has;
    * - `{act:'archive'}`: each archived.
    * Archived cards are sent back or deleted together from the board's Archived items (board-menu.mjs `archivedAct`, #1381).
    * The board is locked first (a Member or Admin changes it), and every card must be of it.
    * @param {Asker} by @param {string} boardId
-   * @param {{cards?:unknown,act?:unknown,board?:unknown,list?:unknown,positions?:unknown,label?:unknown,on?:unknown,complete?:unknown}} body
+   * @param {{cards?:unknown,act?:unknown,board?:unknown,list?:unknown,positions?:unknown,label?:unknown,on?:unknown,complete?:unknown,dues?:unknown}} body
    */
   bulkCards:(by,boardId,body)=>inCompany(by,async db=>{
    // To another board, both are locked in their ids' order, as a card's own move locks them (cards.mjs), so a selection
@@ -106,14 +107,20 @@ export const bulkStore=({inCompany})=>({
     }
    } else if(act==='complete') {
     if(typeof body.complete!=='boolean') throw new Refused(400,'completeInvalid');
-    for(const card of ordered) {
+    // Each card's due date as the person saw it, as a card marked alone names it: one that has moved on since (a
+    // repeating card already marked, by a write sent again) is left as it is, not marked a second time.
+    const dues=body.dues===undefined?null:Array.isArray(body.dues)&&body.dues.length===ids.length&&body.dues.every(due=>due===null||typeof due==='string')?body.dues:undefined;
+    if(dues===undefined) throw new Refused(400,'dueInvalid');
+    for(const [index,card] of ordered.entries()) {
      if(card.mirror_of) { skipped.push(card.id); continue; }
-     keep(await changeOne(db,by,card.id,card.due_at?{complete:body.complete,due:iso(card.due_at)}:{complete:body.complete}));
+     const due=dues?dues[index]:card.due_at?iso(card.due_at):undefined;
+     keep(await changeOne(db,by,card.id,due===undefined||due===null&&!card.due_at?{complete:body.complete}:{complete:body.complete,due}));
     }
    } else {
     for(const card of ordered) keep(await changeOne(db,by,card.id,{archived:true}));
    }
-   // How many changes this write sent on the board's socket, which the page that made it counts as its own.
-   return {cards:done.map(card=>{ const rest={.../** @type {any} */(card)}; delete rest.spreadOut; return rest; }),skipped,entries:db.changes.length,...(spreadOut.length?{spreadOut}:{})};
+   // How many changes this write sent on this board's socket, which the page that made it counts as its own; those on
+   // another board a selection went to never come back to it.
+   return {cards:done.map(card=>{ const rest={.../** @type {any} */(card)}; delete rest.spreadOut; return rest; }),skipped,entries:db.changes.filter(change=>change.entry.board===board).length,...(spreadOut.length?{spreadOut}:{})};
   }),
 });
