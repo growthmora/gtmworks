@@ -144,7 +144,6 @@ test('through the gate, a list menu act that cannot be made is refused and leave
   await call(page.request,'POST',`lists/${list}/cards`,{name:'A card'});
   await call(page.request,'PATCH',`lists/${shut}`,{archived:true});
   const elsewhere=(await call(page.request,'POST','boards',{name:'Menu elsewhere'})).body.id;
-  const theirs=(await call(page.request,'POST',`boards/${elsewhere}/lists`,{name:'Theirs'})).body.id;
   const before=(await activity(page.request,board)).length;
   const none='0b0a0000-0000-4000-8000-00000000dead';
   for(const [method,path,body,reason] of [
@@ -157,7 +156,7 @@ test('through the gate, a list menu act that cannot be made is refused and leave
    ['PATCH',`lists/${list}`,{board:elsewhere,position:0},'positionInvalid'],
    ['POST',`lists/${list}/copy`,{name:'  '},'nameMissing'],['POST',`lists/${list}/copy`,{name:'x'.repeat(513)},'nameTooLong'],
    ['POST',`lists/${list}/move-cards`,{list},'listInvalid'],['POST',`lists/${list}/move-cards`,{list:shut},'listInvalid'],
-   ['POST',`lists/${list}/move-cards`,{list:theirs},'listInvalid'],['POST',`lists/${list}/move-cards`,{},'listInvalid'],
+   ['POST',`lists/${list}/move-cards`,{list:none},'listInvalid'],['POST',`lists/${list}/move-cards`,{},'listInvalid'],
    ['POST',`lists/${list}/sort`,{by:'colour'},'sortInvalid'],['POST',`lists/${list}/sort`,{by:'constructor'},'sortInvalid'],
    ['POST',`lists/${list}/archive-cards`,{which:'some'},'whichInvalid'],
   ] as const) expect(await call(page.request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:reason}});

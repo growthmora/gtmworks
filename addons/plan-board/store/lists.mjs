@@ -2,7 +2,7 @@ import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { copyChecklists, copyFiles, labelsThere, notErasing } from './copies.mjs';
+import { carryCard, copyChecklists, copyFiles, labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
 import { cardRead, listColumns, mirrored, nameOf } from './rows.mjs';
 
@@ -173,24 +173,46 @@ export const listsStore=({inCompany})=>({
   }),
 
   /**
-   * Every open Plan card of a list moved to the end of another open list of its board, in the order they were in; each
-   * card moved is an activity entry.
+   * Every open Plan card of a list moved to the end of another open list, of its board or of another board of the Company
+   * the person may change (#1808), in the order they were in; each card moved is an activity entry, on both boards when it
+   * crosses. A Drawer's cards go out this way, and a Drawer takes cards this way as a card added to it (lockedBoard).
    * @param {Asker} by @param {string} listId @param {{list?:unknown,board?:unknown}} body
    */
   moveAllCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const asked=typeof body.list==='string'&&uuid.test(body.list)?body.list.toLowerCase():null;
+   const [from]=await db.query('select board_id as board from plan_board.lists where id=$1 and company_id=$2',[idOf(listId),by.company]);
+   if(!from) throw notFound();
+   const [there]=asked?await db.query('select board_id as board from plan_board.lists where id=$1 and company_id=$2',[asked,by.company]):[];
+   /** @type {string|null} the board the cards go to, when it is another */
+   const to=there&&there.board!==from.board?there.board:null;
+   // Both boards locked, always in the same order, as a list's move locks them; a board the person does not read holds no
+   // list they may name.
+   const lockTo=async()=>{
+    if(!to) return;
+    try { await lockedBoard(db,by,to,{cards:true}); }
+    catch(error) { throw error instanceof Refused&&error.status===404?new Refused(400,'listInvalid'):error; }
+   };
+   if(to&&to<from.board) await lockTo();
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
+   if(to&&to>from.board) await lockTo();
    if(list.archivedAt) throw notFound();
-   if(typeof body.list!=='string'||!uuid.test(body.list)) throw new Refused(400,'listInvalid');
-   const [target]=await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null and id<>$3',[body.list.toLowerCase(),list.board,list.id]);
+   if(!asked) throw new Refused(400,'listInvalid');
+   const [target]=await db.query('select id,board_id as board from plan_board.lists where id=$1 and company_id=$2 and archived_at is null and id<>$3',[asked,by.company,list.id]);
    if(!target) throw new Refused(400,'listInvalid');
+   // Moved to a board not locked here since it was read: the page reads again.
+   if(target.board!==(to??list.board)) throw new Refused(409,'changed');
+   if(to) await notErasing(db,list.board,to);
    const [{last}]=await db.query('select max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[target.id]);
    const cards=await db.query('select id,position from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id]);
    /** @type {Array<{id:string,position:number}>} */
    const moved=[];
    for(const [index,card] of cards.entries()) {
     const position=last===null?origin+index*step:last+(index+1)*step;
-    await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target.id,position]);
-    await recordActivity(db,by,{board:list.board,list:target.id,card:card.id,kind:'card.moved',before:{list:list.id,position:card.position},after:{list:target.id,position}});
+    if(to) await carryCard(db,by,{id:card.id,board:list.board,list:list.id,position:card.position},{board:to,list:target.id,position});
+    else {
+     await db.query('update plan_board.cards set list_id=$2,position=$3 where id=$1',[card.id,target.id,position]);
+     await recordActivity(db,by,{board:list.board,list:target.id,card:card.id,kind:'card.moved',before:{list:list.id,position:card.position},after:{list:target.id,position}});
+    }
     moved.push({id:card.id,position});
    }
    return {list:target.id,cards:moved};
@@ -203,7 +225,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
   sortCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
    if(!order) throw new Refused(400,'sortInvalid');
@@ -222,7 +244,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{which?:unknown,board?:unknown}} body
    */
   archiveCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    if(body.which!=='all'&&body.which!=='complete') throw new Refused(400,'whichInvalid');
    const cards=await db.query(`update plan_board.cards set archived_at=now() where list_id=$1 and archived_at is null${body.which==='complete'?' and complete':''} returning id`,[list.id]);

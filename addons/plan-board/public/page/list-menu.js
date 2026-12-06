@@ -21,6 +21,17 @@ export function drawMenu(list) {
     const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'check', text, onclick });
     const swatch = colour => el('button', { type: 'button', role: 'menuitemradio', class: 'swatch', 'data-colour': colour ?? 'none', 'aria-checked': list.colour === colour ? 'true' : 'false',
       'aria-label': colour ? colourWord(colour) : t('noColour'), title: colour ? colourWord(colour) : t('noColour'), onclick: () => { held.menu = null; setList(list, 'colour', colour); } });
+    // A Drawer keeps its one list as it is (#1394): only its cards are added, moved out, sorted and archived (#1808).
+    if (held.board.drawer) {
+      return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
+        el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
+        item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
+        item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
+        item(t('sortBy'), () => openPanel(list, 'sort')),
+        el('hr', { role: 'separator' }),
+        item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
+        item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
+    }
     return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
       el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
       item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
@@ -51,12 +62,7 @@ export function drawMenu(list) {
     body.append(el('label', { for: 'copy-name', text: t('listName') }), name, el('button', { type: 'button', class: 'primary', text: t('copyListButton'), onclick: go }));
     queueMicrotask(() => name.select());
   } else if (held.panel === 'move') body.append(...drawMovePanel(list));
-  else if (held.panel === 'moveCards') {
-    const others = held.board.lists.filter(one => one !== list);
-    body.append(others.length
-      ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', dir: 'auto', text: one.name, onclick: () => { held.menu = null; moveAllCards(list, one); } })))
-      : el('p', { class: 'empty', text: t('noOtherList') }));
-  } else if (held.panel === 'sort') {
+  else if (held.panel === 'moveCards') body.append(...drawMoveCardsPanel(list)); else if (held.panel === 'sort') {
     body.append(el('div', { role: 'group', class: 'choices', 'aria-label': title },
       [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', text: t(word), onclick: () => { held.menu = null; sortCards(list, by); } }))));
   } else if (held.panel === 'limit') {
@@ -139,6 +145,40 @@ function drawMovePanel(list) {
   return [el('label', { for: 'move-board', text: t('boardLabel') }), boardSelect, el('label', { for: 'move-position', text: t('positionLabel') }), positionSelect, move];
 }
 
+/**
+ * The list every card goes to: another of this board's, or one of another board of the Company the person may change
+ * (#1808). A Drawer has no other list of its own, so it starts on the first of those boards.
+ */
+function drawMoveCardsPanel(list) {
+  const boardSelect = el('select', { id: 'move-cards-board' });
+  if (!held.board.drawer) boardSelect.append(el('option', { value: held.board.id, text: t('currentBoard', held.board.name) }));
+  const choices = el('div', {});
+  const fill = (chosen, lists) => {
+    const others = lists.filter(one => one.id !== list.id && !one.archivedAt);
+    choices.replaceChildren(others.length
+      ? el('div', { role: 'group', class: 'choices', 'aria-label': t('moveAllCardsTo') }, others.map(one => el('button', { type: 'button', dir: 'auto', text: one.name,
+        onclick: () => { held.menu = null; moveAllCards(list, one, chosen === held.board.id); } })))
+      : el('p', { class: 'empty', text: t('noOtherList') }));
+  };
+  // Another board's lists, read when it is chosen; until they are, there is nothing to press.
+  const choose = async () => {
+    const chosen = boardSelect.value;
+    choices.replaceChildren();
+    if (!chosen) return;
+    if (chosen === held.board.id) return fill(chosen, held.board.lists);
+    try { const read = await api('GET', `boards/${chosen}`); if (boardSelect.value === chosen) fill(chosen, read.lists); }
+    catch { if (boardSelect.value === chosen) say(t('loadFailed')); }
+  };
+  boardSelect.addEventListener('change', choose);
+  // The boards the person may change lists and cards on (a Member or Admin of it); one they only read would refuse (#1642).
+  api('GET', 'boards').then(boards => {
+    for (const one of boards) if (one.id !== held.board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
+    if (held.board.drawer) choose();
+  }, () => {});
+  fill(held.board.id, held.board.lists);
+  return [el('label', { for: 'move-cards-board', text: t('boardLabel') }), boardSelect, choices];
+}
+
 /** A list moved on its board to a place among the lists of its group (pinned or not), saved between its new neighbours. */
 export function placeListAt(list, index, focus = `[data-list="${list.id}"] .list-menu-button`) {
   if (held.board.lists.filter(one => one.pinned === list.pinned).indexOf(list) === index) return draw(focus);
@@ -174,16 +214,20 @@ function copyList(list, name) {
     draw();
   });
 }
-/** Every card of a list to the end of another list of the board, in the order they were in. */
-function moveAllCards(list, target) {
+/**
+ * Every card of a list to the end of another list, in the order they were in: one of this board's, shown there at once,
+ * or one of another board's (#1808), where the cards leave this page.
+ */
+function moveAllCards(list, target, onThisBoard) {
   const cards = list.cards.splice(0);
-  for (const card of cards) card.list = target.id;
-  target.cards.push(...cards);
-  draw(`[data-list="${target.id}"] .list-menu-button`);
-  warnPast(target);
+  if (onThisBoard) {
+    for (const card of cards) card.list = target.id;
+    target.cards.push(...cards);
+    draw(`[data-list="${target.id}"] .list-menu-button`);
+    warnPast(target);
+  } else draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/move-cards`, () => ({ list: target.id, board: boardId })).then(made => {
-    if (!made) return;
-    inSavedOrder(target, made.cards);
+    if (made && onThisBoard) inSavedOrder(target, made.cards);
   });
 }
 /**
