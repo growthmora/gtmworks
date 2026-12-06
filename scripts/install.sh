@@ -921,17 +921,17 @@ engine_stop() {
 # up to GTMWORKS_STOP_WAIT seconds (60 by default) before it counts as still running (#1804).
 engines_stopped() {
   seconds=${GTMWORKS_STOP_WAIT:-60}
-  until engines_not_running; do
-    seconds=$((seconds-1))
+  until engines_all_stopped; do
     [ "$seconds" -gt 0 ] || {
       echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
       return 1
     }
     sleep 1
+    seconds=$((seconds-1))
   done
 }
 # Zero once every Engine and sandbox reads stopped; otherwise the ones that do not are left in $running.
-engines_not_running() {
+engines_all_stopped() {
   running=
   for name in $(engine_names); do
     for container in "$(engine_project "$name")" "$(sandbox_container "$name")"; do

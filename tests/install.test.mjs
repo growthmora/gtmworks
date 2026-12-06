@@ -1865,7 +1865,8 @@ case "$*" in
  *'inspect -f {{.State.Running}}'*) [ -z "\${INSPECT_FAILS:-}" ] || exit 1
   # STILL_KILLING reads true that many times, then false: a container Docker is still killing when its stop returns.
   if [ -n "\${STILL_KILLING:-}" ]; then
-   reads=$(cat "$COMMANDS.reads" 2> /dev/null || echo 0); echo $((reads+1)) > "$COMMANDS.reads"
+   container=$(printf '%s' "$*" | sed 's/.* //'); reads=$(cat "$COMMANDS.$container" 2> /dev/null || echo 0)
+   echo $((reads+1)) > "$COMMANDS.$container"
    [ "$reads" -lt "$STILL_KILLING" ] && echo true || echo false
   else echo true; fi;;
  *'stop gtmworks-engine-'*) [ -z "\${STILL_KILLING:-}" ] || exit 1;;
@@ -1893,6 +1894,7 @@ esac
  const result=backup({});
  assert.notEqual(result.status,0,result.stdout);
  assert.match(result.stderr,/This Engine or work sandbox did not stop: gtmworks-engine-first\. Nothing was archived, and what was stopped starts again\./);
+ assert.ok(readFileSync(commands,'utf8').match(/inspect -f \{\{\.State\.Running\}\} gtmworks-engine-first$/gm)?.length>=3,'it was read again through the wait before it was named');
  assert.doesNotMatch(readFileSync(commands,'utf8'),/tar -czf/,'the volume was never read');
  assert.deepEqual(readdirSync(join(directory,'backups')),[]);
  // What was stopped starts again: the exit handler brings the stack and the Engine back.
