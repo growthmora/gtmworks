@@ -23,7 +23,7 @@ export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
-type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true};
+type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true,refused?:true};
 // A Turn a provider's rate limit ended, retried at the limit's reset (#1493): the retry's name, when it is sent on this
 // page's own clock (the server says how long it waits, so the two clocks need not agree), and the reset it waits for.
 // Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
@@ -33,7 +33,7 @@ const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line)
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
 export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
-export type MovedSteer={id:string,text:string,state:'next'|'dropped'};
+export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
@@ -60,7 +60,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const steersRef=useRef<readonly ShownSteer[]>([]);
  // The steers this page sent (#1847), and those let go that it neither sent nor drew yet: Stop can let a steer go before
  // the page's own request has its name, so its words are given back once that name comes.
- const sentSteers=useRef(new Set<string>()); const unheldDrops=useRef(new Map<string,string>());
+ const sentSteers=useRef(new Set<string>()); const unheldDrops=useRef(new Map<string,string>()); const steersAsked=useRef(0);
  const setSteers=useCallback((next:readonly ShownSteer[]|((now:readonly ShownSteer[])=>readonly ShownSteer[]))=>{ steersRef.current=typeof next==='function'?next(steersRef.current):next; setSteersState(steersRef.current); },[]);
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
@@ -152,7 +152,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
         if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
         // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
         // too (#1837), and a page that never drew it has nothing to give back.
-        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
+        else { const held=steersRef.current.some(each=>each.id===id)||sentSteers.current.has(id); if(state==='dropped'&&!held&&steersAsked.current>0) unheldDrops.current.set(id,text); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
        }
        else {
         readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
@@ -187,10 +187,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
+     // A steer's Turn the Engine refused after it was carried on never began (#1847): the message drawn for it goes, and
+     // no failure is shown; the words are in the box of the page that sent it, as the refusal is that steer's answer.
+     if(bare&&told?.refused) steerMovedRef.current({id:bare,text:'',state:'refused'});
      letGoRef.current(bare);
      for(const each of dropped) letGoRef.current(each);
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
-     if(end==='ended'||end==='gone') setUnfinished(told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+     if(end==='ended'||end==='gone') setUnfinished(told?.refused?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
     };
     // The transcript read, asked again a few times in the background when it may answer later.
     const catchUp=async()=>{
@@ -233,7 +236,17 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
  useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
- // A steer this page sent, named by the server's answer: its words, when it was let go before that answer came.
- const steerSent=useCallback((id:string)=>{ sentSteers.current.add(id); const text=unheldDrops.current.get(id); unheldDrops.current.delete(id); return text??null; },[]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry,steers,steerSent};
+ // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
+ // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
+ // no answer is awaited, so a page that sent nothing keeps nothing.
+ const steerAsking=useCallback(()=>{ steersAsked.current+=1; },[]);
+ const steerSent=useCallback((id:string|null)=>{
+  steersAsked.current=Math.max(0,steersAsked.current-1);
+  if(id) sentSteers.current.add(id);
+  const text=id?unheldDrops.current.get(id)??null:null;
+  if(id) unheldDrops.current.delete(id);
+  if(!steersAsked.current) unheldDrops.current.clear();
+  return text;
+ },[]);
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry,steers,steerAsking,steerSent};
 }

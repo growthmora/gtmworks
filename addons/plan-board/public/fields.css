@@ -33,3 +33,6 @@
 .badge.field-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--pb-fw-medium); }
 .badge.field-badge .field-name { color: var(--pb-text-2); }
 .badge.field-badge.coloured { background-color: var(--label); color: var(--ink); }
+
+/* A feature's part of the open card (card.js `showFeatures`) while the board has the feature off. */
+.card-window [data-feature][hidden] { display: none; }

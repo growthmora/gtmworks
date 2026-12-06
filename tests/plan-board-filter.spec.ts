@@ -1,0 +1,309 @@
+import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { signIn } from './sign-in';
+
+// #1390 (spec #1365 stories 75 and 76): the board's filter and the search. The filter narrows a board's cards by a
+// keyword, members (none, me, each), complete or not, due dates, labels (none, each) and activity, with Any or Exact
+// match, a banner saying how many are shown and Clear filters; it is kept in the board's address, so it holds through a
+// reload and as a card opens and closes. The search finds cards and boards across the boards a person reads, with every
+// operator, Arabic however its marks were written, and the operators' help. First at the Add-on's HTTP interface through
+// gtmworks's gate, then as a person sees it, in English and in Arabic.
+const people={owner:'20000000-0000-0000-0000-000000000001',manager:'20000000-0000-0000-0000-000000000002',reviewer:'20000000-0000-0000-0000-000000000003',multi:'20000000-0000-0000-0000-000000000005'};
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const catalogues=cataloguesOf('addons/plan-board/messages');
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string,path=frame) {
+ const context=await browser.newContext({viewport:{width:1400,height:900}});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page,request:page.request};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+type Found={search:{terms:unknown[],sort:string,unknown:string[]},cards:Array<{id:string,name:string,archived:boolean,board:{id:string,name:string},list:{id:string,name:string},labels:Array<{name:string,colour:string}>}>,boards:Array<{id:string,name:string,starred:boolean,closed:boolean,updated:string}>};
+const search=async(request:APIRequestContext,q:string)=>(await call(request,'GET',`search?q=${encodeURIComponent(q)}`)).body as Found;
+const cardsFound=async(request:APIRequestContext,q:string)=>(await search(request,q)).cards.map(card=>card.name).sort();
+const inHours=(hours:number)=>new Date(Date.now()+hours*3600000).toISOString();
+const due=(at:string)=>({dates:{start:null,due:at,repeat:null,reminder:null,zone:'Africa/Cairo'}});
+
+test('through the gate, the search finds cards and boards with every operator, Arabic included, and only what the person may see (#1390)',async({browser})=>{
+ const owner=await signedIn(browser,'omar@example.com');
+ const member=await signedIn(browser,'reviewer@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=(await call(member.request,'POST','boards',{name:'Ramadan campaign'})).body.id as string;
+  const doing=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const review=(await call(member.request,'POST',`boards/${board}/lists`,{name:'In review'})).body.id as string;
+  const card=async(list:string,name:string)=>(await call(member.request,'POST',`lists/${list}/cards`,{name})).body.id as string;
+  const reel=await card(doing,'Reel script');
+  expect((await call(member.request,'PATCH',`cards/${reel}`,{description:'Hook in the first second'})).status).toBe(200);
+  expect((await call(member.request,'PATCH',`cards/${reel}`,due(inHours(3)))).status).toBe(200);
+  expect((await call(member.request,'POST',`cards/${reel}/members`,{person:people.reviewer})).status).toBe(200);
+  const video=(await call(member.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+  expect((await call(member.request,'POST',`cards/${reel}/labels`,{label:video})).status).toBe(200);
+  expect((await call(member.request,'POST',`cards/${reel}/comments`,{body:'Looks good to me'})).status).toBe(201);
+  const checklist=(await call(member.request,'POST',`cards/${reel}/checklists`,{name:'Before posting'})).body.made.id as string;
+  expect((await call(member.request,'POST',`checklists/${checklist}/items`,{name:'Caption draft'})).status).toBe(201);
+  expect((await call(member.request,'POST',`cards/${reel}/attachments`,{url:'https://example.com/brief'})).status).toBe(201);
+  expect((await call(member.request,'PUT',`cards/${reel}/cover`,{colour:'teal'})).status).toBe(200);
+  expect((await call(member.request,'POST',`cards/${reel}/stickers`,{sticker:'star',x:40,y:50,rotate:0})).status).toBe(201);
+  // An Arabic name written with its marks, overdue, with the manager on it.
+  const arabic=await card(review,'خطةُ إعلانِ الأسبوع');
+  expect((await call(member.request,'PATCH',`cards/${arabic}`,due(inHours(-5)))).status).toBe(200);
+  expect((await call(member.request,'POST',`cards/${arabic}/members`,{person:people.manager})).status).toBe(200);
+  const done=await card(review,'Done teaser');
+  const doneDue=inHours(-30);
+  expect((await call(member.request,'PATCH',`cards/${done}`,due(doneDue))).status).toBe(200);
+  // A card with a due date is marked complete naming the due date it was seen with.
+  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true,due:doneDue})).status).toBe(200);
+  const archived=await card(doing,'Archived reel');
+  expect((await call(member.request,'PATCH',`cards/${archived}`,{archived:true})).status).toBe(200);
+  // A private board of the Administrator's, and a closed board: neither is found by the Member.
+  const hidden=(await call(owner.request,'POST','boards',{name:'Hidden campaign',visibility:'private'})).body.id as string;
+  const secret=(await call(owner.request,'POST',`boards/${hidden}/lists`,{name:'Secret'})).body.id as string;
+  expect((await call(owner.request,'POST',`lists/${secret}/cards`,{name:'Reel hidden'})).status).toBe(201);
+  const closing=(await call(member.request,'POST','boards',{name:'Closed campaign'})).body.id as string;
+  const closingList=(await call(member.request,'POST',`boards/${closing}/lists`,{name:'Old'})).body.id as string;
+  await card(closingList,'Reel on a closed board');
+  expect((await call(member.request,'PATCH',`boards/${closing}`,{closed:true})).status).toBe(200);
+
+  // Words: in a card's name, description, checklist items and comments; folded, so case and Arabic marks do not count.
+  expect(await cardsFound(member.request,'reel')).toEqual(['Reel script']);
+  expect(await cardsFound(member.request,'HOOK')).toEqual(['Reel script']);
+  expect(await cardsFound(member.request,'caption')).toEqual(['Reel script']);
+  expect(await cardsFound(member.request,'"looks good"')).toEqual(['Reel script']);
+  expect(await cardsFound(member.request,'اعلان')).toEqual(['خطةُ إعلانِ الأسبوع']);
+  expect(await cardsFound(member.request,'خطة الأسبوع')).toEqual(['خطةُ إعلانِ الأسبوع']);
+  // Only what the person reads: the Administrator finds the private board's card, the Member and a Viewer do not.
+  expect(await cardsFound(owner.request,'reel')).toEqual(['Reel hidden','Reel script']);
+  expect(await cardsFound(viewer.request,'reel')).toEqual(['Reel script']);
+  // Every operator, and `-` before one.
+  for(const [q,names] of [
+   ['@me',['Reel script']],['@مدير',['خطةُ إعلانِ الأسبوع']],['-@me',['Done teaser','خطةُ إعلانِ الأسبوع']],
+   ['#video',['Reel script']],['#sky',['Reel script']],['#sky_bold',['Reel script']],['-#video',['Done teaser','خطةُ إعلانِ الأسبوع']],
+   ['board:ramadan',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],['list:review',['Done teaser','خطةُ إعلانِ الأسبوع']],
+   ['name:hook',[]],['description:hook',['Reel script']],['checklist:caption',['Reel script']],['comment:looks',['Reel script']],
+   ['has:attachments',['Reel script']],['has:description',['Reel script']],['has:cover',['Reel script']],['has:members',['Reel script','خطةُ إعلانِ الأسبوع']],
+   ['has:stickers',['Reel script']],['has:checklists',['Reel script']],['has:comments',['Reel script']],
+   ['due:day',['Reel script']],['due:week',['Reel script']],['due:overdue',['خطةُ إعلانِ الأسبوع']],['due:complete',['Done teaser']],
+   ['due:incomplete',['Reel script','خطةُ إعلانِ الأسبوع']],['due:1',['Reel script']],
+   ['created:day',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],['edited:week board:ramadan',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],
+   ['is:complete board:ramadan',['Done teaser']],['is:incomplete board:ramadan',['Reel script','خطةُ إعلانِ الأسبوع']],['-has:members board:ramadan',['Done teaser']],
+   ['is:archived',['Archived reel']],['is:archived reel',['Archived reel']],['is:open reel',['Reel script']],
+  ] as Array<[string,string[]]>) expect(await cardsFound(member.request,q),q).toEqual([...names].sort());
+  // Sorted: by due date, the undated last.
+  expect((await search(member.request,'board:ramadan sort:due')).cards.map(one=>one.name)).toEqual(['Done teaser','خطةُ إعلانِ الأسبوع','Reel script']);
+  const found=await search(member.request,'reel');
+  expect(found.cards[0]).toMatchObject({id:reel,board:{id:board,name:'Ramadan campaign'},list:{id:doing,name:'Doing'},labels:[{name:'Video',colour:'sky_bold'}],archived:false});
+  // Boards by their name, the starred ones with is:starred; a closed or private board is not found.
+  expect((await search(member.request,'campaign')).boards.map(one=>one.name)).toEqual(['Ramadan campaign']);
+  expect((await search(owner.request,'campaign')).boards.map(one=>one.name)).toEqual(['Hidden campaign','Ramadan campaign']);
+  expect((await search(member.request,'campaign is:starred')).boards).toEqual([]);
+  expect((await call(member.request,'PUT',`boards/${board}/star`,{starred:true})).status).toBe(200);
+  expect((await search(member.request,'campaign is:starred')).boards).toMatchObject([{id:board,name:'Ramadan campaign',starred:true,closed:false}]);
+  expect(Date.parse((await search(member.request,'campaign')).boards[0].updated)).toBeGreaterThan(Date.now()-3600000);
+  expect((await search(member.request,'@me campaign')).boards).toEqual([]);
+  // The search page's own filters, as the reading records them: closed boards and archived cards, starred boards only,
+  // one board, the last updated, descriptions left out, the sort; with any of them, cards only.
+  const filtered=async(q:string,filters:string)=>(await call(member.request,'GET',`search?q=${encodeURIComponent(q)}&${filters}`)).body as Found;
+  const names=(found:Found)=>found.cards.map(one=>one.name).sort();
+  expect(names(await filtered('reel','closed=1'))).toEqual(['Archived reel','Reel on a closed board','Reel script']);
+  expect(names(await filtered('reel','starred=1'))).toEqual(['Reel script']);
+  expect(names(await filtered('reel',`board=${closing}&closed=1`))).toEqual(['Reel on a closed board']);
+  expect(names(await filtered('hook','descriptions=0'))).toEqual([]);
+  expect(names(await filtered('hook','descriptions=1'))).toEqual(['Reel script']);
+  expect(names(await filtered('board:ramadan','updated=day'))).toEqual(['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']);
+  expect((await filtered('board:ramadan','sort=due')).cards.map(one=>one.name)).toEqual(['Done teaser','خطةُ إعلانِ الأسبوع','Reel script']);
+  expect((await filtered('campaign','updated=week')).boards).toEqual([]);
+  for(const filters of ['updated=decade','board=ramadan','closed=yes','sort=name']) expect(await call(member.request,'GET',`search?q=reel&${filters}`),filters).toEqual({status:400,body:{error:'filterInvalid'}});
+  // What is not understood is said back, and finds nothing of itself; a search too long is refused.
+  expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);
+  expect(await call(member.request,'GET',`search?q=${'a'.repeat(501)}`)).toEqual({status:400,body:{error:'searchTooLong'}});
+  expect(await search(member.request,'')).toEqual({search:{terms:[],sort:'edited',unknown:[]},cards:[],boards:[]});
+  expect(laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)).toEqual([{n:4}]);
+ } finally { await Promise.all([owner,member,viewer].map(one=>one.context.close())); }
+});
+
+test('someone with no person at the gate has no search, and a Member has theirs (#1390)',async({browser})=>{
+ const member=await signedIn(browser,'reviewer@example.com');
+ try {
+  const outside=await browser.newContext();
+  for(const path of ['search?q=reel','api/search?q=reel']) expect((await outside.request.get(`${addon}/${path}`,{maxRedirects:0})).status(),path).not.toBe(200);
+  await outside.close();
+  expect((await member.request.get(`${addon}/search?q=reel`)).status()).toBe(200);
+ } finally { await member.context.close(); }
+});
+
+const inside=(page:Page)=>page.frameLocator('iframe');
+/** The frame's address's `filter`, as the address bar holds it. */
+const filterInAddress=(page:Page)=>new URL(page.url()).searchParams.get('filter');
+for(const language of ['en','ar'] as const) {
+ const t=catalogues[language];
+ const [email,person]=language==='en'?['manager@example.com',people.manager]:['multi@example.com',people.multi];
+ test(`a Member filters a board and searches their boards, in ${language==='en'?'English':'Arabic'} (#1390)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${person}'`);
+  const {context,page,request}=await signedIn(browser,email);
+  try {
+   const board=(await call(request,'POST','boards',{name:`Filter ${language}`})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:`Doing ${language}`})).body.id as string;
+   const other=(await call(request,'POST',`boards/${board}/lists`,{name:`Done ${language}`})).body.id as string;
+   const make=async(at:string,name:string)=>(await call(request,'POST',`lists/${at}/cards`,{name})).body.id as string;
+   const mine=await make(list,`Mine late ${language}`);
+   await call(request,'PATCH',`cards/${mine}`,due(inHours(-5)));
+   await call(request,'POST',`cards/${mine}/members`,{person});
+   const labelled=await make(list,`Labelled ${language}`);
+   const label=(await call(request,'POST',`boards/${board}/labels`,{name:`Urgent ${language}`,colour:'red'})).body.id as string;
+   await call(request,'POST',`cards/${labelled}/labels`,{label});
+   const video=(await call(request,'POST',`boards/${board}/labels`,{name:`Video ${language}`,colour:'sky'})).body.id as string;
+   await call(request,'POST',`cards/${labelled}/labels`,{label:video});
+   await call(request,'POST',`cards/${mine}/labels`,{label});
+   const complete=await make(other,`Finished ${language}`);
+   await call(request,'PATCH',`cards/${complete}`,{complete:true});
+   const plain=await make(other,`إعلانُ ${language}`);
+
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   const fronts=inner.locator('#canvas .card');
+   const names=fronts.locator('.card-title-text');
+   await expect(fronts).toHaveCount(4);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   // The Filter button opens the filter, its keyword box with the focus.
+   const button=inner.locator('#filter-button');
+   await expect(button).toHaveText(t.boardFilter);
+   await button.click();
+   const panel=inner.getByRole('dialog',{name:t.filterTitle});
+   await expect(panel).toBeVisible();
+   await expect(panel.getByRole('searchbox',{name:t.filterKeyword})).toBeFocused();
+   await expect(panel.locator('legend')).toHaveText([t.members,t.filterStatus,t.filterDue,t.labels,t.filterActive]);
+   const match=panel.getByLabel(t.filterMatch);
+   await expect(match).toHaveValue('any');
+   await expect(inner.locator('#filter-match-said')).toHaveText(t.filterAnyMatchSaid);
+   await expect(panel.locator('fieldset').nth(2).locator('label')).toHaveText([t.datesNone,t.overdue,t.dueNextDay,t.filterDueWeek,t.dueNextMonth]);
+   await expect(panel.locator('fieldset').nth(4).locator('label')).toHaveText([t.activeWeek,t.filterActiveTwoWeeks,t.filterActiveFourWeeks,t.filterStale]);
+   // A keyword, folded: the Arabic name is found without its marks.
+   await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('اعلان');
+   await expect(names).toHaveText([`إعلانُ ${language}`]);
+   const banner=inner.locator('#filter-banner');
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
+   await expect.poll(()=>filterInAddress(page)).toBe(`keyword:${encodeURIComponent('اعلان')}`);
+   await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('');
+   // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
+   await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
+   await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'2'),fill(t.filterListMatches,'0')]);
+   await panel.getByRole('checkbox',{name:`Video ${language}`}).check();
+   await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
+   await expect(button).toHaveAccessibleName(fill(t.boardFilterOn,'2'));
+   await match.selectOption('exact');
+   await expect(inner.locator('#filter-match-said')).toHaveText(t.filterExactMatchSaid);
+   await expect(names).toHaveText([`Labelled ${language}`]);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatch,'1'),fill(t.filterListMatches,'0')]);
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
+   await match.selectOption('any');
+   await panel.getByRole('checkbox',{name:t.filterAssignedToMe,exact:true}).check();
+   await expect(names).toHaveText([`Mine late ${language}`]);
+   await panel.getByRole('checkbox',{name:`Video ${language}`}).uncheck();
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
+   // Nothing matches: the banner says so.
+   await expect(fronts).toHaveCount(0);
+   await expect(inner.locator('#filter-nothing')).toHaveText(`${t.filterNothing} ${t.filterNothingSaid} ${t.filterTryAnother}`);
+   // Clear all, in the panel, clears every part.
+   await panel.locator('#filter-clear-all').click();
+   await expect(fronts).toHaveCount(4);
+   await expect(banner).toBeHidden();
+   // Complete or not, due dates, no labels and no members.
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
+   await expect(names).toHaveText([`Finished ${language}`]);
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).uncheck();
+   await panel.getByRole('checkbox',{name:t.overdue,exact:true}).check();
+   await expect(names).toHaveText([`Mine late ${language}`]);
+   await panel.getByRole('checkbox',{name:t.overdue,exact:true}).uncheck();
+   await panel.getByRole('checkbox',{name:t.filterNoMembers,exact:true}).check();
+   await panel.getByRole('checkbox',{name:t.filterNoLabels,exact:true}).check();
+   await match.selectOption('exact');
+   await expect(names).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
+   await page.screenshot({path:test.info().outputPath(`filter-${language}.png`)});
+   // Kept in the address: it holds through a reload, and as a card opens and closes.
+   await expect.poll(()=>filterInAddress(page)).toBe('member:none,label:none,match:exact');
+   await page.reload();
+   await expect(names).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
+   await fronts.first().click();
+   await expect(inner.locator('.card-window')).toBeVisible();
+   await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${complete}`);
+   expect(filterInAddress(page)).toBe('member:none,label:none,match:exact');
+   await inner.locator('.card-window').press('Escape');
+   await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/b/${board}`);
+   expect(filterInAddress(page)).toBe('member:none,label:none,match:exact');
+   await expect(fronts).toHaveCount(2);
+   // Clear filters shows every card again, and the address holds no filter.
+   await inner.locator('#filter-clear').click();
+   await expect(fronts).toHaveCount(4);
+   await expect(banner).toBeHidden();
+   await expect(inner.locator('#status')).toHaveText(t.filterCleared);
+   await expect.poll(()=>filterInAddress(page)).toBe(null);
+
+   // Search: the box at the top offers what it finds as the person types, and Enter opens the search page.
+   const box=inner.getByRole('searchbox',{name:t.search}).first();
+   await box.fill(`mine ${language}`);
+   const offered=inner.locator('#search-suggestions');
+   await expect(offered.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
+   await expect(offered.getByRole('link',{name:t.searchAll})).toBeVisible();
+   await box.press('Enter');
+   await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
+   await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/search`);
+   const results=inner.locator('#search-cards');
+   await expect(results.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
+   await expect(results.locator('.search-where')).toHaveText(fill(t.searchWhere,`⁨Doing ${language}⁩`,`⁨Filter ${language}⁩`));
+   await expect(inner.locator('#search-said')).toHaveText(fill(t.searchFound,'1','0'));
+   // An operator from the help, and an Arabic word written without its marks.
+   const help=inner.locator('#search-help');
+   await help.locator('summary').click();
+   await expect(help.locator('dt code')).toHaveText(['@membername','#labelname','board:id','list:name','has:attachments','has:checklists','due:day','created:day','edited:day','description:',
+    'is:open','is:complete','is:incomplete','is:archived','is:starred','sort:created','-has:members','"…"']);
+   const field=inner.locator('#search-page-q');
+   await field.fill('');
+   await help.getByRole('button',{name:fill(t.searchOpUse,'list:name')}).click();
+   await expect(field).toHaveValue('list:');
+   await field.pressSequentially(`done اعلان ${language}`);
+   await field.press('Enter');
+   await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`إعلانُ ${language}`]);
+   // Archived cards are shown with the page's filter for closed boards and archived cards; it is kept in the address.
+   await call(request,'PATCH',`cards/${plain}`,{archived:true});
+   await page.reload();
+   await expect(inner.locator('#search-nothing')).toBeVisible();
+   await expect(inner.locator('#search-said')).toHaveText(fill(t.searchFound,'0','0'));
+   const closedToo=inner.locator('#search-closed');
+   await expect(closedToo).toHaveAccessibleName(t.searchClosed);
+   await closedToo.check();
+   await expect(inner.locator('#search-cards .search-archived')).toHaveText([t.searchArchivedBadge]);
+   await expect.poll(()=>new URL(page.url()).searchParams.get('closed')).toBe('1');
+   await expect(inner.locator('#search-page-q')).toHaveValue(`list:done اعلان ${language}`);
+   // Starred boards only: this board is not starred, so nothing; Clear all filters brings the card back without them.
+   await inner.locator('#search-starred').check();
+   await expect(inner.locator('#search-nothing')).toBeVisible();
+   await inner.locator('#search-clear').click();
+   await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`list:done اعلان ${language}`]]);
+   await closedToo.check();
+   await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`إعلانُ ${language}`]);
+   await page.screenshot({path:test.info().outputPath(`search-${language}.png`)});
+   // Its link opens the card on its board.
+   await inner.locator('#search-cards .search-card-name').click();
+   await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${plain}`);
+  } finally {
+   query(`update public.people set language='en' where id='${person}'`);
+   await context.close();
+  }
+ });
+}
