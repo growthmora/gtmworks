@@ -125,6 +125,26 @@ test('dragged from its dock, the place it left is a dashed target: dropped away 
  await expect(area(page)).toHaveAttribute('data-box','docked');
 });
 
+test('floating at the Conversation\'s foot, the box grown by a longer message stays inside it',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
+ const grip=page.getByRole('button',{name:'Move the box'});
+ await expect(grip).toBeFocused();
+ // Down to the foot: held 8 pixels clear of it.
+ const foot=async()=>{ const chat=(await page.locator('.chat').boundingBox())!, at=(await composer(page).boundingBox())!; return Math.round(chat.y+chat.height-(at.y+at.height)); };
+ for(let step=0;step<16;step++) await grip.press('Shift+ArrowDown');
+ await expect.poll(foot).toBe(8);
+ const before=(await composer(page).boundingBox())!.height;
+ await box(page).fill('one\ntwo\nthree\nfour\nfive\nsix');
+ await expect.poll(async()=>(await composer(page).boundingBox())!.height).toBeGreaterThan(before);
+ await expect.poll(foot).toBeGreaterThanOrEqual(8);
+});
+
 test('at phone width the box stays docked with no grip, a kept place waiting for a wider window',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

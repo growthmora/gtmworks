@@ -69,9 +69,10 @@ export function FloatingBox({person,className,children}:{person:string,className
  useLayoutEffect(draw);
  const drawNow=useRef(draw);
  useLayoutEffect(()=>{ drawNow.current=draw; });
+ // The Conversation made smaller, or the box made taller (a longer message, an attachment), draws it again inside.
  useEffect(()=>{
-  const chat=chatOf(); if(!floating||!chat) return;
-  const watch=new ResizeObserver(()=>drawNow.current()); watch.observe(chat);
+  const chat=chatOf(), box=boxOf(); if(!floating||!chat) return;
+  const watch=new ResizeObserver(()=>drawNow.current()); watch.observe(chat); if(box) watch.observe(box);
   return ()=>watch.disconnect();
  },[floating]);
  const focusLater=(grip:{current:HTMLButtonElement|null})=>requestAnimationFrame(()=>grip.current?.focus());
