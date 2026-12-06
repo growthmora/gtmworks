@@ -78,9 +78,10 @@ function controlOf(card, field, live) {
       return el('input', { type: 'datetime-local', ...label, value: typedOf(value), onchange: event => setValue(card, field, instantOf(event.target.value)) });
     case 'number':
       return typedBox(card, field, value, { type: 'number', step: 'any', ...label, dir: 'ltr' }, input => {
-        if (input.value.trim() === '') return setValue(card, field, null);
+        // A half-typed number (`1e`) reads as empty to the page, with the box's badInput: it is refused, not a clear.
+        if (input.value.trim() === '' && !input.validity.badInput) return setValue(card, field, null);
         const number = Number(input.value);
-        if (!Number.isFinite(number) || Math.abs(number) >= 1e15) { say(t('fieldNumberInvalid')); input.value = value ?? ''; return; }
+        if (input.validity.badInput || !Number.isFinite(number) || Math.abs(number) >= 1e15) { say(t('fieldNumberInvalid')); input.value = value ?? ''; return; }
         setValue(card, field, String(number));
       });
     default: {

@@ -91,7 +91,18 @@ export const datesOf = card => card ? [card.start, card.due, card.repeat, card.r
 const forms = new Set(['move', 'copy', 'fromTemplate', 'mirror', 'checklist', 'item-due']);
 export const redraw = () => {
   if (held.popover === 'dates' ? held.datesShown !== datesOf(cardOf(held.opened)?.card) : !forms.has(held.popover) && !held.editing) drawCard();
+  else dropFeaturesOff();
 };
+/**
+ * A feature turned off while the open card is not drawn again (#1386): the form or editor open in it keeps the person's
+ * choices, and what the feature offered leaves the card at once.
+ */
+function dropFeaturesOff() {
+  const box = cardWindow.querySelector('.card-window');
+  if (!box) return;
+  if (!held.board.features?.voting) box.querySelectorAll('[aria-labelledby="card-votes"], [data-focus="vote"]').forEach(part => part.remove());
+  if (!held.board.features?.customFields) box.querySelector('.card-custom-fields')?.remove();
+}
 /**
  * @param path the path after the card's (from '' or '/'), or another path of the API, or a function giving it when the
  * write's turn comes

@@ -344,6 +344,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await section.getByLabel('Approved').check();
    await section.getByLabel('Budget').fill('1500');
    await section.getByLabel('Budget').press('Tab');
+   // A half-typed number is refused and the saved one put back: never read as a clear.
+   await section.getByLabel('Budget').click();
+   await section.getByLabel('Budget').press('ControlOrMeta+a');
+   await section.getByLabel('Budget').pressSequentially('1e');
+   await section.getByLabel('Budget').press('Tab');
+   await expect(section.getByLabel('Budget')).toHaveValue('1500');
    await section.getByLabel('Hook line').fill('Three tips in   thirty seconds');
    await section.getByLabel('Hook line').press('Enter');
    // Its front shows the fields shown on fronts, at once on the Admin's page too.
@@ -365,6 +371,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(history.filter({hasText:fill(t.historyFieldChecked,'Approved')})).toHaveCount(1);
    await expect(history.filter({hasText:fill(t.historyFieldSet,'Hook line','Three tips in thirty seconds')})).toHaveCount(1);
    await expect(history.filter({hasText:fill(t.historyFieldSet,'Budget',new Intl.NumberFormat(language==='ar'?'ar-EG':'en').format(1500))})).toHaveCount(1);
+   await expect(history.filter({hasText:fill(t.historyFieldCleared,'Budget')})).toHaveCount(0);
 
    // The board's Activity panel says them too, with the card's name.
    await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
@@ -378,6 +385,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(shown.filter({hasText:fill(t.didFieldRenamed,'مراجع','','','Hook','Hook line')})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCustomFields)})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didFeatureOff,'مراجع','','',t.featureVoting)})).toHaveCount(1);
+   // A feature turned off while a form is open in the card: the form stays, and what the feature offered goes at once.
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on:true})).status).toBe(200);
+   await expect(open.locator('[data-focus="vote"]')).toHaveCount(1);
+   await open.locator('[data-focus="list"]').click();
+   await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
+   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on:false})).status).toBe(200);
+   await expect(open.locator('[data-focus="vote"], [aria-labelledby="card-votes"]')).toHaveCount(0);
+   await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
+   await open.locator('[data-focus="list"]').click();
 
    // A field deleted, after its confirmation: gone from the card open in the Member's browser.
    await inner.locator('#board-menu-back').click();
