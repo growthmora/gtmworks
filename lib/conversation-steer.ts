@@ -1,8 +1,8 @@
 import 'server-only';
 import type { supabase } from './supabase';
-import { agentEngine, openTurn } from './engine/handle.mjs';
+import { agentEngine, answerTurn, askedTurn, chooseTurn, openTurn, turnEvents } from './engine/handle.mjs';
 import { answerOf, claimAnswer, confirmAnswer, forgetAnswer } from './run-answers.mjs';
-import { drawnChoices } from './conversation-live.mjs';
+import { drawnChoices, liveAskingOf } from './conversation-live.mjs';
 import type { PermissionChoice } from './engine.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -112,7 +112,7 @@ const earlier=({run,question}:{run:string,question:string})=>{ const kept=answer
 // A choice on the request the Run waits on, one the Engine offered and the person's Role may send. A request the Engine
 // no longer waits on answers the choice another tab made, or, with none, not allowed: the Engine refuses an action
 // nobody allowed. One of a Run the row no longer holds is closed.
-export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean};
+export type PermitOutcome={state:'decided',choice:PermissionChoice,at:string,first:boolean}|{state:'closed',first:false};
 export async function permitEngineRun(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
  const {data:may}=await db.rpc('permission_choices',{c:steer.company});
  if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
@@ -164,4 +164,87 @@ async function holdAgent(db:Database,steer:Steer):Promise<{until:string}|Refused
  const {data,error}=await db.rpc('begin_permission_delivery',{c:steer.company,conversation:steer.conversation});
  if(error) return error.code==='42501'?{error:'conversationNotAllowed',status:403}:{error:'permissionFailed',status:503};
  return typeof data==='string'?{until:data}:{error:'permissionRevokeBusy',status:409};
+}
+
+// The Engine's question and Permission request of a Turn on its socket (#1484): read from the socket holder of this
+// process, which keeps what the Turn waits on (lib/engine/turns.mjs), never from the browser. The checks are a Run's: the
+// person may write in the Company, the Conversation is theirs (the row is read with their session), and the Turn named
+// is the one the Conversation has open; a pick names a choice by its place among those the card draws, and a choice is
+// one the request offered and the person's Role may send (permission_choices: "Always allow" for an Administrator or a
+// Manager). The holder delivers one answer per request; a second tab's is refused as taken.
+type Given={pick:number}|{picks:number[]}|{text:string}|{skip:true};
+async function ownTurn(db:Database,{company,conversation,run}:Steer):Promise<true|Refused> {
+ const {data:writer}=await db.rpc('conversation_can_write',{c:company});
+ if(!writer) return {error:'conversationNotAllowed',status:403};
+ const {data:found}=await db.from('conversations').select('id').eq('id',conversation).eq('company_id',company).maybeSingle();
+ if(!found) return {error:'conversationNotFound',status:404};
+ return openTurn(conversation)===run?true:{error:'conversationNotRunning',status:409};
+}
+// Whether the Conversation's open Turn on the socket is the one named: a name that is not is a Run's, answered on its own route.
+export const turnNamed=(conversation:string,run:string)=>openTurn(conversation)===run;
+
+// An answer to the question the Turn waits on: for a question of one part, a pick, several picks or the person's words;
+// for one of several parts (`parts`), one of those or a skip for each part, in its order, at least one answered.
+export async function answerConversationTurn(db:Database,steer:Steer&{question:string,answer:Given|{parts:Given[]}}):Promise<{state:'answered',answer:string|string[]|(string|string[]|null)[]}|Refused> {
+ const own=await ownTurn(db,steer);
+ if(own!==true) return own.error==='conversationNotRunning'?{error:'questionClosed',status:409}:own;
+ const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.question});
+ const card=asked?liveAskingOf(steer.run,asked,[]):null;
+ if(!asked||asked.kind!=='question'||card?.kind!=='question') return {error:'questionClosed',status:409};
+ const parts=card.parts??[{text:card.text,choices:card.choices,multiple:card.multiple}];
+ const given='parts' in steer.answer?steer.answer.parts:[steer.answer];
+ if(given.length!==parts.length) return {error:'conversationFailed',status:400};
+ const answers=given.map((each,at):string|string[]|null|undefined=>{
+  const part=parts[at];
+  if('skip' in each) return parts.length>1?null:undefined;
+  if('text' in each) return part.multiple?[each.text]:each.text;
+  if('pick' in each) return part.choices[each.pick];
+  if(!part.multiple||new Set(each.picks).size!==each.picks.length) return undefined;
+  const picked=each.picks.map(index=>part.choices[index]);
+  return picked.some(pick=>pick===undefined)?undefined:picked as string[];
+ });
+ if(answers.some(answer=>answer===undefined)||answers.every(answer=>answer===null)) return {error:'conversationFailed',status:400};
+ const delivered=await answerTurn({conversation:steer.conversation,turn:steer.run,request:steer.question,answers:answers as (string|string[]|null)[]});
+ if(delivered==='answered') return {state:'answered',answer:parts.length>1?answers as (string|string[]|null)[]:answers[0] as string|string[]};
+ return delivered==='taken'?{error:'questionTaken',status:409}:delivered==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'questionClosed',status:409};
+}
+
+// A choice on the Permission request the Turn waits on. "For the rest of this Conversation" is the Engine's own `session`
+// choice: its session is the Conversation's, so the same rule is not asked again in it, and is in another. "Always allow"
+// is kept by the Engine on the Agent's own profile, under the Agent's hold as a Run's is, and who allowed it is the
+// person's record, named by the rule keys the request carried (tools/approval.py _persist_choice saves those). A request
+// the Engine no longer waits on answers the choice it settled with, or not allowed.
+export async function permitConversationTurn(db:Database,steer:Steer&{permission:string,choice:PermissionChoice}):Promise<PermitOutcome|Refused> {
+ const {data:may}=await db.rpc('permission_choices',{c:steer.company});
+ if(!((may as PermissionChoice[]|null)??[]).includes(steer.choice)) return {error:'conversationNotAllowed',status:403};
+ const own=await ownTurn(db,steer);
+ if(own!==true) return own.error==='conversationNotRunning'?{error:'permissionClosed',status:409}:own;
+ const at=new Date().toISOString();
+ const lapsed=():PermitOutcome=>{
+  const settled=turnEvents(steer.conversation,0).findLast(event=>event.kind==='settled'&&event.settled.id===steer.permission);
+  // A request closed by a stop or a failure has no known outcome: closed, not refused. Past the Engine's limit it is not
+  // allowed, as today.
+  if(settled?.kind==='settled'&&'closed' in settled.settled) return {state:'closed',first:false};
+  const choice=settled?.kind==='settled'&&'choice' in settled.settled?settled.settled.choice:'deny';
+  return {state:'decided',choice,at,first:false};
+ };
+ const asked=askedTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission});
+ if(!asked) return lapsed();
+ if(asked.kind!=='permission'||!asked.choices.includes(steer.choice)) return {error:'conversationFailed',status:400};
+ const held=steer.choice==='always'?await holdAgent(db,steer):null;
+ if(held&&'error' in held) return held;
+ let mayStillLand=false;
+ try {
+  const delivered=await chooseTurn({conversation:steer.conversation,turn:steer.run,request:steer.permission,choice:steer.choice});
+  if(delivered==='answered') {
+   const allows=asked.keys.filter(key=>!key.includes('\u0000')&&key.toWellFormed()===key);
+   if(steer.choice==='always'&&allows.length) await db.rpc('record_permission_allowed',{c:steer.company,conversation:steer.conversation,entries:allows}).then(()=>{},()=>{});
+   return {state:'decided',choice:steer.choice,at,first:true};
+  }
+  if(delivered==='taken') return {error:'permissionFailed',status:409};
+  mayStillLand=delivered==='unreachable';
+  return mayStillLand?{error:'conversationEngineNotReached',status:502}:lapsed();
+ } finally {
+  if(held&&!mayStillLand) await db.rpc('end_permission_delivery',{c:steer.company,conversation:steer.conversation,held:held.until}).then(()=>{},()=>{});
+ }
 }

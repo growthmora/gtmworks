@@ -10,7 +10,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
-import { answerEngineRun, discardLostTurn, permitEngineRun, stopConversationTurn, stopEngineRun } from '@/lib/conversation-steer';
+import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
@@ -25,7 +25,7 @@ const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404
 const refuse=(error:string,status:number)=>reply({error},status);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
-const permissionChoices:readonly unknown[]=['once','always','deny'] satisfies PermissionChoice[];
+const permissionChoices:readonly unknown[]=['once','session','always','deny'] satisfies PermissionChoice[];
 // A Run the browser follows on a Conversation whose messages are the Engine's (#878), and an id the Engine gave what it
 // waits on: lib/conversation-steer.ts checks both against the row and the Run's own record.
 const runId=(value:unknown):value is string=>typeof value==='string'&&/^[\w.:-]{1,200}$/.test(value);
@@ -95,13 +95,25 @@ async function discard(db:Database,body:Record<string,unknown>) {
 // An answer to the question the Agent's Run waits on (#138, #878): it names the Run and the question the Engine gave it,
 // and is a pick (the choice's index, never its text), several picks on a question where several may be picked (#648), or
 // the person's typed words, which go to the Run's own route. Only the Conversation's person answers.
+// On a Turn on the Engine's socket (#1484) a question may have several parts (`parts`): each a pick, several picks, words or
+// a skip, in the question's order.
 async function answer(db:Database,body:Record<string,unknown>) {
  const isChoiceIndex=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<4;
- const picks=Array.isArray(body.choice)&&body.choice.length>=1&&body.choice.length<=4&&body.choice.every(isChoiceIndex)?body.choice as number[]:null;
+ const picksOf=(value:unknown)=>Array.isArray(value)&&value.length>=1&&value.length<=4&&value.every(isChoiceIndex)?value as number[]:null;
+ const givenOf=(part:Record<string,unknown>)=>{ const picks=picksOf(part.choice); return typeof part.text==='string'?(part.text.trim()&&part.text.length<=20000?{text:part.text}:null):isChoiceIndex(part.choice)?{pick:part.choice}:picks?{picks}:null; };
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.question)) return refuse('conversationFailed',400);
- const given=typeof body.text==='string'?(body.text.trim()&&body.text.length<=20000?{text:body.text}:null):isChoiceIndex(body.choice)?{pick:body.choice}:picks?{picks}:null;
+ const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question};
+ const onSocket=await turnsOnSocket(db,steer.company)&&turnNamed(steer.conversation,steer.run);
+ if(onSocket&&Array.isArray(body.parts)) {
+  if(body.parts.length<2||body.parts.length>5) return refuse('conversationFailed',400);
+  const parts=body.parts.map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).skip===true?{skip:true as const}:givenOf(part as Record<string,unknown>):null);
+  if(parts.some(part=>!part)) return refuse('conversationFailed',400);
+  return steered(await answerConversationTurn(db,{...steer,answer:{parts:parts as NonNullable<(typeof parts)[number]>[]}}));
+ }
+ const given=givenOf(body);
  if(!given) return refuse('conversationFailed',400);
- return steered(await answerEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,question:body.question,answer:given}));
+ if(onSocket) return steered(await answerConversationTurn(db,{...steer,answer:given}));
+ return steered(await answerEngineRun(db,{...steer,answer:given}));
 }
 
 // A choice on the request the Agent's Run waits on (#163, #878): one of three fixed words, never text, naming the Run and
@@ -109,6 +121,10 @@ async function answer(db:Database,body:Record<string,unknown>) {
 // it is refused (permission_choices) before the Engine is asked. Nothing of the request is logged.
 async function permit(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.permission)||!permissionChoices.includes(body.choice)) return refuse('conversationFailed',400);
+ // A Turn on the Engine's socket (#1484) is answered through the socket holder; its request may offer "For the rest of
+ // this Conversation" (`session`), which a Run's never does.
+ if(await turnsOnSocket(db,body.company as string)&&turnNamed(body.conversation,body.run)) return steered(await permitConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
+ if(body.choice==='session') return refuse('conversationFailed',400);
  return steered(await permitEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
 }
 

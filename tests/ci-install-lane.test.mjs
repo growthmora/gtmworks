@@ -37,10 +37,11 @@ exit 0
 
 // The proof the lane runs, standing in for scripts/ci-install-check.sh: it says which Docker it was given, then passes,
 // fails, or waits to be stopped in an area of its own subshell, as the real proof runs its areas; the area ignores
-// SIGTERM, as a command can.
+// SIGTERM, as a command can. The area becomes one long sleep (exec keeps SIGTERM ignored): a loop of short sleeps could
+// take a Ctrl-C that lands as it forks the next sleep for one its child handled, and run on, holding the run open (#1760).
 const proof = `#!/usr/bin/env bash
 printf %s "\${DOCKER_HOST:-}" > "$FAKE_DOCKER_STATE/proof-docker-host"; echo $$ > "$FAKE_DOCKER_STATE/proof-pid"
-case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; touch "$FAKE_DOCKER_STATE/proving"; while :; do sleep 1; done);; esac
+case $LANE_PROOF in pass) exit 0;; fail) exit 1;; wait) (trap '' TERM; echo $BASHPID > "$FAKE_DOCKER_STATE/area-pid"; touch "$FAKE_DOCKER_STATE/proving"; exec sleep 100000);; esac
 `;
 
 let root, repo, bin;
@@ -88,8 +89,13 @@ function lane(t, { proof: mode = 'pass', env = {}, leftover = false, setup = () 
   child.stderr.on('data', chunk => { stderr += chunk; });
   // `ended` is the lane's own end, which a test times. A process the lane left behind may still hold its stderr open
   // then, so what the lane wrote is read whole from `written`, once every pipe has closed (#1662).
-  const ended = new Promise(done => child.on('exit', (code, signal) => done({ code, signal })));
-  const written = new Promise(done => child.on('close', () => done(stderr)));
+  // Each is awaited for at most two minutes: a run that does not end fails its own test with what it wrote, rather than
+  // holding the whole node step to its limit (#1760).
+  const bounded = (promise, what) => Promise.race([promise, sleep(120000, undefined, { ref: false }).then(() => {
+    throw new Error(`the lane did not ${what} within 120 s: ${stderr}`);
+  })]);
+  const ended = bounded(new Promise(done => child.on('exit', (code, signal) => done({ code, signal }))), 'end');
+  const written = bounded(new Promise(done => child.on('close', () => done(stderr))), 'close its output');
   t.after(() => { try { process.kill(-child.pid, 'SIGKILL'); } catch {} });
   const reached = async marker => {
     for (let i = 0; i < 200 && !existsSync(join(state, marker)); i++) await sleep(50);

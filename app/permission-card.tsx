@@ -21,8 +21,9 @@ export type PermissionOutcome={state:'decided',choice:PermissionChoice,at:string
 export type DecidePermission=(card:number,choice:PermissionChoice)=>Promise<PermissionOutcome|{error:string}>;
 // design-reference: justCls. The decided card settles only on the page where it was decided, within this long.
 const settling=900;
-const labels:Record<PermissionChoice,string>={deny:'permissionDeny',always:'permissionAlways',once:'permissionOnce'};
-const outcomes:Record<PermissionChoice,string>={once:'permissionAllowedOnce',always:'permissionAlwaysAllowed',deny:'permissionNotAllowed'};
+// `session` (#1484): "For the rest of this conversation", offered on a Turn on the Engine's socket.
+const labels:Record<PermissionChoice,string>={deny:'permissionDeny',always:'permissionAlways',session:'permissionSession',once:'permissionOnce'};
+const outcomes:Record<PermissionChoice,string>={once:'permissionAllowedOnce',session:'permissionAllowedSession',always:'permissionAlwaysAllowed',deny:'permissionNotAllowed'};
 const plainTile={key:'',mark:'·'};
 
 export function PermissionCard({card,fresh,offered,decide}:{card:PermissionRequest,fresh:boolean,offered:PermissionChoice[],decide?:DecidePermission}) {

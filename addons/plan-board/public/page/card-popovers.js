@@ -1,4 +1,4 @@
-import { api, between, boardPage, el, say, t } from './shared.js';
+import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, cardWindow, chip, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, labelText, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, toggleLabel, toggleMember, zone } from './card.js';
@@ -196,23 +196,11 @@ function drawCardShare(card, shell) {
   const number = card.number ?? shared.read?.number;
   const copy = (value, done) => navigator.clipboard?.writeText(value).then(() => say(t(done)), () => {});
   const linkInput = el('input', { type: 'text', readonly: true, value: link, dir: 'ltr', 'aria-label': t('cardLink'), 'data-focus': 'share-link', onfocus: event => event.target.select() });
-  const qr = el('div', { class: 'qr', role: 'img', 'aria-label': t('qrCode') });
-  import(new URL('qr.mjs', document.baseURI).href).then(({ qrModules, qrPath }) => {
-    const modules = qrModules(link), size = modules.length + 8, ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('aria-hidden', 'true');
-    const ground = document.createElementNS(ns, 'rect');
-    ground.setAttribute('width', String(size)); ground.setAttribute('height', String(size)); ground.setAttribute('class', 'qr-ground');
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', qrPath(modules)); path.setAttribute('class', 'qr-dark');
-    svg.append(ground, path);
-    qr.replaceChildren(svg);
-  }, () => {});
+  const qr = qrCode(link);
   const email = shared.read?.email;
   return shell(t('shareCard'),
     el('div', { class: 'row' },
-      el('button', { type: 'button', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); window.print(); } }),
+      el('button', { type: 'button', 'data-focus': 'print', text: t('printCard'), onclick: () => { held.popover = null; drawCard(); document.body.classList.remove('printing-board'); window.print(); } }),
       el('a', { class: 'button secondary', href: `api/cards/${card.id}`, download: `card-${number ?? card.id}.json`, 'data-focus': 'export', text: t('exportJson') })),
     el('label', { class: 'field' }, t('cardLink'), linkInput),
     el('button', { type: 'button', 'data-focus': 'copy-link', text: t('copyLink'), onclick: () => copy(link, 'linkCopied') }),

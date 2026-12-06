@@ -525,7 +525,7 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
 .archived .link { border: 0; background: none; padding: 0; text-align: start; text-decoration: underline; }
 @media print {
  body { padding: 0; background: none; }
- body > :not(main), .board > :not(.card-backdrop) { display: none !important; }
+ body:not(.printing-board) > :not(main), body:not(.printing-board) .board > :not(.card-backdrop) { display: none !important; }
  .card-backdrop { position: static; padding: 0; background: none; overflow: visible; }
  .card-window { width: 100%; box-shadow: none; }
  /* What the card says stays, its list and its members drawn as text; what changes it goes. */

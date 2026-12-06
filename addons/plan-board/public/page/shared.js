@@ -57,3 +57,24 @@ export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 // ---------- one board ----------
 export const boardPage = document.getElementById('board');
 export const canvas = document.getElementById('canvas');
+
+/**
+ * A QR code of a link, drawn by the Add-on's own module (qr.mjs): a card's (#1379) or a board's (#1382). Dark on light in
+ * either theme, so every camera reads it.
+ */
+export function qrCode(link, label = 'qrCode') {
+  const qr = el('div', { class: 'qr', role: 'img', 'aria-label': t(label) });
+  import(new URL('qr.mjs', document.baseURI).href).then(({ qrModules, qrPath }) => {
+    const modules = qrModules(link), size = modules.length + 8, ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('aria-hidden', 'true');
+    const ground = document.createElementNS(ns, 'rect');
+    ground.setAttribute('width', String(size)); ground.setAttribute('height', String(size)); ground.setAttribute('class', 'qr-ground');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', qrPath(modules)); path.setAttribute('class', 'qr-dark');
+    svg.append(ground, path);
+    qr.replaceChildren(svg);
+  }, () => {});
+  return qr;
+}

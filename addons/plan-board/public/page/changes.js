@@ -276,6 +276,8 @@ function apply({ entry, spreadOut }) {
     // Company editing changed, is drawn again for what it now lets the person do; one deleted is gone.
     case 'board.renamed': held.board.name = after.name; break;
     case 'board.described': held.board.description = after.description; break;
+    // Its background (#1382), drawn with the board.
+    case 'board.background': held.board.background = after.background ?? null; break;
     case 'board.setting':
       if ('companyEditing' in after || 'addingMembers' in after) { location.reload(); return true; }
       held.board.settings = { ...held.board.settings, ...after };
