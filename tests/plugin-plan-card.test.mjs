@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+// #1384: an Agent mentioned on a Plan card has three tools in its Run (lib/engine/gtmworks-plugin/plan.py): read this
+// card, read this board, comment on this card. The plugin's Python runs with the Engine's plugin storage stood in by a
+// SQLite file and gtmworks's route for the tools stood in by a server of its own, which answers as
+// lib/plan-board-agent.mjs does: by the grant, and only while its Run goes on. tests/plan-board-agent-mentions.spec.ts
+// walks the real route and the Add-on.
+const root=join(dirname(fileURLToPath(import.meta.url)),'..');
+const plugin=join(root,'lib/engine/gtmworks-plugin');
+const script=String.raw`
+import importlib.util, json, os, pathlib, sqlite3, sys, tempfile, threading, types
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+plugin = pathlib.Path(sys.argv[1])
+base = pathlib.Path(tempfile.mkdtemp())
+work = base / 'work'
+(work / 'ag-x').mkdir(parents=True)
+(work / 'ag-x' / 'plan.md').write_text('# The plan', encoding='utf-8')
+(work / 'ag-x' / 'big.bin').write_bytes(b'0' * (10 * 1024 * 1024 + 1))
+(base / 'secret.txt').write_text('the Engine key', encoding='utf-8')
+os.symlink(base / 'secret.txt', work / 'ag-x' / 'out.txt')
+os.environ['GTMWORKS_WORK_FOLDER'] = str(work)
+
+store = sqlite3.connect(str(base / 'data.db'), check_same_thread=False)
+def stub(name, **values):
+    module = types.ModuleType(name)
+    for key, value in values.items():
+        setattr(module, key, value)
+    sys.modules[name] = module
+stub('plugins')
+stub('plugins.plugin_storage', plugin_db=lambda name: store)
+
+GRANT = 'G' * 43
+BOARD = '70000000-0000-4000-8000-000000000001'
+CARD = '71000000-0000-4000-8000-000000000001'
+MENTION = '72000000-0000-4000-8000-000000000001'
+COMMENT = '73000000-0000-4000-8000-000000000001'
+asked = []
+ended = {'now': False}
+
+class Route(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def answer(self, status, body):
+        data = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def handle_one(self):
+        length = int(self.headers.get('Content-Length') or 0)
+        body = self.rfile.read(length) if length else b''
+        asked.append({'method': self.command, 'path': self.path, 'auth': self.headers.get('Authorization'),
+                      'type': self.headers.get('Content-Type'), 'name': self.headers.get('X-Plan-Board-Upload'),
+                      'body': body.decode('utf-8', 'replace') if self.command == 'POST' else None})
+        if self.headers.get('Authorization') != 'Bearer ' + GRANT or ended['now']:
+            return self.answer(403, {'error': 'runEnded'})
+        if self.path == '/api/plan-board/agent/card?board=' + BOARD:
+            return self.answer(200, {'card': {'id': CARD, 'name': 'Launch post'}, 'mentionedIn': COMMENT})
+        if self.path == '/api/plan-board/agent/board?board=' + BOARD:
+            return self.answer(200, {'id': BOARD, 'lists': []})
+        if self.path == '/api/plan-board/agent/comments':
+            return self.answer(201, {'id': COMMENT})
+        if self.path == '/api/plan-board/agent/comments/' + COMMENT + '/files':
+            return self.answer(201, {'id': COMMENT})
+        return self.answer(404, {'error': 'notFound'})
+    do_GET = handle_one
+    do_POST = handle_one
+
+server = ThreadingHTTPServer(('127.0.0.1', 0), Route)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+os.environ['GTMWORKS_APP_ADDRESS'] = 'http://127.0.0.1:%d' % server.server_address[1]
+
+spec = importlib.util.spec_from_file_location('plan', plugin / 'plan.py')
+plan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(plan)
+
+said = {}
+call = lambda handler, args, session: json.loads(handler(args, session_id=session))
+said['none'] = [call(handler, {'text': 'x'}, 'plan-mention-1') for handler in (plan.read_card, plan.read_board, plan.comment)]
+try:
+    plan.give('plan-mention-1', 'short', BOARD, CARD, MENTION)
+    said['bad'] = 'given'
+except ValueError:
+    said['bad'] = 'refused'
+plan.give('plan-mention-1', GRANT, BOARD, CARD, MENTION)
+said['other_session'] = call(plan.read_card, {}, 'another-session')
+said['card'] = call(plan.read_card, {}, 'plan-mention-1')
+said['board'] = call(plan.read_board, {}, 'plan-mention-1')
+said['outside'] = call(plan.comment, {'text': 'Done', 'files': ['/etc/passwd']}, 'plan-mention-1')
+said['escape'] = call(plan.comment, {'text': 'Done', 'files': ['/work/../secret.txt']}, 'plan-mention-1')
+said['link'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x/out.txt']}, 'plan-mention-1')
+said['big'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x/big.bin']}, 'plan-mention-1')
+said['empty'] = call(plan.comment, {'text': '  '}, 'plan-mention-1')
+before = len(asked)
+said['comment'] = call(plan.comment, {'text': 'Here is **the plan**.', 'files': ['/work/ag-x/plan.md']}, 'plan-mention-1')
+said['comment_asked'] = asked[before:]
+ended['now'] = True
+said['after_end_on_route'] = call(plan.read_card, {}, 'plan-mention-1')
+ended['now'] = False
+said['ended'] = plan.end('plan-mention-1')
+said['after_end'] = call(plan.read_card, {}, 'plan-mention-1')
+said['asked'] = asked
+
+class Ctx:
+    def __init__(self):
+        self.tools = []
+    def register_tool(self, name, toolset, schema, handler, description):
+        self.tools.append([name, toolset, sorted(schema['parameters']['properties'])])
+ctx = Ctx()
+plan.register(ctx)
+said['tools'] = ctx.tools
+server.shutdown()
+print(json.dumps(said))
+`;
+const run=()=>{
+ const ran=spawnSync('python3',['-c',script,plugin],{encoding:'utf8',timeout:60000});
+ assert.equal(ran.status,0,ran.stderr);
+ return JSON.parse(ran.stdout);
+};
+
+test('the three Plan card tools refuse in a session that holds no grant, and once its grant is taken back (#1384)',()=>{
+ const said=run();
+ for(const answer of said.none) assert.deepEqual([answer.success,/only in the Run a Member started by mentioning you/.test(answer.error)],[false,true]);
+ assert.equal(said.bad,'refused','a grant that is not one is never kept');
+ assert.equal(said.other_session.success,false,'a grant is its own session\'s alone');
+ assert.equal(said.ended,1);
+ assert.equal(said.after_end.success,false);
+ assert.match(said.after_end.error,/only in the Run/);
+ // gtmworks refusing the grant (the Run ended there first) is said plainly too.
+ assert.deepEqual([said.after_end_on_route.success,said.after_end_on_route.error],[false,'This Run has ended, so the Plan card can no longer be read or commented on.']);
+});
+
+test('the tools read the granted card and board, and comment on the card with files from the work folder, carrying the grant alone (#1384)',()=>{
+ const said=run();
+ assert.deepEqual([said.card.success,said.card.card.name,said.card.mentionedIn],[true,'Launch post','73000000-0000-4000-8000-000000000001']);
+ assert.deepEqual([said.board.success,said.board.board.id],[true,'70000000-0000-4000-8000-000000000001']);
+ assert.deepEqual([said.comment.success,said.comment.comment,said.comment.attached],[true,'73000000-0000-4000-8000-000000000001',['plan.md']]);
+ const [made,file]=said.comment_asked;
+ assert.deepEqual(JSON.parse(made.body),{body:'Here is **the plan**.',board:'70000000-0000-4000-8000-000000000001',card:'71000000-0000-4000-8000-000000000001'});
+ assert.deepEqual([file.method,file.path,file.name,file.body],['POST','/api/plan-board/agent/comments/73000000-0000-4000-8000-000000000001/files','plan.md','# The plan']);
+ // Every call names the granted board alone, and carries the grant and nothing else of the Engine's.
+ for(const one of said.asked) {
+  assert.ok(['Bearer '+'G'.repeat(43),'Bearer '+'G'.repeat(43)].includes(one.auth),one.path);
+  assert.match(one.path,/^\/api\/plan-board\/agent\/(card|board)\?board=70000000-0000-4000-8000-000000000001$|^\/api\/plan-board\/agent\/comments(\/[0-9a-f-]{36}\/files)?$/);
+ }
+});
+
+test('a file outside the work folder, behind a link out of it, or too large is never sent (#1384)',()=>{
+ const said=run();
+ for(const [how,answer] of Object.entries({outside:said.outside,escape:said.escape,link:said.link,big:said.big})) {
+  assert.equal(answer.success,false,how);
+  assert.match(answer.error,/is not a file of the work folder/,how);
+ }
+ assert.deepEqual([said.empty.success,said.empty.error],[false,'Write the comment\'s text.']);
+ assert.ok(!said.asked.some(one=>one.body?.includes('the Engine key')),'nothing of a file outside the work folder left the Engine');
+ // Refused files leave no comment behind: only the one comment asked for with its file was written.
+ assert.equal(said.asked.filter(one=>one.path==='/api/plan-board/agent/comments').length,1);
+});
+
+test('the plugin offers every Agent the three tools alone, none that moves, changes, archives or joins a card (#1384)',()=>{
+ const said=run();
+ assert.deepEqual(said.tools,[['gtmworks_plan_card','gtmworks',[]],['gtmworks_plan_board','gtmworks',[]],['gtmworks_plan_comment','gtmworks',['files','text']]]);
+ const init=readFileSync(join(plugin,'__init__.py'),'utf8');
+ // Registered before the main Agent's own tools, so every profile has them.
+ assert.ok(init.indexOf('plan.register(ctx)')<init.indexOf('if MAIN_PROFILE.match(_profile()):'));
+ const api=readFileSync(join(plugin,'dashboard/plugin_api.py'),'utf8');
+ assert.match(api,/@router\.post\("\/plan-grants"\)/);
+ assert.match(api,/@router\.delete\("\/plan-grants"\)/);
+ const yaml=readFileSync(join(plugin,'plugin.yaml'),'utf8');
+ for(const tool of ['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment']) assert.match(yaml,new RegExp(`- ${tool}$`,'m'));
+});

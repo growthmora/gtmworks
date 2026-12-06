@@ -646,7 +646,7 @@
   "mentionSomeone": "Mention someone",
   "commentTooLong": "A comment can be at most 16,384 characters.",
   "commentRefused": "Only this board’s Members and Admins can comment.",
-  "mentionInvalid": "You can only mention people on this board.",
+  "mentionInvalid": "You can only mention people on this board and the Agents picked for you.",
   "notYourComment": "You can only change your own comments.",
   "historyCreated": "added this card to {0}",
   "historyCopied": "copied this card to {0}",
@@ -673,5 +673,18 @@
   "historyRepeated": "marked the due date complete; the next due date is {0}",
   "historyChanged": "changed this card",
   "shortcutComment": "Save the comment you’re writing",
-  "postComment": "Comment"
+  "postComment": "Comment",
+  "anAgent": "An Agent",
+  "agentLabel": "Agent",
+  "agentFor": "for {0}",
+  "agentWorking": "is working on it",
+  "agentNoComment": "finished without writing a comment.",
+  "agentFailed": "couldn't answer this time.",
+  "openRun": "Open the Run",
+  "commentFiles": "Files",
+  "runEnded": "This Run has ended.",
+  "otherBoard": "An Agent can only work on the board it was mentioned on.",
+  "otherCard": "An Agent can only comment on the card it was mentioned on.",
+  "notAnAgent": "Only an Agent mentioned on this card can do this.",
+  "noFile": "No file was sent."
 }

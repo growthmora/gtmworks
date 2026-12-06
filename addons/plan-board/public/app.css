@@ -581,3 +581,10 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .mention-list .face { width: 24px; height: 24px; }
 /* A complete card with a full cover keeps its name at the foot of the cover, the complete mark above it (#1375, #1381). */
 .card.cover-full.complete { flex-direction: column; align-items: stretch; }
+/* An Agent mentioned on a Plan card (#1384): its face in its own colour, its Run working, and the files it handed. */
+.face.agent { color: var(--pb-on-primary); background: var(--pb-agent-slate); border-radius: var(--pb-radius-md); }
+.face.agent-indigo { background: var(--pb-agent-indigo); } .face.agent-violet { background: var(--pb-agent-violet); } .face.agent-sky { background: var(--pb-agent-sky); } .face.agent-teal { background: var(--pb-agent-teal); }
+.face.agent-jade { background: var(--pb-agent-jade); } .face.agent-rose { background: var(--pb-agent-rose); } .face.agent-dusk { background: var(--pb-agent-dusk); }
+.history-item.run p { margin: 0; color: var(--pb-text-2); } .history-item.run.working .state::after { content: '…'; }
+.comment-files { list-style: none; margin: var(--pb-space-xs) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.comment-files a { display: inline-block; padding: 2px var(--pb-space-sm); border-radius: var(--pb-radius-sm); background: var(--pb-btn2); color: var(--pb-text-1); text-decoration: none; }

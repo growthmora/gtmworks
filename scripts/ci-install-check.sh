@@ -1614,6 +1614,11 @@ docker exec -u 0 "$engine_id" /etc/cont-init.d/09-engine-dashboard-theme || fail
 # 0079): this area's own checks leave room in its 12 minutes. It needs two Companies on the fake model and the first
 # Company's second Agent, made as the agents-sandbox area makes them, before the rate limit below locks the Owner out.
 point_engine_at_fake_model "$engine_id"
+# An Agent mentioned on a Plan card (#1384): with the Add-on on again and the Engine on the fake model, the Administrator
+# mentions the main Agent in a comment; the worker starts its Run with its tools' grant, and the Agent reads the card and
+# comments on it through gtmworks's plugin on the pinned Engine (scripts/check-install-plan-mention.mjs).
+main_agent_plugin_settled || fail 'the plugin is offered again after the Engine restarted'
+engine_node "$(first_engine_key)" - < scripts/check-install-plan-mention.mjs || { docker logs --tail 80 "$(compose ps -q worker)"; fail 'an Agent mentioned on a Plan card reads it and comments on it'; }
 second_company || fail 'company add makes the second Company'
 engine_key=$(first_engine_key)
 engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee prepare-profiles.log || fail 'two companies get two profiles on two Engines with the work tools on, each with one shared space'

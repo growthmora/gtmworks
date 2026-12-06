@@ -1,0 +1,90 @@
+// CI runs this on stdin inside /app in the installed web container (scripts/ci-install-lib.sh engine_node), in the proxy
+// area, once the Plan board Add-on is on for the first Company and its Engine is pointed at the fake model
+// (point_engine_at_fake_model). It proves #1384 on the pinned Engine with gtmworks's plugin as the install mounts it: the
+// Administrator mentions the main Agent in a Plan card's comment through the gate; the worker starts its Run with the
+// grant of its three tools; the Agent, scripted by the fake model served here, reads the card with gtmworks_plan_card
+// and answers with gtmworks_plan_comment through the Engine's own tool search; its comment is on the card under its name,
+// for the Administrator; the mention is closed as completed, and the grant then reaches nothing. It prints names and
+// states only, never a key.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createClient } from '@supabase/supabase-js';
+
+const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, appOrigin=process.env.APP_ORIGIN;
+const app='http://localhost:3000';
+const answerText=`Install proof answer ${randomUUID().slice(0,8)}`;
+const until=async(what,read,seconds)=>{
+ for(let left=seconds;left>0;left--) { const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); }
+ throw new Error(`${what} within ${seconds}s`);
+};
+
+// The fake model: a turn whose message says a Member mentioned the Agent on a Plan card calls gtmworks_plan_card, then,
+// after its answer, gtmworks_plan_comment, each through the Engine's tool search bridge (the plugin's tools are deferred,
+// docs/engine-probes/plugin-tool.md section 3), then says it is done. Every other turn is answered plainly.
+const calls=[];
+const textOf=message=>{ const said=message?.content; return typeof said==='string'?said:Array.isArray(said)?said.map(part=>typeof part?.text==='string'?part.text:'').join(''):''; };
+const server=createServer((request,response)=>{
+ let raw=''; request.on('data',chunk=>{raw+=chunk;}); request.on('end',()=>{
+  if(request.method!=='POST'||!request.url.endsWith('/chat/completions')) { response.writeHead(404); return response.end(); }
+  const body=JSON.parse(raw||'{}');
+  const turn=[...(body.messages??[])].reverse();
+  const userAt=turn.findIndex(message=>message?.role==='user');
+  const asked=/mentioned you in a comment on a Plan card/.test(textOf(turn[userAt]));
+  const answered=userAt<0?0:turn.slice(0,userAt).filter(message=>message?.role==='tool').length;
+  if(asked&&answered>0) calls.push(textOf(turn[0]).slice(0,400));
+  const bridged=(name,args)=>({id:`call_${calls.length}_${answered}`,type:'function',function:{name:'tool_call',arguments:JSON.stringify({name,arguments:args})}});
+  const call=!asked?null:answered===0?bridged('gtmworks_plan_card',{}):answered===1?bridged('gtmworks_plan_comment',{text:answerText}):null;
+  const reply=call?null:'done';
+  const finish=call?'tool_calls':'stop', usage={prompt_tokens:20,completion_tokens:8,total_tokens:28};
+  if(!body.stream) { response.writeHead(200,{'Content-Type':'application/json'}); return response.end(JSON.stringify({id:'fake',object:'chat.completion',created:0,model:body.model,choices:[{index:0,message:call?{role:'assistant',content:null,tool_calls:[call]}:{role:'assistant',content:reply},finish_reason:finish}],usage})); }
+  response.writeHead(200,{'Content-Type':'text/event-stream'});
+  const chunk=(choices,extra={})=>response.write(`data: ${JSON.stringify({id:'fake',object:'chat.completion.chunk',created:0,model:body.model,choices,...extra})}\n\n`);
+  chunk([{index:0,delta:call?{role:'assistant',tool_calls:[{index:0,...call}]}:{role:'assistant',content:reply},finish_reason:null}]);
+  chunk([{index:0,delta:{},finish_reason:finish}]);
+  chunk([],{usage});
+  response.end('data: [DONE]\n\n');
+ });
+});
+await new Promise(resolve=>server.listen(8080,'0.0.0.0',resolve));
+try {
+ // The Administrator, signed in as the browser is, on the first Company, whose main Agent is everyone's.
+ const signed=await fetch('http://gateway:8080/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'content-type':'application/json'},
+  body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})}).then(answer=>answer.json());
+ assert.ok(signed.access_token,'the Administrator signs in');
+ const cookie=`sb-gtmworks-auth-token=base64-${Buffer.from(JSON.stringify(signed)).toString('base64url')}`;
+ const {data:owned}=await service.from('members').select('company_id,companies(slug)').eq('person_id',signed.user.id).eq('role','owner').is('removed_at',null).order('company_id');
+ const first=owned.find(row=>row.companies?.slug);
+ const {data:lead}=await service.from('hermes_agents').select('id,name').eq('company_id',first.company_id).eq('is_default',true).single();
+ const prefix=`/c/${first.companies.slug}/plan/addon/api`;
+ const send=async(method,path,body)=>{
+  const answer=await fetch(`${app}${prefix}/${path}`,{method,headers:{cookie,origin:appOrigin,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const text=await answer.text();
+  return {status:answer.status,body:text?JSON.parse(text):null};
+ };
+ const offered=await send('GET','me/agents');
+ assert.ok(offered.body?.some(one=>one.id===lead.id),`the mention list offers the main Agent (HTTP ${offered.status})`);
+ const board=(await send('POST','boards',{name:'Mention proof'})).body.id;
+ const list=(await send('POST',`boards/${board}/lists`,{name:'Ideas'})).body.id;
+ const card=(await send('POST',`lists/${list}/cards`,{name:'Launch post'})).body.id;
+ const asked=await send('POST',`cards/${card}/comments`,{body:`Please read this card, [@${lead.name}](agent:${lead.id})`});
+ assert.equal(asked.status,201,`the comment that mentions the main Agent is written (HTTP ${asked.status})`);
+ // One mention, one Run, ended as completed once the Agent commented.
+ const ended=await until('the mention\'s Run ends',async()=>{
+  const {data}=await service.from('plan_board_mentions').select('id,run,session,outcome').eq('comment_id',asked.body.id);
+  return data?.length===1&&data[0].outcome?data[0]:null;
+ },240);
+ assert.equal(ended.outcome,'completed',`the Run ended ${ended.outcome}`);
+ assert.ok(calls.length>=2,'the Agent called both of its tools through the Engine\'s tool search');
+ const history=(await send('GET',`cards/${card}/history`)).body;
+ const answer=history.comments.find(one=>one.agent?.id===lead.id);
+ assert.ok(answer,'the Agent\'s comment is on the card');
+ assert.equal(answer.body,answerText,'under the Agent\'s name, with the words it wrote');
+ assert.equal(answer.person.id,signed.user.id,'for the Administrator who mentioned it');
+ assert.equal(answer.mention,ended.id,'and it opens the Run behind it');
+ // Its grant reaches nothing once the Run ended, and no grant reaches anything.
+ const refused=await fetch(`${app}/api/plan-board/agent/card?board=${board}`);
+ assert.equal(refused.status,401,'the tools\' route answers no request without a grant');
+ console.log(`Plan card mention: the main Agent read its card and commented through its tools in Run ${ended.run}; the mention closed completed`);
+} finally { server.close(); }

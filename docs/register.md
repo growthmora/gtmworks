@@ -6,20 +6,20 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 88 |
+| Tables | 89 |
 |---|---|
-| people | 26 |
+| people | 27 |
 | install | 9 |
 | exception | 8 |
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 10 |
+| Loops | 11 |
 |---|---|
 | pushes to the Engine | 2 |
 | checks and corrects | 4 |
 | serves the Activity log | 1 |
-| drives Runs | 1 |
+| drives Runs | 2 |
 | copies from the Engine | 2 |
 
 ## Removing an Agent reaches switched-off tables only through foreign keys (13)
@@ -42,12 +42,13 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (26)
+## Tables: people (27)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `plan_board_file_drops` | A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375). |  |
+| `plan_board_mentions` | Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
 | `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
 | `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |
@@ -150,7 +151,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (29)
+## Tables of the plan-board Add-on (30)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
@@ -161,8 +162,9 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `lists` | The lists of a Plan board, named and ordered by the people who use it, and whether one is archived (#1368). |
 | `cards` | The Plan cards of a list: their name and their place in it, made and moved by people (#1368), and the description people write in Markdown (#1373). |
 | `list_watchers` | Who watches a list of a Plan board, each person their own (#1380), for the notifications they are sent about it. |
-| `comments` | What people write on a Plan card, its Markdown and the board members it mentions, with who wrote it and when it was last edited (#1376): about people (ADR 0045). |
+| `comments` | What people write on a Plan card, its Markdown and the board members and Agents it mentions, with who wrote it and when it was last edited (#1376), or the Agent that wrote it for the Member who mentioned it (#1384): about people (ADR 0045). |
 | `comment_reactions` | The emoji each person reacted to a Plan card's comment with, one of a fixed set (#1376). |
+| `comment_files` | The files an Agent handed with the comment it wrote on a Plan card when a Member mentioned it (#1384): each stored in the Company's folder as an attachment's file is. |
 | `card_watchers` | Who watches a Plan card, each person their own (#1376), for the reminders and notifications they are sent about it. |
 | `activity` | Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it. |
 | `card_members` | The people on a Plan card, its owners, and who added each and when (#1372). |
@@ -186,7 +188,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `checklist_items` | The items of a Plan card's checklist, in order, each ticked or not, with its own member and due date, set by people (#1374). |
 | `item_reminders` | Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it. |
 
-## Worker loops (10)
+## Worker loops (11)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -199,6 +201,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
 | Plan board files | checks and corrects | Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367). |  |
+| Plan board mentions | drives Runs | Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 
 ## Worker loops gone (1)

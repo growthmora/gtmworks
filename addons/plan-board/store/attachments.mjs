@@ -150,7 +150,7 @@ export const attachmentsStore=({inCompany})=>({
   }),
 
   /**
-   * Who may read a file (#1375): an attachment's file, whoever reads its board; a person's uploaded sticker, that person,
+   * Who may read a file (#1375): an attachment's file, and one an Agent's comment handed (#1384), whoever reads its board; a person's uploaded sticker, that person,
    * and whoever reads a board where it is placed on a card. Its name, type and size; the missing page for anyone else.
    * @param {Asker} by @param {string} file the file's id in storage
    */
@@ -158,6 +158,9 @@ export const attachmentsStore=({inCompany})=>({
    const id=idOf(file);
    const [attached]=await db.query('select board_id as board,name,type,size from plan_board.attachments where file=$1 and company_id=$2',[id,by.company]);
    if(attached) { await readBoard(db,by,attached.board); return {name:attached.name,type:attached.type,size:Number(attached.size)}; }
+   // A file an Agent handed with its comment (#1384), read by whoever reads its board, as an attachment is.
+   const [handed]=await db.query('select board_id as board,name,type,size from plan_board.comment_files where file=$1 and company_id=$2',[id,by.company]);
+   if(handed) { await readBoard(db,by,handed.board); return {name:handed.name,type:handed.type,size:Number(handed.size)}; }
    const [upload]=await db.query('select id,person_id as person,type from plan_board.sticker_uploads where file=$1 and company_id=$2',[id,by.company]);
    if(!upload) throw notFound();
    const named={name:`sticker.${upload.type.slice(6)}`,type:upload.type,size:null};
