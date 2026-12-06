@@ -17,7 +17,7 @@ import { useReplyWait } from '@/lib/waits';
 import { useSentIntoNewChat } from '@/lib/arrivals';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
-import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveThought } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveRetry, LiveThought } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -280,7 +280,11 @@ function useEnginePage(company:string,conversation:string,besides?:()=>void) {
     // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
     const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
     // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id.
-    const kept=overlaps?current!.messages.filter(message=>!fresh.has(message.id)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
+    // The fresh page is the session's newest: a person's message drawn after the first one it holds, and missing from it,
+    // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493).
+    const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
+    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&message.author==='person';
+    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
     const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
@@ -356,6 +360,12 @@ type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
 type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true};
+// A Turn a provider's rate limit ended, retried at the limit's reset (#1493): the retry's name, when it is sent on this
+// page's own clock (the server says how long it waits, so the two clocks need not agree), and the reset it waits for.
+// Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
+// begins, ends or is cancelled.
+type Retry={run:string,at:number};
+const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
 // `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
@@ -379,6 +389,9 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
  const [asking,setAsking]=useState<Asking|null>(null);
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
+ const [retry,setRetryState]=useState<Retry|null>(null);
+ const retryRef=useRef<Retry|null>(null);
+ const setRetry=useCallback((next:Retry|null)=>{ retryRef.current=next; setRetryState(next); },[]);
  // A turn the Engine lost in a restart (#1407): the Run of that turn, which holds this Conversation's later messages back
  // until its person discards it. Told by the live read, which then ends; cleared once a read follows a Run again.
  const [lostRun,setLostRun]=useState<string|null>(null);
@@ -426,10 +439,17 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry; buffer=buffer.slice(at+1);
        if('heldBy' in line) heldBy=line.heldBy.run;
+       // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
+       else if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
+        // A Turn a rate limit ended names the retry scheduled at its reset; a retry's own end (cancelled, or once it ran)
+        // lets it go.
+        const scheduled=(line as {retry?:{run:string,in:number}}).retry;
+        if(scheduled) setRetry({run:scheduled.run,at:Date.now()+scheduled.in});
+        else if(endRun&&retryRef.current?.run===endRun) setRetry(null);
         // Messages queued behind this Turn that the Engine let go with it: their sends end with it.
         const gone=(line as {dropped?:unknown}).dropped; dropped=Array.isArray(gone)?gone.filter((each):each is string=>typeof each==='string'):[];
         told='outcome' in line&&line.outcome?line as Unfinished:null;
@@ -449,7 +469,13 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
        }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
-       else { readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run])); }
+       else {
+        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
+        // that no retry waits (a send let it go, and its end was not read here).
+        const waited=retryRef.current;
+        if(waited) { setRetry(null); if(waited.run===line.run) setUnfinished(null); }
+       }
       }
      }
     }
@@ -467,6 +493,8 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    }
    if(end==='ended'||end==='gone'||end==='none') {
     setLostRun(null);
+    // No Turn open at all: no retry waits either.
+    if(end==='none') setRetry(null);
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=()=>{
@@ -514,13 +542,13 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
    if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
   };
   void read(0);
- },[company,conversation,settle]);
+ },[company,conversation,settle,setRetry]);
  // A read in progress stops only when the page goes or follows another Conversation (#1077). The page can be drawn again
  // with no open Run while the read after a Run's end still waits for the reply: an Agent was made, and the live route
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
  useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry};
 }
 
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
@@ -635,8 +663,10 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // A Run seen here that did not finish (#879) says so under the person's message, with the cause the Engine named, once
  // no Run works and no sent message waits; a model the Agent could not reply with is told by its cause,
  // with the Owner's way to fix it. A last message of the person's with no Run open is #877's no reply, below.
- const ending=run.working||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
- const cause=ending?run.unfinished?.cause:undefined;
+ // A retry waiting for a rate limit's reset (#1493) says so itself; a Turn a rate limit ended is no model to fix.
+ const ending=run.working||run.retry||sent.waiting.some(message=>!message.ended)||!run.unfinished?null:'unfinished' as const;
+ const limited=run.unfinished?.cause==='rateLimit';
+ const cause=ending&&run.unfinished?.cause!=='rateLimit'?run.unfinished?.cause:undefined;
  // The Runs Try again started (#980): each repeats the words already drawn, stamped with its own Run id, and the page
  // hides that row. The Engine keeps the words twice; the Conversation holds them once, and this tab keeps the ids so a
  // reload draws it once too.
@@ -859,6 +889,13 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    run.follow();
   }
  };
+ // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing
+ // sent; its end on the live read then says the limit, under the person's message, with Try again.
+ const cancelRetry=async()=>{
+  if(!run.retry) return;
+  const failure=await postMessage({company,conversation:conversation.id,run:run.retry.run,intent:'stop'});
+  if(failure) toast(t(failure),{icon:'alert'});
+ };
  // Discard (#1407): the lost turn is let go with the Engine's own acknowledgement, and the Runs behind it are followed
  // as they run; the session then holds the turn closed. A turn already let go (another tab's Discard) reads the same.
  const [discarding,setDiscarding]=useState(false);
@@ -894,7 +931,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   {engine.mode==='missing'&&<p className="note convo-status" role="alert" data-outcome="agent-missing">{t('conversationAgentMissing')}</p>}
   {!engine.page&&engine.mode==='unread'?<ConversationNotRead again={()=>void engine.refresh()}/>:<ConversationTurns slug={slug} company={company} record={shown} writer={writer} asked={()=>run.follow()} details={!!agent} live={{...(stored||answered?{view:null,reply:'',working:false}:{view:run.view,details:run.details,reply:run.reply,thought:run.thought,thinking:run.thinking,working:run.working,
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
-   ending:ending??undefined,stopped:ending&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
+   ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,restarted:!!ending&&run.unfinished?.restarted===true,
+   ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
    retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
    branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(shown.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}}/>}
   {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
