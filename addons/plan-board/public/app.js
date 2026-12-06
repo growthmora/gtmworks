@@ -2409,7 +2409,7 @@
           popover = null; popoverFor = null;
           // The new card is on its list at once, at its end, with the item's member and due date.
           const made = { id: `pending-${++pending}`, list: list.id, name: item.name, start: null, due: item.due, complete: false, repeat: null, reminder: null,
-            members: item.member ? [item.member] : [], labels: [], checklists: [] };
+            members: item.member ? [item.member] : [], labels: [], checklists: [], description: '', attachments: [], cover: null, stickers: [] };
           list.cards.push(made);
           warnPast(list);
           checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => {
