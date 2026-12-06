@@ -56,6 +56,7 @@ test('the ear arms the Engine\'s listener, feeds it the page\'s microphone, says
   assert.equal(s.wake.starts,1); assert.ok(s.wake.owner);
   const calls=s.fake.settings.screenCalls.filter(call=>call.method==='wake.start');
   assert.deepEqual(calls.map(call=>[call.params.surface,call.params.client_capture,call.params.persist]),[['gui',true,true]]);
+  assert.equal(s.wake.enabled,true);
   page.pcm(2560); page.pcm(2560); page.pcm(1280);
   await until('the Engine was fed what the page heard',()=>s.fed()===6400);
   assert.ok(Math.max(...s.wake.fed)<=10240,'no feed holds more than a third of a second');
@@ -76,6 +77,8 @@ test('the ear arms the Engine\'s listener, feeds it the page\'s microphone, says
   page.ws.close();
   await until('the Engine let the listener go',()=>s.wake.owner===null);
   assert.equal(s.wake.stops,1);
+  // The Engine's switch, written on by the gesture, is written back off.
+  assert.equal(s.wake.enabled,false);
  } finally { await s.close(); }
 });
 
@@ -87,8 +90,8 @@ test('an Engine with no listener to give, and one whose listener another page ho
   const second=s.open('mona');
   assert.deepEqual(await second.heard('refused','refused'),{refused:'owned'});
   assert.equal(await second.closed(),wakeCloseCodes.refused);
-  // The first still holds it.
-  assert.ok(s.wake.owner);
+  // The first still holds it, and its switch stays on: a refused page stops nothing.
+  assert.ok(s.wake.owner); assert.equal(s.wake.enabled,true); assert.equal(s.wake.stops,0);
   first.ws.close();
   await until('let go',()=>s.wake.owner===null);
 

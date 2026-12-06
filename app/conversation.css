@@ -218,6 +218,8 @@
 .gw .ear-pill .dot--run { width: 6px; height: 6px; background: var(--gw-text-2); }
 .gw .ear-pill--heard { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
 @media (max-width: 767px) {
+  /* Beside the phone's button for the person's own messages, which takes the end corner when the thread has it. */
+  .gw .chat:has(.moves-prompts) .chat__end { inset-inline-end: 56px; }
   .gw .chat__end .ear-pill { position: fixed; z-index: 5; top: 60px; inset-inline: 0; width: max-content; margin-inline: auto; }
 }
 .gw .lv__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

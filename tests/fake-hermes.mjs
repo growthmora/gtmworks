@@ -669,7 +669,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // The wake word's listener (#1506; tui_gateway/methods_voice.py wake.*): one per Engine, owned by the connection that
   // armed it, `available` false as an Engine with no detector or no speech-to-text on its launch profile, the PCM bytes
   // each feed brought, and `hear()`, which hears the phrase: the detector pauses and wake.detected goes to the owner.
-  wake:{available:true,phrase:'hey hermes',owner:/** @type {import('ws').WebSocket|null} */(null),paused:false,fed:/** @type {number[]} */([]),starts:0,stops:0,
+  wake:{available:true,enabled:false,phrase:'hey hermes',owner:/** @type {import('ws').WebSocket|null} */(null),paused:false,fed:/** @type {number[]} */([]),starts:0,stops:0,
    hear(){
     if(!this.owner||this.paused) return false;
     this.paused=true;
@@ -2973,7 +2973,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      if(call.method==='wake.start') {
       if(!wake.available) return ok({started:false,reason:'unavailable',hint:'Wake word needs speech-to-text configured',capture:'client'});
       if(wake.owner&&!owns&&wake.owner.readyState===wake.owner.OPEN) return ok({started:false,reason:'owned',owner_surface:'gui'});
-      wake.owner=ws; wake.paused=false; wake.starts+=1;
+      wake.owner=ws; wake.paused=false; wake.starts+=1; if(params.persist===true) wake.enabled=true;
       return ok({started:true,phrase:wake.phrase,provider:'openwakeword',owner_surface:'gui',enabled_persisted:params.persist===true,capture:'client',sample_rate:16000,frame_length:1280});
      }
      if(call.method==='wake.feed') {
@@ -2982,7 +2982,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
       return ok({fed:true,reason:null});
      }
      if(call.method==='wake.resume') { if(owns) wake.paused=false; return ok({resumed:owns,reason:owns?null:'not_owner'}); }
-     if(call.method==='wake.stop') { if(owns) { wake.owner=null; wake.stops+=1; } return ok({stopped:owns,reason:owns?null:'not_owner',disabled_persisted:false}); }
+     if(call.method==='wake.stop') { if(owns) { wake.owner=null; wake.stops+=1; } const persisted=params.persist===true&&wake.enabled; if(persisted) wake.enabled=false; return ok({stopped:owns,reason:owns?null:'not_owner',disabled_persisted:persisted}); }
      return fail(-32601,`unknown method: ${call.method}`);
     }
     const name=typeof params.profile==='string'?params.profile:'';

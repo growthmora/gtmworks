@@ -14,7 +14,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { startWakeCapture, type WakeCapture } from '@/lib/wake-capture';
 import { toast } from '@/app/toast';
 import { textOf, useReadAloudPlace } from './read-aloud';
-import { useDictating, useLiveHeld, wakeHeard } from './live-voice';
+import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-voice';
 
 type Ear='off'|'arming'|'on'|'heard'|'hidden'|'back';
 type Held={socket:WebSocket|null,capture:WakeCapture|null,listening:boolean,closing:boolean};
@@ -32,13 +32,12 @@ export function WakeEar() {
  // What `sending` reads from the microphone's callback, kept current.
  const pausedBy=useRef({live,dictating:dictatingNow}); useEffect(()=>{ pausedBy.current={live,dictating:dictatingNow}; });
  const backTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
- const say=(line:string)=>setSaid(line);
 
  const off=(line?:string)=>{
   const now=held.current; held.current=null; clearTimeout(backTimer.current);
   if(now) { now.closing=true; now.listening=false; now.capture?.stop(); now.socket?.close(); }
   setEar('off');
-  if(line) { toast(line,{icon:'alert'}); say(line); }
+  if(line) { toast(line,{icon:'alert'}); setSaid(line); }
  };
  const offNow=useRef(off); useEffect(()=>{ offNow.current=off; });
 
@@ -46,7 +45,7 @@ export function WakeEar() {
   if(!where||held.current) return;
   const mine:Held={socket:null,capture:null,listening:false,closing:false};
   held.current=mine;
-  setEar('arming'); say(c('wakeSaidArming'));
+  setEar('arming'); setSaid(c('wakeSaidArming'));
   // The microphone first: a browser that refuses it never arms the Engine.
   const capture=await startWakeCapture({
    frame:pcm=>{ if(mine.socket?.readyState===WebSocket.OPEN) mine.socket.send(pcm); },
@@ -63,10 +62,10 @@ export function WakeEar() {
    if(typeof message.listening==='string') {
     const words=message.listening||enginePhrase;
     mine.listening=true; setPhrase(words);
-    setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); say(c('wakeSaidOn',words));
+    setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); setSaid(c('wakeSaidOn',words));
    } else if(typeof message.heard==='string') {
     const words=message.heard||enginePhrase;
-    mine.listening=false; setEar('heard'); say(c('wakeSaidHeard',words));
+    mine.listening=false; setEar('heard'); setSaid(c('wakeSaidHeard',words));
     wakeHeard(where.conversation,words);
    } else if(typeof message.refused==='string') {
     mine.closing=true;
@@ -76,13 +75,14 @@ export function WakeEar() {
   socket.addEventListener('close',()=>{ if(held.current===mine&&!mine.closing) off(c('wakeFailed')); });
  }
 
- // The voice conversation the phrase started ended: the ear listens again.
- const wasLive=useRef(live);
+ // The voice conversation the phrase started ended, or none could start: the ear listens again.
+ const declined=useWakeDeclined();
+ const wasLive=useRef(live); const wasDeclined=useRef(declined);
  useEffect(()=>{
-  const ended=wasLive.current&&!live; wasLive.current=live;
+  const ended=(wasLive.current&&!live)||declined!==wasDeclined.current; wasLive.current=live; wasDeclined.current=declined;
   const now=held.current;
   if(ended&&now?.socket?.readyState===WebSocket.OPEN&&!now.listening) now.socket.send(JSON.stringify({resume:true}));
- },[live]);
+ },[live,declined]);
  // A hidden tab sends nothing; shown again, the ear says it listens again.
  const shownNow=useRef({ear,phrase,c}); useEffect(()=>{ shownNow.current={ear,phrase,c}; });
  useEffect(()=>{
@@ -100,7 +100,9 @@ export function WakeEar() {
  // Leaving the Conversation, or the page, turns it off.
  useEffect(()=>()=>offNow.current(),[conversation]);
 
- if(!where||live) return <p className="sr-only" role="status" aria-live="polite">{said}</p>;
+ if(!where) return null;
+ // The live voice conversation has its own status; the ear's last words stay for a screen reader.
+ if(live) return <p className="sr-only" aria-live="polite">{said}</p>;
  const listening=ear!=='off';
  const name=listening?c('wakeStop',phrase):c('wakeListen',phrase);
  const shown:Ear|'dictating'=dictatingNow&&(ear==='on'||ear==='back')?'dictating':ear;
@@ -110,7 +112,7 @@ export function WakeEar() {
  return <div className="chat__end">
   {listening&&<p className={`ear-pill ear-pill--${shown}`} role="status" data-ear={shown}>{mark}<span dir="auto">{words}</span></p>}
   <button type="button" className={`circle-btn ear-btn${listening?' is-on':''}`} aria-pressed={listening} aria-label={c('wakeButton',name)} title={name}
-   onClick={()=>{ if(listening) { off(); say(c('wakeSaidOff')); } else void on(); }}><ShellIcon name={listening?'ear':'earOff'}/></button>
+   onClick={()=>{ if(listening) { off(); setSaid(c('wakeSaidOff')); } else void on(); }}><ShellIcon name={listening?'ear':'earOff'}/></button>
   <p className="sr-only" aria-live="polite">{said}</p>
  </div>;
 }

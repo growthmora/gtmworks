@@ -37,9 +37,10 @@ const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(seconds%60).pa
 // conversation · 3:42"), for this page's life: the exchanges themselves are the Conversation's messages.
 type Line={conversation:string,after:number|null|undefined,length:string|null};
 // `woke`: the wake word heard in a Conversation (#1506, app/wake-word.tsx), which starts its live voice conversation; `n`
-// tells one hearing from the next. `dictating`: the box dictates now, which pauses the wake word.
-type Store={held:string|null,lines:Line[],woke:{conversation:string,phrase:string,n:number}|null,dictating:boolean};
-let store:Store={held:null,lines:[],woke:null,dictating:false};
+// tells one hearing from the next; `declined` counts the hearings no conversation could start for. `dictating`: the box
+// dictates now, which pauses the wake word.
+type Store={held:string|null,lines:Line[],woke:{conversation:string,phrase:string,n:number}|null,declined:number,dictating:boolean};
+let store:Store={held:null,lines:[],woke:null,declined:0,dictating:false};
 const listeners=new Set<()=>void>();
 const put=(next:Partial<Store>)=>{ store={...store,...next}; listeners.forEach(listener=>listener()); };
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
@@ -47,6 +48,8 @@ const useStore=()=>useSyncExternalStore(subscribe,()=>store,()=>store);
 /** The wake word heard its phrase in this Conversation: its live voice conversation starts, as "Talk with" would. */
 export function wakeHeard(conversation:string,phrase:string) { put({woke:{conversation,phrase,n:(store.woke?.n??0)+1}}); }
 /** The box dictates, or no longer does: the wake word pauses meanwhile. */
+/** How many times the wake word was heard and no live voice conversation started: the ear listens again after each. */
+export function useWakeDeclined() { return useStore().declined; }
 export function markDictating(on:boolean) { if(store.dictating!==on) put({dictating:on}); }
 export function useDictating() { return useStore().dictating; }
 /** Whether a live voice conversation is held in this Conversation now: the composer's area makes room for its panel. */
@@ -383,7 +386,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  const finishNow=useRef(finish);
  useEffect(()=>{ sendNow.current=send; startingNow.current=starting; finishNow.current=finish; });
  async function start(woke?:string) {
-  if(!where||!target||call.current) return;
+  if(!where||!target||call.current) { if(woke) put({declined:store.declined+1}); return; }
   startingNow.current(); stopReading({quiet:true});
   seconds.current=0;
   setView({phase:'connecting',muted:false,you:'',agent:'',heard:false,seconds:0,sound:'none',woke});
