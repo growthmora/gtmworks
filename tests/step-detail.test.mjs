@@ -103,6 +103,7 @@ for(const [form,value] of [
  ['a single-quoted value with a doubled quote inside','password: \'first-secret-half\n  it\'\'s secret\n  still-secret\''],
  ['a TOML value between triple double quotes','password = """\nfirst-secret-line\nsecond-secret-line\n"""'],
  ['a TOML value between triple single quotes','password = \'\'\'\nfirst-secret-line\nit\'s\nlast-secret-line\n\'\'\''],
+ ['a value set in under a name whose line ends in a comment','password: # the shop\'s login\n  lone-secret-line'],
  ['a triple-quoted value with an escaped quote run inside','password = """first-secret-half\nescaped \\""" secret\nstill-secret"""'],
 ]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
  const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:`name: shop\n${value}\nmode: live`},ended:true,failed:false});
