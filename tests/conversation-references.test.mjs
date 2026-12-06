@@ -18,12 +18,18 @@ test('a reference is read as Hermes reads it: quoted values, trailing punctuatio
  assert.equal(referenceText('url','https://example.com/x'),'@url:https://example.com/x');
 });
 
-test('a path outside the Agent\'s own folder is refused, and git, diff and staged wait for their lock',()=>{
+test('a path outside the Agent\'s own folder is refused, and git, diff and staged wait for their lock; Try again keeps the files the Engine staged',()=>{
  for(const raw of ['@file:/etc/passwd','@file:../other/MEMORY.md','@folder:reports/../..','@file:.env','@image:a\\b.png'])
   assert.equal(checkReferences(`look at ${raw}`).state,'outside',raw);
  for(const raw of ['@git:3','@diff','@staged']) assert.equal(checkReferences(`${raw} now`).state,'locked',raw);
  assert.equal(checkReferences('@url:javascript:alert(1)').state,'invalid');
  assert.equal(checkReferences('@image:brief.md').state,'invalid');
+ // Try again sends the Conversation's own stored message, whose files the Engine staged: those stay as the Engine named
+ // them, and are neither read nor staged again; any other absolute path is still refused, a new message's staged path too.
+ const stored='@file:/opt/data/profiles/co-1/attachments/brief.md @image:shots/a.png what does it say?';
+ assert.equal(checkReferences(stored).state,'outside');
+ assert.deepEqual(checkReferences(stored,{kept:true}).state==='ok'&&checkReferences(stored,{kept:true}).references.map(each=>each.kind),['image']);
+ assert.equal(checkReferences('@file:/etc/passwd again',{kept:true}).state,'outside');
  const ok=checkReferences('@file:plans/brief.md @folder:reports @image:shots/a.png @url:https://example.com @tool:web words');
  assert.equal(ok.state,'ok');
 });
@@ -33,18 +39,29 @@ const files=(tree)=>({
  download:async({folder,name})=>{ const entry=(tree[folder]??[]).find(each=>each.name===name&&!each.isFolder); return entry?{state:'found',name,type:entry.type??'text/markdown',size:entry.body.length,body:new TextEncoder().encode(entry.body)}:{state:'missing'}; },
 });
 
-test('a file and a folder are staged on the Engine and named by the reference it answered; an image goes with the Turn; a link and a tool stay',async()=>{
+test('a file and a folder are staged on the Engine and named by the reference it answered; an image goes with the Turn, last; a link and a tool stay',async()=>{
  const tree={'':[{name:'plans',isFolder:true,size:null,time:null}],plans:[{name:'brief.md',isFolder:false,size:9,time:null,body:'REPLY yes'},{name:'a.png',isFolder:false,size:3,time:null,type:'image/png',body:'png'}]};
  const staged=[];
- const attach=async item=>{ staged.push({...item,body:new TextDecoder().decode(item.body)}); return {state:'attached',ref:item.image?null:`@file:/opt/data/profiles/p/attachments/${item.name}`}; };
- const ready=await prepareReferences({files:files(tree),attach},'@file:plans/brief.md @folder:plans @image:plans/a.png @url:https://example.com/x @tool:web read these');
- assert.deepEqual(ready,{state:'ready',text:'@file:/opt/data/profiles/p/attachments/brief.md @file:/opt/data/profiles/p/attachments/plans-folder.txt @image:plans/a.png @url:https://example.com/x @tool:web read these'});
- assert.deepEqual(staged.map(each=>[each.name,each.image]),[['a.png',true],['plans-folder.txt',false],['brief.md',false]]);
+ const attach=async item=>{ staged.push({...item,body:new TextDecoder().decode(item.body)}); return {state:'attached',ref:item.image?`/opt/data/profiles/p/images/${item.name}`:`@file:/opt/data/profiles/p/attachments/${item.name}`}; };
+ const detach=async()=>{};
+ const ready=await prepareReferences({files:files(tree),attach,detach},'@file:plans/brief.md @folder:plans @image:plans/a.png @url:https://example.com/x @tool:web read these');
+ assert.deepEqual(ready,{state:'ready',text:'@file:/opt/data/profiles/p/attachments/brief.md @file:/opt/data/profiles/p/attachments/plans-folder.txt @image:plans/a.png @url:https://example.com/x @tool:web read these',images:['/opt/data/profiles/p/images/a.png']});
+ assert.deepEqual(staged.map(each=>[each.name,each.image]),[['brief.md',false],['plans-folder.txt',false],['a.png',true]]);
  assert.match(staged[1].body,/The folder plans\/ of your work folder holds:\n- brief.md \(9 B\)\n- a.png/);
  // A file the folder no longer holds is not sent; nor is a path outside it, which is never read.
- assert.equal((await prepareReferences({files:files(tree),attach},'@file:plans/gone.md')).state,'missing');
+ // Every reference is read before anything is staged: a file the folder no longer holds stages nothing, an image
+ // before it included, so no image waits for the next message.
+ staged.length=0;
+ assert.equal((await prepareReferences({files:files(tree),attach,detach},'@image:plans/a.png @file:plans/gone.md')).state,'missing');
+ assert.deepEqual(staged,[]);
+ // An image the Engine would not take lets go of those it took for the same message.
+ const letGo=[]; let images=0;
+ const half=async item=>item.image&&++images>1?{state:'refused'}:attach(item);
+ const tree2={...tree,plans:[...tree.plans,{name:'b.png',isFolder:false,size:3,time:null,type:'image/png',body:'png'}]};
+ assert.equal((await prepareReferences({files:files(tree2),attach:half,detach:async path=>{ letGo.push(path); }},'@image:plans/a.png @image:plans/b.png look')).state,'unreachable');
+ assert.deepEqual(letGo,['/opt/data/profiles/p/images/a.png']);
  let read=false;
- assert.equal((await prepareReferences({files:{list:async()=>{ read=true; return {state:'found',entries:[]}; },download:async()=>{ read=true; return {state:'missing'}; }},attach},'@file:../x')).state,'outside');
+ assert.equal((await prepareReferences({files:{list:async()=>{ read=true; return {state:'found',entries:[]}; },download:async()=>{ read=true; return {state:'missing'}; }},attach,detach},'@file:../x')).state,'outside');
  assert.equal(read,false);
 });
 

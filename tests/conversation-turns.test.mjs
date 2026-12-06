@@ -5,7 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
-import { answerTurnRequest, attachReference, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, sendTurn, stopTurn, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, attachReference, branchTurns, detachImage, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, sendTurn, stopTurn, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -863,12 +863,14 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  fake.settings.chat.pages.set('https://example.com/launch','The launch page.');
  const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
  assert.equal(opened.state,'open');
- const engine={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},attach:staged=>attachReference({conversation,...staged})};
+ const engine={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},attach:staged=>attachReference({conversation,...staged}),detach:path=>detachImage({conversation,path})};
  const ready=await prepareReferences(engine,'@file:plans/brief.md @folder:plans @image:plans/shot.png @url:https://example.com/launch what is asked?');
  assert.equal(ready.state,'ready');
  const text=ready.state==='ready'?ready.text:'';
  assert.equal(text,`@file:/opt/data/profiles/${PROFILE}/attachments/brief.md @file:/opt/data/profiles/${PROFILE}/attachments/plans-folder.txt @image:plans/shot.png @url:https://example.com/launch what is asked?`);
  assert.deepEqual(fake.settings.chat.attachedImages.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
+ const shot=fake.settings.chat.attachedImages[0].path;
+ assert.deepEqual(ready.state==='ready'&&ready.images,[shot]);
  await sendTurn({conversation,text});
  await ended(conversation);
  // The model read the file's words, the folder's list and the page, and its reply comes from the file.
@@ -878,6 +880,8 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  assert.match(prompt,/The folder plans\/ of your work folder holds:\n- brief\.md \(40 B\)\n- shot\.png \(8 B\)/);
  assert.match(prompt,/🌐 @url:https:\/\/example\.com\/launch .*\nThe launch page\./);
  assert.deepEqual(fake.settings.chat.fetched.slice(-1),['https://example.com/launch']);
+ // The image went with this Turn.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
  assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
  // The session keeps the message as it was sent, the references in it.
  assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,text);
@@ -885,4 +889,12 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  const toolsets=await readToolsets({conversation});
  assert.equal(toolsets.state,'read');
  assert.deepEqual(toolsets.state==='read'&&toolsets.rows.map(row=>row.name),['web','memory','image_gen','browser','tts']);
+ // An image staged for a message that did not go is let go, and the next Turn goes without it.
+ const again=await prepareReferences(engine,'@image:plans/shot.png look');
+ assert.equal(again.state,'ready');
+ for(const path of again.state==='ready'?again.images:[]) assert.equal((await detachImage({conversation,path})).state,'detached');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Nothing to see.'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
 });

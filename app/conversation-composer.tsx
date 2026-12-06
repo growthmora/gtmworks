@@ -600,9 +600,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
   // The chosen Skill goes first, as the message's "/skill" (#1490).
   const fromBox=said===text; const chip=fromBox?chips[0]:undefined;
-  // The picked references go after it and before the words, as the Engine's own references (#1501).
+  // The picked references go after it and before the words, as the Engine's own references (#1501). A command typed in
+  // the box stays first too, so it is still run as one: the references go into its words.
   const referenced=fromBox?referencesSent:'';
-  if(chip||referenced) said=[chip,referenced,said.trim()].filter(Boolean).join(' ');
+  const typed=!chip&&referenced?/^(\/\S+)\s*([\s\S]*)$/.exec(said.trim()):null;
+  if(typed) said=[typed[1],referenced,typed[2]].filter(Boolean).join(' ');
+  else if(chip||referenced) said=[chip,referenced,said.trim()].filter(Boolean).join(' ');
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
   // Files with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.

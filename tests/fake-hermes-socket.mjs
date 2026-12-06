@@ -155,7 +155,9 @@ export function chatSocket(settings,engine) {
   // staged (`attachedImages`); the pages the Engine's web_extract finds, by address, and every address it was asked to
   // fetch; and the toolsets toolsets.list reports for a profile. Read in the pinned Engine's code, not run by the probe
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
-  staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number}[]} */([]),
+  staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
+  // The images each turn was handed, in the order the turns began.
+  turnImages:/** @type {string[][]} */([]),
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
@@ -303,7 +305,7 @@ export function chatSocket(settings,engine) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
   const prompt=expanded(text); state.prompts.push(prompt);
   // The images staged for this session go with this turn, and are let go then.
-  chat.images=[];
+  state.turnImages.push([...(chat.images??[])]); chat.images=[];
   const plan=planOf(prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
@@ -611,8 +613,16 @@ export function chatSocket(settings,engine) {
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
    if(!bytes.length) return fail(4015,'content_base64 required'),true;
    const filename=String(params.filename??'image.png');
-   (chat.images??=[]).push(filename); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length});
-   return ok({attached:true,path:`/opt/data/profiles/${chat.profile}/images/${filename}`,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
+   const path=`/opt/data/profiles/${chat.profile}/images/upload_${++state.imageCount}_${filename}`;
+   (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path});
+   return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
+  }
+  // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error.
+  case 'image.detach': {
+   const chat=chatOf(); if(!chat) return true;
+   const path=String(params.path??''); if(!path) return fail(4015,'path required'),true;
+   const before=(chat.images??=[]).length; chat.images=chat.images.filter(one=>one!==path);
+   return ok({detached:chat.images.length!==before,count:chat.images.length}),true;
   }
   // The toolsets of a session (methods_tools.py _toolset_rows): each with whether the session has it on.
   case 'toolsets.list': {

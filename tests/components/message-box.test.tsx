@@ -1103,3 +1103,26 @@ test('the button\'s new icon pops in once when it turns between send and stop, n
  expect(motion()[0]).toBe('none');
  expect(started).toEqual([]);
 });
+
+test('a reference picked with "@" goes after a command typed in the box, so the command is still run as one (#1501)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
+ const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, '@bri');
+ await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByLabelText('File brief.md', { exact: true })).toBeVisible();
+ await userEvent.type(message, '/help now');
+ await userEvent.keyboard('{Escape}{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(1);
+ expect(send.mock.calls[0][0]).toBe('/help @file:brief.md now');
+ // Words that are no command keep the references first.
+ await userEvent.type(message, '@bri');
+ await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await userEvent.type(message, 'what does it say?');
+ await userEvent.keyboard('{Enter}');
+ await expect.poll(() => send.mock.calls.length).toBe(2);
+ expect(send.mock.calls[1][0]).toBe('@file:brief.md what does it say?');
+});
