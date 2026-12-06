@@ -108,6 +108,17 @@ test('a message received is read for its sender, its addresses, its subject and 
  assert.equal(ownText('Mine\n-- \nSara\nPhone'),'Mine');
 });
 
+test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
+ const head='From: a@example.com\r\nTo: nobody@in.example.com\r\n';
+ const html=`${head}Content-Type: text/html\r\n\r\n`;
+ for(const body of [html+'<script'.repeat(150000),html+'<'.repeat(1000000),`${head}\r\n`+'a:'.repeat(500000)]) {
+  const began=performance.now();
+  assert.ok(readMessage(body));
+  const took=performance.now()-began;
+  assert.ok(took<1000,`read in ${Math.round(took)} ms`);
+ }
+});
+
 test('a message received reaches the Add-on only through the gate, at a board\'s or a card\'s address of the receiving domain',async()=>{
  const key=randomBytes(32).toString('hex');
  const card='70000000-0000-4000-8000-0000000000aa', person='20000000-0000-4000-8000-000000000002';

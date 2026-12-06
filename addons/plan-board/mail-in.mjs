@@ -55,10 +55,51 @@ function transferDecoded(body,encoding='') {
  if(how==='quoted-printable') return body.replace(/=\r?\n/g,'').replace(/=([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
  return body;
 }
+/**
+ * HTML without its scripts, styles and head, each from its opening tag to its closing one; one left open stays. Read in
+ * one pass: a pattern for it would scan to the message's end from every opening tag, and a message written with many
+ * of them would hold the Add-on for minutes (#1836). @param {string} html
+ */
+function withoutBlocks(html) {
+ const lower=html.toLowerCase();
+ /** Where each kind's next opening tag is (-1: none left, or one left open; -2: not looked for yet). */
+ const opens=new Map(['script','style','head'].map(name=>[name,-2]));
+ /** @param {string} name @param {number} from */
+ const openingAt=(name,from)=>{
+  for(let at=lower.indexOf(`<${name}`,from);at>=0;at=lower.indexOf(`<${name}`,at+1)) if(!/[a-z0-9-]/.test(lower[at+name.length+1]??'')) return at;
+  return -1;
+ };
+ /** The end of a block's closing tag, `</name` and spaces then `>`, or -1. @param {string} name @param {number} from */
+ const closedAt=(name,from)=>{
+  for(let at=lower.indexOf(`</${name}`,from);at>=0;at=lower.indexOf(`</${name}`,at+1)) {
+   let end=at+name.length+2;
+   while(end<lower.length&&/\s/.test(lower[end])) end++;
+   if(lower[end]==='>') return end+1;
+  }
+  return -1;
+ };
+ let kept='',at=0;
+ for(;;) {
+  let next=-1,name='';
+  for(const [one,known] of opens) {
+   if(known===-1) continue;
+   const found=known<at?openingAt(one,at):known;
+   opens.set(one,found);
+   if(found>=0&&(next<0||found<next)) { next=found; name=one; }
+  }
+  if(next<0) return kept+html.slice(at);
+  const end=closedAt(name,next);
+  // Left open: no block of its kind is closed after it, so none is taken out, as before.
+  if(end<0) { opens.set(name,-1); continue; }
+  kept+=html.slice(at,next);
+  at=end;
+ }
+}
 /** HTML as plain text: its paragraphs and lines kept, its tags and scripts gone, its entities read. @param {string} html */
 function htmlText(html) {
- return html.replace(/<(script|style|head)[\s\S]*?<\/\1\s*>/gi,'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi,'\n')
-  .replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")
+ // A tag ends at its `>`, or where the next one begins: `<` after `<` is not a tag, read again from each one.
+ return withoutBlocks(html).replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi,'\n')
+  .replace(/<[^<>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")
   .replace(/&#(\d+);/g,(entity,code)=>Number(code)<=0x10ffff?String.fromCodePoint(Number(code)):entity).replace(/&amp;/g,'&');
 }
 /**
@@ -101,7 +142,10 @@ export function addressesOf(value='') {
  */
 export function ownText(text) {
  const lines=text.replace(/\r\n?/g,'\n').split('\n');
- const cut=lines.findIndex((line,index)=>/^>/.test(line)||line==='-- '||(/\S.*:\s*$/.test(line)&&/^>/.test(lines[index+1]??''))||/^-{2,}\s*Original Message\s*-{2,}$/i.test(line.trim()));
+ // The line that introduces what is quoted ends in a colon, and is told by the quoted line after it: no pattern runs
+ // over a long line from each of its characters (#1836).
+ const introduces=(/** @type {string} */ line)=>{ const end=line.trimEnd(); return end.endsWith(':')&&end.trimStart().length>1; };
+ const cut=lines.findIndex((line,index)=>/^>/.test(line)||line==='-- '||(/^>/.test(lines[index+1]??'')&&introduces(line))||/^-{2,}\s*Original Message\s*-{2,}$/i.test(line.trim()));
  return (cut<0?lines:lines.slice(0,cut)).join('\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,longestText);
 }
 
