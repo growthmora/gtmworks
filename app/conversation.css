@@ -363,7 +363,8 @@
 }
 /* Floating, its menus (+, / and @) open to the side of it with more room in the Conversation, and no taller than that
    room (app/floating-box.tsx sets data-menus and --room), so a box moved to the top keeps them in sight (#1507). */
-.gw .composer.is-float .menu { max-height: min(480px, var(--room, 62vh)); }
+/* A box that leaves no room either side still shows a few of its entries, scrolled (#1756). */
+.gw .composer.is-float .menu { max-height: max(120px, min(480px, var(--room, 62vh))); }
 .gw .composer.is-float[data-menus="below"] .menu { bottom: auto; top: calc(100% + 6px); }
 .gw .composer.is-drag { box-shadow: var(--gw-shadow-modal); outline: 1px solid var(--gw-border-1); outline-offset: 0; transform: scale(1.015); animation: none; transition: transform var(--gw-dur-fast) var(--gw-ease-out), opacity var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .composer.is-drag.is-near { transform: scale(0.99); opacity: 0.92; }

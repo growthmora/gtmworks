@@ -125,8 +125,10 @@ export function FloatingBox({person,className,children}:{person:string,className
    stop();
    if(!held.on) return;
    skipClick.current=true; setTimeout(()=>{ skipClick.current=false; },0);
+   // A drag the browser took away changes nothing kept: the box goes back to where it was, docked or floating.
+   if(each.type==='pointercancel') return;
    const dashed=target.current?.getBoundingClientRect();
-   const near=each.type!=='pointercancel'&&!!dashed&&nearDock({x:each.clientX,y:each.clientY},dashed);
+   const near=!!dashed&&nearDock({x:each.clientX,y:each.clientY},dashed);
    if(near) { dock(); return; }
    // Where the hand let go, as the drag drew it: the box itself is still scaled up for the drag here.
    const box_=boxOf(), chat=chatOf();

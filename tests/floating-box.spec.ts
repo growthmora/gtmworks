@@ -138,6 +138,14 @@ test('dragged from its dock, the place it left is a dashed target: dropped away 
  await expect(area(page)).toHaveAttribute('data-box','docked');
  await expect(page.locator('html')).not.toHaveClass(/is-grabbing/);
  expect(await kept(page)).toBeNull();
+ // A drag the browser takes away (a touch turned scroll, a lost pointer) leaves it docked, as it was.
+ await composer(page).hover();
+ await dragBy(page,'Float the box',-150,-300);
+ await expect(area(page)).toHaveAttribute('data-box','dragging');
+ await page.evaluate(()=>document.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,bubbles:true})));
+ await expect(area(page)).toHaveAttribute('data-box','docked');
+ await page.mouse.up();
+ expect(await kept(page)).toBeNull();
 });
 
 test('floating at the Conversation\'s foot, the box grown by a longer message stays inside it',async({page})=>{
@@ -179,6 +187,24 @@ test('floating at the Conversation\'s top, the box opens its menu below itself, 
  await expect.poll(async()=>(await menu.boundingBox())!.y).toBeGreaterThan(at.y+at.height);
  const drawn=(await menu.boundingBox())!;
  expect(drawn.y+drawn.height).toBeLessThanOrEqual(chat.y+chat.height);
+});
+
+test('floating in a Conversation with no room beside the box, its menu still shows its entries',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
+ await expect(page.getByRole('button',{name:'Move the box'})).toBeFocused();
+ // A window hardly taller than the box: no room above it or below it.
+ await page.setViewportSize({width:1440,height:104});
+ await expect.poll(()=>composer(page).evaluate(node=>node.style.getPropertyValue('--room'))).toBe('0px');
+ await composer(page).locator('.composer__btn[aria-haspopup="menu"]').click();
+ const menu=composer(page).getByRole('menu');
+ await expect(menu).toBeVisible();
+ await expect.poll(async()=>(await menu.boundingBox())!.height).toBeGreaterThanOrEqual(100);
 });
 
 test('at phone width the box stays docked with no grip, a kept place waiting for a wider window',async({page})=>{
