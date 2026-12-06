@@ -13,7 +13,8 @@ import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
-import { dictating, ReadRepliesLine, ReadRepliesSwitch, stopReading } from './read-aloud';
+import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestOf, stopReading } from './read-aloud';
+import { useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
@@ -111,10 +112,10 @@ type Command={command:string,label:string,agent?:string};
 type SlashEntry={name:string,description:string,usage?:number};
 export type SlashList={commands:SlashEntry[],skills:SlashEntry[]};
 export type SlashSource={read:()=>Promise<SlashList|null>};
-// What a send answers beyond a refusal's key (#1490): a command the person's Role does not allow (`blocked`, the line
-// that says who can run it, the message back in the box with Send off until the command is taken out), or words the
-// Engine gave for the box (`fill`).
-export type SendAnswer=string|null|{blocked:string,name:string}|{fill:string};
+// What a send answers: the failure's key, or that it went, with what the Engine took it as where the place knows (#1496);
+// or (#1490) a command the person's Role does not allow (`blocked`, the line that says who can run it, the message back in
+// the box with Send off until the command is taken out), or words the Engine gave for the box (`fill`).
+export type Sent=string|null|{accepted:Accepted|null}|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 // `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
 export type Suggestion={kind:'agents'|'commands'|'used'|'skills',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string};
@@ -201,12 +202,13 @@ const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'att
 // The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
 // with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
 const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
+const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment is not sent: the line says so, with the press that takes the files off.
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,slash,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<SendAnswer>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,voice,to,drawn=false,history,draft,slash,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string)=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // The Agent being written to listens while the field holds words (#700, lib/live-runs): the chat's own Agent (`to`).
  // An empty field, or a sent one, stops it.
@@ -486,10 +488,26 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // Recording takes the field's place, so the suggestion list and the "+" menu close as it starts (design-reference:
  // startMic calls closePlus and closePop).
  // Dictating stops a reply read aloud (#1482), so the microphone never hears the Agent's voice.
- const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!box.current?.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); }});
+ const dictation=useComposerDictation({target:voice,insert:insertAtCaret,field:()=>field.current?.focus(),holds:node=>!!node&&!!box.current?.contains(node),usable:()=>!!box.current&&!box.current.closest('[inert]'),onStart:()=>{ setList(null); setPlusOpen(false); stopReading({quiet:true}); }});
  // Nor is a new reply read aloud while the microphone records.
  const finishDictation=useRef(dictation.finish); finishDictation.current=dictation.finish;
  useEffect(()=>{ if(!dictation.recording) return; dictating(()=>finishDictation.current(true)); return ()=>dictating(null); },[dictation.recording]);
+ // A live voice conversation (#1496), started by "Talk with {Agent}" beside the mic, takes the box's place until End:
+ // what the person says goes by this box's own send, and starting it cancels a dictation.
+ // A spoken message whose send failed keeps its send key and its words, as a refused typed one does: the same words said
+ // again go as they first went, with that key, so a Run the Engine started (its answer lost) is replayed, not started
+ // twice. The send answers the request the Engine took it as, so the call knows its own reply.
+ const liveRefused=useRef<{words:string,said:string,key:string}|null>(null);
+ async function sendSpoken(said:string) {
+  const words=said.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
+  const again=liveRefused.current?.words===words?liveRefused.current:null;
+  const text=again?.said??said; const key=again?.key??newId();
+  const sent=await send(text,key,[],'');
+  const failure=failureOf(sent);
+  liveRefused.current=failure?{words,said:text,key}:null;
+  return {failure,request:sent&&typeof sent==='object'&&'accepted' in sent?requestOf(sent.accepted):null};
+ }
+ const live=useLiveVoice({target:voice,send:sendSpoken,starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
  // not be sent, and the line says why.
@@ -543,7 +561,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBlocked(null);
   const answered=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);
-  const failure=typeof answered==='string'?answered:null;
+  const failure=failureOf(answered);
   // A command the Role does not allow comes back as it was typed, with the line that says who can run it (#1490).
   if(answered&&typeof answered==='object'&&'blocked' in answered) { setBlocked({name:said.trim().split(/\s/)[0]||answered.name,line:answered.blocked}); setText(said); setFiles(carried); return; }
   if(!failure&&place?.person&&slash) { const name=said.trim().split(/\s/)[0]; if(slashList?.commands.some(entry=>entry.name===name)) countCommandUse(place.person,name); }
@@ -559,6 +577,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   if(failure) setError(failure);
  }
+ if(live.panel) return live.panel;
  return <div ref={box} className={`composer${dictation.recording?' is-rec':''}`}>
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
@@ -589,6 +608,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    {dictation.recording&&dictation.clock}
    {voice&&!dictation.recording&&dictation.tip}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
+   {!dictation.recording&&live.button}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
    :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
   </div>

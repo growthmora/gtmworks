@@ -1,0 +1,6 @@
+{
+ "issue": 1496,
+ "date": "2026-12-05",
+ "en": { "title": "Talk with an agent out loud", "body": "The waveform button beside the mic starts a live voice conversation in your chat: talk, pause, and the agent answers in its own voice. You can mute, send before you pause, talk over the reply or say “stop”, and both sides stay in the chat as text. An Administrator can also turn on GPT-Live in Settings → Voice, billed by the minute on the company’s own OpenAI key." },
+ "ar": { "title": "اتكلم مع الوكيل بصوتك", "body": "زرار الموجة اللي جنب الميكروفون بيبدأ محادثة صوتية مباشرة في الشات بتاعك: اتكلم، واسكت، والوكيل يرد بصوته. تقدر تكتم، أو تبعت قبل ما تسكت، أو تتكلم وهو بيرد، أو تقول «stop»، واللي قلتوه انتو الاتنين بيفضل في الشات مكتوب. والأدمن كمان يقدر يشغّل GPT-Live من الإعدادات ← الصوت، وبيتحاسب بالدقيقة على مفتاح OpenAI بتاع الشركة." }
+}

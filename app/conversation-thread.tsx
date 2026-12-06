@@ -13,7 +13,7 @@ import { ReplyFiles } from '@/app/reply-files';
 import { Bubble } from '@/app/reply-markdown';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type SendAnswer, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
 import { addCommandNote, useCommandNotes, type CommandNote } from '@/lib/command-notes';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
@@ -35,7 +35,8 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
-import { ReadAloudButton, ReadingTag, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
+import { ReadAloudButton, ReadingTag, requestOf, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
+import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { counted } from '@/lib/i18n.mjs';
 
 export type ThreadConversation=ConversationRecord['conversation'];
@@ -135,7 +136,8 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // (#878): its person stopped it, mid-reply or before it wrote any. `card` is what the Run waits on its person for,
 // drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
 // was seen to end here.
-export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode};
+// `question`: the Run whose open question waits on the person.
+export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
@@ -167,7 +169,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const readable=messages.findLast(readAloudable);
  // The newest reply whose turn has ended: the Agent is done, or a later turn has started (a message that waited its turn).
  const ended=messages.findLast((message,index)=>readAloudable(message)&&(!working||messages.slice(index+1).some(later=>!!later.turn&&later.turn!==message.turn)));
- useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at}:null,latest:readable?.id??null,working});
+ // The person's message the reply's turn answers.
+ const askerOf=(turn:string|undefined)=>turn?messages.find(message=>message.author==='person'&&message.turn===turn):undefined;
+ const asker=askerOf(ended?.turn);
+ useReadNewReplies({ended:ended?{id:ended.id,at:ended.created_at,body:ended.body,asked:asker?.body??null,request:requestOf(asker)}:null,latest:readable?.id??null,working,
+  asking:record.asking===true,askingFor:requestOf({run:engineLive?.question})});
  // On a phone, a tap on a reply, or on a person's message, opens the row under it (design-reference-conversation/NOTES.md,
  // Phone); the keyboard reaches the row by focus, so the tap has no key of its own.
  const row=useOpenRow();
@@ -186,17 +192,23 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // is one more keyed item of the list, so no message or the turn itself is drawn again as the queue moves on.
  let liveAt=messages.length;
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
- // A command run from the box (#1490) is one quiet line after the message that was last when it ran; the live turn
- // keeps its place among the messages, after the lines drawn before it.
+ // A command run from the box (#1490) is one quiet line after the message that was last when it ran, and a live voice
+ // conversation's line (#1496) is over its exchanges, after the message that was the newest as it started; the live turn
+ // keeps its place among the messages, after every line placed at or before it.
  const notes=useCommandNotes(conversation.id);
+ const voiceLines=useVoiceLines(conversation.id,messages.at(-1)?.id??null);
  const noteAt=(note:CommandNote)=>{ if(note.after===null) return 0; const index=messages.findIndex(message=>message.id===note.after); return index<0?messages.length:index+1; };
- const placed=notes.map(note=>({note,at:noteAt(note)}));
- const liveShown=liveAt+placed.filter(({at:place})=>place<=liveAt).length;
- const withNotes=(turns:ReactNode[])=>{
-  if(!notes.length) return turns;
+ const lines=[
+  ...voiceLines.map((line,index)=>({at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1,after:line.after,node:<VoiceLine key={`voice${index}`} length={line.length}/>}))
+   .filter(line=>line.after===null||line.at>0),
+  ...notes.map(note=>({at:noteAt(note),after:note.after,node:<CommandLine key={note.key} note={note}/>})),
+ ];
+ const liveShown=liveAt+lines.filter(line=>line.at<=liveAt).length;
+ const withLines=(turns:ReactNode[])=>{
+  if(!lines.length) return turns;
   const out:ReactNode[]=[];
-  turns.forEach((turn,index)=>{ placed.filter(({at:place})=>place===index).forEach(({note})=>out.push(<CommandLine key={note.key} note={note}/>)); out.push(turn); });
-  placed.filter(({at:place})=>place>=turns.length).forEach(({note})=>out.push(<CommandLine key={note.key} note={note}/>));
+  turns.forEach((turn,index)=>{ for(const line of lines) if(line.at===index) out.push(line.node); out.push(turn); });
+  for(const line of lines) if(line.at>=turns.length) out.push(line.node);
   return out;
  };
  const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
@@ -209,7 +221,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
  const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
  return <>
-  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withNotes(messages.map((message,index)=>
+  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
    // line of the chat, never hidden.
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
@@ -390,7 +402,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} send={async(message,sendKey,files):Promise<SendAnswer>=>{
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} send={async(message,sendKey,files):Promise<Sent>=>{
    if(steer?.answer&&!files.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
@@ -412,7 +424,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const {failure,answer}=files.length?await postMessageWithFilesAnswer({company,conversation:conversation.id,message,sendKey},files):await postMessageAnswer({company,conversation:conversation.id,message,sendKey});
    settled?.(failure,answer);
    if(!failure) { asked(); sent?.(); }
-   return failure;
+   return failure??{accepted:answer};
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
