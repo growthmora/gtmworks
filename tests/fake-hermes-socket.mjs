@@ -165,7 +165,7 @@ export function chatSocket(settings,engine) {
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
   staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
   // The images each turn was handed, in the order the turns began.
-  turnImages:/** @type {string[][]} */([]),
+  turnImages:/** @type {string[][]} */([]),attachLate:0,
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
@@ -630,6 +630,9 @@ export function chatSocket(settings,engine) {
    const filename=String(params.filename??'image.png');
    const path=`/opt/data/profiles/${chat.profile}/images/upload_${++state.imageCount}_${filename}`;
    (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path});
+   // `attachLate`: the next image is staged at once and its answer comes this many ms later (an answer late on an open socket).
+   const late=state.attachLate; state.attachLate=0;
+   if(late) { setTimeout(()=>ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),late); return true; }
    return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
   }
   // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error.

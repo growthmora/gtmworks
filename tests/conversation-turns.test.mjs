@@ -1006,6 +1006,15 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  await sendTurn({conversation,text:'REPLY Nothing to see.'});
  await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ // An image whose answer comes late on an open socket is staged all the same: it is waited for and let go, so the next
+ // Turn does not take it.
+ fake.settings.chat.attachLate=300;
+ const slow=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true,wait:50});
+ assert.equal(slow.state,'unreachable');
+ const next=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Still nothing.'});
+ await until(()=>fake.settings.chat.turnImages.length===next+1,'the Turn after it to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
 });
 
 // #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a
