@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { activityRoutes } from './routes/activity.mjs';
 import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
@@ -31,6 +31,7 @@ import { drawerRoutes } from './routes/drawer.mjs';
 import { plannerRoutes } from './routes/planner.mjs';
 import { splitRoutes } from './routes/split.mjs';
 import { templatesRoutes } from './routes/templates.mjs';
+import { homeRoutes } from './routes/home.mjs';
 import { ownStickers } from './stickers.mjs';
 
 
@@ -65,7 +66,7 @@ export { boardName, cardEmail, version };
 // The service worker that shows a person's desktop notifications (#1377), served at the Add-on's root so its scope is
 // the whole Plan board.
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/sw.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/home.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -106,6 +107,7 @@ const routes=[
  ...collectionsRoutes,
  ...calendarRoutes,
  ...notificationsRoutes,
+ ...homeRoutes,
 ];
 
 /**
@@ -159,14 +161,20 @@ export function planBoardServer({key,store,receiving}) {
    const all=await store.boards(by), collections=store.collections?await store.collections(by):[];
    const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
    const shown=collection?await store.boards(by,{collection:collection.id}):all;
-   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout:(await settingsOf(at)).layout}),status);
+   const recent=store.recent?await store.recent(by):[];
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout:(await settingsOf(at)).layout,recent}),status);
   };
   if(reading&&path==='/') return home();
+  // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
+  const mine=reading&&/^\/(cards|activity|settings)$/.exec(path);
+  if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);
    // A visitor gets the missing page for anything but a public board, as for any other address.
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   // Opened, it is the latest of the person's recently viewed boards (#1395).
+   if(board.reads) await store.viewed?.(by,board.id);
    return send(board.reads?boardPage(at,board,null,await settingsOf(at)):privatePage(at,board));
   }
   // A Plan card's own address (#1372): its board, with the card open on it, for anyone who reads the board.
@@ -174,6 +182,7 @@ export function planBoardServer({key,store,receiving}) {
   if(card) {
    const board=await store.cardBoard?.(by,card[1]);
    if(!board||(at.role===visitor&&!board.reads)) return missing(response);
+   if(board.reads) await store.viewed?.(by,board.id);
    return send(board.reads?boardPage(at,board,card[1].toLowerCase(),await settingsOf(at)):privatePage(at,board));
   }
   // A Member of the Company asks to join a private board from its address.

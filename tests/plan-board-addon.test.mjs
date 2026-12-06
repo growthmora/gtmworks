@@ -671,7 +671,7 @@ test('every kind of a board\'s activity is the database\'s list, and the Activit
  const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
- const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/page/activity.js','utf8'))?.[1]??'';
+ const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/page/activity-words.js','utf8'))?.[1]??'';
  const page=addonCode(['addons/plan-board/public/page']).join('\n');
  const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
  const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));

@@ -1,0 +1,41 @@
+/* A person's own pages (#1395): the way between Home, their cards, their activity and their settings, Home's rows of
+   board tiles on their backgrounds, the table of their cards and the list of their activity, and their settings. gtmworks's own values (tokens.css), with logical properties so they read right to
+   left in Arabic. */
+.me-nav { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); margin-block-end: var(--pb-space-md); }
+.me-nav a { padding: 4px var(--pb-space-md); border-radius: var(--pb-radius-full); text-decoration: none; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-medium); color: var(--pb-text-2); }
+.me-nav a:hover { background: var(--pb-hover); color: var(--pb-text-1); }
+.me-nav a[aria-current="page"] { background: var(--pb-active); color: var(--pb-text-1); }
+.home-row, .boards-title { margin-block: var(--pb-space-lg) var(--pb-space-sm); }
+.board-tiles { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.board-tiles a { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pb-space-xs); min-height: 72px; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-column); text-decoration: none; font-weight: var(--pb-fw-semibold); overflow-wrap: anywhere; }
+.board-tiles a:hover { background: var(--pb-hover); }
+.my-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--pb-space-md); margin-block-end: var(--pb-space-sm); }
+.my-filters .filter { display: grid; gap: 2px; font-size: var(--pb-fs-sm); }
+.my-activity { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--pb-space-sm); max-width: 760px; }
+.my-card-name { font-weight: var(--pb-fw-semibold); }
+.my-cards .front-labels { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); list-style: none; padding: 0; margin: 0; }
+.my-activity > li { padding-block: var(--pb-space-sm); border-block-end: 1px solid var(--pb-hairline); }
+.my-activity p { margin: 0; }
+.my-activity time { font-size: var(--pb-fs-xs); color: var(--pb-text-3); }
+#activity-more { margin-block-start: var(--pb-space-md); }
+.my-cards { border-collapse: collapse; width: 100%; max-width: 1100px; font-size: var(--pb-fs-sm); }
+.my-cards th, .my-cards td { padding: var(--pb-space-sm); border-block-end: 1px solid var(--pb-hairline); text-align: start; vertical-align: top; }
+.my-cards thead th { font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
+.my-cards tbody th { font-weight: var(--pb-fw-regular); }
+.my-cards a { overflow-wrap: anywhere; }
+.my-card-due .add-due { color: var(--pb-text-2); }
+.my-filters .keyword input { min-width: 220px; }
+#cards-more { margin-block-start: var(--pb-space-md); }
+.setting-group { margin-block: var(--pb-space-lg); max-width: 640px; }
+.setting-group .switch { display: inline-flex; align-items: center; gap: var(--pb-space-sm); font-weight: var(--pb-fw-medium); }
+.setting-group .note { margin-block: var(--pb-space-xs) 0; }
+.board-tiles a[data-ground]:not([data-ground="image"]) { background: var(--ground); }
+.board-tiles a[data-ground="image"] { background: var(--pb-column) var(--board-image) center / cover no-repeat; }
+.board-tiles a[data-ground] bdi { padding: 2px var(--pb-space-xs); border-radius: var(--pb-radius-sm); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
+.board-tiles a[data-ground] .star-mark { padding: 0 var(--pb-space-xs); border-radius: var(--pb-radius-sm); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
+@media (max-width: 640px) {
+ .my-cards thead { display: none; }
+ .my-cards, .my-cards tbody, .my-cards tr, .my-cards th, .my-cards td { display: block; }
+ .my-cards tr { padding-block: var(--pb-space-sm); border-block-end: 1px solid var(--pb-hairline); }
+ .my-cards th, .my-cards td { border: 0; padding: 2px 0; }
+}

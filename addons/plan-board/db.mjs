@@ -26,6 +26,7 @@ import { templatesStore } from './store/templates.mjs';
 import { collectionsStore } from './store/collections.mjs';
 import { calendarStore } from './store/calendar.mjs';
 import { notificationsStore } from './store/notifications.mjs';
+import { homeStore } from './store/home.mjs';
 
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -98,6 +99,7 @@ export function boardStore(url) {
   ...collectionsStore(frame),
   ...calendarStore(frame),
   ...notificationsStore(frame),
+  ...homeStore(frame),
   end:()=>pool.end(),
  };
 }

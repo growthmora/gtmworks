@@ -615,6 +615,9 @@
     "board_watchers": {
      "why": "Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it."
     },
+    "board_views": {
+     "why": "When each person last opened a Plan board, their own (#1395), so their Home shows the boards they recently viewed."
+    },
     "attachments": {
      "why": "The files and links people attach to a Plan card, with who attached each and when (#1375); a file's bytes are in the install's storage, under the Company."
     },
