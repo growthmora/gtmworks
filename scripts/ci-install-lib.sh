@@ -50,6 +50,30 @@ install_service_ips() {
 # One value of an Engine's own file (.engines/<name>/.env): its container name, volume, network or key (#385). The
 # folder is the Engine's own, with or without its trailing slash.
 engine_value() { sed -n "s/^ENGINE_$2=//p" "$1/.env"; }
+# What an Engine that ran Agents holds (#1803, ADR 0048), written in the running Engine $1 as its own user: its uv cache
+# with a relative link inside it, a dependency environment under installs/ with an absolute link into the Engine's image
+# and a file uv hard-linked from the cache (under a key that is not the Engine's own install, so the Engine keeps
+# starting), an isolated tool environment linked the same way, and, elsewhere in its volume, a file with a link inside
+# the volume, one that climbs out of it and an absolute one. A backup leaves all of these out but links-1803/kept.md.
+seed_engine_links() {
+  docker exec "$1" sh -ec '
+    cd /opt/data
+    mkdir -p cache/uv/archive-v0/abc cache/uv/wheels installs/0123456789abcdef/environments/gen1/venv/bin environments/tool/venv/bin links-1803
+    echo cached > cache/uv/archive-v0/abc/file
+    ln -s ../archive-v0/abc cache/uv/wheels/abc
+    echo "{}" > installs/0123456789abcdef/facts.json
+    ln -s /opt/hermes/tools/python-3.14.9/bin/python3 installs/0123456789abcdef/environments/gen1/venv/bin/python
+    ln cache/uv/archive-v0/abc/file installs/0123456789abcdef/environments/gen1/venv/file
+    ln -s /opt/hermes/tools/python-3.14.9/bin/python3 environments/tool/venv/bin/python
+    echo kept > links-1803/kept.md
+    ln -s kept.md links-1803/inside.md
+    ln -s ../../../etc links-1803/climbs
+    ln -s /opt/hermes/tools links-1803/absolute
+    chown -Rh hermes:hermes cache installs environments links-1803
+  '
+}
+# The entries of the archive list $1 that the seed above put in the Engine folder $2 and a backup leaves out.
+seeded_links_in() { grep -E "^engines/$2/(cache/uv/(archive-v0|wheels)|installs/0123456789abcdef|environments/tool)(/|\$)|^engines/$2/links-1803/(inside\.md|climbs|absolute)\$" "$1"; }
 # The first Engine (ADR 0018): its addresses on the install network, the container that runs it, and the key in its own
 # file, which is never in the install's environment (#385).
 engine_address=http://gtmworks-engine-first:8642

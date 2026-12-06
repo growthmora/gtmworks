@@ -803,6 +803,30 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  for(const path of paths) writeFileSync(join(directory,'volumes',path,'saved'),'original',{mode:0o640});
  writeFileSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),'the team says this',{mode:0o600});
  writeFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'the second team says this',{mode:0o600});
+ // Only a folder is left out as what an Engine rebuilds: a file of the same name at its volume's root is kept (#1803).
+ writeFileSync(join(directory,'volumes',secondVolume,'installs'),'a file, not the folder',{mode:0o600});
+ // What an Engine rebuilds by itself (#1803, ADR 0048): its uv cache, with a relative link inside it, the dependency
+ // environment its own install committed, with an absolute link into the Engine's image and a file hard-linked from the
+ // cache as uv links it, and an isolated tool environment. None of it is archived.
+ for(const folder of ['cache/uv/archive-v0/abc/pkg','cache/uv/wheels','installs/0123456789abcdef/environments/gen1/venv/bin',
+  'installs/0123456789abcdef/environments/gen1/venv/lib/pkg','environments/tool/venv/bin']) mkdirSync(join(directory,'volumes',firstVolume,folder),{recursive:true});
+ writeFileSync(join(directory,'volumes',firstVolume,'cache/uv/archive-v0/abc/pkg/__init__.py'),'cached');
+ symlinkSync('../archive-v0/abc',join(directory,'volumes',firstVolume,'cache/uv/wheels/pkg'));
+ writeFileSync(join(directory,'volumes',firstVolume,'installs/0123456789abcdef/facts.json'),'{}');
+ symlinkSync('/opt/hermes/tools/python-3.14.9/bin/python3',join(directory,'volumes',firstVolume,'installs/0123456789abcdef/environments/gen1/venv/bin/python'));
+ linkSync(join(directory,'volumes',firstVolume,'cache/uv/archive-v0/abc/pkg/__init__.py'),join(directory,'volumes',firstVolume,'installs/0123456789abcdef/environments/gen1/venv/lib/pkg/__init__.py'));
+ symlinkSync('/opt/hermes/tools/python-3.14.9/bin/python3',join(directory,'volumes',firstVolume,'environments/tool/venv/bin/python'));
+ // Links anywhere else in an Engine's volume are left out as a work folder's are: one inside it, one that climbs out of
+ // it and one to an absolute path; a file with two names keeps its first.
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/latest.md'));
+ symlinkSync('../../../etc',join(directory,'volumes',firstVolume,'agents/climbs'));
+ symlinkSync('/etc/passwd',join(directory,'volumes',firstVolume,'agents/absolute'));
+ linkSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),join(directory,'volumes',firstVolume,'agents','SOUL.md.copy'));
+ // A link whose name tar would read as a pattern is left out by its own name only: its siblings stay.
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/a*'));
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/x[1]'));
+ writeFileSync(join(directory,'volumes',firstVolume,'agents/ab'),'kept');
+ writeFileSync(join(directory,'volumes',firstVolume,'agents/x1'),'kept');
  // Each Company's work folder (#399), with a file its Agent made and the tool caches its commands left.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),'the first brief',{mode:0o644});
  // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
@@ -813,6 +837,10 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/report.md'),'the report',{mode:0o644});
  linkSync(join(directory,'volumes/gtmworks-folder-first/co-first/report.md'),join(directory,'volumes/gtmworks-folder-first/co-first/.cache/report.md'));
  writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site/index.html'),'the second site',{mode:0o644});
+ // A work folder's own copy of a path that ends as an Engine's left-out folder does is kept: only the path from the
+ // archive's root counts (#1803).
+ mkdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/fixtures/engines/first/cache'),{recursive:true});
+ writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/fixtures/engines/first/cache/kept.md'),'kept');
  writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site/node_modules/pkg/index.js'),'module');
  writeFileSync(join(directory,'bin/docker'),`#!/usr/bin/env node
 import assert from 'node:assert/strict';
@@ -864,8 +892,9 @@ if(args[0]==='compose') {
  }
  const backingUp=command[0]==='sh'&&String(command[2]).includes('tar -czf');
  if(backingUp) {
-  // BusyBox has one global -C, unlike GNU tar's positional -C options.
-  assert.equal(command[2].match(/ -C /g).length,1);
+  // tar gets every entry by its own path and no pattern, which BusyBox would match against the end of every path (#1803).
+  assert.ok(command[2].includes('tar -czf - --no-recursion -T /tmp/entries'));
+  assert.ok(!command[2].includes(' -X '));
   assert.ok(args.includes('gtmworks-folder-first:/work/first:ro'),'the first work folder is archived');
   assert.ok(args.includes('gtmworks-folder-second-company:/work/second-company:ro'),'the second work folder is archived');
   assert.ok(args.includes(cwd+'/.env.install:/.env.install:ro'));
@@ -930,6 +959,14 @@ if(args[0]==='compose') {
  assert.equal(entries.filter(entry=>/^work\/first\/co-first\/brief(-again)?\.md$/.test(entry)).length,1,'a file with two names is archived once, by one of them');
  assert.ok(entries.includes('work/first/co-first/report.md'),'a file also linked into a cache keeps its name outside it');
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
+ // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
+ assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)\//.test(entry)),'the archive holds nothing an Engine rebuilds');
+ assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
+ for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
+ for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
+ assert.equal(members.status,0,members.stderr);
+ assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
  // The archive names the Engines its Companies name, so a restore knows every one it must hold (#378, C4).
  assert.ok(entries.includes('engines.list'),'the archive holds the Engines manifest');
  const manifest=spawnSync('tar',['-xzOf',join(directory,archive),'engines.list'],{encoding:'utf8'});
@@ -959,7 +996,8 @@ if(args[0]==='compose') {
  assert.deepEqual(readdirSync(join(directory,'volumes',firstVolume)).sort(),['agents']);
  assert.equal(readFileSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),'utf8'),'the team says this');
  assert.equal(statSync(join(directory,'volumes',firstVolume,'agents','SOUL.md')).mode & 0o777,0o600);
- assert.deepEqual(readdirSync(join(directory,'volumes',secondVolume)).sort(),['profiles']);
+ assert.deepEqual(readdirSync(join(directory,'volumes',secondVolume)).sort(),['installs','profiles']);
+ assert.equal(readFileSync(join(directory,'volumes',secondVolume,'installs'),'utf8'),'a file, not the folder');
  assert.equal(readFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'utf8'),'the second team says this');
  assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),firstEnv);
  assert.equal(readFileSync(join(directory,'.engines/second-company/.env'),'utf8'),secondEnv);
@@ -984,6 +1022,14 @@ if(args[0]==='compose') {
  const failed=spawnSync('sh',['scripts/install.sh','restore',archive],{cwd:directory,env:{...env,FAIL_EXTRACTION:'1'},encoding:'utf8'});
  assert.equal(failed.status,9,failed.stderr);
  assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/"up"/);
+ // A name with a line break cannot be one line of tar's list: the backup stops and names it, rather than leave it out
+ // (#1803), and writes no archive.
+ writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/two\nlines.md'),'kept by its Agent');
+ const archives=readdirSync(join(directory,'backups')).length;
+ const broken=run('backup');
+ assert.notEqual(broken.status,0,broken.stdout);
+ assert.match(broken.stderr,/A file name holds a line break, so the backup cannot hold it: rename it, then back up again\. work\/first\/co-first\/two\nlines\.md/);
+ assert.equal(readdirSync(join(directory,'backups')).length,archives,'no archive is written');
  assert.equal(existsSync(join(directory,'.install-lock')),false);
 });
 
@@ -1065,7 +1111,8 @@ esac
  ]) {
   const refused=run(`${base}\nvar/lib/storage/link`,{listing});
   assert.equal(refused.status,1,`${label}: ${refused.stderr}`);
-  assert.match(refused.stderr,/Unsafe backup path\./,label);
+  // The refusal names the first refused entry, so it reads without opening the archive (#1803).
+  assert.ok(refused.stderr.includes(`Unsafe backup path. The first refused entry: ${listing}\n`),`${label}: ${refused.stderr}`);
   refusedBefore(refused,label);
  }
  // A key folder or key the installer will not trust is refused the same way, before anything stops or changes (#378,
