@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { partSize, stepDetail } from '../lib/step-detail.mjs';
+
+// #1475: what a Step opens to, from the Engine's own arguments and answer (design-reference-conversation
+// 5-reading-a-reply.html "Steps": a search's query and links, a command and its output, a read's path and output, a write's
+// path and code, a failed page's link and error), with what a Step's line leaves out still left out.
+
+test('a search opens to its query and the links its answer found, with its arguments and raw answer as the Engine gave them',()=>{
+ const answer={success:true,data:{web:[{title:'Courses',url:'https://example.com/courses'},{title:'Prices',url:'https://example.org/prices'},{title:'Again',url:'https://example.com/courses'}]}};
+ const detail=stepDetail({tool:'web_search',args:'{"query":"accounting courses Cairo","limit":5}',answer:JSON.stringify(answer),ended:true,failed:false,seconds:2.14});
+ assert.deepEqual(detail.fields,[{name:'query',text:'accounting courses Cairo'}]);
+ assert.deepEqual(detail.links,['https://example.com/courses','https://example.org/prices']);
+ assert.equal(detail.args,'{\n  "query": "accounting courses Cairo",\n  "limit": 5\n}');
+ assert.deepEqual(JSON.parse(/** @type {string} */(detail.answer)),answer);
+ assert.equal(detail.error,null);
+ assert.equal(detail.seconds,2.1);
+});
+
+test('a running command opens to its command alone; once it ended, to its output too',()=>{
+ const args={command:'ls -la /work/co-1'};
+ const running=stepDetail({tool:'terminal',args,ended:false,failed:false});
+ assert.deepEqual(running.fields,[{name:'command',text:'ls -la /work/co-1'}]);
+ assert.equal(running.answer,null);
+ assert.equal(running.seconds,null);
+ const ended=stepDetail({tool:'terminal',args,answer:{output:'total 8\nreport.md',exit_code:0,error:null},ended:true,failed:false,seconds:0.4});
+ assert.deepEqual(ended.fields,[{name:'command',text:'ls -la /work/co-1'},{name:'output',text:'total 8\nreport.md'}]);
+});
+
+test('a read opens to its path and output, a write to its path and code',()=>{
+ assert.deepEqual(stepDetail({tool:'read_file',args:{path:'/work/co-1/plan.md'},answer:{content:'# Plan\nWeek one'},ended:true,failed:false}).fields,
+  [{name:'path',text:'/work/co-1/plan.md'},{name:'output',text:'# Plan\nWeek one'}]);
+ assert.deepEqual(stepDetail({tool:'write_file',args:{path:'/work/co-1/a.py',content:'print(1)\n'},answer:{bytes_written:9},ended:true,failed:false}).fields,
+  [{name:'path',text:'/work/co-1/a.py'},{name:'code',text:'print(1)\n'}]);
+});
+
+test('a failed call shows its error text, and its output is not drawn twice',()=>{
+ const page=stepDetail({tool:'web_extract',args:{urls:['https://example.com/gone']},answer:'{"success": false, "error": "404 Not Found"}',ended:true,failed:true});
+ assert.equal(page.error,'404 Not Found');
+ assert.deepEqual(page.fields,[{name:'link',text:'https://example.com/gone'}]);
+ const command=stepDetail({tool:'terminal',args:{command:'false'},answer:{output:'no such file',exit_code:1,error:null},ended:true,failed:true});
+ assert.equal(command.error,'no such file');
+ assert.deepEqual(command.fields,[{name:'command',text:'false'}]);
+ assert.equal(stepDetail({tool:'terminal',args:{command:'false'},answer:{output:'no such file',exit_code:1},ended:true,failed:false}).error,null);
+});
+
+test('a key, a password and the Engine\'s name are left out of every part, line by line and key by key',()=>{
+ const detail=stepDetail({tool:'terminal',
+  args:{command:'curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456" https://api.example.com',api_key:'s3cr3t-value',note:'run by Hermes',env:{HERMES_HOME:'/opt/data'},keep:'yes'},
+  answer:{output:'ok\nOPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz\nhermes v0.23.0\ndone'},ended:true,failed:false});
+ const all=JSON.stringify(detail);
+ for(const left of ['abcdefghijklmnopqrstuvwxyz123456','s3cr3t-value','sk-abcdefghijklmnopqrstuvwxyz','Hermes','hermes','HERMES_HOME','/opt/data']) assert.ok(!all.includes(left),`${left} is left out`);
+ assert.deepEqual(detail.fields,[{name:'output',text:'ok\ndone'}]);
+ assert.equal(detail.args,'{\n  "env": {},\n  "keep": "yes"\n}');
+});
+
+test('a part longer than the Engine\'s answer is read is cut, and a call with no arguments opens to none',()=>{
+ const long='x'.repeat(partSize+10);
+ const detail=stepDetail({tool:'read_file',args:{path:'a.txt'},answer:{content:long},ended:true,failed:false});
+ const output=detail.fields.find(field=>field.name==='output')?.text??'';
+ assert.equal(Array.from(output).length,partSize);
+ assert.ok(output.endsWith('…'));
+ assert.deepEqual(stepDetail({tool:'clock',args:null,ended:false,failed:false}),{fields:[],links:[],args:null,answer:null,error:null,seconds:null});
+});

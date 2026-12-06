@@ -495,3 +495,23 @@ test('a Turn that ended while the socket was away, past what the Engine plays ba
   assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
  } finally { fake.settings.chat.fallbackFor=null; }
 });
+
+// #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a
+// bridge call each call's own; a key it holds is left out of both.
+test('a Step opens to its arguments as it starts and to its answer as it ends, a bridge call\'s each to its own',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('terminal',{run:args=>({output:`ran ${args.command}\nAPI_KEY=abcd1234efgh`,exit_code:0})});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:args=>args.text==='Hello Karim'?{error:'no such address'}:{id:'m-1'}});
+ await sendTurn({conversation,text:'CALL terminal {"command":"ls /work","token":"t0ps3cr3t"}\nCALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Karim"}},{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Hoda"}}]}\nREPLY Done.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ const [start,end]=steps.filter(step=>step.tool==='terminal');
+ assert.deepEqual(start.detail.fields,[{name:'command',text:'ls /work'}]);
+ assert.equal(start.detail.answer,null);
+ assert.deepEqual(end.detail.fields,[{name:'command',text:'ls /work'},{name:'output',text:'ran ls /work'}]);
+ assert.equal(typeof end.detail.seconds,'number');
+ assert.ok(!JSON.stringify(steps).includes('t0ps3cr3t')&&!JSON.stringify(steps).includes('abcd1234efgh'),'a key is left out');
+ const bridged=steps.filter(step=>step.tool==='connectors__gmail__send_email'&&step.state!=='started');
+ assert.deepEqual(bridged.map(step=>[step.state,step.detail.error,JSON.parse(step.detail.args).text]),[['failed','no such address','Hello Karim'],['done',null,'Hello Hoda']]);
+});

@@ -11,7 +11,7 @@ import '@/app/shell.css';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/c/rs-learning/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // design-reference: threads['th-meta'] m3, its four steps in 41 seconds, the third one skipped; here each is a tool's name
 // and the Engine's preview, and the skipped one a call the Engine reported failed.
@@ -147,8 +147,10 @@ test('the steps rise and their checks draw only for the moment after the list op
 
 // #1329: a call Hermes labelled reads as its label, in Hermes's own words in either interface; pressing it shows the raw
 // detail beneath (the tool and the Engine's preview, the line a call with no label reads as), and pressing again folds
-// it. A call with no label is its raw line, as before, with nothing to press. Its state stays as it was.
+// it. Its state stays as it was. #1475: in a person's own Conversation every Step opens, to what the session holds of it;
+// while that cannot be read it opens to its raw line alone, as #1329 drew it.
 test.each(['en', 'ar'] as const)('in the %s interface, a labelled step reads Hermes\'s label and opens to its raw detail', async language => {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response('{"state":"notNow"}', { status: 503 })));
  const labelled: RunStep[] = [
   { tool: 'connectors__gmail__send_email', preview: 'Hello Mona', state: 'done', label: 'Gmail · send email' },
   { tool: 'web_search', preview: 'Excel courses', state: 'failed', label: 'يدوّر في الويب' },
@@ -157,23 +159,120 @@ test.each(['en', 'ar'] as const)('in the %s interface, a labelled step reads Her
  const screen = await drawn(language, { list: labelled, seconds: 41 });
  await screen.getByRole('button', { expanded: false }).click();
  const lines = [...document.querySelectorAll('.steps__list .step')];
- const raw = (item: Element) => item.querySelector<HTMLElement>('.step__raw');
- expect(lines.map(item => item.querySelector('.step__open')?.textContent ?? null)).toEqual(['Gmail · send email', 'يدوّر في الويب', null]);
- expect(lines.map(item => raw(item)?.hidden ?? null)).toEqual([true, true, null]);
- expect(lines[2].querySelector('.step__label')?.textContent).toBe('terminal · whoami + 2 commands');
+ const raw = (item: Element) => item.querySelector<HTMLElement>('.sdet');
+ expect(lines.map(item => item.querySelector('.step__open')?.textContent ?? null)).toEqual(['Gmail · send email', 'يدوّر في الويب', 'terminal · whoami + 2 commands']);
+ expect(lines.map(item => raw(item))).toEqual([null, null, null]);
  expect(lines.map(item => item.querySelector('.step__state')?.textContent)).toEqual([words[language].done, words[language].skipped, words[language].done]);
  const open = screen.getByRole('button', { name: 'Gmail · send email', exact: true });
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
  await open.click();
  await expect.element(open).toHaveAttribute('aria-expanded', 'true');
- expect(raw(lines[0])?.hidden).toBe(false);
- expect(raw(lines[0])?.textContent).toBe('connectors__gmail__send_email · Hello Mona');
+ await expect.poll(() => raw(lines[0])?.textContent).toBe('connectors__gmail__send_email · Hello Mona');
  expect(document.getElementById(open.element().getAttribute('aria-controls') ?? '')).toBe(raw(lines[0]));
- expect(raw(lines[1])?.hidden, 'the others stay folded').toBe(true);
+ expect(raw(lines[1]), 'the others stay folded').toBeNull();
  await userEvent.keyboard('{Enter}');
  await expect.element(open).toHaveAttribute('aria-expanded', 'false');
- expect(raw(lines[0])?.hidden).toBe(true);
+ expect(raw(lines[0])).toBeNull();
  // The label is the step's line, drawn as a name is: no button look of its own.
  const button = getComputedStyle(open.element());
  expect([button.borderTopWidth, button.paddingTop, button.backgroundColor]).toEqual(['0px', '0px', 'rgba(0, 0, 0, 0)']);
+});
+
+// #1475 (spec #1460 B6; design-reference-conversation 5-reading-a-reply.html "Steps"): a Step of a reply opens to what the
+// Engine's session holds of it, read when it is pressed: the parts that matter for its kind, each with Copy that copies
+// exactly that part, the links it found, and its arguments and raw answer one more press away.
+const detail = (index: number) => ({
+ 0: { fields: [{ name: 'query', text: 'accounting courses Cairo' }], links: ['https://example.com/courses', 'https://example.org/prices'],
+  args: '{\n  "query": "accounting courses Cairo"\n}', answer: '{\n  "data": "…"\n}', error: null, seconds: 2.4 },
+ 1: { fields: [{ name: 'command', text: 'ls -la /work' }, { name: 'output', text: 'total 8\nreport.md' }], links: [], args: '{\n  "command": "ls -la /work"\n}', answer: '{\n  "output": "total 8"\n}', error: null, seconds: null },
+ 2: { fields: [{ name: 'link', text: 'https://example.com/gone' }], links: [], args: '{}', answer: '{\n  "error": "404 Not Found"\n}', error: '404 Not Found', seconds: null },
+ 3: { fields: [], links: [], args: '{\n  "id": 7\n}', answer: '{\n  "ok": true\n}', error: null, seconds: null },
+} as Record<number, object>)[index];
+const opened: RunStep[] = [
+ { tool: 'web_search', preview: 'accounting courses Cairo', state: 'done', label: 'Searched the web' },
+ { tool: 'terminal', preview: 'ls -la /work', state: 'done' },
+ { tool: 'web_extract', preview: null, state: 'failed' },
+ { tool: 'clock', preview: null, state: 'done' },
+];
+const reading = () => {
+ const asked: string[] = [];
+ vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+  asked.push(url);
+  const step = Number(new URL(url, 'http://x').searchParams.get('step'));
+  return new Response(JSON.stringify({ state: 'found', detail: detail(step) }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+ }));
+ return asked;
+};
+const press = async (screen: Awaited<ReturnType<typeof drawn>>, name: string) => {
+ const button = screen.getByRole('button', { name, exact: true });
+ await button.click();
+ const panel = document.getElementById(button.element().getAttribute('aria-controls') ?? '')!;
+ await expect.poll(() => panel?.querySelector('.fld, .sdet__sum, .sdet__raw')).not.toBeNull();
+ return panel;
+};
+const names = (panel: Element) => [...panel.querySelectorAll(':scope > .fld .fld__n')].map(name => name.textContent);
+const copies: string[] = [];
+const clipboard = () => { copies.length = 0; vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async text => { copies.push(text); }); };
+
+test.each([
+ ['en', ['Query', 'Links'], 'Arguments and raw answer', ['Arguments', 'Raw answer'], 'Copy the query', 'Copied the query'],
+ ['ar', ['البحث', 'اللينكات'], 'المدخلات والرد الخام', ['المدخلات', 'الرد الخام'], 'انسخ نص البحث', 'نص البحث اتنسخ'],
+] as const)('in the %s interface, a search Step opens to its query and links, each copied exactly, its raw call one press away', async (language, fields, rawWords, rawFields, copy, copied) => {
+ const asked = reading(); clipboard();
+ const screen = await drawn(language, { list: opened, seconds: 41 });
+ await screen.getByRole('button', { expanded: false }).click();
+ const panel = await press(screen, 'Searched the web');
+ expect(asked).toEqual(['/api/conversation-step?company=co-1&conversation=cv-1&reply=2&step=0']);
+ expect(names(panel)).toEqual(fields);
+ expect(panel.querySelector('.fld .code')?.textContent).toBe('accounting courses Cairo');
+ expect([...panel.querySelectorAll('.links a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+  ['example.com/courses', 'https://example.com/courses'], ['example.org/prices', 'https://example.org/prices']]);
+ const copyQuery = screen.getByRole('button', { name: copy, exact: true });
+ await copyQuery.click();
+ await expect.element(screen.getByRole('button', { name: copied, exact: true })).toBeVisible();
+ const links = panel.querySelectorAll<HTMLButtonElement>('.links .copy');
+ links[1].click();
+ await expect.poll(() => copies).toEqual(['accounting courses Cairo', 'https://example.org/prices']);
+ const more = screen.getByRole('button', { name: rawWords, exact: true });
+ const raw = document.getElementById(more.element().getAttribute('aria-controls') ?? '')!;
+ expect(raw.hidden).toBe(true);
+ await more.click();
+ expect(raw.hidden).toBe(false);
+ expect([...raw.querySelectorAll('.fld__n')].map(name => name.textContent)).toEqual(rawFields);
+ (raw.querySelectorAll<HTMLButtonElement>('.copy')[0]).click();
+ await expect.poll(() => copies.at(-1)).toBe('{\n  "query": "accounting courses Cairo"\n}');
+ expect(panel.querySelector('.sdet__meta')?.textContent).toBe(language === 'en' ? 'web_search · accounting courses Cairo · 2 sec' : 'web_search · accounting courses Cairo · 2 ثانية');
+});
+
+test('a command opens to its command and its output, each copied exactly; a call with nothing else to its arguments and raw answer at once', async () => {
+ reading(); clipboard();
+ const screen = await drawn('en', { list: opened, seconds: 41 });
+ await screen.getByRole('button', { expanded: false }).click();
+ const command = await press(screen, 'terminal · ls -la /work');
+ expect(names(command)).toEqual(['Command', 'Output']);
+ await screen.getByRole('button', { name: 'Copy the output', exact: true }).click();
+ await screen.getByRole('button', { name: 'Copy the command', exact: true }).click();
+ await expect.poll(() => copies).toEqual(['total 8\nreport.md', 'ls -la /work']);
+ expect(command.querySelector('.code.term')?.textContent, 'a command\'s output is terminal text').toBe('total 8\nreport.md');
+ const bare = await press(screen, 'clock');
+ expect(names(bare)).toEqual(['Arguments', 'Raw answer']);
+ expect(bare.querySelector('.sdet__raw')).toBeNull();
+});
+
+test.each(['en', 'ar'] as const)('in the %s interface, a failed Step shows the error it answered', async language => {
+ reading();
+ const screen = await drawn(language, { list: opened, seconds: 41 });
+ await screen.getByRole('button', { expanded: false }).click();
+ const panel = await press(screen, 'web_extract');
+ expect(panel.querySelector('.sdet__sum--fail')?.textContent).toBe('404 Not Found');
+ expect(panel.closest('.step')?.querySelector('.step__state')?.textContent).toBe(language === 'en' ? 'Skipped' : 'اتخطى');
+});
+
+test('the Team chat\'s Steps are not its reader\'s own Conversation: a Step with no label opens to nothing there', async () => {
+ const fetched = vi.fn(); vi.stubGlobal('fetch', fetched);
+ const screen = await render(<LanguageProvider language="en"><div className="gw"><div className="chat">
+  <ConversationTurns slug="rs-learning" company="co-1" record={record({ list: opened, seconds: 41 })} writer asked={() => {}} live={{ view: null, reply: '', working: false }} names/></div></div></LanguageProvider>);
+ await screen.getByRole('button', { expanded: false }).click();
+ expect(document.querySelectorAll('.steps__list .step__open').length).toBe(1);
+ expect(fetched).not.toHaveBeenCalled();
 });

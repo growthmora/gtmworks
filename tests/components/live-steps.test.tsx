@@ -8,6 +8,7 @@ import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import type { LiveRun } from '@/app/run-activity';
+import type { StepDetail } from '@/lib/step-detail.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 
@@ -226,4 +227,38 @@ test.each(['sending', 'queued'] as const)('a %s message queued behind the workin
  await expect.poll(() => live()?.textContent).toContain('I read the last three campaigns.');
  const order = [...document.querySelectorAll('.turns .msg')].map(node => node.hasAttribute('data-live') ? 'live' : node.textContent?.includes('And the budget?') ? 'queued' : 'asked');
  expect(order).toEqual(['asked', 'live', 'queued']);
+});
+
+// #1475: on a Turn on the Engine's socket, whose view names each call, the call made now is drawn running at the end of
+// the list. Opened, it shows its arguments as its live read sent them and says its answer comes when it is back; once it
+// ends, the same opened Step fills in its output, with no press again.
+test.each([
+ ['en', 'Running', 'Running now. Its answer shows here when it comes back.', ['Command'], ['Command', 'Output'], 'Done'],
+ ['ar', 'شغّال', 'شغّال دلوقتي. الرد بتاعه هيظهر هنا لما يرجع.', ['الأمر'], ['الأمر', 'الناتج'], 'تم'],
+] as const)('in the %s interface, a running Step opens to its arguments and fills in its output when it ends', async (language, running, note, before, after, done) => {
+ const fetched = vi.fn(); vi.stubGlobal('fetch', fetched);
+ const asking: StepDetail = { fields: [{ name: 'command', text: 'ls /work' }], links: [], args: '{\n  "command": "ls /work"\n}', answer: null, error: null, seconds: null };
+ const answered: StepDetail = { ...asking, fields: [...asking.fields, { name: 'output', text: 'report.md' }], answer: '{\n  "output": "report.md"\n}', seconds: 1.2 };
+ const now = { call: 'call_1', tool: 'terminal', preview: 'ls /work' };
+ const drawn = (view: LiveRun, details: Map<string, StepDetail>) => page(language,
+  <ConversationTurns slug="rs-learning" company="co-1" record={working} writer asked={() => {}} live={{ view, reply: '', working: true, details }}/>);
+ const screen = await render(drawn(run([], now), new Map([['call_1', asking]])));
+ const toggle = live()!.querySelector<HTMLButtonElement>('.steps__toggle')!;
+ expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ toggle.click();
+ await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
+ const button = screen.getByRole('button', { name: 'terminal · ls /work', exact: true });
+ await expect.element(button).toBeVisible();
+ const line = button.element().closest('.step')!;
+ expect(line.classList.contains('step--run')).toBe(true);
+ expect(line.querySelector('.step__state')?.textContent).toBe(running);
+ await button.click();
+ const panel = () => document.getElementById(button.element().getAttribute('aria-controls') ?? '');
+ await expect.poll(() => panel()?.querySelector('.sdet__sum')?.textContent).toBe(note);
+ expect([...panel()!.querySelectorAll(':scope > .fld .fld__n')].map(name => name.textContent)).toEqual(before);
+ await screen.rerender(drawn(run([{ ...now, state: 'done' }], null), new Map([['call_1', answered]])));
+ await expect.poll(() => [...(panel()?.querySelectorAll(':scope > .fld .fld__n') ?? [])].map(name => name.textContent)).toEqual(after);
+ expect(panel()?.querySelector('.sdet__sum'), 'no longer running').toBeNull();
+ expect(line.querySelector('.step__state')?.textContent).toBe(done);
+ expect(fetched, 'the open Turn\'s Steps are its live read\'s').not.toHaveBeenCalled();
 });
