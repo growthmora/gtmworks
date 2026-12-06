@@ -17,13 +17,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 //    reload meanwhile sends it again under the same key, which the server answers with the Turn it already started.
 //  - `unsure`: its hand-off got no answer (a network that cut it off): the Engine may have taken it. It stays first, and
 //    is asked again under its own key.
-//  - `since`: when the hand-off began, by this browser's clock. While the server still remembers the send key
-//    (`keyKept`), the key alone says whether the Engine took the message: asked again, the server answers the Turn it
-//    started, or sends it now if it never reached it. The same words sent meanwhile from another device never stand
-//    for it, as the Engine's session cannot tell them apart.
-//  - `doubt`: past the key's memory, a message left on its way or unsure may be the Engine's or may not: it is neither
-//    sent nor dropped, but kept, marked "Maybe sent", for its person to send again or delete, and the messages after it
-//    go on meanwhile. Edited or sent next, it is theirs again.
+//  - `since`: when the hand-off began, by this browser's clock. Asked again, the server is told how long ago that was,
+//    and says whether it took the message: it answers the Turn it started, or sends it now if it never saw it, as long
+//    as it has kept send keys since then (lib/conversation-start.mjs). The same words sent meanwhile from another device
+//    never stand for it, as the Engine's session cannot tell them apart.
+//  - `doubt`: the server cannot say (it restarted since, or let the key go after ten minutes): the message may be the
+//    Engine's or may not. It is neither sent nor dropped, but kept, marked "Maybe sent", for its person to send again or
+//    delete, and the messages after it go on. It takes a new send key, so sent again it is a new message to the server;
+//    edited or sent next, it is theirs again.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
 export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true,since?:number,doubt?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
@@ -32,12 +33,8 @@ export type Queue={entries:Queued[],paused:boolean,next?:string};
 type Entry={person:string,queues:Record<string,Queue>};
 
 const entryKey='gtmworks:queued';
-// How long after a hand-off began its send key is trusted to say whether the Engine took it: less than the server keeps
-// the answers of the sends it took (lib/conversation-start.mjs, turnSendLife, ten minutes), for the time on the way.
-export const keyKeptFor=8*60*1000;
 // The message the queue hands on next: the first one not kept in doubt.
 export const nextUp=(queue:Queue)=>queue.entries.find(each=>!each.doubt);
-export const keyKept=(entry:Queued,now=Date.now())=>entry.since!==undefined&&now-entry.since<keyKeptFor;
 const empty:Queue={entries:[],paused:false};
 const listeners=new Set<()=>void>();
 // This tab's own copy, read in place of local storage only while storage refuses a write or a read.
@@ -106,7 +103,7 @@ export const queueActs={
  })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at}:each)}),
- doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:each.key,text:each.text,at:each.at,doubt:true as const}:each)}),
+ doubt:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text:each.text,at:each.at,doubt:true as const}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); if(!entry) return queue; const {doubt:_,...sure}=entry; void _; return {...queue,entries:[sure,...queue.entries.filter(each=>each!==entry)],next:id}; },
  pause:(queue:Queue):Queue=>({...queue,paused:queue.entries.length>0}),
  resume:(queue:Queue):Queue=>({...queue,paused:false}),

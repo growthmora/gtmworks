@@ -336,20 +336,28 @@ const maybeSent=async(page:Page,words:string)=>{
  await expect(panel(page).locator('.qrow').filter({hasText:words}).getByText('Maybe sent')).toBeVisible();
 };
 
-test('past the server\'s memory of its send key, a queued message the Engine took whose answer was lost is not sent again: it is kept "Maybe sent" for the person',async({page})=>{
+test('past the server\'s memory of its send key, a queued message the Engine took whose answer was lost is not sent again: it is kept "Maybe sent", and Send next sends it anew',async({page})=>{
  test.setTimeout(120000);
- const {stored,handOffs}=await answerLost(page,'REPLY taken long ago');
- let before=0;
- await openedLater(page,()=>{ before=handOffs.asked; });
+ const {stored}=await answerLost(page,'REPLY taken long ago');
+ // Asked again past the ten minutes the server keeps keys, it no longer knows the key (here the request's key is one it
+ // never saw), and cannot say whether it took the message.
+ await openedLater(page,async()=>{
+  await page.unrouteAll({behavior:'ignoreErrors'});
+  await page.route('**/api/conversations',async route=>{
+   const body=route.request().method()==='POST'?route.request().postDataJSON():null;
+   if(body?.idle===true&&typeof body.ago==='number') { await route.continue({postData:JSON.stringify({...body,sendKey:randomUUID()})}); return; }
+   await route.continue();
+  });
+ });
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/taken long ago/],{timeout:30000});
  await maybeSent(page,'REPLY taken long ago');
- expect(handOffs.asked).toBe(before);
- // The person sees it ran, and deletes it.
- await panel(page).getByRole('button',{name:'Delete queued message 1'}).click();
- await expect(queued(page)).toHaveCount(0);
- expect(handOffs.asked).toBe(before);
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken long ago']);
+ // Send next goes under a new key, so it is sent, never answered with a Turn the old one started.
+ await panel(page).getByRole('button',{name:'More for queued message 1'}).click();
+ await page.getByRole('menuitem',{name:/Send next/}).click();
+ await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY taken long ago','REPLY taken long ago']);
+ await expect(queued(page)).toHaveCount(0);
 });
 
 test('a queued message cut off before the server is still sent after a reload when the same words were sent meanwhile from another device',async({page})=>{

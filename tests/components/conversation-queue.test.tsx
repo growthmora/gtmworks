@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { QueuePanel, type QueuePanelActs } from '@/app/conversation/queue';
-import { changeQueue, keyKept, keyKeptFor, nextUp, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
+import { changeQueue, nextUp, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
@@ -102,18 +102,14 @@ test('a hand-off with no answer is kept unsure, with when it began; one the Engi
  expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, since: 1000 });
 });
 
-test('the send key decides a hand-off for eight minutes from its start, while the server remembers it', () => {
- const entry = { id: 'a', key: 'k', text: 'one', at: '', since: 1000 };
- expect(keyKept(entry, 1000 + keyKeptFor - 1)).toBe(true);
- expect(keyKept(entry, 1000 + keyKeptFor)).toBe(false);
- expect(keyKept({ id: 'a', key: 'k', text: 'one', at: '' }, 1000)).toBe(false);
-});
-
-test('a message the Engine may have already is kept "Maybe sent" for its person: the queue goes on past it, and Send next or Edit makes it theirs again', async () => {
+test('a message the Engine may have already is kept "Maybe sent" for its person under a new send key: the queue goes on past it, and Send next or Edit makes it theirs again', async () => {
  queued('one', 'two');
  const [first] = readQueue('p1', 'c1').entries;
  changeQueue('p1', 'c1', queue => queueActs.doubt(queueActs.handing(queue, first.id, true, { since: 1000 }), first.id));
- expect(readQueue('p1', 'c1').entries[0]).toEqual({ id: first.id, key: first.key, text: 'one', at: first.at, doubt: true });
+ const doubted = readQueue('p1', 'c1').entries[0];
+ // Sent again, it is a new message to the server, never answered with the Turn its old key may have started.
+ expect(doubted).toEqual({ id: first.id, key: doubted.key, text: 'one', at: first.at, doubt: true });
+ expect(doubted.key).not.toBe(first.key);
  expect(nextUp(readQueue('p1', 'c1'))?.text).toBe('two');
  const { screen } = await panel();
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');

@@ -13,7 +13,7 @@ import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
 import { QueuePanel } from '@/app/conversation/queue';
-import { keyKept, nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
+import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
 // square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
@@ -105,13 +105,15 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const refreshList=useSidebarRefresh();
  // A message as the Conversation's next Turn: drawn at once, and the reply followed once the Engine took it.
  // `idle`: a message from the queue above the box (#1500), which the server refuses while a Turn runs (`queueBusy`).
- // `again`: a queued message's hand-off asked again under its key: it is drawn only once the server says it sent it now,
- // since one the server had taken already (`again` in its answer) is the session's, its Turn begun, maybe ended.
- const sendNow=async(message:string,sendKey:string,files:File[],links:string[],idle=false,again=false):Promise<Sent>=>{
+ // `ago`: a queued message's hand-off asked again under its key, begun that long before: it is drawn only once the server
+ // says it sent it now, since one the server had taken already (`again` in its answer) is the session's, its Turn begun,
+ // maybe ended.
+ const sendNow=async(message:string,sendKey:string,files:File[],links:string[],idle=false,ago?:number):Promise<Sent>=>{
+  const again=ago!==undefined;
   // A message on its way names its files and its links under it, as it will once sent.
   const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
   const drawn=again?undefined:draw();
-  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(idle?{idle:true}:{})};
+  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(idle?{idle:true}:{}),...(again?{ago}:{})};
   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
   if(again&&(failure||answer?.again)) return failure??{accepted:answer};
   const settled=drawn??draw();
@@ -137,13 +139,13 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // server sends it only while no Turn runs, whichever tab or device started that Turn (`idle`). It stays kept, marked
  // on its way, until the Engine took it (queue-store.ts, `handing`). Refused because a Turn runs, it waits first in
  // line for that Turn's end; refused otherwise, the queue pauses, so it is not sent again and again.
- // A message left on its way by a page now gone, or whose hand-off got no answer, may have reached the Engine. While the
- // server still remembers its send key (queue-store.ts, `keyKept`) it is asked again under that key: the server answers
- // the Turn it started, or sends it now if it never reached it, so the same words sent meanwhile from another device
- // never stand for it. Past that memory nothing can say: the Engine's socket carries no key, and the same words in the
- // session may be another device's. So it is neither sent nor dropped: it stays, marked "Maybe sent", for its person to
- // send again or delete (queue-store.ts, `doubt`). Left: a server restarted while it remembered the key, after which the
- // message may run twice.
+ // A message left on its way by a page now gone, or whose hand-off got no answer, may have reached the Engine. It is
+ // asked again under its send key, with how long ago its hand-off began (`ago`, by this browser's clock): the server
+ // answers the Turn it started, or sends it now if it has kept send keys since before then and never saw this one, so the
+ // same words sent meanwhile from another device never stand for it. When the server cannot say (it restarted since, or
+ // let the key go after ten minutes, lib/conversation-start.mjs) it refuses it as unknown: the Engine's socket carries no
+ // key, so nothing else can. It is then neither sent nor dropped: it stays, marked "Maybe sent", for its person to send
+ // again or delete (queue-store.ts, `doubt`).
  const hand=useCallback(async(id:string,alone=false)=>{
   const person=queueing?.person; if(!person||handing.current) return;
   // Looked at again only after a hand-off this tab made: another tab's on its way, or a Turn running, changes nothing.
@@ -153,11 +155,13 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     const now=readQueue(person,conversation.id);
     const entry=now.entries.find(each=>each.id===id);
     if(!entry||!alone&&(now.paused||nextUp(now)?.id!==id)) return;
-    if((entry.handing||entry.unsure)&&!keyKept(entry)) { again=true; change(queue=>queueActs.doubt(queue,id)); return; }
-    // Asked again, a hand-off keeps when it began: the server's memory of its key runs from then.
-    change(queue=>queueActs.handing(queue,id,true,entry.since!==undefined?{}:{since:Date.now()}));
-    const answered=await sendNow(entry.text,entry.key,[],[],true,entry.since!==undefined);
+    // Asked again, a hand-off keeps when it began; one that never said when cannot be asked about.
+    const asked=entry.handing||entry.unsure;
+    if(asked&&entry.since===undefined) { again=true; change(queue=>queueActs.doubt(queue,id)); return; }
+    change(queue=>queueActs.handing(queue,id,true,asked?{}:{since:Date.now()}));
+    const answered=await sendNow(entry.text,entry.key,[],[],true,asked?Math.max(0,Date.now()-entry.since!):undefined);
     if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
+    else if(answered==='queueUnknown') { again=true; change(queue=>queueActs.doubt(queue,id)); }
     else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
     // No answer at all (`conversationFailed`): the Engine may have taken it. It stays first, asked again under its key
     // as the page next looks at the queue (a reload, a Turn's end). Refused otherwise, the queue pauses.

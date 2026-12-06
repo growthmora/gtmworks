@@ -79,7 +79,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(!rerun&&!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
  const messageKey=body.sendKey as string;
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true'});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket,project:body.project as string|undefined,idle:body.idle===true||body.idle==='true',...(typeof body.ago==='number'&&Number.isSafeInteger(body.ago)&&body.ago>=0?{ago:body.ago}:{})});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
