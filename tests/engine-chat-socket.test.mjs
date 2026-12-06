@@ -251,12 +251,13 @@ test('an approval with no socket attached waits for one, and a stop ends it unan
 test('5. the commands list answers as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const listed=await create(socket);
- // The probe recorded the catalogue's size, not its names: the fake holds the commands spec #1460 names, so the count of
- // pairs and of "/" items is the fake's own list's.
- const sized=text=>text.replace(/\d+ pairs/,'<n> pairs').replace(/\d+ items by kind \{"command":\d+\}/,'<n> items by kind {"command":<n>}');
+ // The fake holds the whole catalogue the probe recorded (line 5.6, #1490). "/" alone completes 110 items on the pinned
+ // Engine, its TUI's own completer's, not the catalogue's: the fake completes the catalogue's commands.
+ const sized=text=>text.replace(/\d+ items by kind \{"command":\d+\}/,'<n> items by kind {"command":<n>}');
  const catalog=await socket.must('commands.catalog',{session_id:listed.session_id});
- assert.equal(sized(`${Object.keys(catalog).join(', ')}; ${catalog.pairs.length} pairs, skill_count ${catalog.skill_count}`),sized(recorded('5.1','commands.catalog answers')));
- assert.equal(catalog.pairs.length,fake.settings.chat.commands.length);
+ line('5.1','commands.catalog answers',`${Object.keys(catalog).join(', ')}; ${catalog.pairs.length} pairs, skill_count ${catalog.skill_count}`);
+ const builtIns=catalog.categories.filter(category=>!['Plugin commands','User commands'].includes(category.name)).flatMap(category=>category.pairs);
+ assert.equal(recorded('5.6','the catalogue\'s built-in commands, kept in commands.json').startsWith(`${builtIns.length} in ${catalog.categories.length} categories`),true);
  const slash=await socket.must('complete.slash',{session_id:listed.session_id,text:'/'});
  const kinds={}; for(const item of slash.items) kinds[item.kind]=(kinds[item.kind]||0)+1;
  assert.equal(sized(`${slash.items.length} items by kind ${JSON.stringify(kinds)}`),sized(recorded('5.2','complete.slash {text: "/"} answers')));
@@ -265,13 +266,25 @@ test('5. the commands list answers as the pinned Engine did', async()=>{
  line('5.3','slash.exec {command: /help} answers',`${Object.keys(help).join(', ')}; the output ${/Available Commands/.test(help.output)?'lists the commands':short(help.output)}`);
  const skill='probe-socket-skill';
  const added=await fetch(`${fake.managementAddress}/api/skills?profile=${PROFILE}`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
-  body:JSON.stringify({name:skill,content:`---\nname: ${skill}\ndescription: A Skill the probe adds while the Engine runs.\n---\n\n# Probe\n`})});
+  body:JSON.stringify({name:skill,content:`---\nname: ${skill}\ndescription: A Skill the probe adds while the Engine runs.\n---\n\n# Probe\n\nSay that the Skill was read.\n`})});
  assert.equal(added.status,200);
  const catalogAfter=await socket.must('commands.catalog',{session_id:listed.session_id});
  const slashAfter=await socket.must('complete.slash',{session_id:listed.session_id,text:'/probe-socket'});
  line('5.4','a Skill added on the management listener, with no restart',`commands.catalog ${JSON.stringify(catalogAfter).includes(skill)?'lists it':'does not list it'} (skill_count ${catalogAfter.skill_count}); complete.slash "/probe-socket" gives ${slashAfter.items.map(item=>`${item.display} (${item.kind})`).join(', ')||'nothing'}`);
  const ranSkill=await socket.call('slash.exec',{session_id:listed.session_id,command:`/${skill}`});
  line('5.5','slash.exec of the Skill answers',ranSkill.error?`error ${ranSkill.error.code}: ${short(ranSkill.error.message).slice(0,120)}`:short(JSON.stringify(ranSkill.result)).slice(0,140));
+ // A Skill run as the probe ran it (#1490): command.dispatch gives the message, which runs as the next turn.
+ const skillMarker=mark();
+ const dispatched=await socket.call('command.dispatch',{session_id:listed.session_id,name:skill,arg:`on this request ${skillMarker}`});
+ const directive=dispatched.result;
+ line('5.7','command.dispatch {name: the Skill, arg} answers',`${Object.keys(directive).join(', ')}; type ${directive.type}; display ${short(directive.display)}; the message holds the Skill's words: ${String(directive.message).includes('Say that the Skill was read.')}, the request: ${String(directive.message).includes(skillMarker)}`);
+ assert.ok(String(directive.message).startsWith('[IMPORTANT: The user has invoked the "probe-socket-skill" skill'));
+ const dispatchedHelp=await socket.call('command.dispatch',{session_id:listed.session_id,name:'help',arg:''});
+ line('5.11','command.dispatch of a built-in (/help) answers',`error ${dispatchedHelp.error.code}: ${short(dispatchedHelp.error.message)}`);
+ const planned=await socket.must('slash.exec',{session_id:listed.session_id,command:'/plan a launch week'});
+ line('5.12','slash.exec {command: /plan a launch week} answers',`${Object.keys(planned).join(', ')}; type ${planned.type??'none'}`);
+ const whoami=await socket.must('slash.exec',{session_id:listed.session_id,command:'/whoami'});
+ line('5.13','slash.exec {command: /whoami} answers',`${Object.keys(whoami).join(', ')}; ${short(whoami.output)}`);
  // The session's usage, the same seventeen fields message.complete carries (line 6.1).
  assert.equal(Object.keys(await socket.must('session.usage',{session_id:listed.session_id})).join(', '),recorded('6.1','session.usage answers'));
  await socket.close();
