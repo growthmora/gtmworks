@@ -56,10 +56,18 @@ try {
  const cookie=`sb-gtmworks-auth-token=base64-${Buffer.from(JSON.stringify(signed)).toString('base64url')}`;
  // The Company of the Administrator's with the Plan board on and a main Agent: the one the Plan board check used.
  const {data:owned}=await service.from('members').select('company_id,companies(slug)').eq('person_id',signed.user.id).eq('role','owner').is('removed_at',null);
- const {data:on}=await service.from('company_addons').select('company_id').eq('addon','plan-board').eq('turned_on',true).in('company_id',owned.map(row=>row.company_id));
- const {data:leads}=await service.from('hermes_agents').select('id,name,company_id').eq('is_default',true).in('company_id',(on??[]).map(row=>row.company_id));
- const lead=leads?.[0];
- assert.ok(lead,`a Company of the Administrator's has the Plan board on and a main Agent (${owned.length} owned, ${on?.length??0} with the Plan board on)`);
+ // Whether the Plan board is on is the Administrator's own read, as the Add-ons page asks it (public.company_addons).
+ const turnedOn=await Promise.all(owned.map(async row=>{
+  const answer=await fetch('http://gateway:8080/rest/v1/rpc/company_addons',{method:'POST',headers:{apikey:anon,Authorization:`Bearer ${signed.access_token}`,'content-type':'application/json'},
+   body:JSON.stringify({c:row.company_id})}).then(read=>read.json()).catch(()=>null);
+  return Array.isArray(answer)&&answer.some(one=>one.addon==='plan-board'&&one.on)?row.company_id:null;
+ }));
+ const on=turnedOn.filter(Boolean).map(company_id=>({company_id}));
+ // The main Agent, read as the Administrator reads it: the server's role reads no Agent's name.
+ const leads=on.length?await fetch(`http://gateway:8080/rest/v1/hermes_agents?select=id,name,company_id&is_default=eq.true&company_id=in.(${on.map(row=>row.company_id).join(',')})`,
+  {headers:{apikey:anon,Authorization:`Bearer ${signed.access_token}`}}).then(read=>read.json()).catch(()=>null):[];
+ const lead=Array.isArray(leads)?leads[0]:undefined;
+ assert.ok(lead,`a Company of the Administrator's has the Plan board on and a main Agent (${owned.length} owned, ${on.length} with the Plan board on)`);
  const first=owned.find(row=>row.company_id===lead.company_id);
  const prefix=`/c/${first.companies.slug}/plan/addon/api`;
  const send=async(method,path,body)=>{
