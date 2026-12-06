@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 
 // #1491: from a reply in their own private Conversation on the Engine's socket, the person branches a new Conversation of
 // their own with the same Agent, which starts with the messages up to that reply (the Engine's session.branch, faked in
-// tests/fake-hermes-socket.mjs as the probe's section 10 read it). The original stays as it was; each draws where they
+// tests/fake-hermes-socket.mjs as the probe's section 11 read it). The original stays as it was; each draws where they
 // part (design-reference-conversation/6-acting-on-a-message.html). Every step waits on what the page shows, never a time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 // Reads while the fake Engine may be serving go without blocking this process (#1229, #1404).

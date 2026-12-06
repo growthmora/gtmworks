@@ -403,9 +403,9 @@ export function chatSocket(settings,engine) {
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    return ok({output:''}),true;
   }
-  // A branch (section 10): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
+  // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
   // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
-  // `idempotency_key` asked again answers the same session (10.7), and a session with nothing to copy is refused (10.10).
+  // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).
   case 'session.branch': {
    const chat=chatOf(); if(!chat) return true;
    const key=typeof params.idempotency_key==='string'&&params.idempotency_key?params.idempotency_key:null;
@@ -423,7 +423,7 @@ export function chatSocket(settings,engine) {
    const stored=`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`;
    settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored});
    state.made.add(stored);
-   // Each carried row keeps its own message id from the original, under its new row number (the probe's line 10.3): a
+   // Each carried row keeps its own message id from the original, under its new row number (the probe's line 11.3): a
    // row of this fake that has none is named by its row number there.
    for(const {id:_id,row_id:_row,...row} of rows.slice(0,count)) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({...row,message_uid:row.message_uid??_id,id:rowId,row_id:rowId}); }
    const parentTitle=settings.sessionTitles.get(`${chat.profile}:${chat.stored}`)??'branch';

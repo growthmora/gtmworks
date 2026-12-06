@@ -209,3 +209,81 @@
   .gw :is(.bnote, .turn-note) .link-btn { min-height: 44px; }
   .gw .turn--note .turn-note { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--gw-r-lg); }
 }
+/* A live voice conversation (#1496), ported from the approved design (design-reference-conversation/4-voice.html: .lv in
+   place of the box, its phone sheet, and .vdiv, the line over its exchanges after End). */
+.gw .lv {
+  position: relative; display: grid; gap: 12px; max-width: var(--gw-chat-col); margin: 0 auto; padding: 14px 16px 16px;
+  background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); border-radius: var(--gw-r-composer); box-shadow: var(--gw-shadow-composer);
+  animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .lv__head { display: flex; align-items: center; gap: 12px; }
+.gw .lv__face { display: inline-flex; flex: none; }
+.gw .lv__who { flex: 1 1 0; min-width: 0; display: grid; }
+.gw .lv__name { font-size: var(--gw-fs-base); line-height: 1.4; font-weight: var(--gw-fw-semibold); }
+.gw .lv__st { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .lv--muted .lv__st { color: var(--gw-text-1); }
+.gw .lv__t { flex: none; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .lv__cap { display: grid; align-content: start; gap: 8px; min-height: 52px; }
+.gw .lv__cap p { margin: 0; }
+.gw .lv__line { display: grid; gap: 2px; }
+.gw .lv__lbl { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .lv__said { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--gw-fs-msg); line-height: 1.6; color: var(--gw-text-1); text-wrap: pretty; }
+.gw .lv__line.is-past .lv__said { -webkit-line-clamp: 1; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
+.gw .lv__hint { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .lv__sound { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .lv__sound .gw-icon { width: 14px; height: 14px; }
+.gw .lv__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gw .lv__pair { display: contents; }
+.gw .lv__b--mute { order: 0; }
+.gw .lv__b--end { order: 1; }
+.gw .lv__b--send { order: 2; margin-inline-start: auto; }
+.gw .lv__b {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding-inline: 10px 14px; border: 1px solid var(--gw-btn2-ring); border-radius: var(--gw-r-full);
+  background: var(--gw-btn2-bg); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; color: var(--gw-text-1); white-space: nowrap;
+}
+.gw .lv__bi { display: inline-flex; }
+.gw .lv__bi .gw-icon { width: 18px; height: 18px; }
+.gw .lv__b--mute[aria-pressed="true"] { background: var(--gw-bg-active); border-color: var(--gw-border-1); }
+.gw .lv__b--send { background: var(--gw-primary); color: var(--gw-on-primary); border-color: transparent; }
+.gw .lv__b--send:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); }
+.gw .lv__b--end { background: transparent; border-color: var(--gw-border-1); color: var(--gw-danger-text); }
+.gw .lv__b:disabled { cursor: default; }
+@media (hover: hover) {
+  .gw .lv__b:hover:not(:disabled) { background: var(--gw-btn2-hover); }
+  .gw .lv__b--send:hover:not(:disabled) { background: var(--gw-primary-hover); }
+  .gw .lv__b--end:hover { background: var(--gw-bg-hover); }
+}
+/* after End: the line over the exchanges */
+.gw .vdiv { display: flex; align-items: center; gap: 12px; }
+.gw .vdiv__l { flex: 1 1 0; height: 0.5px; background: var(--gw-border-2); }
+.gw .vdiv__t { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); white-space: nowrap; }
+.gw .vdiv__t .gw-icon { width: 14px; height: 14px; }
+@media (max-width: 767px) {
+  /* live voice: the whole screen, the face large, the two round buttons under "Stop listening and send" */
+  .gw .composer-area.is-live { position: static; }
+  .gw .lv {
+    position: absolute; inset: 0; z-index: 48; max-width: none; margin: 0; padding: 56px 20px 24px; border: 0; border-radius: 0; box-shadow: none;
+    background: var(--gw-bg-chrome); grid-template-rows: auto minmax(0, 1fr) auto; gap: 24px; animation: gw-sheet-in var(--gw-dur-slow) var(--gw-ease-out);
+  }
+  .gw .lv__head { flex-direction: column; justify-content: center; gap: 16px; padding-top: 24px; text-align: center; }
+  .gw .lv__face .face { --s: 112px !important; }
+  .gw .lv__who { justify-items: center; gap: 2px; }
+  .gw .lv__name { font-size: var(--gw-fs-lg); }
+  .gw .lv__st { font-size: var(--gw-fs-sm); }
+  .gw .lv__t { position: absolute; top: 18px; inset-inline-end: 20px; }
+  .gw .lv__cap { justify-items: center; text-align: center; align-content: start; min-height: 0; overflow: hidden; }
+  .gw .lv__said { -webkit-line-clamp: 4; font-size: var(--gw-fs-lg); line-height: 1.55; }
+  .gw .lv__acts { display: grid; gap: 20px; }
+  .gw .lv__b--send { order: 0; margin: 0; width: 100%; height: 48px; font-size: var(--gw-fs-base); }
+  .gw .lv__pair { display: flex; order: 1; justify-content: center; gap: 56px; }
+  .gw .lv__pair .lv__b { flex-direction: column; height: auto; padding: 0; gap: 8px; background: transparent; border: 0; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
+  .gw .lv__pair .lv__bi {
+    display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: var(--gw-r-full);
+    background: var(--gw-btn2-bg); border: 1px solid var(--gw-btn2-ring); color: var(--gw-text-1);
+  }
+  .gw .lv__pair .lv__b--mute[aria-pressed="true"] { background: transparent; color: var(--gw-text-1); }
+  .gw .lv__pair .lv__b--mute[aria-pressed="true"] .lv__bi { background: var(--gw-bg-active); border: 1.5px solid var(--gw-border-1); }
+  .gw .lv__pair .lv__b--end .lv__bi { background: transparent; border-color: var(--gw-border-1); color: var(--gw-danger-text); }
+  .gw .lv__pair .lv__b:disabled .lv__bi { color: var(--gw-text-4); }
+}
+@media (prefers-reduced-motion: reduce) { .gw .lv { animation: none; } }

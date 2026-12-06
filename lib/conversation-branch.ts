@@ -19,13 +19,13 @@ type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:str
 // Branch a new Conversation from a reply (#1491, spec #1460 story 62; design-reference-conversation/
 // 6-acting-on-a-message.html, "Branch into a new Conversation"). The person's own private Conversation goes on, in a new
 // Conversation of theirs with the same Agent, from one of its Agent's replies: the Engine's own branch (session.branch,
-// docs/engine-probes/conversation-socket.md section 10) copies the session's messages up to that reply into a new
+// docs/engine-probes/conversation-socket.md section 11) copies the session's messages up to that reply into a new
 // session, and leaves the original as it was. gtmworks keeps only the new row: whose it is, its Agent and its session
 // (branch_conversation). Where the two part is the Engine's: the new session's row names its parent, and its last carried
 // message is the reply, under the same id as in the original (`branches` below reads both back).
 
 // The rows the Engine copies (tui_gateway/methods_session_branch.py _visible_branch_history): a person's or an Agent's
-// message with words. Counted in the session as its messages route gives them, as the probe counted them (line 10.1).
+// message with words. Counted in the session as its messages route gives them, as the probe counted them (line 11.1).
 const carried=(message:SessionMessage)=>(message.role==='user'||message.role==='assistant')&&!!textOf(message.content).trim();
 // Every message of a session is read from its newest page back, at most this many (lib/engine/sessions.mjs readSessionAll):
 // a session that long may hold older ones, so it is not counted from its start.

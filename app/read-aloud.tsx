@@ -20,21 +20,22 @@ import { toast } from '@/app/toast';
 type Text=(key:string,...values:unknown[])=>string;
 type Language='en'|'ar';
 // The Conversation's own catalogue in a language, each {n} filled with its value.
-const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
+export const textOf=(language:Language):Text=>{ const own:Record<string,string>=language==='ar'?conversationAr:conversationEn;
  return (key,...values)=>own[key].replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)] ?? '')); };
 const useText=()=>textOf(useI18n().language);
 
 /** Where Read aloud works: a person's own Conversation with an Agent (its view sets it; a Card's sheet and a Team chat
  * do not). `person` keys the switch, so it is that person's own in a browser two people share. */
-export type ReadAloudWhere={company:string,conversation:string,person:string,slug:string,agent:{id:string,name:string}};
+export type ReadAloudWhere={company:string,conversation:string,person:string,slug:string,agent:{id:string,name:string,face?:string}};
 const Where=createContext<ReadAloudWhere|null>(null);
 export function ReadAloudPlace({where,children}:{where:ReadAloudWhere|null,children:ReactNode}) {
  return <Where.Provider value={where}>{children}</Where.Provider>;
 }
-const useReadAloudPlace=()=>useContext(Where);
+export const useReadAloudPlace=()=>useContext(Where);
 
 // The page's one reading, and the line that says no voice engine is set up.
-type Reading={conversation:string,reply:number,agent:string,time:string};
+// `live`: read as the Agent's side of a live voice conversation (#1496), whose panel says so in place of the bar.
+type Reading={conversation:string,reply:number,agent:string,time:string,live?:boolean};
 type State={reading:Reading|null,notSetUp:{conversation:string,admin:boolean}|null,said:string};
 let state:State={reading:null,notSetUp:null,said:''};
 const listeners=new Set<()=>void>();
@@ -96,30 +97,34 @@ function play(dataUrl:string,mine:number):Promise<'ended'|'stopped'|'blocked'|'f
 
 /** Read one reply aloud from the top, stopping any other. `at` is when the reply was written, drawn in the reader's
  * `zone` as the row names it; `announce` is the line a screen reader hears as it starts, given that time. */
-async function readAloud(where:ReadAloudWhere,{reply,at,language,zone,announce}:{reply:number,at:string,language:Language,zone:string|undefined,announce:(time:string)=>string}) {
+type ReadOptions={reply:number,at:string,language:Language,zone:string|undefined,announce:(time:string)=>string,live?:boolean};
+async function readAloud(where:ReadAloudWhere,{reply,at,language,zone,announce,live}:ReadOptions):Promise<'ended'|'stopped'|'failed'> {
  silence();
  const mine=turn; fetching=new AbortController(); const {signal}=fetching; const say=textOf(language);
  const time=clockOf(at,language,zone,'numeric');
- set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time},notSetUp:null,said:announce(time)});
+ set({reading:{conversation:where.conversation,reply,agent:where.agent.name,time,...(live?{live}:{})},notSetUp:null,said:announce(time)});
  // An end stops the next part being made too: it would never play.
  const end=(said='')=>{ if(turn!==mine) return; fetching?.abort(); fetching=null; set({reading:null,said}); giveFocusBack(reply); };
  let next=part(where,reply,0,signal);
  for(;;) {
   const got=await next;
-  if(turn!==mine) return;
+  if(turn!==mine) return 'stopped';
   if(got.state!=='spoken') {
-   if(got.state==='unavailable') { set({notSetUp:{conversation:where.conversation,admin:got.admin}}); end(); return; }
-   end(); toast(say(got.state==='notNow'?'readAloudNotNow':'readAloudFailed'),{icon:'alert'}); return;
+   if(got.state==='unavailable') { set({notSetUp:{conversation:where.conversation,admin:got.admin}}); end(); return 'failed'; }
+   end(); toast(say(got.state==='notNow'?'readAloudNotNow':'readAloudFailed'),{icon:'alert'}); return 'failed';
   }
   // The next part is asked for while this one plays, so the reading goes on without a gap.
   next=got.part+1<got.parts?part(where,reply,got.part+1,signal):Promise.resolve({state:'missing'} as Part);
   const played=await play(got.dataUrl,mine);
-  if(turn!==mine) return;
-  if(played==='blocked') { end(); toast(say('readAloudBlocked'),{icon:'alert'}); return; }
-  if(played==='failed') { end(); toast(say('readAloudFailed'),{icon:'alert'}); return; }
-  if(got.part+1>=got.parts) { end(say('readAloudFinished')); return; }
+  if(turn!==mine) return 'stopped';
+  if(played==='blocked') { end(); toast(say('readAloudBlocked'),{icon:'alert'}); return 'failed'; }
+  if(played==='failed') { end(); toast(say('readAloudFailed'),{icon:'alert'}); return 'failed'; }
+  if(got.part+1>=got.parts) { end(live?'':say('readAloudFinished')); return 'ended'; }
  }
 }
+/** The Agent's reply spoken as its side of a live voice conversation (#1496): read as Read aloud reads it, by the
+ * Engine's speech route, with no bar over the panel. It ends when the reply has been said, or is stopped. */
+export const speakReply=(where:ReadAloudWhere,options:Omit<ReadOptions,'live'>)=>readAloud(where,{...options,live:true});
 
 /** Read aloud in the row under a reply (group 6's row, after Copy), Stop while it reads. One element, so the focus stays
  * on it as it turns. */
@@ -155,7 +160,7 @@ export function ReadAloudBar() {
  const conversation=where?.conversation;
  useEffect(()=>()=>{ if(state.reading?.conversation===conversation) stopReading({quiet:true}); },[conversation]);
  if(!where) return null;
- const mine=reading?.conversation===where.conversation?reading:null;
+ const mine=reading?.conversation===where.conversation&&!reading.live?reading:null;
  return <>{mine&&<div className="vbar"><span className="vbar__ic"><Bars large/></span>
    <span className="vbar__t"><span className="vbar__b">{c('readAloudReading')}</span><span className="vbar__m"><bdi>{c('readAloudWhich',mine.agent,mine.time)}</bdi></span></span>
    <button type="button" className="link-btn" onClick={()=>{ const button=buttonOf(mine.reply); button?.scrollIntoView({block:'center',behavior:'smooth'}); button?.focus({preventScroll:true}); }}>{c('readAloudGoTo')}</button>
@@ -207,6 +212,18 @@ let listening:(()=>void)|null=null;
 /** The composer says while its microphone records, with how to finish the recording keeping its words, and `null` once
  * it stops. */
 export function dictating(finish:(()=>void)|null) { listening=finish; }
+// A live voice conversation (#1496) takes each new reply of its Conversation as the Agent's side of it, in place of the
+// switch: it says it once, in the panel. It answers whether the reply was its own request's and taken. A reply names
+// the request its turn answers (`request`, the Run that took the person's message, or the Engine's row where no Run
+// stamped it) and the person's words (`asked`), where the thread knows them. A turn with no reply to say is given as
+// `null` with the request it settles: a question's turn names its request, and `undefined` is every request settled (the
+// Agent is done), so the conversation listens again.
+export type Ended={id:number,at:string,body:string,asked?:string|null,request?:string|null};
+let conversing:{conversation:string,reply:(ended:Ended|null,settles?:string|null)=>boolean}|null=null;
+/** The request a send was taken as, or a person's message was: its Run, or the Engine's row where no Run stamped it. */
+export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.run?`run:${sent.run}`:sent?.row?`row:${sent.row}`:null;
+/** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
+export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */
 export function ReadRepliesSwitch({close}:{close:()=>void}) {
  const where=useReadAloudPlace(); const c=useText(); const {on}=useReadRepliesAloud();
@@ -224,22 +241,29 @@ export function ReadRepliesLine({off}:{off?:()=>void}) {
   <button type="button" className="link-btn" onClick={()=>{ chooseSwitch(where,false,c); off?.(); }}>{c('readRepliesAloudTurnOff')}</button></p>;
 }
 
-/** With the switch on, each new reply is read as its turn ends, never one already there. `ended` is the newest reply
+/** With the switch on, each new reply is read as its turn ends, never one already there. `asking`: the turn waits on the
+ * person's answer to a question, which `askingFor` names the request of. `ended` is the newest reply
  * whose turn has ended, `latest` the newest reply drawn. When the Agent is first seen working, every reply then drawn is
  * known; each ended reply not yet known is read once, and known from then on. So a reply whose turn ends while a later
  * message still waits is read then, and one that only leaves the ended ones a moment (a message being sent has no turn
  * yet) is not read again when it comes back. A newer reply takes over from one being read. */
-export function useReadNewReplies({ended,latest,working}:{ended:{id:number,at:string}|null,latest:number|null,working:boolean}) {
+export function useReadNewReplies({ended,latest,working,asking=false,askingFor=null}:{ended:Ended|null,latest:number|null,working:boolean,asking?:boolean,askingFor?:string|null}) {
  const where=useReadAloudPlace(); const {on}=useReadRepliesAloud(); const c=useText(); const {language}=useI18n(); const zone=useZone();
  // The replies known while the Agent works; undefined while nothing is awaited.
  const known=useRef<Set<number>|undefined>(undefined);
+ // Whether this turn gave a live voice conversation a reply to say.
+ const given=useRef(false);
  const id=ended?.id??null;
  useEffect(()=>{
-  if(!known.current) { if(working) known.current=new Set([latest,id].filter(each=>each!==null)); return; }
+  const live=!!where&&conversing?.conversation===where.conversation;
+  if(!known.current) { if(working) { known.current=new Set([latest,id].filter(each=>each!==null)); given.current=false; } return; }
   if(ended&&!known.current.has(ended.id)) {
    known.current.add(ended.id);
-   if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
+   if(live) given.current=!!conversing?.reply(ended);
+   else if(on&&where&&!listening) void readAloud(where,{reply:ended.id,at:ended.at,language,zone,announce:()=>c('readAloudNewReply',where.agent.name)});
   }
+  // A turn that ends, or waits on the person's answer, with no reply given: the live conversation listens again.
+  if((!working||asking)&&live&&!given.current) given.current=!!conversing?.reply(null,working?askingFor:undefined);
   if(!working) known.current=undefined;
- },[working,id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[working,id,asking,askingFor]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -406,12 +406,53 @@ await main(async()=>{
  answer('9.2','the socket\'s method table in the pinned Engine holds (read in its own table)',`${table.trim().split('\n').at(-1)} methods`);
  answer('9.3','the methods this probe called, each answered',[...methodsCalled].filter(name=>!['session.model','session.rewind'].includes(name)).sort().join(', '));
 
- // --- 10. A branch (#1491) -----------------------------------------------------------------------------------------------
+ // --- 10. Voice (#1496) -------------------------------------------------------------------------------------------------
+ // The socket's voice methods (tui_gateway/methods_voice.py) and the management listener's audio routes
+ // (hermes_cli/web_routers/audio.py), as Hermes Desktop's voice conversation uses them. The Engine runs in a container
+ // with no sound device, and the stack has no route out: an OpenAI address is the fake model's.
+ say('--- 10. voice');
+ const voiceSocket=openSocket(); await voiceSocket.ready;
+ const voiced=await create(voiceSocket);
+ const voiceAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const status=await voiceSocket.call('voice.toggle',{action:'status'});
+ answer('10.1','voice.toggle {action: status} answers',status.error?voiceAnswer(status):`${Object.keys(status.result).sort().join(', ')}; enabled ${status.result.enabled}, available ${status.result.available}, audio_available ${status.result.audio_available}, stt_available ${status.result.stt_available}`);
+ answer('10.2','voice.record {action: start} with voice mode off',voiceAnswer(await voiceSocket.call('voice.record',{action:'start',session_id:voiced.session_id})));
+ const on=await voiceSocket.call('voice.toggle',{action:'on'});
+ answer('10.3','voice.toggle {action: on} answers',on.error?voiceAnswer(on):`${Object.keys(on.result).sort().join(', ')}; stop_hint "${on.result.stop_hint}"`);
+ // The Engine's answer names an install path that changes from run to run: its first sentence is kept.
+ answer('10.4','then voice.record {action: start}, on the Engine\'s own microphone',voiceAnswer(await voiceSocket.call('voice.record',{action:'start',session_id:voiced.session_id})).replace(/\. venv:.*$/,'.'));
+ answer('10.5','voice.tts {text}, on the Engine\'s own speaker',voiceAnswer(await voiceSocket.call('voice.tts',{text:'Hello from the probe.'})));
+ await voiceSocket.call('voice.toggle',{action:'off'});
+ const heard=voiceSocket.events.filter(event=>String(event.type).startsWith('voice.')).map(event=>event.type);
+ answer('10.6','voice events that reached the socket',heard.length?[...new Set(heard)].sort().join(', '):'none');
+ await voiceSocket.close();
+ const voiceConfig=(await must('read the profile config',manage(`/api/config?profile=${PROFILE}`))).voice??{};
+ answer('10.7','the profile\'s voice options as the Engine reads them',['voice_chat_mode','silence_duration','thinking_sound','barge_in','stop_phrases','max_recording_seconds'].map(key=>`${key} ${JSON.stringify(voiceConfig[key])}`).join(', '));
+ const liveStatus=async()=>{ const read=await manage(`/api/audio/voice-live/status?profile=${PROFILE}`); return `${read.status} ${read.json?`mode ${read.json.mode}, available ${read.json.available}, model ${read.json.model}, keys ${Object.keys(read.json).sort().join(', ')}`:''}`; };
+ answer('10.8','GET /api/audio/voice-live/status, nothing set',await liveStatus());
+ const offer='v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n';
+ const openLive=async()=>{ const sent=await manage(`/api/audio/voice-live/session?profile=${PROFILE}`,{method:'POST',body:{sdp:offer,history:[]}}); return `${sent.status} ${short(String(sent.json?.detail??JSON.stringify(sent.json)))}`; };
+ answer('10.9','POST /api/audio/voice-live/session with no OpenAI key',await openLive());
+ await must('set GPT-Live',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{voice:{voice_chat_mode:'gpt-live',gpt_live:{base_url:'http://fake-model:8080/v1'}}}}}));
+ answer('10.10','the same status after voice.voice_chat_mode gpt-live, still no key',await liveStatus());
+ await must('give the profile an OpenAI key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'OPENAI_API_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('10.11','the same status with the profile\'s own OPENAI_API_KEY',await liveStatus());
+ answer('10.12','POST /api/audio/voice-live/session, the OpenAI address the fake model\'s',await openLive());
+ await must('put chained back',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{voice:{voice_chat_mode:'chained'}}}}));
+ answer('10.13','the same status after voice.voice_chat_mode chained',await liveStatus());
+ await manage(`/api/env?profile=${PROFILE}`,{method:'DELETE',body:{key:'OPENAI_API_KEY'}});
+ const wav=Buffer.alloc(44+3200); wav.write('RIFF',0); wav.writeUInt32LE(36+3200,4); wav.write('WAVEfmt ',8); wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22); wav.writeUInt32LE(16000,24); wav.writeUInt32LE(32000,28); wav.writeUInt16LE(2,32); wav.writeUInt16LE(16,34); wav.write('data',36); wav.writeUInt32LE(3200,40);
+ const transcribed=await manage(`/api/audio/transcribe?profile=${PROFILE}`,{method:'POST',body:{data_url:`data:audio/wav;base64,${wav.toString('base64')}`,mime_type:'audio/wav'}});
+ answer('10.14','POST /api/audio/transcribe, no speech-to-text provider',`${transcribed.status} ${short(String(transcribed.json?.detail??JSON.stringify(transcribed.json)))}`);
+ const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
+ answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
+
+ // --- 11. A branch (#1491) -----------------------------------------------------------------------------------------------
  // Hermes Desktop's "branch from here" on the pinned Engine (tui_gateway/methods_session_branch.py): `session.branch` of a
  // live session copies the first `count` rows of its history that a person reads (a person's or an Agent's row with
  // words) into a new stored session of the same profile, and the parent is left as it was. gtmworks counts those rows in
  // the session as its messages route gives them (the route lib/engine/sessions.mjs reads), up to the reply.
- say('--- 10. a branch');
+ say('--- 11. a branch');
  const branching=openSocket(); await branching.ready;
  const parent=await create(branching);
  await turn(branching,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
@@ -423,33 +464,33 @@ await main(async()=>{
  const parentRows=await readRows(parent.stored_session_id);
  const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
  const count=parentRows.slice(0,at+1).filter(readable).length;
- answer('10.1','the parent\'s rows, as the messages route gives them',parentRows.map(message=>`${message.role}${readable(message)?'':'(no words)'}`).join(', '));
+ answer('11.1','the parent\'s rows, as the messages route gives them',parentRows.map(message=>`${message.role}${readable(message)?'':'(no words)'}`).join(', '));
  const branchKey=`probe-branch-${randomUUID().slice(0,8)}`;
  const branched=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
- answer('10.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ answer('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
  const childRows=await readRows(branched.stored_session_id);
- answer('10.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ answer('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
  const sameUid=childRows.every((message,index)=>!!message.message_uid&&message.message_uid===parentRows.filter(readable)[index]?.message_uid);
  const sameTime=childRows.every((message,index)=>message.timestamp===parentRows.filter(readable)[index]?.timestamp);
- answer('10.4','each carried message keeps the parent\'s',`message_uid: ${sameUid}; timestamp: ${sameTime}`);
+ answer('11.4','each carried message keeps the parent\'s',`message_uid: ${sameUid}; timestamp: ${sameTime}`);
  const childRow=await storedRow(branched.stored_session_id);
- answer('10.5','the branch\'s stored row',`parent_session_id is the parent's: ${childRow.parent_session_id===parent.stored_session_id}; source ${childRow.source}; title "${childRow.title}"; started after its last carried message: ${Number(childRow.started_at)>Number(childRows.at(-1)?.timestamp)}`);
+ answer('11.5','the branch\'s stored row',`parent_session_id is the parent's: ${childRow.parent_session_id===parent.stored_session_id}; source ${childRow.source}; title "${childRow.title}"; started after its last carried message: ${Number(childRow.started_at)>Number(childRows.at(-1)?.timestamp)}`);
  const listed2=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
  const listedChild=listed2.sessions.find(one=>one.id===branched.stored_session_id);
- answer('10.6','the profile\'s session list holds it',listedChild?`yes; its row names parent_session_id: ${listedChild.parent_session_id===parent.stored_session_id}; started_at: ${typeof listedChild.started_at}`:'no');
+ answer('11.6','the profile\'s session list holds it',listedChild?`yes; its row names parent_session_id: ${listedChild.parent_session_id===parent.stored_session_id}; started_at: ${typeof listedChild.started_at}`:'no');
  const again=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
- answer('10.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ answer('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
  const childTurn=await turn(branching,branched.session_id,`${mark()}\nREPLY only in the branch`);
  const parentAfter=await readRows(parent.stored_session_id);
- answer('10.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ answer('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
  await branching.close();
  const reopen=openSocket(); await reopen.ready;
  const resumedChild=await reopen.must('session.resume',{session_id:branched.stored_session_id,profile:PROFILE});
  const laterTurn=await turn(reopen,resumedChild.session_id,`${mark()}\nREPLY the branch again`);
- answer('10.9','session.resume of the branch\'s stored id on another socket, then prompt.submit',`"${laterTurn.complete.text}"`);
+ answer('11.9','session.resume of the branch\'s stored id on another socket, then prompt.submit',`"${laterTurn.complete.text}"`);
  const nothing=await reopen.must('session.create',{profile:PROFILE});
  const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
- answer('10.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
  await reopen.close();
 });
 // A socket the Engine still holds open would keep the probe running.

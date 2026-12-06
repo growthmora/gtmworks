@@ -134,7 +134,7 @@ test('dictation fills the composer and sends as a typed message does, and the Ag
  fake.settings.sessions.set(session,{profile,messages:[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
- const mic=page.locator('.composer__mic');
+ const mic=page.locator('.composer__mic:not(.composer__live)');
  const at=(await mic.boundingBox())!;
  await page.mouse.move(at.x+at.width/2,at.y+at.height/2);
  await page.mouse.down();
