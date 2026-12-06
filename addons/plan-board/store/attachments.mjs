@@ -1,7 +1,7 @@
 import { uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, idOf, lockedCard, notFound, readBoard } from './access.mjs';
+import { accessOf, erasing, idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { listDropped, takeFile } from './copies.mjs';
 import { aboutCard, attachmentOf, cardRead } from './rows.mjs';
@@ -77,9 +77,7 @@ export const attachmentsStore=({inCompany})=>({
    let row;
    if(stored) {
     // A board an Administrator asked to delete (#1367) takes no new file: it is about to go.
-    const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-     and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[card.board]);
-    if(erasing.length) throw new Refused(409,'erasing');
+    if(await erasing(db,card.board)) throw new Refused(409,'erasing');
     await takeFile(db,by.company,stored);
     const said=attachmentName(name);
     if(cover&&!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');

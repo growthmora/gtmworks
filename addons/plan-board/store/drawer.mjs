@@ -1,6 +1,7 @@
 import { hasDrawer } from '../contract.mjs';
 import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
+import { erasing } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { origin } from './positions.mjs';
 import { cardColumns, cardOf, labelColumns, mirrored } from './rows.mjs';
@@ -32,9 +33,7 @@ async function drawerOf(db,by) {
  const board=made?.id??(await db.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[by.company,by.person]))[0].id;
  // A Drawer made before an Administrator asked to delete the Company's Plan board data (#1367) is about to go: it takes
  // nothing more, as a board about to go takes no file (store/attachments.mjs).
- const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board]);
- if(erasing.length) throw new Refused(409,'erasing');
+ if(await erasing(db,board)) throw new Refused(409,'erasing');
  if(made) {
   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,board,by.person,firstLabels]);

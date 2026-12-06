@@ -151,13 +151,22 @@ export const roleOf=(value,allowed=boardRoles)=>{
  */
 export async function guestLock(db,person) { await db.query("select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext($1))",[person]); }
 /**
+ * Whether the board is one an Administrator asked to delete the Company's Plan board data before (#1367): made before a
+ * request the Add-on has yet to carry out, so about to go. @param {Connection} db @param {string} board
+ */
+export const erasing=async(db,board)=>(await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+ and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board])).length>0;
+/**
  * The board, locked for a change of its lists or Plan cards, when the person is its Member or Admin. With `lists`, the
- * change is of its lists themselves: a Drawer's one list is not added to, moved or copied (#1394).
+ * change is of its lists themselves: a Drawer's one list is not added to, moved or copied (#1394). A Drawer about to be
+ * erased takes no change, as its opening is refused (store/drawer.mjs): no Plan card goes into it, whichever way it
+ * comes, added, copied, mirrored, moved or made of a checklist item (#1801).
  * @param {Connection} db @param {Asker} by @param {string} id @param {{lists?:boolean}} [options]
  */
 export const lockedBoard=async(db,by,id,{lists=false}={})=>{
  const access=await boardFor(db,by,id,'member');
  if(lists&&access.drawer) throw new Refused(400,'drawerList');
+ if(access.drawer&&await erasing(db,access.id)) throw new Refused(409,'erasing');
  return access.id;
 };
 /**
