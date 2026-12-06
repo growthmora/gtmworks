@@ -8,6 +8,7 @@ import { closeBoardMenu, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
 import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
+import { shown } from './filter.js';
 
 // The board's keyboard shortcuts (#1391, spec #1365 story 77), as the REA reading's shortcuts page lists them, beside the
 // ones each area keeps (card-keys.js: the arrows, Space, E and `;`; bulk.js: Shift with a press; comments.js: `@` and
@@ -22,7 +23,7 @@ import { held } from './state.js';
 // by its name, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
 // Ctrl (or Cmd) with C or X copies or cuts the card under the pointer, and with V pastes it into the list under the
 // pointer, on this board or another; text or a link pasted there makes a card, and a link pasted on the open card is
-// attached to it. The reading's F, `/`, Q and X open the board's filter and search, which #1390 builds.
+// attached to it. The reading's F, `/`, Q and X open the board's filter and search, which #1390 built; their keys are #1877.
 //
 // Undo, redo and repeat are the store's (store/undo.mjs), read from the activity record: each is a write of its own,
 // one after the page's other writes, whose change comes back on the board's socket and is put on the board like anyone's.
@@ -125,7 +126,8 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
   if (key === 's' && !event.shiftKey && !visiting) { watchCard(card); return true; }
   // J and K go through the cards of the open card's list, as its arrows do.
   if (open && !event.shiftKey && (key === 'j' || key === 'k')) {
-    const next = list.cards[list.cards.indexOf(card) + (key === 'j' ? 1 : -1)];
+    const walked = list.cards.filter(one => one === card || shown(one));
+    const next = walked[walked.indexOf(card) + (key === 'j' ? 1 : -1)];
     if (next && !next.id.startsWith('pending-')) openCard(next.id, { replace: true });
     return true;
   }
@@ -287,7 +289,8 @@ export function start() {
     if (key === 'j' || key === 'k') {
       event.preventDefault();
       // Within its list, as the arrows go; from no card, to the first card of the board.
-      const next = here ? here.list.cards[here.list.cards.indexOf(here.card) + (key === 'j' ? 1 : -1)] : null;
+      const walked = here?.list.cards.filter(one => one === here.card || shown(one));
+      const next = here ? walked[walked.indexOf(here.card) + (key === 'j' ? 1 : -1)] : null;
       (next ? canvas.querySelector(`[data-card="${next.id}"]`) : here ? null : canvas.querySelector('[data-card]'))?.focus();
     }
   });

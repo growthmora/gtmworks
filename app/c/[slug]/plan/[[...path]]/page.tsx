@@ -31,8 +31,9 @@ export default async function PlanBoardPage({params,searchParams}:{params:Promis
   const db=await supabase();
   const guestOf=await companyByAddress(db,slug);
   if(guestOf?.guest&&await planBoardOn(db,guestOf.id)) {
-   // Their boards' list, and a board they are on or a Plan card of one; any other address is the missing page, as inside.
-   const theirs=path.length===0||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
+   // Their boards' list, their search (#1390), which finds only what is on their boards, and a board they are on or a
+   // Plan card of one; any other address is the missing page, as inside.
+   const theirs=path.length===0||(path.length===1&&path[0]==='search')||(path.length===2&&(path[0]==='b'||path[0]==='c')&&await planBoardGuestReads(db,slug,reader.user.id,`${path[0]}/${path[1]}`));
    if(!theirs) notFound();
    return alone();
   }

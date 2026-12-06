@@ -5,6 +5,7 @@ import { toggleLabelNames } from './lists.js';
 import { openQuick } from './quick-editor.js';
 import { cardShortcut } from './shortcuts.js';
 import { held } from './state.js';
+import { shown } from './filter.js';
 /** Whether a key writes one Latin letter, so it is read as that letter and not by its place. */
 const latin = key => /^\p{Script=Latin}$/u.test(key ?? '');
 
@@ -39,7 +40,9 @@ export function cardKeys(event, card, list, archived = false) {
   const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
   // An archived card is out of its list: the arrows go nowhere from it.
   if (!step || archived) return;
-  const next = list.cards[list.cards.indexOf(card) + step];
+  // The cards the board's filter hides are passed over (#1390), the open card itself kept as the place to step from.
+  const walked = list.cards.filter(one => one === card || shown(one));
+  const next = walked[walked.indexOf(card) + step];
   event.preventDefault();
   if (next && !next.id.startsWith('pending-')) openCard(next.id, { replace: true });
 }
@@ -88,12 +91,14 @@ export function start() {
     if (!front) return;
     const found = cardOf(front.dataset.card);
     if (!found) return;
-    const lists = held.board.lists, at = lists.indexOf(found.list), index = found.list.cards.indexOf(found.card);
+    // The fronts drawn: the cards the board's filter hides are passed over (#1390).
+    const lists = held.board.lists, at = lists.indexOf(found.list), drawn = list => list.cards.filter(shown), index = drawn(found.list).indexOf(found.card);
     let target = null;
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') target = found.list.cards[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') target = drawn(found.list)[index + (event.key === 'ArrowDown' ? 1 : -1)];
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       const beside = lists[at + ((event.key === 'ArrowRight') !== rtl ? 1 : -1)];
-      target = beside?.cards[Math.min(index, beside.cards.length - 1)];
+      const cards = beside ? drawn(beside) : [];
+      target = cards[Math.min(index, cards.length - 1)];
     } else return;
     event.preventDefault();
     if (target) canvas.querySelector(`[data-card="${target.id}"]`)?.focus();

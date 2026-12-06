@@ -240,7 +240,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('?');
    const list=inner.getByRole('dialog',{name:t.shortcutsTitle});
    await expect(list).toBeVisible();
-   // The reading's shortcuts, in its order; F, /, Q and X come with the board's filter (#1390).
+   // The reading's shortcuts, in its order; F, /, Q and X come with the board's filter's keys (#1877).
    const rows=['shortcutSelect','shortcutArrows','shortcutCardBacks','shortcutCopy','shortcutCut','shortcutPasteText','shortcutPasteLink','shortcutBoardMenu',
     'shortcutBoards','shortcutArchive','shortcutDates','shortcutChecklist','shortcutQuickEdit','shortcutEscape','shortcutComment','shortcutOpen','shortcutLabels',
     'shortcutLabelNumber','shortcutLabelNames','shortcutMembers','shortcutNewCard','shortcutMoveBeside','shortcutMoveTop','shortcutWatch','shortcutSpace',
@@ -454,6 +454,23 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('Control+v');
    await expect(status).toHaveText(t.linkAttached);
    await expect.poll(async()=>(await card('One'))?.attachments?.map(one=>one.url)).toEqual(['https://example.com/brief']);
+   await page.keyboard.press('Escape');
+   await expect(opened).toBeHidden();
+   // Under the board's filter (#1390), J and K go past the cards it hides, on the board and on the open card.
+   const pasted=(await read()).lists[0].cards.find(one=>one.name==='Pasted idea')?.id as string;
+   for(const id of [ids.One,pasted]) await call(request,'PATCH',`cards/${id}`,{description:'Kept in view'});
+   await page.goto(`${frame}/b/${board}?filter=keyword:kept`);
+   await expect(inner.locator('#canvas li.card')).toHaveCount(2);
+   await one.focus();
+   await page.keyboard.press('j');
+   await expect(frontOf(inner,pasted)).toBeFocused();
+   await page.keyboard.press('k');
+   await expect(one).toBeFocused();
+   await page.keyboard.press('Enter');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('One');
+   await opened.focus();
+   await page.keyboard.press('j');
+   await expect(opened.getByRole('textbox',{name:t.cardTitle})).toHaveValue('Pasted idea');
    await page.keyboard.press('Escape');
    await expect(opened).toBeHidden();
    // B finds a board by its name, and Enter opens it.
