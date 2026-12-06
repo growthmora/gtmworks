@@ -201,13 +201,14 @@ test('a list does not cross between a board an Administrator asked to delete and
  // `for update skip locked`, so a request held here `for key share` is passed by while the store still reads it as pending
  // (#1738, as #1807's case does): it is made done, held, then made pending; let go, the eraser takes it.
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ let erasure='';
  try {
   const old=(await call(page.request,'POST','boards',{name:'Going'},aleem)).body.id;
   const oldList=(await call(page.request,'POST',`boards/${old}/lists`,{name:'Old list'},aleem)).body.id;
   const kept=(await call(page.request,'POST','boards',{name:'Staying'},aleem)).body.id;
   const newList=(await call(page.request,'POST',`boards/${kept}/lists`,{name:'New list'},aleem)).body.id;
   // The request's cutoff falls between the two boards: the first goes, the second stays.
-  const erasure=query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at) select '${aleemId}','plan-board',made_at-interval '1 microsecond',now()
+  erasure=query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at) select '${aleemId}','plan-board',made_at-interval '1 microsecond',now()
    from plan_board.boards where id='${kept}' returning id`).trim().split('\n')[0];
   holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
   await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
@@ -219,7 +220,10 @@ test('a list does not cross between a board an Administrator asked to delete and
   await expect.poll(()=>query(`select count(*) from plan_board.boards where id='${old}'`).trim(),{timeout:15000}).toBe('0');
   expect((await call(page.request,'GET',`boards/${kept}`,undefined,aleem)).body.lists.map((list:List)=>list.id)).toEqual([newList]);
  } finally {
+  if(!holding.stdin.writableEnded) holding.stdin.end('rollback;\n');
   holding.kill();
+  // A request said done (the eraser's, or this case's own before it was made pending) leaves no row behind in the seed.
+  if(erasure) query(`delete from public.addon_erasures where id=${erasure} and erased_at is not null`);
   await context.close();
  }
 });
