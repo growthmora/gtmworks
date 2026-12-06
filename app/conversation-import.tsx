@@ -33,25 +33,30 @@ export function ImportFromApp({slug,company,agent}:{slug:string,company:string,a
 function ImportDialog({slug,company,agent,done}:{slug:string,company:string,agent:{id:string,name:string},done:()=>void}) {
  const {t}=useI18n(); const router=useRouter();
  const box=useRef<HTMLDialogElement>(null); const pressed=useRef(false);
- // One id for this import, kept while the dialog is open: a retry after a lost answer is the same import.
- const [conversation]=useState(newId);
+ // One id for this import: a retry of the same file after a lost answer is the same import, and another file or app chosen
+ // after an attempt is a new one, with an id of its own.
+ const [conversation,setConversation]=useState(newId); const tried=useRef(false);
+ const fresh=()=>{ if(tried.current) { tried.current=false; setConversation(newId()); } };
  const [source,setSource]=useState<Source>('claude'); const [file,setFile]=useState<File|null>(null);
  const [problem,setProblem]=useState(''); const [busy,setBusy]=useState(false);
  useLayoutEffect(()=>{ const dialog=box.current; if(dialog&&!dialog.open) dialog.showModal(); },[]);
- const choose=(chosen:File|null)=>{ setFile(chosen); setProblem(''); if(chosen?.name.startsWith('rollout-')) setSource('codex'); };
+ const choose=(chosen:File|null)=>{ fresh(); setFile(chosen); setProblem(''); if(chosen?.name.startsWith('rollout-')) setSource('codex'); };
  const submit=async()=>{
   if(busy) return;
   if(!file) { setProblem(t('conversationImportChoose')); return; }
-  setBusy(true); setProblem('');
+  setBusy(true); setProblem(''); tried.current=true;
   const form=new FormData();
   form.set('company',company); form.set('conversation',conversation); form.set('agent',agent.id); form.set('source',source); form.set('file',file);
-  const answer=await fetch('/api/conversation-import',{method:'POST',body:form}).then(async response=>({ok:response.ok,body:await response.json().catch(()=>null)}),()=>null);
+  const answer=await fetch('/api/conversation-import',{method:'POST',body:form}).then(async response=>({ok:response.ok,status:response.status,body:await response.json().catch(()=>null)}),()=>null);
   const to=answer?.ok&&typeof answer.body?.conversation==='string'?answer.body.conversation as string:null;
-  if(!to) { setBusy(false); const key=answer?.body?.error; setProblem(t(typeof key==='string'&&said.has(key)?key:'conversationImportFailed')); return; }
+  // No answer, or one that names no refusal, may follow an import the server finished: that outcome is unknown, and the
+  // same file again is safe. A refusal the server named is said as it is.
+  const key=answer?.body?.error;
+  if(!to) { setBusy(false); setProblem(t(typeof key==='string'&&said.has(key)?key:typeof key==='string'?'conversationImportFailed':answer?.ok===false&&answer.status===413?'conversationImportTooLarge':'conversationImportUnknown')); return; }
   continuePage(`/c/${slug}/conversations/${to}`);
   router.push(`/c/${slug}/conversations/${to}`);
  };
- const app=(value:Source,label:string)=><button type="button" role="radio" aria-checked={source===value} onClick={()=>{ setSource(value); setProblem(''); }}><span>{label}</span></button>;
+ const app=(value:Source,label:string)=><button type="button" role="radio" aria-checked={source===value} onClick={()=>{ if(value!==source) fresh(); setSource(value); setProblem(''); }}><span>{label}</span></button>;
  return <dialog ref={box} className="gw modal modal--sm cf-dlg import-dlg" aria-labelledby="im-title" aria-describedby="im-lead"
   onMouseDown={event=>{ pressed.current=event.target===event.currentTarget; }}
   onMouseUp={event=>{ const onSurface=pressed.current&&event.target===event.currentTarget; pressed.current=false; if(onSurface&&!busy) box.current?.close(); }}

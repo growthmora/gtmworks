@@ -118,6 +118,24 @@ test('a file that is not a session is refused with the reason, and nothing is ma
  await expect(dialog).toBeHidden();
 });
 
+test('an answer lost on its way back says the outcome is unknown, and the same file again imports it once',async({page})=>{
+ test.setTimeout(120000);
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${agent}`);
+ const dialog=await openImport(page);
+ await choose(dialog,'lost.jsonl',claudeLog(`claude-${randomUUID()}`));
+ // The server imports it, and its answer never reaches the page.
+ await page.route('**/api/conversation-import',async route=>{ await route.fetch(); await route.abort(); });
+ await dialog.getByRole('button',{name:'Import'}).click();
+ await expect(dialog.getByRole('alert')).toHaveText('The agent engine didn’t answer in time, so it isn’t clear whether the session was imported. Try again: bringing the same file again is safe.',{timeout:20000});
+ const made=conversationsOf(omar);
+ await page.unroute('**/api/conversation-import');
+ await dialog.getByRole('button',{name:'Import'}).click();
+ await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/,{timeout:20000});
+ // The retry is the same import: the Conversation the lost answer made, not a second one.
+ expect(conversationsOf(omar).length).toBe(made.length);
+ expect(made.map(row=>row.id)).toContain(page.url().split('/').at(-1));
+});
+
 test('a session another person already brought to the Agent is refused to the next, and stays the first person\'s',async({page,browser})=>{
  test.setTimeout(120000);
  const log=claudeLog(`claude-${randomUUID()}`);
