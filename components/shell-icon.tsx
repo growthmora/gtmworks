@@ -121,6 +121,9 @@ const paths = {
  page: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/><path d="M7 12.5h6M7 15.5h10"/></>,
  // design-reference-conversation/7-conversations-list.html: the Conversations list's Filter and its order (#1495).
  filter: <path d="M4 5.5h16l-6.5 7.5v5.5l-3 1.5v-7z"/>,
+ // The floating box (#1507; design-reference-conversation/9-projects-floating-box.html): its bar's grip, and Dock.
+ dock: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7 15.5h10"/></>,
+ grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="3"/>,
  sort: <><path d="M7.5 4.5v15"/><path d="M4.5 16.5l3 3 3-3"/><path d="M13.5 6.5h6.5M13.5 11.5h4.5M13.5 16.5h2.5"/></>,
  // Reactions on a message (#1492; design-reference-conversation/6-acting-on-a-message.html, ICONS react, good, notRight
  // and love): React in the row, and the marks of three of the six (Done is `passed`, Looking `eye`, Idea `bulb`).

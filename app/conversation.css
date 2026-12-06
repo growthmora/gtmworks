@@ -30,7 +30,7 @@
 .gw .vbar__t { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
 .gw .vbar__b { flex: none; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); white-space: nowrap; }
 .gw .vbar__m { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
-.gw :is(.vbar, .composer__ctx) .link-btn {
+.gw :is(.vbar, .composer__ctx, .fbar) .link-btn {
   display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--gw-r-full); background: transparent;
   font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none;
 }
@@ -42,7 +42,7 @@
 .gw .sbtn .gw-icon { width: 12px; height: 12px; }
 .gw .sbtn--quiet { height: 28px; padding: 0 10px; background: transparent; border-color: var(--gw-border-2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); }
 @media (hover: hover) {
-  .gw :is(.vbar, .composer__ctx) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw :is(.vbar, .composer__ctx, .fbar) .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
   .gw .sbtn--quiet:hover { background: var(--gw-bg-hover); }
 }
 /* The line at the top of the box while every reply is read aloud; the box's lines themselves are drawn in shell.css
@@ -360,3 +360,48 @@
   .gw .lv__pair .lv__b:disabled .lv__bi { color: var(--gw-text-4); }
 }
 @media (prefers-reduced-motion: reduce) { .gw .lv { animation: none; } }
+/* The floating box (#1507, A20; app/floating-box.tsx), as Omar approved it (#1472:
+   design-reference-conversation/9-projects-floating-box.html): its grip at the top centre of the docked box, shown on
+   hover and focus; its bar while it floats over the thread; and the dashed place it left while it is dragged. It floats
+   inside the Conversation (.chat), at --fx from the inline start and --fy from the top. */
+.gw .fgrip {
+  position: absolute; z-index: 3; top: -14px; inset-inline: 0; width: 48px; height: 24px; margin-inline: auto; display: flex; align-items: center; justify-content: center;
+  border-radius: var(--gw-r-full); opacity: 0; cursor: grab; touch-action: none;
+}
+.gw .fgrip__bar { display: block; width: 32px; height: 4px; border-radius: var(--gw-r-full); background: var(--gw-border-1); transition: background-color var(--gw-dur-fast) var(--gw-ease-out), width var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .composer:hover > .fgrip, .gw .composer:focus-within > .fgrip { opacity: 1; }
+.gw .fgrip:focus-visible { outline-offset: 0; }
+@media (hover: hover) { .gw .fgrip:hover .fgrip__bar { width: 40px; background: var(--gw-text-3); } }
+.gw .composer-area.is-float { position: static; }
+.gw .composer.is-float {
+  position: absolute; z-index: 20; top: var(--fy, 0px); inset-inline-start: var(--fx, 0px); width: min(480px, calc(100% - 16px)); max-width: none; margin: 0;
+  box-shadow: var(--gw-shadow-modal); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+/* Floating, its menus (+, / and @) open to the side of it with more room in the Conversation, and no taller than that
+   room (app/floating-box.tsx sets data-menus and --room), so a box moved to the top keeps them in sight (#1507). */
+/* A box that leaves no room either side still shows a few of its entries, scrolled (#1756). */
+.gw .composer.is-float .menu { max-height: max(120px, min(480px, var(--room, 62vh))); }
+.gw .composer.is-float[data-menus="below"] .menu { bottom: auto; top: calc(100% + 6px); }
+.gw .composer.is-drag { box-shadow: var(--gw-shadow-modal); outline: 1px solid var(--gw-border-1); outline-offset: 0; transform: scale(1.015); animation: none; transition: transform var(--gw-dur-fast) var(--gw-ease-out), opacity var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .composer.is-drag.is-near { transform: scale(0.99); opacity: 0.92; }
+.gw .fbar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding-block: 2px; padding-inline: 4px 6px; border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .fbar__grip { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; border-radius: var(--gw-r-full); color: var(--gw-text-3); cursor: grab; touch-action: none; }
+.gw .fbar__grip .gw-icon { width: 16px; height: 16px; }
+.gw .fbar__t { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .composer.is-near .fbar__t { color: var(--gw-text-1); }
+.gw .fbar__dock .gw-icon { width: 14px; height: 14px; }
+@media (hover: hover) { .gw .fbar__grip:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .dock-target {
+  display: flex; align-items: center; justify-content: center; gap: 8px; max-width: var(--gw-chat-col); height: var(--dh, 46px); margin: 0 auto;
+  border: 1px dashed var(--gw-border-1); border-radius: var(--gw-r-composer); font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-3);
+  animation: gw-fade-in var(--gw-dur) var(--gw-ease-out);
+}
+.gw .dock-target .gw-icon { width: 16px; height: 16px; }
+.gw .dock-target.is-near { border-style: solid; background: var(--gw-bg-active); color: var(--gw-text-1); }
+.is-grabbing, .is-grabbing * { cursor: grabbing !important; user-select: none !important; }
+/* At phone width the box stays docked: no grip, no bar, no dock target. */
+@media (max-width: 767px) {
+  .gw .fgrip, .gw .fbar, .gw .dock-target { display: none; }
+  .gw .composer-area.is-float { position: relative; }
+  .gw .composer.is-float { position: relative; top: auto; inset-inline-start: auto; width: auto; max-width: var(--gw-chat-col); margin: 0 auto; box-shadow: var(--gw-shadow-composer); transform: none; opacity: 1; animation: none; }
+}

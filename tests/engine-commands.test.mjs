@@ -130,3 +130,17 @@ test('the built-ins that write a message are the ones the pinned Engine answers 
  }
  for(const name of ['/title','/history','/help','/btw']) assert.equal(writesMessage(name),false,name);
 });
+
+// #1507: the pinned Engine draws the mascot only in its own terminal's status bar and Desktop's window (`cli_only` in
+// hermes_cli/commands.py; Desktop's floating pet draws `pet.info`'s sprite itself), hatches one with image calls, and
+// reads the battery of the Engine's own machine (agent/battery.py), which a browser cannot give: each is hidden for
+// everyone with its reason, an alias too.
+test('/pet, /hatch and /battery are hidden for everyone, each with its reason', () => {
+ const why={'/pet':'terminal','/hatch':'money','/battery':'engine'};
+ for(const name of ['/pet','/hatch','/battery']) {
+  assert.deepEqual(commandRoles[name],{role:'nobody',why:why[name]},name);
+  for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).includes(name),`${role} lists ${name}`);
+  assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
+ }
+ assert.deepEqual(typedCommand('owner','/generate-pet a cat',catalogue),{kind:'refused',name:'/hatch',who:'nobody'});
+});
