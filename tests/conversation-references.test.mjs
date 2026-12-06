@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReferences, prepareReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
+import { checkReferences, oneSendAtATime, prepareReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
 import { leadingReferences, referenceText, referenceWords, referencesIn, sameSentWords } from '../lib/reference-text.mjs';
 import { conversationTitle } from '../lib/conversation-title.mjs';
 
@@ -99,4 +99,19 @@ test('a message the Engine keeps with a staged reference is the one the page sen
  assert.equal(referenceWords('@file:/opt/data/profiles/co-1/attachments/plans-folder.txt'),'plans');
  assert.equal(conversationTitle({body:`${kept}\nmore`,agent:'Ads'}),'when is the launch?');
  assert.equal(conversationTitle({body:'plain words',agent:'Ads'}),'plain words');
+});
+
+test('a Conversation stages and sends one message at a time, so no other send takes the images staged for one',async()=>{
+ const order=[]; let release; const held=new Promise(resolve=>{ release=resolve; });
+ const first=oneSendAtATime('c-1',async()=>{ order.push('first stages'); await held; order.push('first sends'); return 1; });
+ const second=oneSendAtATime('c-1',async()=>{ order.push('second'); return 2; });
+ const elsewhere=oneSendAtATime('c-2',async()=>{ order.push('elsewhere'); return 3; });
+ assert.equal(await elsewhere,3);
+ assert.deepEqual(order,['first stages','elsewhere']);
+ release();
+ assert.deepEqual(await Promise.all([first,second]),[1,2]);
+ assert.deepEqual(order,['first stages','elsewhere','first sends','second']);
+ // One that fails lets the next go.
+ await assert.rejects(oneSendAtATime('c-1',async()=>{ throw new Error('lost'); }),/lost/);
+ assert.equal(await oneSendAtATime('c-1',async()=>4),4);
 });
