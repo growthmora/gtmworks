@@ -4,7 +4,8 @@ import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, mailHostOf, receivingDomain, receivingSecret } from './lane.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
-import { readMessage } from '../addons/plan-board/mail-in.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { signIn } from './sign-in';
 
 // #1396 (spec #1365 stories 90, 97 and 98): the Plan board's email, through gtmworks's gate. The lane's install sends
@@ -26,8 +27,12 @@ const allEvents=['mentions','comments','dueDates','removedFromCard','attachments
 
 test.describe.configure({mode:'serial'});
 let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
+// The Add-on's reader of a message, an ES module of the Add-on's own, read as one: imported here, Playwright would compile
+// it and its contract.mjs to CommonJS, which another spec's import of the Add-on's store then could not read.
+let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
+ ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
  catcher=await smtpCatcher({host:mailHostOf(),port:2525});
 });
 test.afterAll(async()=>{ await catcher?.close(); });
