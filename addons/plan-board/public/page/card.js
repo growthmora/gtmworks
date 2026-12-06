@@ -1,6 +1,6 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
-import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
+import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
@@ -151,8 +151,9 @@ function keepPositions(card, made) {
 }
 /** A card front drawn again in its place, as its card now is (its cover, badges and stickers). */
 export function redrawFront(card) {
-  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was.
-  if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) draw(); return; }
+  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was; the
+  // open card stays still, so a press that leaves its title still lands on what was pressed.
+  if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (!was || held.dragging) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;

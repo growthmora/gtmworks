@@ -1,4 +1,4 @@
-/* A board's views (#1387, spec #1365 stories 68 to 70): the switcher beside the board's tools, the Table view and the
+/* A board's views (#1387, spec #1365 stories 68 to 70): the switcher after the board's tools, the Table view and the
    Calendar view, drawn in the board's place. gtmworks's values only (tokens.css), with logical properties so each reads
    right to left in Arabic; app.css holds the rest of the board. */
 

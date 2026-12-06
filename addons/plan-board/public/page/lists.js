@@ -17,16 +17,7 @@ import { drawView, keepViewFocus } from './views.js';
 // cover, stickers, badges and age.
 export function draw(focus) {
   // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
-  const view = drawView();
-  if (view) {
-    const back = keepViewFocus();
-    canvas.replaceChildren(view);
-    drawHead();
-    drawBar();
-    redraw();
-    back();
-    return;
-  }
+  if (drawShownView()) { redraw(); return; }
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
@@ -223,6 +214,20 @@ function completeBox(card, name) {
     toggleComplete(card);
   });
   return box;
+}
+/**
+ * The Table or the Calendar view (#1387) drawn again in the board's place, with the board's head, the keyboard put back
+ * where it was; the open card is left as it is. False when the Board view is shown, which `draw` draws itself.
+ */
+export function drawShownView() {
+  const view = drawView();
+  if (!view) return false;
+  const back = keepViewFocus();
+  canvas.replaceChildren(view);
+  drawHead();
+  drawBar();
+  back();
+  return true;
 }
 /**
  * A card marked complete or not, from its front, its row of the Table or its day of the Calendar (#1387): drawn at once,

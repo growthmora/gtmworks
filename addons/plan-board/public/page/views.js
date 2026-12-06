@@ -7,7 +7,7 @@ import { drawCalendar } from './calendar-view.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
 
-// A board's views (#1387, spec #1365 stories 68 to 70): the switcher beside the board's name, and the Table or Calendar
+// A board's views (#1387, spec #1365 stories 68 to 70): the switcher in the board's head, and the Table or Calendar
 // view drawn in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a
 // person leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any
 // device; a visitor's stays on their page. A Drawer has its one list and the Board view alone. The Timeline, Dashboard and
@@ -64,7 +64,9 @@ export function drawView() {
 /** What this area sets going once every area of the page is read: the switcher, drawn with the board's head. */
 export function start() {
   switcher.hidden = true;
-  tools.before(switcher);
+  // After the board's tools, not before them: the Visibility control keeps its place, on top of the Share dialog and
+  // clear of the board menu's drawer, however wide the board's name.
+  tools.after(switcher);
   heads.push(drawSwitcher);
 }
 /**

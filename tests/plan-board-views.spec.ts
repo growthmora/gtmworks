@@ -191,15 +191,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true}).click();
    await expect(inner.locator('.card-window')).toBeVisible();
    await expect.poll(()=>page.frames().some(one=>one.url().endsWith(`/c/${webinar}`))).toBe(true);
-   // Renamed there and back, each save drawn in its row; closed, the keyboard is on the row it was opened from.
+   // Renamed there with Enter, then back by leaving the title for Close: each save drawn in its row, and the one
+   // press on Close still closes the card, the keyboard back on the row it was opened from.
    const cardTitle=inner.locator('.card-window').getByRole('textbox',{name:t.cardTitle});
-   for(const named of ['Webinar live','Webinar']) {
-    await cardTitle.fill(named);
-    await cardTitle.press('Enter');
-    await expect(rowOf(named).getByRole('button',{name:named,exact:true})).toBeVisible();
-   }
-   await page.keyboard.press('Escape');
+   await cardTitle.fill('Webinar live');
+   await cardTitle.press('Enter');
+   await expect(rowOf('Webinar live').getByRole('button',{name:'Webinar live',exact:true})).toBeVisible();
+   await expect.poll(()=>query(`select name from plan_board.cards where id='${webinar}'`)).toBe('Webinar live');
+   await cardTitle.fill('Webinar');
+   await inner.locator('.card-window').getByRole('button',{name:t.closeCard}).click();
    await expect(inner.locator('.card-window')).toBeHidden();
+   await expect(rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true})).toBeVisible();
    await expect(table).toBeVisible();
    await expect(rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true})).toBeFocused();
    // The board opens again in the Table, the view the person left it in.

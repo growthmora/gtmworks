@@ -52,7 +52,7 @@ features();
 customFields();
 boardMenu();
 bulk();
-// A board's views (#1387): the switcher beside the board's tools, before the board is first read.
+// A board's views (#1387): the switcher after the board's tools, before the board is first read.
 views();
 // Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.
 templates();

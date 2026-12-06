@@ -1,6 +1,6 @@
-import { canChange, colourOf, el, locale, rtl, say, t } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, rtl, say, t } from './shared.js';
 import { idle, write } from './board.js';
-import { draw, toggleComplete, warnPast } from './lists.js';
+import { draw, drawShownView, toggleComplete, warnPast } from './lists.js';
 import { initials, localDate, openCard, personOf, saveCard, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
@@ -134,8 +134,11 @@ function addOnDay(key, name) {
   warnPast(list);
   held.calendar.draft = '';
   draw();
-  // Saved, it is drawn again with its id: its box marking it complete is offered, the keyboard staying in the composer.
-  write('POST', () => `lists/${list.id}/cards`, { name, at: 'end', due }).then(made => { if (made) { saved(card, made, 'card'); draw(); } });
+  // Saved, it is drawn again with its id while the Calendar is shown: its box marking it complete is offered, the
+  // keyboard staying in the composer. A drag under way draws it once it ends; another view keeps what is in hand there.
+  write('POST', () => `lists/${list.id}/cards`, { name, at: 'end', due }).then(made => {
+    if (made) { saved(card, made, 'card'); if (canvas.dataset.view === 'calendar' && !held.dragging) drawShownView(); }
+  });
 }
 function drawComposer(key) {
   const name = el('input', { type: 'text', class: 'day-name', 'data-key': `add-name-${key}`, dir: 'auto', maxlength: '16384', 'aria-label': t('cardName'), value: held.calendar.draft,
