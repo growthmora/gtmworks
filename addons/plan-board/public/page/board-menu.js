@@ -268,6 +268,8 @@ function drawSettings(body) {
   const changes = isAdmin && !closed;
   const save = async (name, value) => {
     const before = settings[name];
+    // A Card aging style chosen is counted, so a feature write's answer on its way never puts back an older one (features.js).
+    if (name === 'cardAging') held.agingChoices = (held.agingChoices ?? 0) + 1;
     settings[name] = value;
     draw();
     const made = await write('PATCH', `boards/${boardId}`, { [name]: value });
