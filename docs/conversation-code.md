@@ -40,6 +40,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A Conversation's files: one read by its key, and the Files tab's list | `lib/conversation-messages/files.ts` |
 | A reply read aloud | `lib/conversation-messages/speak.ts` |
 | One Step of a reply opened | `lib/conversation-messages/step.ts` |
+| A Conversation a message links, checked as the sender's own and written as Hermes Desktop's `@session:` line; read back as the reader's own (#1505) | `lib/conversation-links.mjs` |
 
 ## The page
 
@@ -66,6 +67,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
+| A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
+| A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
 | The Conversation's own strings (`conversation.en.json`, `conversation.ar.json`) | `text.tsx` | |
 

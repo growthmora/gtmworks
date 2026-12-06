@@ -11,6 +11,7 @@ import { localeFor } from '@/lib/i18n.mjs';
 import type { Send } from '@/lib/sending';
 import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
+import type { LinkedChat } from '@/app/conversation/linked-chat-row';
 import { useConversationText } from '@/app/conversation/text';
 import { QueuePanel } from '@/app/conversation/queue';
 import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
@@ -107,11 +108,12 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // `idle`: a message from the queue above the box (#1500), which the server refuses while a Turn runs (`queueBusy`).
  // `again`: a queued message's hand-off asked again under its key. It is not drawn: the server answers only with the
  // Turn it already started (`again` in its answer), which is the session's, begun and maybe ended, or refuses it.
- const sendNow=async(message:string,sendKey:string,files:File[],links:string[],idle=false,again=false):Promise<Sent>=>{
+ const sendNow=async(message:string,sendKey:string,files:File[],links:string[],chats:LinkedChat[],idle=false,again=false):Promise<Sent>=>{
   // A message on its way names its files and its links under it, as it will once sent.
-  const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
+  // A Conversation it links (#1505) is named by its title, as the box showed it.
+  const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))]);
   const drawn=again?undefined:draw();
-  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{})};
+  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>chat.id)}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{})};
   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
   if(again&&(failure||answer?.again)) return failure??{accepted:answer};
   const settled=drawn??draw();
@@ -154,7 +156,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     if(!entry||!alone&&(now.paused||nextUp(now)?.id!==id)) return;
     const asked=entry.handing===true||entry.unsure===true;
     change(queue=>queueActs.handing(queue,id,true));
-    const answered=await sendNow(entry.text,entry.key,[],[],true,asked);
+    const answered=await sendNow(entry.text,entry.key,[],[],[],true,asked);
     if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
     else if(answered==='queueUnknown') { again=true; change(queue=>queueActs.doubt(queue,id)); }
     else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
@@ -199,26 +201,27 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words.
    if(editing) {
-    // A queued message is words alone: a file added while editing is not dropped quietly, Save is refused with the line.
-    if(files.length) return 'queueSaveFiles';
+    // A queued message is words alone: a file, a link or a linked Conversation added while editing is not dropped
+    // quietly, Save is refused with the line.
+    if(files.length||links.length||chats.length) return 'queueSaveFiles';
     const {id,aside}=editing; setEditing(null);
     change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
     return {fill:aside};
    }
-   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
+   if(steer?.answer&&!files.length&&!links.length&&!chats.length) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before.
-   if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!isCommand(typed)) {
+   if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {
     change(queue=>queueActs.add(queue,typed));
     return null;
    }
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
-   if(!files.length&&!links.length&&isCommand(typed)) {
+   if(!files.length&&!links.length&&!chats.length&&isCommand(typed)) {
     const after=record?.messages.at(-1)?.id??null;
     const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
@@ -241,7 +244,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      return null;
     }
    }
-   return await sendNow(message,sendKey,files,links);
+   return await sendNow(message,sendKey,files,links,chats);
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
