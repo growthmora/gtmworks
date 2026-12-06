@@ -8,6 +8,8 @@ select json_build_object(
   and not has_table_privilege('plan_board','plan_board.agent_picks','insert'),
  'mentions_written_by_the_addon',has_table_privilege('plan_board','public.plan_board_mentions','insert')
   and not has_table_privilege('plan_board','public.plan_board_mentions','update')
+  and has_column_privilege('plan_board','public.plan_board_mentions','withdrawn_at','update')
+  and not has_column_privilege('plan_board','public.plan_board_mentions','outcome','update')
   and has_table_privilege('service_role','public.plan_board_mentions','update')
   and not has_table_privilege('authenticated','public.plan_board_mentions','select')
   and not has_table_privilege('anon','public.plan_board_mentions','select'),

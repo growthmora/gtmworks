@@ -33,8 +33,9 @@ grant select on plan_board.agent_picks to plan_board;
 -- the Run lasts and for nothing once it has ended. `input` is what the Agent is asked, written before the Run is first
 -- sent, so a start tried again sends the very words it sent with the same idempotency key; `profile` is the Agent's profile then,
 -- where its Run is started and read until it ends, wherever the Agent is moved meanwhile. `outcome`: the Run `completed`, `failed` (it ended in error, was
--- stopped, or the Engine lost it), or was `refused` before it started (the Member left the Company, or the Agent is no
--- longer picked for them).
+-- stopped, or the Engine lost it), or was `refused` (the Member left the Company, the Agent is no longer picked for them,
+-- or its comment, card or board was deleted: `withdrawn_at`, which the Add-on writes in the deleting transaction, and the
+-- worker then stops the Run and takes back its grant).
 create table public.plan_board_mentions (
  id uuid primary key default gen_random_uuid(),
  company_id uuid not null references public.companies(id) on delete cascade,
@@ -50,6 +51,7 @@ create table public.plan_board_mentions (
  input text check (length(input) between 1 and 4000),
  profile text check (profile ~ '^[a-zA-Z0-9_-]{1,100}$'),
  started_at timestamptz,
+ withdrawn_at timestamptz,
  ended_at timestamptz,
  outcome text check (outcome in ('completed','failed','refused')),
  unique (comment_id, agent_id),
@@ -61,9 +63,11 @@ alter table public.plan_board_mentions enable row level security;
 alter table public.plan_board_mentions force row level security;
 revoke all on public.plan_board_mentions from public, anon, authenticated, service_role, plan_board;
 -- The worker reads what waits and writes the Run's start and end; the Add-on writes a mention with its comment, reads a
--- card's mentions for its history and its tools, and deletes them with the Company's data (erase).
+-- card's mentions for its history and its tools, withdraws those of a comment, card or board it deletes, and deletes them
+-- with the Company's data (erase).
 grant select, update on public.plan_board_mentions to service_role;
 grant select, insert, delete on public.plan_board_mentions to plan_board;
+grant update (withdrawn_at) on public.plan_board_mentions to plan_board;
 create policy plan_board_mentions_plan_board on public.plan_board_mentions for all to plan_board
  using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
@@ -71,12 +75,14 @@ create policy plan_board_mentions_plan_board on public.plan_board_mentions for a
 -- The worker's open mentions: each not ended yet, 200 at a time after the last one read (`after`), so a pass reads them
 -- all and mentions an unanswering Engine holds never keep the rest from their turn; each with the Agent's own profile and whether its Run may still
 -- go on for the Member who asked: they are an active Member (no Guest, whose mention starts nothing) and the Agent is
--- still picked for them (ADR 0033 item 5), and the Plan board is still on for the Company.
+-- still picked for them (ADR 0033 item 5), the Plan board is still on for the Company, and its comment, card and board
+-- were not deleted.
 create function public.plan_board_mention_work(after uuid default null) returns table(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid,
  card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamptz, asked_at timestamptz, profile text, allowed boolean)
 language sql stable security definer set search_path='' as $$
  select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
-  exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
+  n.withdrawn_at is null
+   and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
@@ -90,7 +96,8 @@ grant execute on function public.plan_board_mention_work(uuid) to service_role;
 -- it to the Engine until the Run ended (the Engine may call a tool before the worker has written that the Run started; a
 -- start tried again keeps a new grant, so one never started reaches nothing), and
 -- the Member it acts for as the gate passes a person to the Add-on (their Role, language and theme, and the turn-on of the
--- Plan board), only while they are an active Member, the Agent is still picked for them and the Plan board is on. Any
+-- Plan board), only while they are an active Member, the Agent is still picked for them, the Plan board is on and its
+-- comment, card and board were not deleted. Any
 -- other grant, one whose Run has ended among them, answers nothing.
 create function public.plan_board_mention_granted(asked text) returns table(mention uuid, company_id uuid, slug text, board_id uuid,
  card_id uuid, agent_id uuid, person_id uuid, role text, language text, theme text, turned_on timestamptz)
@@ -103,7 +110,7 @@ language sql stable security definer set search_path='' as $$
  join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
  join public.install_addons i on i.addon=o.addon and i.version is not null
  where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
-  and n.ended_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
+  and n.ended_at is null and n.withdrawn_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
 $$;
 revoke all on function public.plan_board_mention_granted(text) from public, anon, authenticated, plan_board;
 grant execute on function public.plan_board_mention_granted(text) to service_role;

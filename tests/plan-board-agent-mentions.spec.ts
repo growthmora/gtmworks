@@ -177,6 +177,53 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); for(const context of contexts) await context.close(); }
 });
 
+test('a comment, Plan card or board deleted while its mention is open withdraws it: the worker refuses it and takes its grant back, and no Agent comments',async({browser,request})=>{
+ test.setTimeout(150000);
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const withdrawnOf=(mention:string)=>laneRows(`select withdrawn_at is not null as withdrawn from public.plan_board_mentions where id='${mention}'`)[0]?.withdrawn;
+ try {
+  const board=(await call(admin.request,'POST','boards',{name:'Withdrawn',visibility:'private'})).body.id as string;
+  const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Gone soon'})).body.id as string;
+  const archivedCard=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Archived soon'})).body.id as string;
+  const doneBefore=fake.settings.planCalls.length;
+  /** A mention held working, then what deletes it: it is withdrawn, closed as refused, and its grant reaches nothing. */
+  const withdrawnBy=async(on:string,remove:()=>Promise<number>)=>{
+   fake.settings.planHold=true;
+   const asked=await call(admin.request,'POST',`cards/${on}/comments`,{body:`[@Nour](agent:${nour}) look`});
+   expect(asked.status).toBe(201);
+   await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+   const mention=mentionOf(asked.body.id)!;
+   const grant=grantOf(mention.session!)!;
+   expect(grant).toBeTruthy();
+   expect(await remove()).toBe(200);
+   expect(withdrawnOf(mention.id)).toBe(true);
+   await expect.poll(()=>mentionOf(asked.body.id)?.outcome??null,{timeout:45000}).toBe('refused');
+   // Closed first, so its grant reaches nothing here at once, then taken back from the plugin.
+   expect(await tool(request,'GET',`card?board=${board}`,grant)).toEqual({status:403,body:{error:'runEnded'}});
+   await expect.poll(()=>grantOf(mention.session!),{timeout:15000}).toBeNull();
+   fake.settings.planHold=false; fake.settings.planRelease!();
+   await expect.poll(()=>fake.settings.planCalls.at(-1)?.tool??null,{timeout:45000}).toBe('gtmworks_plan_comment');
+   expect(laneRows(`select count(*)::int as n from plan_board.comments where agent_id is not null and card_id='${on}'`)[0].n).toBe(0);
+  };
+  await withdrawnBy(card,async()=>{
+   const said=(await call(admin.request,'GET',`cards/${card}/history`)).body.comments.find((one:{agent:unknown})=>!one.agent);
+   return (await call(admin.request,'DELETE',`comments/${said.id}`)).status;
+  });
+  await withdrawnBy(archivedCard,async()=>{
+   expect((await call(admin.request,'PATCH',`cards/${archivedCard}`,{archived:true})).status).toBe(200);
+   return (await call(admin.request,'DELETE',`cards/${archivedCard}`)).status;
+  });
+  await withdrawnBy(card,async()=>{
+   expect((await call(admin.request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
+   return (await call(admin.request,'DELETE',`boards/${board}`)).status;
+  });
+  // The Agent's comment each Run tried after its mention was withdrawn was refused: its grant had ended.
+  expect(fake.settings.planCalls.slice(doneBefore).filter(one=>one.tool==='gtmworks_plan_comment').map(one=>one.status)).toEqual([403,403,403]);
+  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where board_id='${board}' and outcome is distinct from 'refused'`)[0].n).toBe(0);
+ } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
+});
+
 for(const language of ['en','ar'] as const) {
  test(`in the browser (${language}): @ offers the Agent beside the board's people, the card shows it working, then its comment under its face with its file, which opens the Run, or a plain line when it failed`,async({browser})=>{
   test.setTimeout(120000);
