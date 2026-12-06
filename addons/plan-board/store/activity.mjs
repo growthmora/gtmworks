@@ -9,6 +9,13 @@ import { notifyOf } from './notifications.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** An activity entry's columns, as the board's activity and its socket read them. */
+/**
+ * An entry's list, card and the person it is about, named as they are now; a list or card only while it is on the
+ * entry's board, so one moved to a board the reader may not read is named by what the entry recorded.
+ */
+export const entryNames=`(select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
+    (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
+    (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"`;
 export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,a.before,a.after,
  json_build_object('id',a.person_id,'name',(select p.name from plan_board.people p where p.person_id=a.person_id and p.company_id=a.company_id)) as person`;
 /**
@@ -41,11 +48,7 @@ export const activityStore=({inCompany})=>({
   activity:(by,boardId,{before,limit=50,only}={})=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    // Its invite links and requests to join are left out for anyone but its Admins, as its socket leaves them out.
-   // A list or card is named as it is now only while it is on this board: one moved to another board, which the reader
-   // may not read, is named here by what its entries recorded.
-   return db.query(`select ${entryColumns},(select l.name from plan_board.lists l where l.id=a.list_id and l.board_id=a.board_id) as "listName",
-    (select c.name from plan_board.cards c where c.id=a.card_id and c.board_id=a.board_id) as "cardName",
-    (select p.name from plan_board.people p where p.company_id=a.company_id and p.person_id::text=coalesce(a.after->>'person',a.before->>'person')) as "subjectName"
+   return db.query(`select ${entryColumns},${entryNames}
     from plan_board.activity a where a.board_id=$1 and ($2::bigint is null or a.id<$2) and a.kind<>all($4::text[]) and ($5::boolean is false or a.kind like 'comment.%')
     order by a.id desc limit $3`,
    [board.id,before??null,Math.min(Math.max(limit,1),200),board.role==='admin'?[]:adminsAlone,only==='comments']);

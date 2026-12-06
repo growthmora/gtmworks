@@ -98,3 +98,38 @@ test('a reader of the Turn reads each steer, and the Steps it landed after',asyn
  await reading; stop.abort();
  assert.deepEqual(seen,[{id:steered.steer,text:'REPLY steered',state:'waiting'},{id:steered.steer,text:'REPLY steered',state:'landed',after:1}]);
 });
+
+test('a steer the Engine refuses after its Turn ended names no Turn that never begins (#1837)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ // The Engine answers the steer only after the Turn ended: by then the holder carried it to the next Turn.
+ let answer=()=>{}; fake.settings.chat.steerLater=later=>{ answer=later; };
+ const steering=steerTurn({conversation,turn:sent.turn,text:'REPLY refused'});
+ await until(()=>fake.settings.chat.steerLater===null,'the steer to reach the Engine');
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>steers(conversation).includes('next REPLY refused')&&!liveOf(session).running,'the Turn to end, the steer carried on');
+ answer();
+ assert.deepEqual(await steering,{state:'notRunning'});
+ // The refusal takes it back: no `waiting` was told, as the steer was never taken, and the next Turn it named is let go.
+ assert.deepEqual(steers(conversation),['next REPLY refused','refused REPLY refused']);
+ assert.equal(openTurn(conversation),null);
+ // A message sent after it is a Turn of its own, never named by the refused steer.
+ const next=await sendTurn({conversation,text:'REPLY after'});
+ await ended(conversation);
+ assert.notEqual(next.turn,steering.steer);
+ assert.ok(turnEvents(conversation,0).filter(event=>event.kind==='turn').every(event=>!event.turn.startsWith('s-')));
+});
+
+test('a read that finds no Turn open is told the steers let go with the last one (#1837)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL skills_list {}\nREPLY never seen'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ const steered=await steerTurn({conversation,turn:sent.turn,text:'REPLY never steered'});
+ assert.equal(await stopTurn({conversation}),'stopped');
+ await ended(conversation);
+ const lines=[]; for await(const line of turnLines(conversation,new AbortController().signal)) lines.push(line);
+ assert.deepEqual(lines,[{steer:{id:steered.steer,text:'REPLY never steered',state:'dropped'}},{end:'none'}]);
+});

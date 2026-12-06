@@ -1,7 +1,8 @@
-import { canChange, colourOf, colours, colourWords, el, locale, say, t } from './shared.js';
+import { canChange, colourOf, colours, colourWords, el, say, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { draw } from './lists.js';
-import { day, localDate, localTime, saveCard, when } from './card.js';
+import { localDate, localTime, saveCard } from './card.js';
+import { valueWords } from './activity-words.js';
 import { closed, drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { featureOn } from './features.js';
 import { held } from './state.js';
@@ -16,22 +17,6 @@ const kindWords = { text: 'fieldText', number: 'fieldNumber', date: 'fieldDate',
 const optionColours = () => colours.filter(colour => !colour.shade);
 /** The board's fields in their order, while it has Custom Fields on: none when it is off. */
 export const fieldsShown = () => featureOn('customFields') ? held.board.fields ?? [] : [];
-
-/**
- * A value as a person reads it: a text as written, a number in their language's digits, a date (with its time, unless
- * `short`), a dropdown's option by its name; a ticked checkbox says nothing more than its field's name.
- * `option` is the option an activity entry recorded, for one since renamed or deleted.
- */
-export function valueWords(field, value, { short = false, option } = {}) {
-  if (value === null || value === undefined) return '';
-  switch (field.kind) {
-    case 'number': return new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(Number(value));
-    case 'date': return short ? day(value) : when(value);
-    case 'dropdown': return option?.name ?? field.options?.find(one => one.id === value)?.name ?? '…';
-    case 'checkbox': return '';
-    default: return String(value);
-  }
-}
 
 /** The badges of the fields a card's front shows (story 32): each with a value, in the fields' order. */
 export function fieldBadges(card) {

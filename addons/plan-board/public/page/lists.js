@@ -1,7 +1,8 @@
-import { canChange, canvas, colourOf, el, locale, say, t } from './shared.js';
+import { canChange, canvas, colourOf, el, say, t } from './shared.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
-import { cardOf, chip, initials, labelText, openCard, personOf, redraw, saveCard } from './card.js';
+import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
+import { labelText } from './activity-words.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
 import { openQuick } from './quick-editor.js';
@@ -9,6 +10,7 @@ import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
+import { chip, datesBadge } from './front-parts.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -348,22 +350,6 @@ function badgesOf(card, mirror = null) {
     more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }
-/** A date as a card front says it: its day and month, and its year when it is not this one. */
-const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
-/**
- * A card's dates on its front (#1378): its start and due date, or the one it has, coloured by its state: complete,
- * overdue, due within a day, or none of those. Read out with its state.
- */
-export function datesBadge(card) {
-  if (!card.start && !card.due) return null;
-  const now = Date.now(), due = card.due ? Date.parse(card.due) : null;
-  const state = card.complete ? 'done' : due === null ? 'start' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
-  const text = card.start && card.due ? t('datesFromTo', short(card.start), short(card.due)) : card.due ? short(card.due) : t('startsOn', short(card.start));
-  const said = { start: text, done: t('dueDone', text), overdue: t('dueOverdue', text), soon: t('dueSoon', text), due: t('dueOn', text) }[state];
-  return el('span', { class: `badge dates-badge ${state}`, 'data-state': state, role: 'img', 'aria-label': said, title: said },
-    el('span', { class: 'clock', 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true', text }));
-}
-
 /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
 export const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
 /** How many cards a list holds against its card limit, when it has one. */

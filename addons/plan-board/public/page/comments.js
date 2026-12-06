@@ -3,7 +3,7 @@ import { write } from './board.js';
 import { draw } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { drawMarkdown } from './description.js';
-import { valueWords } from './custom-fields.js';
+import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 

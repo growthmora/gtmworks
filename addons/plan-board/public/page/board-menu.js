@@ -2,12 +2,14 @@ import { api, boardPage, canChange, canvas, el, failedWith, rtl, say, t } from '
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
 import { archiveList } from './list-menu.js';
-import { chip, colourBlindSwitch, labelText, openCard } from './card.js';
+import { colourBlindSwitch, openCard } from './card.js';
+import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
-import { askButton, changeVisibility, people, readPeople, refusal, tools, visibilityWord } from './sharing.js';
+import { askButton, changeVisibility, people, readPeople, refusal, tools } from './sharing.js';
 import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
+import { labelText, settingWords, visibilityWord } from './activity-words.js';
 
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
 // labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
@@ -28,17 +30,6 @@ export let labelSearch = '', labelEditing = null;
 Object.assign(held, { activityTab: 'all', activity: null, activityMore: false, activityTurn: 0 });
 let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
 const chosen = { cards: new Set(), lists: new Set() };
-export const settingWords = {
-  commenting: ['settingCommenting', { disabled: 'commentingDisabled', members: 'commentingMembers', observers: 'commentingObservers', company: 'commentingCompany', public: 'commentingPublic' }],
-  addingMembers: ['settingAddingMembers', { admins: 'addingAdmins', members: 'addingMembers' }],
-  companyEditing: ['settingCompanyEditing'],
-  showComplete: ['settingShowComplete'],
-  covers: ['settingCovers'],
-  cardCounts: ['settingCardCounts'],
-  cardAging: ['settingCardAging', { off: 'agingOff', fade: 'agingFade', wear: 'agingWear' }],
-};
-export const settingValue = (name, value) => typeof value === 'boolean' ? t(value ? 'settingOn' : 'settingOff') : t(settingWords[name]?.[1]?.[value] ?? 'settingOn');
-
 // The board's name, renamed in place by its Members and Admins.
 const title = document.getElementById('board-name');
 let renamingBoard = false;

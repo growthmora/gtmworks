@@ -1258,7 +1258,8 @@ test('a Viewer sees a board as it is and is offered nothing that changes it',asy
   await expect(inner.getByRole('button',{name:`+ ${en.addAnotherList}`})).toHaveCount(0);
   await expect(inner.getByRole('button',{name:fill(en.listActions,'Ideas')})).toHaveCount(0);
   await page.goto(frame);
-  await expect(inner.getByRole('link',{name:fill(en.openBoard,'Looked at')})).toBeVisible();
+  // Among the Company's boards (it is in their recently viewed too, #1395).
+  await expect(inner.locator('ul.boards').getByRole('link',{name:fill(en.openBoard,'Looked at')})).toBeVisible();
   await expect(inner.getByRole('button',{name:en.makeBoard})).toHaveCount(0);
  } finally { await context.close(); }
 });

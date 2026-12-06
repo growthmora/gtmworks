@@ -4,6 +4,7 @@ import { draw } from './lists.js';
 import { closed, drawBoardMenu, drawHead, morePanels, showPanel } from './board-menu.js';
 import { isAdmin } from './who.js';
 import { held } from './state.js';
+import { featureWord, featureWords } from './activity-words.js';
 
 // The board features panel (#1386, spec #1365 story 20), from the board menu: Custom Fields, Voting, Card aging, Calendar
 // sync and the Map, each built into the board and turned on or off for it by its Admins; everyone else reads which are
@@ -11,12 +12,6 @@ import { held } from './state.js';
 // board: the panel lists these five and no catalogue.
 // The same five, in the same order, as `boardFeatures` in ../../contract.mjs, which the page cannot import: change both.
 export const features = ['customFields', 'voting', 'cardAging', 'calendarSync', 'map'];
-const words = {
-  customFields: ['featureCustomFields', 'featureCustomFieldsSaid'], voting: ['featureVoting', 'featureVotingSaid'],
-  cardAging: ['featureCardAging', 'featureCardAgingSaid'], calendarSync: ['featureCalendarSync', 'featureCalendarSyncSaid'], map: ['featureMap', 'featureMapSaid'],
-};
-/** The name of a feature in the person's language. */
-export const featureWord = feature => t(words[feature]?.[0] ?? 'boardFeatures');
 /** Whether the board has a feature on. */
 export const featureOn = feature => Boolean(held.board?.features?.[feature]);
 
@@ -43,7 +38,7 @@ function drawFeatures(body) {
   body.append(el('ul', { class: 'features' }, features.map(feature => {
     const on = featureOn(feature);
     return el('li', { class: 'feature' },
-      el('div', {}, el('strong', { id: `feature-${feature}-name`, text: featureWord(feature) }), el('p', { class: 'note', text: t(words[feature][1]) })),
+      el('div', {}, el('strong', { id: `feature-${feature}-name`, text: featureWord(feature) }), el('p', { class: 'note', text: t(featureWords[feature][1]) })),
       el('button', { type: 'button', role: 'switch', class: 'check', id: `feature-${feature}`, 'aria-checked': String(on), 'aria-labelledby': `feature-${feature}-name`,
         disabled: !changes, text: t(on ? 'featureOn' : 'featureOff'), onclick: () => turn(feature, !on) }));
   })), el('p', { class: 'note', text: t('featuresBuiltIn') }));

@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, colourOf, colours, colourWords, el, locale, say, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
@@ -13,6 +13,8 @@ import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
 import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
+import { day, labelText, when } from './activity-words.js';
+import { chip } from './front-parts.js';
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
@@ -22,14 +24,12 @@ export const repeatWords = { daily: t('repeatDaily'), weekly: t('repeatWeekly'),
 export const reminderWords = { 0: t('reminderAtDue'), 5: t('reminderMinutes', '5'), 10: t('reminderMinutes', '10'), 15: t('reminderMinutes', '15'),
   60: t('reminderHour'), 120: t('reminderHours', '2'), 1440: t('reminderDay'), 2880: t('reminderDays', '2') };
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-export const day = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+export { day, when };
 const pad = number => String(number).padStart(2, '0');
 export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 export const personOf = id => held.board.people.find(person => person.id === id) ?? { id, name: '?' };
 export const initials = name => [...name.trim().split(/\s+/).slice(0, 2).map(word => [...word][0] ?? '')].join('').toUpperCase() || '?';
-export const labelText = label => label.name || colourWords(label.colour);
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
@@ -434,10 +434,6 @@ export function openPopover(name, about = null) {
 }
 
 /** A label as a chip: its colour, its name, and in colour-blind mode its hue's pattern. */
-export function chip(label, extra = {}) {
-  const colour = colourOf(label.colour);
-  return el('span', { class: `chip label pattern-${colour.hue}`, dir: 'auto', style: `--label: ${colour.value}; --ink: ${colour.ink}`, title: labelText(label), ...extra }, label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
-}
 // The person's settings are saved one after another, in the order they were changed, so the last change is the one kept.
 let settingsSaved = Promise.resolve();
 export function colourBlindSwitch() {
