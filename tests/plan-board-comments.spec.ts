@@ -140,8 +140,11 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // A reminder of the card's due date is recorded for its members and then those who watch it.
   const due=new Date(Date.now()+60_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due,repeat:null,reminder:5}})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select people from plan_board.reminders where card_id='${card}'`),{timeout:15000})
-   .toEqual([{people:[people.manager,people.multi]}]);
+  await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}'`),{timeout:15000})
+   .toEqual([{people:[people.manager],watchers:[people.multi]}]);
+  // Who watches is each person's own: its watcher reads themselves among those reminded, another reader only its members.
+  expect((await call(observer.request,'GET',`cards/${card}/reminders`)).body).toEqual([expect.objectContaining({due,people:[people.manager,people.multi]})]);
+  expect((await call(admin.request,'GET',`cards/${card}/reminders`)).body).toEqual([expect.objectContaining({due,people:[people.manager]})]);
 
   // Its author deletes it, with its reactions: nothing of it is left.
   expect((await call(admin.request,'DELETE',`comments/${first}`)).status).toBe(200);
@@ -162,8 +165,8 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
   const later=new Date(Date.now()+120_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
-  await expect.poll(()=>laneRows(`select people from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
-   .toEqual([{people:[people.manager]}]);
+  await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
+   .toEqual([{people:[people.manager],watchers:[]}]);
  } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
 });
 
@@ -231,6 +234,8 @@ for(const language of ['en','ar'] as const) {
    await theirComment.getByRole('button',{name:'👍'}).click();
    await expect(theirComment.getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','true');
    await expect(open.locator(`[data-comment="${id}"]`).getByRole('button',{name:fill(t.reactionLabel,'👍','1','مدير')})).toHaveAttribute('aria-pressed','false');
+   // Between the comment and the reply, the card changes: its activity goes between them with Show details.
+   expect((await call(author.request,'POST',`cards/${card}/members`,{person:people.manager})).status).toBe(200);
    // They reply: the box opens mentioning the comment's author.
    await theirComment.getByRole('button',{name:t.reply}).click();
    const theirBox=seen.getByRole('textbox',{name:t.writeComment});
@@ -259,9 +264,12 @@ for(const language of ['en','ar'] as const) {
    await open.getByRole('button',{name:t.showDetails}).click();
    await expect(open.getByRole('button',{name:t.hideDetails})).toHaveAttribute('aria-pressed','true');
    const items=open.locator('.history-items > li');
-   await expect(items).toHaveCount(4);
-   await expect(items.nth(2)).toContainText(t.historyJoined);
-   await expect(items.nth(3)).toContainText(fill(t.historyCreated,'Ideas'));
+   await expect(items).toHaveCount(5);
+   await expect(items.nth(0)).toHaveAttribute('data-comment',/.+/);
+   await expect(items.nth(1)).toContainText(fill(t.historyMemberAdded,'مدير'));
+   await expect(items.nth(2)).toHaveAttribute('data-comment',id);
+   await expect(items.nth(3)).toContainText(t.historyJoined);
+   await expect(items.nth(4)).toContainText(fill(t.historyCreated,'Ideas'));
    await open.getByRole('button',{name:t.hideDetails}).click();
    await expect(items).toHaveCount(2);
 

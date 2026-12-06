@@ -50,6 +50,10 @@ create table plan_board.card_watchers (
  foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
 
+-- A card's reminder reaches those who watched it as well as its members; who watches is each person's own, so they
+-- are kept apart from its members, and a reader of the reminder is shown only themselves among them.
+alter table plan_board.reminders add column watchers uuid[] not null default '{}';
+
 -- Who watches a whole board, each person their own.
 create table plan_board.board_watchers (
  company_id uuid not null,

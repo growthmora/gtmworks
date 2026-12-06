@@ -333,7 +333,11 @@
         case 'link.made': case 'link.deleted': case 'join.asked': case 'join.declined': {
           // The board's members are the people a comment mentions (#1376).
           const person = (entry.after ?? entry.before)?.person;
-          if (['member.added', 'member.joined'].includes(entry.kind) && person && !board.members.includes(person)) board.members.push(person);
+          if (['member.added', 'member.joined'].includes(entry.kind) && person && !board.members.includes(person)) {
+            // A person the page has no name for (a private board reads only its own people) is read with the board.
+            if (!board.people.some(one => one.id === person)) return false;
+            board.members.push(person);
+          }
           if (['member.removed', 'member.left'].includes(entry.kind)) board.members = board.members.filter(one => one !== person);
           if (shareOpen) readPeople();
           break;
@@ -1804,7 +1808,9 @@
         el('button', { type: 'button', class: 'details', 'data-focus': 'details', 'aria-pressed': String(details), text: t(details ? 'hideDetails' : 'showDetails'),
           onclick: () => { details = !details; drawHistory(); } }));
       const items = el('ol', { class: 'history-items', 'aria-label': t('activity') });
-      if (historyFailed) items.append(el('li', { class: 'empty', text: t('loadFailed') }));
+      // A read that failed is tried again from here, as the socket may stay open and bring nothing for this card.
+      if (historyFailed) items.append(el('li', { class: 'empty' }, el('span', { text: t('historyFailed') }), ' ',
+        el('button', { type: 'button', class: 'link', 'data-focus': 'history-again', text: t('tryAgain'), onclick: () => readHistory() })));
       else if (!cardHistory && !visiting) items.append(el('li', { class: 'empty', text: '…' }));
       else if (cardHistory) {
         const shown = [...cardHistory.comments.map(comment => ({ at: comment.madeAt, comment })), ...(details ? cardHistory.activity.map(entry => ({ at: entry.at, entry })) : [])]
@@ -1908,7 +1914,7 @@
      * as @ and the person's name while typed, and kept as their id when saved. Ctrl+Enter (⌘+Enter) saves; Escape leaves
      * an edit, or closes the list of people.
      */
-    function commentEditor({ body = '', label, save, cancel }) {
+    function commentEditor({ body = '', label, save, saved, cancel }) {
       const mentioned = markdown.mentions(id => personOf(id).name);
       const handle = mentioned.handle;
       const typed = mentioned.written(body);
@@ -1971,12 +1977,16 @@
       const stored = () => mentioned.kept(area.value);
       const submit = async () => {
         if (saving || !area.value.trim()) return;
-        // What is typed while it is saved is kept: the box empties only when it still holds what was sent.
-        const sent = area.value;
+        // What is typed (or a mention picked) while it is saved is kept: the box empties, or the edit closes, only
+        // when it still holds what was sent.
+        const sent = area.value, sentBody = stored();
         saving = true; offerSave();
-        const done = await save(stored());
+        const done = await save(sentBody);
         saving = false;
-        if (done && !cancel && area.value === sent) { area.value = ''; mentioned.clear(); fit(); }
+        if (done && area.value === sent && stored() === sentBody) {
+          if (saved) saved();
+          else { area.value = ''; mentioned.clear(); fit(); }
+        }
         offerSave();
       };
       const fit = () => { if (!area.isConnected) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 320)}px`; };
@@ -2012,6 +2022,8 @@
     async function postComment(id, text) {
       const made = await write('POST', `cards/${id}/comments`, { body: text });
       if (!made) return false;
+      // A read of the history begun before this write may not hold it: it is let go when it comes.
+      historyTurn++;
       if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
       return true;
     }
@@ -2023,11 +2035,10 @@
         if (editEditor !== editor) return;
         editingComment = null; editEditor = null; drawHistory(); historyBox.querySelector(`[data-focus="edit-${comment.id}"]`)?.focus();
       };
-      const editor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, save: async text => {
+      const editor = commentEditor({ body: comment.body, label: t('editComment'), cancel: stop, saved: stop, save: async text => {
         const made = await write('PATCH', `comments/${comment.id}`, { body: text });
         if (!made) return false;
         replaceComment(made);
-        stop();
         return true;
       } });
       editEditor = editor;
@@ -2038,6 +2049,7 @@
     async function deleteComment(comment) {
       deletingComment = null;
       const gone = await write('DELETE', `comments/${comment.id}`);
+      if (gone) historyTurn++;
       if (gone && cardHistory) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
       drawHistory();
       historyBox.querySelector('.comment-input, .details')?.focus();
@@ -2048,6 +2060,7 @@
     }
     function replaceComment(made) {
       if (!cardHistory) return;
+      historyTurn++;
       cardHistory.comments = cardHistory.comments.map(one => one.id === made.id ? made : one);
       drawHistory();
     }
@@ -2336,6 +2349,9 @@
           const target = chosen ? { person: chosen.id } : typed.includes('@') ? { email: typed.trim() } : foundFor === typed && found.length === 1 ? { person: found[0].id } : null;
           if (!target) { shareSaid = t('noSuchPerson'); drawShare(); return; }
           const made = await shareWrite('POST', `boards/${boardId}/members`, { ...target, role: picker.value });
+          // The person added is one a comment mentions: the board is read again for them, as the socket brings this
+          // page's own change as already on it.
+          if (made) refresh();
           if (made) { typed = ''; found = []; inviteRole = 'member'; drawShare(); document.getElementById('invite-who')?.focus(); }
         } }, el('div', { class: 'row' }, who, picker, el('button', { type: 'submit', class: 'primary', id: 'invite-button', text: t('invite') })), list);
         parts.push(invite);

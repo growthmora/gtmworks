@@ -1249,15 +1249,13 @@ export function boardStore(url) {
     // The card's members who still read its board, for an item whose own member does not.
     const readingMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id
      and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoard.replaceAll('$2','c.board_id')})),'{}')`;
-    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
-     select c.company_id,c.board_id,c.id,c.due_at,c.reminder,
-      -- Its members, then those who watch it and are not its members (#1376).
-      coalesce((select array_agg(x.person_id order by x.o,x.at,x.person_id) from (
-       select m.person_id,0 as o,m.added_at as at from plan_board.card_members m where m.card_id=c.id
-       union all select w.person_id,1,w.watched_at from plan_board.card_watchers w where w.card_id=c.id
-        -- A watcher who no longer reads the board (it went private, or they left it or the Company) is not reminded.
-        and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=w.person_id and ${readsBoardOf('c.board_id')})
-        and not exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=w.person_id)) x),'{}')
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people,watchers)
+     select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers},
+      -- Then those who watch it and are not its members (#1376), kept apart: who watches is each person's own.
+      coalesce((select array_agg(w.person_id order by w.watched_at,w.person_id) from plan_board.card_watchers w where w.card_id=c.id
+       -- A watcher who no longer reads the board (it went private, or they left it or the Company) is not reminded.
+       and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=w.person_id and ${readsBoardOf('c.board_id')})
+       and not exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=w.person_id)),'{}')
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
@@ -1285,9 +1283,11 @@ export function boardStore(url) {
    if(!card) throw notFound();
    // Read by whoever reads the board (#1370).
    await readBoard(db,by,card.board);
-   return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
+   // Those it reached by watching the card are each their own: a reader is shown themselves among them, no one else (#1376).
+   return (await db.query(`select null::uuid as item,due_at as "due",reminder,
+     people||case when $2::uuid=any(watchers) then array[$2::uuid] else '{}' end as people,at from plan_board.reminders where card_id=$1
     union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
-    order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
+    order by at desc`,[idOf(cardId),by.person||null])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
   },{snapshot:true}),
 
   // ---------- a Plan card's comments, its history, and watching (#1376) ----------

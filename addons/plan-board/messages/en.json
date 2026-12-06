@@ -262,6 +262,8 @@
   "showDetails": "Show details",
   "hideDetails": "Hide details",
   "noComments": "No comments yet.",
+  "historyFailed": "Couldn’t load this card’s history.",
+  "tryAgain": "Try again",
   "noActivity": "Nothing has happened on this card yet.",
   "commentsClosed": "Only this board’s Members and Admins can comment.",
   "writeComment": "Write a comment…",
