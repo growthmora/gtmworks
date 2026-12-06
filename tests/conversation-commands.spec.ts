@@ -234,6 +234,14 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
   await later.getByRole('link',{name:'Open it'}).click();
   await expect(page).toHaveURL(new RegExp(`${opened}$`),{timeout:20000});
   await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(0,{timeout:20000});
+  // The Agent is shown working on it, with no Stop: nothing here stops a side task. A command run there meanwhile
+  // leaves it followed.
+  await expect(page.locator('li[data-live]')).toBeVisible({timeout:20000});
+  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0);
+  await commandsReady(page);
+  await run(page,'/agents');
+  await expect(noteOf(page,'/agents')).toContainText('Nothing runs beside this Conversation',{timeout:20000});
+  await expect(page.locator('li[data-live]')).toBeVisible();
   expect(fake.settings.chat.release('bg')).toBe(true);
   await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Finished while you watched.',{timeout:20000});
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }

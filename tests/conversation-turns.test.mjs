@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -480,7 +480,7 @@ test('a /btw is answered beside a running Turn, which it neither stops nor adds 
  assert.equal(read(other).slice(1,-1).join(''),'the background session goes on');
 });
 
-test('a /bg\'s own Conversation has its Turn open until the Engine says the task is done, and one opened to send in is the person\'s to drive',async()=>{
+test('a /bg\'s own Conversation has its Turn open until the Engine says the task is done, whatever is run or sent there meanwhile, and nothing here stops it',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
  fake.settings.chat.holdBackground=true;
@@ -499,22 +499,25 @@ test('a /bg\'s own Conversation has its Turn open until the Engine says the task
   assert.deepEqual(heard,['turn','end done']);
   assert.equal(openTurn(made),null);
   assert.deepEqual(fake.settings.sessions.get(background.session).messages.map(row=>row.content),['REPLY written while away','written while away']);
-  // Opened to send in before the task is done: its background Turn ends there, and the person's message is a Turn of
-  // its own on the session.
-  const second=randomUUID();
-  const again=await runSide({conversation,kind:'background',text:'REPLY still writing',follow:second});
-  assert.equal(openTurn(second),again.session);
-  assert.deepEqual(await openTurns(connection,{conversation:second,session:again.session}),{state:'open',session:again.session,made:false});
-  assert.equal(openTurn(second),null);
-  assert.deepEqual(turnEvents(second,0).map(event=>`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`),['turn','end done']);
-  fake.settings.chat.holdBackground=false;
-  const sent=await sendTurn({conversation:second,text:'REPLY my own turn'});
-  assert.equal(sent.state,'started');
-  await ended(second);
-  // The task's end that comes later is no Turn of it now.
-  fake.settings.chat.release('bg');
-  await until(()=>fake.settings.sessions.get(again.session).messages.some(row=>row.content==='still writing'),'the task\'s own reply');
-  assert.equal(turnEvents(second,0).filter(event=>event.kind==='end').length,2);
+  // Opened meanwhile, to run a command or to send in, it is still followed: the task is no Turn of the session's own, and
+ // its end, when it comes, ends it. Nothing stops it from here: the Engine has no stop for a side task on its socket.
+ const second=randomUUID();
+ const again=await runSide({conversation,kind:'background',text:'REPLY still writing',follow:second});
+ assert.equal(openTurn(second),again.session);
+ assert.equal(backgroundOf(second),again.session);
+ assert.deepEqual(await openTurns(connection,{conversation:second,session:again.session}),{state:'open',session:again.session,made:false});
+ assert.equal(openTurn(second),again.session,'still followed once opened');
+ assert.equal(await stopTurn({conversation:second,turn:again.session}),'notRunning');
+ assert.equal(openTurn(second),again.session,'not stopped');
+ fake.settings.chat.holdBackground=false;
+ const sent=await sendTurn({conversation:second,text:'REPLY my own turn'});
+ assert.equal(sent.state,'started');
+ await ended(second);
+ assert.equal(backgroundOf(second),again.session,'the person\'s own Turn leaves the task followed');
+ assert.ok(fake.settings.chat.release('bg'));
+ await until(()=>!backgroundOf(second),'the task\'s end');
+ assert.equal(openTurn(second),null);
+ assert.deepEqual(turnEvents(second,0).filter(event=>event.turn===again.session).map(event=>`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`),['turn','end done']);
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 
