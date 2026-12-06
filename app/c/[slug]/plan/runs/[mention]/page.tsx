@@ -6,14 +6,16 @@ import { getI18n } from '@/lib/i18n-server';
 import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
+import { planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
 import { runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
 import { AgentFace } from '@/components/agent-face';
 import Page from '@/app/page-frame';
 
 // The Run behind an Agent's comment on a Plan card (#1384, spec #1365): what the Agent a Member mentioned there did, read
 // from its session in the Company's Engine each time the page opens (nothing of it is kept in gtmworks), with how it went
-// and the way back to the card. Any active Member to whom the Agent is shown may open it (public.plan_board_mention_read);
-// anyone else gets the missing page.
+// and the way back to the card. Any active Member to whom the Agent is shown (public.plan_board_mention_read) and who reads
+// the card's board, as the Add-on answers them through the gate, may open it; anyone else gets the missing page.
 export const dynamic='force-dynamic';
 export default async function PlanRunPage({params}:{params:Promise<{slug:string,mention:string}>}) {
  const {slug,mention}=await params;
@@ -25,6 +27,12 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  const {data}=await db.rpc('plan_board_mention_read',{c:company.id,asked:mention.toLowerCase()});
  const run=Array.isArray(data)?data[0]:null;
  if(!run) notFound();
+ // Whether the person reads the card's board is the Add-on's: asked through the gate as the person, by the card's history.
+ const history=`${planBoardPrefix(slug)}/api/cards/${run.card_id}/history`;
+ const readable=await planBoardAnswer(new Request(new URL(history,'http://gtmworks.invalid')),{db,person:reader.user.id,slug,pathname:history,search:'',
+  allowed:id=>routePermission(db,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET',id,reader.user.id)}).catch(()=>null);
+ await readable?.body?.cancel();
+ if(readable?.status!==200) notFound();
  const [{data:agent},{data:person}]=await Promise.all([
   db.from('hermes_agents').select('id,name,profile').eq('company_id',company.id).eq('id',run.agent_id).maybeSingle(),
   db.from('people').select('name').eq('id',run.person_id).maybeSingle(),

@@ -116,7 +116,8 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect((await call(admin.request,'PATCH',`comments/${answered.id}`,{body:'mine now'})).body).toEqual({error:'notYourComment'});
   expect((await call(admin.request,'DELETE',`comments/${answered.id}`)).body).toEqual({error:'notYourComment'});
   expect((await call(admin.request,'PATCH',`comments/${asked.body.id}`,{body:`Please look at this, [@Nour](agent:${nour}).`})).status).toBe(200);
-  await new Promise(resolve=>setTimeout(resolve,3000));
+  // A new mention would be written with the edit itself, in its transaction: there is still the one, and its one Run.
+  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where comment_id='${asked.body.id}'`)[0].n).toBe(1);
   expect(fake.settings.runs.filter(run=>run.profile===profile)).toHaveLength(1);
   // The grant was taken back from the plugin with the Run's end.
   expect(grantOf(mention.session!)).toBeNull();
@@ -164,6 +165,12 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect(html).toContain('gtmworks_plan_comment');
   expect((await owner.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(200);
   expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(404);
+  // Nor for a Member the Agent is shown to who does not read the card's private board.
+  query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${people.manager}','${nour}')`);
+  expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(200);
+  expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
+  expect((await member.request.get(`/c/rs-learning/plan/runs/${mention.id}`)).status()).toBe(404);
+  query(`delete from public.member_agent_access where person_id='${people.manager}' and agent_id='${nour}'`);
 
   // Every tool call the Agent made reached gtmworks and was answered.
   expect(fake.settings.planCalls.filter(one=>one.status!==200&&one.status!==201)).toEqual([]);

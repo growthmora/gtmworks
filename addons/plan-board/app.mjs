@@ -6,7 +6,7 @@ import { liveSocket } from './live.mjs';
 import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { activityRoutes } from './routes/activity.mjs';
-import { agentRoutes, agentsRoutes } from './routes/agent.mjs';
+import { agentToolRoutes, mentionableAgentsRoutes } from './routes/agent.mjs';
 import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
 import { boardMenuRoutes } from './routes/board-menu.mjs';
 import { boardName, boardsRoutes } from './routes/boards.mjs';
@@ -84,7 +84,7 @@ const routes=[
  ...commentsRoutes,
  ...attachmentsRoutes,
  ...stickersRoutes,
- ...agentsRoutes,
+ ...mentionableAgentsRoutes,
 ];
 
 /**
@@ -155,7 +155,7 @@ export function planBoardServer({key,store,receiving}) {
   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
   // An Agent acting for the person in a mention's Run (#1384) reaches its own routes alone; who may do what there is the
   // store's to say, from the person it acts for and their right to comment.
-  if(at.agent) return routed(agentRoutes,by,path,request,response,{agent:true});
+  if(at.agent) return routed(agentToolRoutes,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);

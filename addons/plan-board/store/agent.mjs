@@ -19,14 +19,15 @@ import { aboutCard, cardRead } from './rows.mjs';
 /** @typedef {{id:string,board:string,card:string,comment:string}} Mention */
 
 /**
- * The mention the Agent asking acts in: of the Company, of that Agent, asked by the person it acts for, its Run started
- * and not ended. Any other is refused, a Run that has ended among them: its grant reaches nothing any more.
+ * The mention the Agent asking acts in: of the Company, of that Agent, asked by the person it acts for, its grant handed to
+ * the Engine (its session named; the Engine may call a tool before the worker has written that the Run started) and its
+ * Run not ended. Any other is refused, a Run that has ended among them: its grant reaches nothing any more.
  * @param {Connection} db @param {Asker} by @returns {Promise<Mention>}
  */
 async function mentionOf(db,by) {
  if(!by.agent||!by.mention||!by.person) throw new Refused(403,'notAnAgent');
  const [mention]=await db.query(`select id,board_id as board,card_id as card,comment_id as comment from public.plan_board_mentions
-  where id=$1 and company_id=$2 and agent_id=$3 and person_id=$4 and started_at is not null and ended_at is null`,[by.mention,by.company,by.agent,by.person]);
+  where id=$1 and company_id=$2 and agent_id=$3 and person_id=$4 and session is not null and ended_at is null`,[by.mention,by.company,by.agent,by.person]);
  if(!mention) throw new Refused(403,'runEnded');
  return mention;
 }

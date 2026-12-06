@@ -104,7 +104,7 @@
   "planBoard": "Plan board",
   "planRunTitle": "{0}'s Run on a Plan card",
   "planRunAskedBy": "Mentioned by {0}",
-  "planRunBack": "Back to the card",
+  "planRunBack": "Back to the comment",
   "planRunState_waiting": "Waiting to start",
   "planRunState_working": "Working…",
   "planRunState_completed": "Finished",
