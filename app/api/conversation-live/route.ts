@@ -67,7 +67,7 @@ export async function GET(request:NextRequest) {
   // A Turn the Engine runs that this process did not see begin (it started again since, #1486) is resumed first, and
   // read from its start.
   if(onSocket&&!found.open_runs?.length&&!found.unseen_run) {
-   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id}).catch(()=>false);
+   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
    return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
     ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
   }

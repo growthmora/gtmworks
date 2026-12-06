@@ -217,7 +217,7 @@ test('company-add.mjs drop reports whether a Company holds the Engine record', a
   let stdout='',stderr='';
   child.stdout.on('data',chunk=>{ stdout+=chunk; });
   child.stderr.on('data',chunk=>{ stderr+=chunk; });
-  child.on('exit',status=>resolve({status,stdout,stderr}));
+  child.on('close',status=>resolve({status,stdout,stderr}));
  });
  const waiting=await drop();
  assert.equal(waiting.status,0,waiting.stderr);
@@ -316,7 +316,7 @@ test('company-add.mjs says an add it cannot confirm is unconfirmed, never that n
   let stdout='',stderr='';
   child.stdout.on('data',chunk=>{ stdout+=chunk; });
   child.stderr.on('data',chunk=>{ stderr+=chunk; });
-  child.on('exit',status=>resolve({status,stdout,stderr}));
+  child.on('close',status=>resolve({status,stdout,stderr}));
  });
  assert.notEqual(result.status,0,result.stdout);
  assert.match(result.stderr,/The Company "Second Company" could not be confirmed:/);

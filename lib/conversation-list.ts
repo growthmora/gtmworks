@@ -1,7 +1,7 @@
 import 'server-only';
 import type { supabase } from './supabase';
 import type { SessionListed } from './engine.mjs';
-import { companyEngine, listedBotChat, seenAgents } from './engine/handle.mjs';
+import { companyEngine, listedBotChat, openTurn, seenAgents, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationUnread } from './sidebar.mjs';
 import type { ConversationStatus } from './conversation-filter.mjs';
@@ -219,7 +219,10 @@ export async function personConversations(db:Database,company:string,t:Translate
   const held=archived?[]:row.open_runs??[];
   const on=waits&&profile?engine?.on(profile)??null:null;
   const reads=held.map(run=>runWaits(company,run,on,now));
-  const status:ConversationStatus=!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
+  // A Turn on the Engine's socket (#1485) is read from the holder in this process: running while open, waiting while
+  // the Engine asks its person a question or an approval. Its row holds no Run.
+  const turn=!archived&&!held.length&&openTurn(row.id);
+  const status:ConversationStatus=turn?turnWaits(row.id)?'waiting':'running':!held.length?'idle':reads.some(read=>read.waiting)?'waiting':'running';
   // A held Run never read yet is drawn as running until its first read is in: the list is read again then (#1601).
   const settling=!!on&&reads.some(read=>!read.known);
   return {id:row.id,agent:row.agent_id!,agentName:row.agent_name,title,line:session?.title?session.preview:'',at,

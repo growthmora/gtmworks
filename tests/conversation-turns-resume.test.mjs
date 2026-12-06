@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { engineServing } from './engine-records.mjs';
 import { resumeConversationTurns } from '../lib/conversation-turns-resume.mjs';
-import { forgetTurns, openTurn, openTurns, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
+import { forgetTurns, openTurn, openTurns, openTurnsOf, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 
 // #1486: when gtmworks's process starts again, the Turns that ran on the Engine's socket are found by asking the Engine
 // which sessions run one, and each Conversation on one is followed again from its start, with no page open.
 const rs='10000000-0000-0000-0000-000000000001';
 const profile='rs-ads';
+const agent=randomUUID();
 after(()=>forgetTurns());
 // Polled, never a fixed wait.
 async function until(/** @type {()=>unknown} */ check,/** @type {string} */ what) {
@@ -27,7 +28,7 @@ const database=(/** @type {{id:string,hermes_session_id:string}[]} */ conversati
    in:(/** @type {string} */ column,/** @type {string[]} */ values)=>{ asked.push(values); filters[column]=values; return query; },
    then:(/** @type {(value:unknown)=>unknown} */ resolve)=>resolve(table==='companies'
     ?{data:filters.conversation_socket===true?[{id:company}]:[],error:null}
-    :{data:conversations.filter(row=>/** @type {string[]} */(filters.hermes_session_id).includes(row.hermes_session_id)).map(row=>({...row,hermes_agents:{profile}})),error:null}),
+    :{data:conversations.filter(row=>/** @type {string[]} */(filters.hermes_session_id).includes(row.hermes_session_id)).map(row=>({...row,agent_id:agent,hermes_agents:{profile}})),error:null}),
   };
   return query;
  };
@@ -53,6 +54,8 @@ test('a Turn running when gtmworks starts again is followed from its start with 
   // Only the session the Engine runs a Turn on was looked up.
   assert.deepEqual(db.asked,[[a.session]]);
   assert.ok(openTurn(working));
+  // Its Agent's face shows it working again (#1485).
+  assert.deepEqual(openTurnsOf(rs),[{conversation:working,agent}]);
   assert.equal(openTurn(idle),null);
   fake.settings.chat.release(/** @type {any} */(live()).live);
   await until(()=>turnEvents(working,0).some(event=>event.kind==='end'),'the Turn to end');
