@@ -64,6 +64,13 @@ export const boardMenuStore=({inCompany})=>({
    }
    const value=body[field];
    if(!/** @type {readonly unknown[]} */(boardSettings[/** @type {keyof typeof boardSettings} */(field)]).includes(value)) throw new Refused(400,'settingInvalid');
+   // Card aging is a board feature (#1386): the board features panel turns it on and off, and its style is set here only
+   // while it is on, kept for when it is turned on again.
+   if(field==='cardAging') {
+    if(value==='off') throw new Refused(400,'settingInvalid');
+    if(access.settings.cardAging==='off') throw new Refused(403,'featureOff');
+    await db.query('update plan_board.boards set aging_style=$2 where id=$1',[access.id,value]);
+   }
    await set(settingColumns[/** @type {keyof typeof settingColumns} */(field)],value,access.settings[/** @type {keyof Settings} */(field)],'board.setting');
    return {id:access.id,[field]:value};
   }),

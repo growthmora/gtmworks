@@ -8,6 +8,10 @@
 alter table plan_board.boards add column custom_fields boolean not null default false;
 alter table plan_board.boards add column calendar_sync boolean not null default true;
 alter table plan_board.boards add column map boolean not null default false;
+-- Card aging's style, kept while Card aging is off so that it comes back as it was when turned on again: card_aging is
+-- 'off' or this style.
+alter table plan_board.boards add column aging_style text not null default 'fade' check (aging_style in ('fade','wear'));
+update plan_board.boards set aging_style=card_aging where card_aging<>'off';
 
 -- A board's Custom Fields, in their order: each of one kind, kept from when it is made, and shown on its cards' fronts
 -- or not. A dropdown's options are rows of their own, in their order, each with one of the labels' colours or none.

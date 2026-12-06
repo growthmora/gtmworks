@@ -59,6 +59,20 @@ const instantOf = typed => typed ? new Date(typed).toISOString() : null;
 /** An instant as a date-and-time box shows it, in the person's own time. */
 const typedOf = iso => { if (!iso) return ''; const at = new Date(iso); return `${localDate(at)}T${localTime(at)}`; };
 
+/**
+ * What a person typed in a card's text or number field and has not saved yet, by card and field: the open card drawn
+ * again for someone else's change keeps it.
+ */
+const drafts = new Map();
+/** A typed box that keeps its draft across the card drawn again, dropped once it is saved or left as it was. */
+function typedBox(card, field, value, attributes, save) {
+  const key = `${card.id} ${field.id}`;
+  const input = el('input', { ...attributes, value: drafts.get(key) ?? value ?? '' });
+  input.addEventListener('input', () => drafts.set(key, input.value));
+  input.addEventListener('change', () => { drafts.delete(key); save(input); });
+  return input;
+}
+
 /** One field's control on the open card: what a Member sets its value with, or its value read. */
 function controlOf(card, field, live) {
   const value = card.fields?.[field.id];
@@ -77,19 +91,16 @@ function controlOf(card, field, live) {
         field.options.map(option => el('option', { value: option.id, selected: option.id === value, text: option.colour ? `${option.name} (${colourWords(option.colour)})` : option.name })));
     case 'date':
       return el('input', { type: 'datetime-local', ...label, value: typedOf(value), onchange: event => setValue(card, field, instantOf(event.target.value)) });
-    case 'number': {
-      const input = el('input', { type: 'number', step: 'any', ...label, dir: 'ltr', value: value ?? '' });
-      input.addEventListener('change', () => {
+    case 'number':
+      return typedBox(card, field, value, { type: 'number', step: 'any', ...label, dir: 'ltr' }, input => {
         if (input.value.trim() === '') return setValue(card, field, null);
         const number = Number(input.value);
         if (!Number.isFinite(number) || Math.abs(number) >= 1e15) { say(t('fieldNumberInvalid')); input.value = value ?? ''; return; }
         setValue(card, field, String(number));
       });
-      return input;
-    }
     default: {
-      const input = el('input', { type: 'text', ...label, dir: 'auto', maxlength: '1000', value: value ?? '', placeholder: t('fieldAddText') });
-      input.addEventListener('change', () => setValue(card, field, input.value.replace(/\s+/g, ' ').trim() || null));
+      const input = typedBox(card, field, value, { type: 'text', ...label, dir: 'auto', maxlength: '1000', placeholder: t('fieldAddText') },
+        typed => setValue(card, field, typed.value.replace(/\s+/g, ' ').trim() || null));
       input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); input.blur(); } });
       return input;
     }
@@ -114,11 +125,22 @@ async function change(method, path, body, said = '') {
   drawBoardMenu();
   const made = await write(method, path, body);
   saving = false;
-  if (made) { held.board.fields = made.fields; held.menuSaid = said; draw(); } else held.menuSaid = t('saveFailed');
+  if (made) { held.board.fields = made.fields; held.menuSaid = said; dropGone(); draw(); } else held.menuSaid = t('saveFailed');
   drawBoardMenu();
   return made;
 }
 const fieldOf = id => held.board.fields.find(field => field.id === id);
+/**
+ * Each card's value of a field or an option no longer on the board taken off it: this page's own deletion reaches it by
+ * its answer, not its socket, which brings other people's.
+ */
+function dropGone() {
+  const options = new Map(held.board.fields.map(field => [field.id, field.kind === 'dropdown' ? new Set(field.options.map(option => option.id)) : null]));
+  for (const card of [...held.board.lists.flatMap(list => list.cards), ...(held.board.archivedCards ?? [])]) {
+    const kept = Object.entries(card.fields ?? {}).filter(([field, value]) => options.has(field) && (options.get(field)?.has(value) ?? true));
+    if (kept.length !== Object.keys(card.fields ?? {}).length) card.fields = Object.fromEntries(kept);
+  }
+}
 const focus = id => document.getElementById(id)?.focus();
 function list() { editing = null; confirming = false; held.menuSaid = ''; drawBoardMenu(); }
 function edit(id) { editing = id; confirming = false; held.menuSaid = ''; drawBoardMenu(); focus(id === 'new' ? 'new-field-name' : 'field-name'); }
@@ -162,10 +184,10 @@ function drawNewField(body) {
 }
 function drawOptions(body, field) {
   const options = field.options;
-  const colourSelect = (id, colour, onchange, labelled) => el('select', { id, 'aria-label': t('optionColour', labelled), onchange },
+  const colourSelect = (id, colour, onchange, labelled) => el('select', { id, 'aria-label': t('optionColour', labelled), disabled: saving, onchange },
     el('option', { value: '', text: t('noColour'), selected: !colour }), optionColours().map(one => el('option', { value: one.name, selected: one.name === colour, text: colourWords(one.name) })));
   body.append(el('h3', { text: t('fieldOptions') }), options.length ? el('ul', { class: 'options-list' }, options.map((option, index) => {
-    const name = el('input', { type: 'text', id: `option-name-${option.id}`, maxlength: '100', dir: 'auto', value: option.name, 'aria-label': t('optionName', option.name) });
+    const name = el('input', { type: 'text', id: `option-name-${option.id}`, maxlength: '100', dir: 'auto', value: option.name, 'aria-label': t('optionName', option.name), disabled: saving });
     name.addEventListener('change', () => { const named = name.value.replace(/\s+/g, ' ').trim(); if (named && named !== option.name) change('PATCH', `options/${option.id}`, { name: named }); else name.value = option.name; });
     const colour = option.colour ? colourOf(option.colour) : null;
     return el('li', { class: 'option-row' },
@@ -175,7 +197,7 @@ function drawOptions(body, field) {
         onclick: async () => { await change('PATCH', `options/${option.id}`, { position: positionTo(options, index, -1) }); focus(`option-up-${option.id}`); } }),
       el('button', { type: 'button', class: 'icon', id: `option-down-${option.id}`, 'aria-label': t('fieldMoveDown', option.name), disabled: index === options.length - 1 || saving, text: '↓',
         onclick: async () => { await change('PATCH', `options/${option.id}`, { position: positionTo(options, index, 1) }); focus(`option-down-${option.id}`); } }),
-      el('button', { type: 'button', class: 'icon danger', id: `option-delete-${option.id}`, 'aria-label': t('deleteOption', option.name), text: '×',
+      el('button', { type: 'button', class: 'icon danger', id: `option-delete-${option.id}`, 'aria-label': t('deleteOption', option.name), disabled: saving, text: '×',
         onclick: async () => { await change('DELETE', `options/${option.id}`); focus('new-option-name'); } }));
   })) : el('p', { class: 'empty', text: t('noOptions') }));
   const name = el('input', { type: 'text', id: 'new-option-name', maxlength: '100', dir: 'auto', placeholder: t('addOption'), 'aria-label': t('addOption') });
@@ -191,7 +213,7 @@ function drawOptions(body, field) {
     el('button', { type: 'button', id: 'add-option', disabled: saving, text: t('addOptionButton'), onclick: add })));
 }
 function drawField(body, field) {
-  const name = el('input', { type: 'text', id: 'field-name', maxlength: '100', dir: 'auto', value: field.name, 'aria-label': t('fieldName') });
+  const name = el('input', { type: 'text', id: 'field-name', maxlength: '100', dir: 'auto', value: field.name, 'aria-label': t('fieldName'), disabled: saving });
   const rename = () => { const named = name.value.replace(/\s+/g, ' ').trim(); if (named && named !== field.name) change('PATCH', `fields/${field.id}`, { name: named }, t('fieldSaved')); else name.value = field.name; };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); rename(); } });
   name.addEventListener('change', rename);
@@ -203,7 +225,7 @@ function drawField(body, field) {
   if (field.kind === 'dropdown') drawOptions(body, field);
   body.append(confirming ? confirmDelete(field)
     : el('div', { class: 'row' }, el('button', { type: 'button', id: 'fields-back', text: t('back'), onclick: () => { list(); focus(`edit-field-${field.id}`); } }),
-      el('button', { type: 'button', class: 'danger', id: 'delete-field', text: t('deleteField'), onclick: () => { confirming = true; drawBoardMenu(); focus('delete-field-name'); } })));
+      el('button', { type: 'button', class: 'danger', id: 'delete-field', disabled: saving, text: t('deleteField'), onclick: () => { confirming = true; drawBoardMenu(); focus('delete-field-name'); } })));
 }
 /**
  * Deleting a field asks for its name to be typed first, as the REA reading's does: its value goes from every card and

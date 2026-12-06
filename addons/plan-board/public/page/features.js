@@ -29,7 +29,11 @@ async function turn(feature, on) {
   drawHead(); draw(); drawBoardMenu();
   const made = await write('PATCH', `boards/${boardId}/features`, { feature, on });
   if (!made) { held.board.features[feature] = before; held.board.settings.cardAging = aging; held.menuSaid = t('saveFailed'); }
-  else held.menuSaid = t(on ? 'featureTurnedOn' : 'featureTurnedOff', featureWord(feature));
+  else {
+    // Card aging comes back in the style the store kept for it, which may be another Admin's since this page read it.
+    if (made.cardAging) held.board.settings.cardAging = made.cardAging;
+    held.menuSaid = t(on ? 'featureTurnedOn' : 'featureTurnedOff', featureWord(feature));
+  }
   drawHead(); draw(); drawBoardMenu();
   document.getElementById(`feature-${feature}`)?.focus();
 }

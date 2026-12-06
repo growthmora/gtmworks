@@ -33,7 +33,8 @@ export const calendarStore=({inCompany})=>({
    */
   makeCalendarLink:(by,boardId)=>inCompany(by,async db=>{
    someone(by);
-   const board=await readBoard(db,by,boardId);
+   // The board locked, so a link is not made after an Admin turned Calendar sync off meanwhile.
+   const board=await readBoard(db,by,boardId,{lock:true});
    await refuseOff(db,board.id,'calendarSync');
    await db.query('delete from plan_board.calendar_links where board_id=$1 and person_id=$2',[board.id,by.person]);
    const [made]=await db.query('insert into plan_board.calendar_links(company_id,board_id,person_id) values ($1,$2,$3) returning id',[by.company,board.id,by.person]);

@@ -135,6 +135,10 @@ export function drawHead() {
   // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
   // person's hands.
   for (const drawn of heads) drawn();
+  // A panel of another area whose feature was turned off meanwhile is offered no more (#1386): the menu shows again, even
+  // over a field being edited, since nothing of it can be saved now.
+  const more = held.menuOpen ? morePanels.find(one => one.name === held.menuPanel) : null;
+  if (more?.item && !more.item()) { held.menuPanel = 'menu'; held.menuSaid = ''; drawBoardMenu(); return; }
   // A panel of another area that follows the board says so (`live`): the board features panel, and Custom Fields' list (#1386).
   if (held.menuOpen && (['menu', 'about', 'settings', 'archived'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing)
     || morePanels.find(one => one.name === held.menuPanel)?.live?.())) drawBoardMenu();

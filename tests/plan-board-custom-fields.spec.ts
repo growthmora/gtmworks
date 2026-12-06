@@ -134,7 +134,7 @@ test('through the gate, Custom Fields of five kinds are made, ordered and delete
   expect((await put(dropdown,instagram.id)).body.fields).toEqual({[text]:'A hook',[number]:'1500.5',[date]:'2026-12-20T08:00:00.000Z',[checkbox]:true,[dropdown]:instagram.id});
   expect(await put(number,'twelve')).toEqual({status:400,body:{error:'valueInvalid'}});
   expect(await put(number,1e15)).toEqual({status:400,body:{error:'valueInvalid'}});
-  expect(await put(dropdown,youtube.replace(/.$/,'0'))).toEqual({status:400,body:{error:'valueInvalid'}});
+  expect(await put(dropdown,'00000000-0000-0000-0000-000000000000')).toEqual({status:400,body:{error:'valueInvalid'}});
   expect(await put(checkbox,'yes')).toEqual({status:400,body:{error:'valueInvalid'}});
   expect(await put(text,'x'.repeat(1001))).toEqual({status:400,body:{error:'valueTooLong'}});
   await put(dropdown,tiktok.id);
@@ -179,11 +179,17 @@ test('through the gate, Custom Fields of five kinds are made, ordered and delete
   expect(kinds.filter(kind=>kind==='field.created')).toHaveLength(5);
   expect(kinds).toContain('field.moved');
   expect(kinds[0]).toBe('field.deleted');
+  // Each value they took is a value cleared in the card's history, as if someone had cleared it.
+  const cleared=((await call(admin.request,'GET',`cards/${card}/history`)).body.activity as Entry[]).filter(entry=>entry.kind==='card.field_cleared');
+  expect(cleared.slice(0,2).map(entry=>[entry.before?.name,entry.before?.value])).toEqual([['Budget','1500.5'],['Platform',instagram.id]]);
 
   // Custom Fields off: nothing of them is written, and their values wait.
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:false})).status).toBe(200);
   expect(await put(date,null)).toEqual({status:403,body:{error:'featureOff'}});
   expect(await call(admin.request,'PATCH',`fields/${date}`,{name:'When'})).toEqual({status:403,body:{error:'featureOff'}});
+  // On again, the card's value is there as it was.
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
+  expect((await call(admin.request,'GET',`boards/${board}`)).body.lists[0].cards.find((one:{id:string})=>one.id===card).fields).toEqual({[date]:'2026-12-20T08:00:00.000Z'});
  } finally { for(const one of [admin,viewer]) await one.context.close(); }
 });
 
@@ -286,8 +292,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    };
    await makeField('Hook',t.fieldText);
    await inner.locator('#fields-back').click();
-   await makeField('Budget',t.fieldNumber);
-   await inner.locator('#fields-back').click();
+   // A Member makes fields too: Budget, from their own menu, reaches the Admin's list at once.
+   await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await theirs.locator('#menu-fields').click();
+   await theirs.locator('#new-field').click();
+   await theirs.locator('#new-field-name').fill('Budget');
+   await theirs.getByRole('dialog',{name:t.customFields}).getByRole('radio',{name:t.fieldNumber}).check();
+   await theirs.locator('#make-field').click();
+   await expect(theirs.locator('#field-name')).toHaveValue('Budget');
+   await theirs.locator('#board-menu').getByRole('button',{name:t.close}).click();
+   await expect(fields.locator('.field-row-name bdi')).toHaveText(['Hook','Budget']);
    await makeField('Approved',t.fieldCheckbox);
    await inner.locator('#field-on-front').check();
    await expect(inner.locator('#field-on-front')).toBeChecked();

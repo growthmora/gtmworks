@@ -137,6 +137,18 @@ async function keptValue(db,card,field) {
  if(row.option) return {shown:row.option,option:{name:row.optionName,colour:row.optionColour}};
  return {shown:row.text??row.number??(row.date?iso(row.date):null)??row.checked};
 }
+/** A value as an activity entry names it: the field, and the value with a dropdown's option. @param {Field|{id:string,name:string,kind:string}} field @param {{shown:unknown,option?:object}|null} one */
+const saidOf=(field,one)=>one&&{...named(field),value:one.shown,...(one.option&&{option:one.option})};
+/**
+ * Each card's value a field's deletion, or one of its options', takes with it, written as a value cleared on that card
+ * before it goes: the card's history keeps it as if someone had cleared it. @param {Connection} db @param {Asker} by
+ * @param {{id:string,board:string,name:string,kind:string}} field @param {string|null} [option] only the cards with this option
+ */
+async function clearedWith(db,by,field,option=null) {
+ const cards=await db.query(`select c.id,c.board_id as board,c.list_id as list from plan_board.card_field_values v join plan_board.cards c on c.id=v.card_id
+  where v.field_id=$1 and ($2::uuid is null or v.option_id=$2) order by c.id`,[field.id,option]);
+ for(const card of cards) await recordActivity(db,by,{...aboutCard(card),kind:'card.field_cleared',before:saidOf(field,await keptValue(db,card.id,field.id)),after:named(field)});
+}
 
 /**
  * The values of a Plan card copied to another card of the same board (#1386): a card's copy keeps its fields, as its
@@ -232,6 +244,7 @@ export const customFieldsStore=({inCompany})=>({
   /** A Custom Field deleted from its board, with its value on every card. @param {Asker} by @param {string} fieldId */
   deleteField:(by,fieldId)=>inCompany(by,async db=>{
    const field=await lockedField(db,by,fieldId);
+   await clearedWith(db,by,field);
    await db.query('delete from plan_board.custom_fields where id=$1',[field.id]);
    await recordActivity(db,by,{board:field.board,kind:'field.deleted',before:named(field)});
    return {id:field.id,fields:await fieldsOf(db,field.board)};
@@ -270,6 +283,7 @@ export const customFieldsStore=({inCompany})=>({
   /** An option deleted from its dropdown: every card set to it is cleared. @param {Asker} by @param {string} optionId */
   deleteOption:(by,optionId)=>inCompany(by,async db=>{
    const {field,option}=await lockedOption(db,by,optionId);
+   await clearedWith(db,by,field,option.id);
    await db.query('delete from plan_board.custom_field_options where id=$1',[option.id]);
    await recordActivity(db,by,{board:field.board,kind:'field.changed',before:{...named(field),option:{id:option.id,name:option.name,colour:option.colour}}});
    return {id:option.id,fields:await fieldsOf(db,field.board)};
@@ -296,7 +310,7 @@ export const customFieldsStore=({inCompany})=>({
    else await db.query(`insert into plan_board.card_field_values(company_id,board_id,card_id,field_id,${value.column},set_by) values ($1,$2,$3,$4,$5,$6)
     on conflict (card_id,field_id) do update set ${valueColumns.map(column=>`${column}=${column===value.column?'excluded.'+column:'null'}`).join(',')},set_by=excluded.set_by,set_at=now()`,
    [by.company,card.board,card.id,field.id,value.value,by.person]);
-   const said=(/** @type {{shown:unknown,option?:object}|null} */ one)=>one&&{...named(field),value:one.shown,...(one.option&&{option:one.option})};
+   const said=(/** @type {{shown:unknown,option?:object}|null} */ one)=>saidOf(field,one);
    await recordActivity(db,by,{...aboutCard(card),kind:value===null?'card.field_cleared':was===null?'card.field_set':'card.field_changed',
     before:said(was)??named(field),after:said(value)??named(field)});
    return cardRead(db,card.id);
