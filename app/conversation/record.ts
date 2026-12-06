@@ -10,9 +10,9 @@ export type ThreadConversation=ConversationRecord['conversation'];
 // the Conversation's own view reads and lays in (app/c/[slug]/conversations/[id]/conversation.tsx); nothing here asks
 // the server for a record (#883).
 export function useConversationRecord({company,initial}:{company:string,initial:ConversationRecord}) {
- const {list:sendingList,start:sending,reading,release,end,claim,handed}=useSending({company,conversation:initial.conversation.id});
+ const {list:sendingList,start:sending,reading,release,unbegun,end,claim,handed}=useSending({company,conversation:initial.conversation.id});
  const drawn=useMemo(()=>withSending(initial,sendingList),[initial,sendingList]);
- return {record:drawn,sending,reading,release,end,claim,handed};
+ return {record:drawn,sending,reading,release,unbegun,end,claim,handed};
 }
 // The record as drawn: the messages just sent after it, and the Agent working on them. A message whose Run ended without
 // the Engine storing it (#1101) is the person's and takes its place by its time; one still on its way or working is last.

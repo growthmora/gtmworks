@@ -46,6 +46,14 @@
   --pb-colour-rose: #C23C86;
   --pb-colour-indigo: #5A58DE;
   --pb-colour-slate: #4D586B;
+  --pb-agent-indigo: #5A58DE;
+  --pb-agent-violet: #8443D0;
+  --pb-agent-sky: #2A6AD8;
+  --pb-agent-teal: #117A80;
+  --pb-agent-jade: #1B8253;
+  --pb-agent-rose: #C23C86;
+  --pb-agent-dusk: #8F52DC;
+  --pb-agent-slate: #4D586B;
   --pb-shadow: #1C1C1C1A 0 10px 20px -3px, #1C1C1C14 0 4px 6px -4px;
   --pb-shadow-card: #1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px;
   --pb-shadow-modal: #1C1C1C1A 0 20px 32px -5px, #1C1C1C1A 0 8px 12px -6px;

@@ -683,3 +683,60 @@ test('15. a rate limit\'s reset ends the turn with it, and the words sent again 
  line('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });
+
+// Part 11 (#1504): regenerate and edit, the cut Hermes Desktop sends (19.x). Not compared: 19.3, which reads the Engine's
+// export route and a resumed session, and 19.5's model request, which the fake keeps no record of; the fake's held turn
+// (DELAY) waits for the stop where the Engine's slept 20 s.
+test('19. regenerate and edit cut the session before the person\'s row and go on from the words sent, as on the pinned Engine', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const cutTurn=async(session,text,extra)=>{
+  const before=completes(socket,session).length;
+  const got=await socket.call('prompt.submit',{session_id:session,text,...extra});
+  return got.error?{error:got.error}:{result:got.result,complete:await waitTurn(socket,session,before)};
+ };
+ const rows=async session=>(await socket.must('session.history',{session_id:session})).messages;
+ const users=list=>list.filter(row=>row.role==='user');
+ const shape=list=>list.filter(row=>row.role==='user'||row.role==='assistant').map(row=>`${row.role} "${short(row.content).replace(/<marker>\s*/,'').replace(/ ?REPLY .*/,'')||short(row.content)}"`).join(', ');
+ // The probe's own short (rerun.mjs) does not cut a line at 140 characters.
+ const errorOf=got=>`error ${got.error.code}: ${String(got.error.message).replace(/\s+/g,' ').trim()}`;
+ const a=await create(socket); const m2=mark();
+ await turn(socket,a.session_id,`${mark()} first ask\nREPLY first answer`);
+ await turn(socket,a.session_id,`${m2} second ask\nREPLY second answer`);
+ const lastRow=users(await rows(a.session_id)).at(-1).row_id;
+ line('19.1','the person\'s rows carry row_id in session.history',String(users(await rows(a.session_id)).every(row=>Number.isInteger(row.row_id))));
+ const regen=await cutTurn(a.session_id,`${m2} second ask\nREPLY second answer again`,{truncate_before_row_id:lastRow,confirm_truncate:true});
+ line('19.1','regenerate: prompt.submit {the last message\'s words, truncate_before_row_id: its row, confirm_truncate: true} answers',`${Object.keys(regen.result).sort().join(', ')}; status ${regen.result.status}; the new row is not the old: ${regen.result.user_row_id!==lastRow}; survivor_user_row_ids ${regen.result.survivor_user_row_ids.length}; the turn ends "${regen.complete.text}"`);
+ line('19.2','the session holds after it',shape(await storedMessages(a.stored_session_id)));
+ line('19.2','session.history holds after it',(await rows(a.session_id)).map(row=>row.role).join(', '));
+ const b=await create(socket);
+ for(const [words,reply] of [['one','reply one'],['two','reply two'],['three','reply three']]) await turn(socket,b.session_id,`${mark()} ${words}\nREPLY ${reply}`);
+ const rowTwo=users(await rows(b.session_id))[1].row_id;
+ const edited=await cutTurn(b.session_id,`${mark()} two, edited\nREPLY reply to the edit`,{truncate_before_row_id:rowTwo,confirm_truncate:true});
+ line('19.4','edit of the second of three messages, without confirm_deep_truncate',`status ${edited.result.status}; survivor_user_row_ids ${edited.result.survivor_user_row_ids.length}; the turn ends "${edited.complete.text}"`);
+ line('19.5','the session holds after it',shape(await storedMessages(b.stored_session_id)));
+ const rowAgain=users(await rows(b.session_id))[1].row_id;
+ const deep=await cutTurn(b.session_id,`${mark()} two, edited again\nREPLY reply again`,{truncate_before_row_id:rowAgain,confirm_truncate:true,confirm_deep_truncate:true});
+ line('19.6','the same with confirm_deep_truncate: true',`status ${deep.result.status}; the turn ends "${deep.complete.text}"`);
+ line('19.7','a cut at a row an earlier cut took',errorOf(await socket.call('prompt.submit',{session_id:b.session_id,text:'stale',truncate_before_row_id:rowTwo,confirm_truncate:true})));
+ line('19.7','a cut without confirm_truncate',errorOf(await socket.call('prompt.submit',{session_id:b.session_id,text:'no consent',truncate_before_row_id:rowAgain})));
+ const c=await create(socket);
+ await turn(socket,c.session_id,`${mark()} before\nREPLY done before`);
+ const running=completes(socket,c.session_id).length;
+ await socket.must('prompt.submit',{session_id:c.session_id,text:`${mark()} slow\nDELAY 20\nREPLY slow done`});
+ await held(c.session_id);
+ const rowSlow=users(await rows(c.session_id)).at(-1).row_id;
+ const busy=await socket.call('prompt.submit',{session_id:c.session_id,text:`${mark()} slow, edited\nREPLY while running`,truncate_before_row_id:rowSlow,confirm_truncate:true});
+ line('19.8','a cut sent while a turn runs',`${errorOf(busy)}; data ${Object.keys(busy.error.data??{}).sort().join(', ')}`);
+ line('19.8','the same with queued: true',errorOf(await socket.call('prompt.submit',{session_id:c.session_id,text:`${mark()} slow, queued\nREPLY queued`,queued:true,truncate_before_row_id:rowSlow,confirm_truncate:true})));
+ const stopAt=Date.now();
+ const interrupted=socket.call('session.interrupt',{session_id:c.session_id});
+ const right=await socket.call('prompt.submit',{session_id:c.session_id,text:`${mark()} slow, after the stop\nREPLY after the stop`,truncate_before_row_id:rowSlow,confirm_truncate:true});
+ await interrupted;
+ line('19.9','session.interrupt, then the cut at once',errorOf(right));
+ const stopped=await waitTurn(socket,c.session_id,running);
+ line('19.9','the stopped turn ends',`status ${stopped.status}; under 5 s after the stop: ${Date.now()-stopAt<5000}`);
+ const after=await cutTurn(c.session_id,`${mark()} slow, after the stop\nREPLY after the stop`,{truncate_before_row_id:rowSlow,confirm_truncate:true});
+ line('19.10','sent again once the stopped turn ended',`status ${after.result.status}; refused until the end`);
+ line('19.10','the session holds after it',shape(await storedMessages(c.stored_session_id)));
+ await socket.close();
+});

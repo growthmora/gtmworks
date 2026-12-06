@@ -832,6 +832,8 @@ done
 [[ $engines_scanned -ge 2 ]] || fail 'the scan covers every Engine'
 }
 
+# The Engine's own error logs and its profiles' tool lines, printed when a check of an Agent's tools fails.
+engine_errors() { docker exec "$(first_engine_id)" sh -c 'tail -n 40 /opt/data/logs/errors.log /opt/data/profiles/co-*/logs/errors.log 2> /dev/null; grep -hiE "gtmworks|tool_call|error" /opt/data/profiles/co-*/logs/agent.log 2> /dev/null | tail -n 40' >&2 || true; }
 # agents: Agents on their Engines (#378, #408): an Agent made and run through the contract, the Engine management listener
 # never public, the profile of each Company with the terminal, files and code execution on, its memory and knowledge kept
 # to its own Company, the apps, and the scan that neither the Engine nor the sandbox holds a key of gtmworks. The area
@@ -900,7 +902,6 @@ engine_node "$engine_key" - < scripts/check-install-apps.mjs || fail 'apps come 
 # `gtmworks update`, with no gateway restarted by gtmworks.
 plugin_marker="plugin-check-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
 # A failed Run's reason is in the Engine's own logs, which the check cannot read from the web container.
-engine_errors() { docker exec "$(first_engine_id)" sh -c 'tail -n 40 /opt/data/logs/errors.log /opt/data/profiles/co-*/logs/errors.log 2> /dev/null; grep -hiE "gtmworks|tool_call|error" /opt/data/profiles/co-*/logs/agent.log 2> /dev/null | tail -n 40' >&2 || true; }
 engine_node "$engine_key" - make "$plugin_marker" < scripts/check-install-main-agent.mjs || { engine_errors; fail "the main Agent's tool is offered after the install, makes an Agent for an Owner and refuses anyone else"; }
 gateway_before=$(gateway_starts_count "$(first_engine_id)") || fail "the Engine's gateway starts are read before the update"
 update_source_is_checkout
@@ -1632,6 +1633,11 @@ docker exec -u 0 "$engine_id" /etc/cont-init.d/09-engine-dashboard-theme || fail
 # 0079): this area's own checks leave room in its 12 minutes. It needs two Companies on the fake model and the first
 # Company's second Agent, made as the agents-sandbox area makes them, before the rate limit below locks the Owner out.
 point_engine_at_fake_model "$engine_id"
+# An Agent mentioned on a Plan card (#1384): with the Add-on on again and the Engine on the fake model, the Administrator
+# mentions the main Agent in a comment; the worker starts its Run with its tools' grant, and the Agent reads the card and
+# comments on it through gtmworks's plugin on the pinned Engine (scripts/check-install-plan-mention.mjs).
+main_agent_plugin_settled || fail 'the plugin is offered again after the Engine restarted'
+engine_node "$(first_engine_key)" - < scripts/check-install-plan-mention.mjs || { docker logs --tail 80 "$(compose ps -q worker)"; engine_errors; fail 'an Agent mentioned on a Plan card reads it and comments on it'; }
 second_company || fail 'company add makes the second Company'
 engine_key=$(first_engine_key)
 engine_node "$engine_key" - prepare < scripts/check-install-profiles.mjs | tee prepare-profiles.log || fail 'two companies get two profiles on two Engines with the work tools on, each with one shared space'
