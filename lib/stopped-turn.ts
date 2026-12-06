@@ -23,7 +23,7 @@ export function isStopRow(message?:SessionMessage):boolean {
  if(meta.interrupted===true) return true;
  return message.display_kind==='failed_turn'&&!meta.error&&!meta.error_surface;
 }
-// A turn a provider's rate limit ended (#1493, docs/engine-probes/conversation-socket.md 14.3): the Engine closes it with
+// A turn a provider's rate limit ended (#1493, docs/engine-probes/conversation-socket.md 15.3): the Engine closes it with
 // its failed-turn boundary marked with the error it surfaced. The boundary is the Engine's line, not the Agent's reply:
 // the person's message is left with none, to send again.
 const rateLimits=new Set(['rate_limit','upstream_rate_limit']);

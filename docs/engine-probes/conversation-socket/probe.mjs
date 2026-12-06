@@ -3,7 +3,7 @@
 // beside it. The socket is opened with gtmworks's own engineSocket (lib/engine/transport.mjs), the path the Screen and the
 // Team chat's marking already open, with the key gtmworks already holds. It prints one line per answer, with nothing in it
 // that changes from one run to the next (no ids, no times), so two runs print the same lines.
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {engine,main,fail,must,manage,api,runs,makeProfile,startRun,waitRun,sleep,restartEngine,docker} from '../engine-stack/engine.mjs';
 import {engineSocket} from '../../../lib/engine/transport.mjs';
@@ -582,14 +582,75 @@ await main(async()=>{
  await plugged.close();
  const desktopPlugins=await manage('/api/desktop-plugins/root');
  answer('13.3','GET /api/desktop-plugins/root on the management listener',`${desktopPlugins.status}${desktopPlugins.status<300?` ${short(desktopPlugins.text)}`:''}`);
+ // --- 14. A session from another app (#1498) ----------------------------------------------------------------------------
+ // Hermes Desktop's import (apps/desktop/src/app/session-import) lists the Claude Code and Codex logs the Engine finds on
+ // its own disk, by a handle (session.foreign.list), and imports one by it (session.foreign.import): a request names no
+ // path (hermes_cli/foreign_sessions_browser.py). The log is put on the Engine's disk here through its own files route,
+ // as gtmworks puts a file a person uploads, and the handle is the one the Engine hands out for that file.
+ say('--- 14. a session from another app');
+ const importing=openSocket(); await importing.ready;
+ const foreignList=await importing.must('session.foreign.list',{});
+ answer('14.1','session.foreign.list answers',`${Object.keys(foreignList).join(', ')}; ${foreignList.sessions.length} sessions on a fresh Engine`);
+ const home=docker('exec','-u','10000',engine.container,'sh','-c','tr "\\0" "\\n" < /proc/$(pgrep -f " dashboard " | head -1)/environ | sed -n "s/^HOME=//p"');
+ answer('14.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl`);
+ const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
+ const put=async(path,text)=>must(`upload ${path}`,manage('/api/files/upload',{method:'POST',body:{path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false}}));
+ const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
+  {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
+  {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
+ const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
+ answer('14.3','/api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers',`ok ${placed.ok}; the file is under the dashboard's HOME: ${placed.path.startsWith(`${home.trim()}/.claude/projects/`)}`);
+ const foreignListed=await importing.must('session.foreign.list',{});
+ const claudeHandle=handleOf('claude',placed.path);
+ const foreignRow=foreignListed.sessions.find(one=>one.id===claudeHandle);
+ answer('14.4','session.foreign.list then lists it, by sha256("<source>:<path>")',foreignRow?`${Object.keys(foreignRow).join(', ')}; source ${foreignRow.source}, title "${foreignRow.title}", turn_count ${foreignRow.turn_count}`:'not listed');
+ const foreignPreview=await importing.must('session.foreign.preview',{id:claudeHandle,profile:PROFILE});
+ answer('14.5','session.foreign.preview {id, profile} answers',`${Object.keys(foreignPreview).join(', ')}; ${foreignPreview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ const foreignImported=await importing.must('session.foreign.import',{id:claudeHandle,profile:PROFILE});
+ answer('14.6','session.foreign.import {id, profile} answers',`${Object.keys(foreignImported).join(', ')}; already_imported ${foreignImported.already_imported}`);
+ const importedRow=await storedRow(foreignImported.session_id);
+ answer('14.7','the imported session, read with the session routes',`source ${importedRow.source}, title "${importedRow.title}", in the profile's list ${(await must('list sessions',manage(`/api/sessions?profile=${PROFILE}&limit=100`))).sessions?.some(one=>one.id===foreignImported.session_id)}; its messages ${(await storedMessages(foreignImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ const resumedImport=await importing.must('session.resume',{session_id:foreignImported.session_id,profile:PROFILE});
+ const goOn=await turn(importing,resumedImport.session_id,`${mark()}\nREPLY continued here`);
+ answer('14.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(foreignImported.session_id)).map(message=>message.role).join(', ')}`);
+ const runOnImport=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nREPLY by a Run`,session_id:foreignImported.session_id}});
+ answer('14.9','a Run on the imported session',`${runOnImport.status} ${runOnImport.json?.error?.code??''}`.trim());
+ const importedAgain=await importing.must('session.foreign.import',{id:claudeHandle,profile:PROFILE});
+ answer('14.10','the same file imported again',`already_imported ${importedAgain.already_imported}, the same session: ${importedAgain.session_id===foreignImported.session_id}`);
+ const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
+ const second=await importing.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
+ answer('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===foreignImported.session_id}`);
+ const otherProfile=await importing.must('session.foreign.import',{id:claudeHandle,profile:'default'});
+ answer('14.12','the same file into another profile',`already_imported ${otherProfile.already_imported}, another session: ${otherProfile.session_id!==foreignImported.session_id}`);
+ const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+  {type:'response_item',payload:{type:'function_call',name:'shell'}},
+  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+ const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codexImported=await importing.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
+ answer('14.13','a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await importing.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
+  return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
+ answer('14.14','files that are not a session',[
+  await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
+  await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
+  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+ const unknown=await importing.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
+ answer('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
+ const cleared=await manage('/api/files',{method:'DELETE',body:{path:placed.path.replace(/\/[^/]+$/,''),recursive:true}});
+ answer('14.16','the uploaded folder removed (DELETE /api/files {path, recursive})',`${cleared.status}; the imported session stays: ${(await manage(`/api/sessions/${foreignImported.session_id}?profile=${PROFILE}`)).status===200}`);
+ await importing.close();
 
- // --- 14. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
+ // --- 15. A rate limit's reset (#1493) ----------------------------------------------------------------------------------
  // The fake model refuses every call 429 until LIMIT seconds after the message's first call, naming the reset in the body
  // (`error.resets_at`). Two sessions: a rate-limited message that is the session's first, and one after a turn that
  // answered. Hermes Desktop retries such a turn at the reset itself, on a timer of its own (apps/desktop
  // assistant-message.tsx ScheduledRetryAction): the same call as its Retry, a prompt.submit that cuts the session before
  // the person's message and sends its words again. Its Cancel only drops that timer: nothing goes on the wire.
- say('--- 14. a rate limit\'s reset');
+ say('--- 15. a rate limit\'s reset');
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
  await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
@@ -598,14 +659,14 @@ await main(async()=>{
  const started=Date.now();
  const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
  const surface=afterEnd.complete.error_surface??{};
- answer('14.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+ answer('15.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
   `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
  const waits=limited.events.filter(event=>event.session_id===later.session_id&&event.type==='status.update').map(event=>String(event.payload?.text??''));
- answer('14.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
+ answer('15.2','before it ends, the Engine itself waits and tries again',`${waits.filter(text=>/Waiting/.test(text)).length} waits told by status.update; the last: "${short(waits.at(-1)).replace(/\(resets in [^)]*\)/,'(resets in <time>)')}"; under a minute: ${Date.now()-started<60000}`);
  const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
  const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
- answer('14.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ answer('15.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
  await sleep(Math.max(0,Math.max(surface.resets_at??0,aloneEnd.complete.error_surface?.resets_at??0)*1000-Date.now())+1500);
  const resend=async(session,submitted,extra={})=>{
   const before=limited.events.filter(event=>event.session_id===session.session_id&&event.type==='message.complete').length;
@@ -615,15 +676,15 @@ await main(async()=>{
  };
  const again=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('14.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+ answer('15.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
   again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
- answer('14.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ answer('15.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
  const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- answer('14.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ answer('15.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
- answer('14.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ answer('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });
 // A socket the Engine still holds open would keep the probe running.

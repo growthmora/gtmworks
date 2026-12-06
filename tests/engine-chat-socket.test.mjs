@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
 
@@ -445,21 +446,75 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-// Section 14 (#1493): the fake's LIMIT ends the turn at once where the Engine first waits and tries again itself (14.2,
+test('a session from another app is put on the Engine\'s disk through its files route and imported by its handle (#1498)', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const listedFirst=await socket.must('session.foreign.list',{});
+ assert.equal(recorded('14.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
+ const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
+ const put=async(path,text)=>(await fetch(`${fake.managementAddress}/api/files/upload`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
+  body:JSON.stringify({path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false})})).json();
+ const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ // The probe's own two logs (probe.mjs section 14).
+ const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
+  {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
+  {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
+ const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+  {type:'response_item',payload:{type:'function_call',name:'shell'}},
+  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+ const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
+ const handle=handleOf('claude',placed.path);
+ const row=(await socket.must('session.foreign.list',{})).sessions.find(one=>one.id===handle);
+ line('14.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
+ const preview=await socket.must('session.foreign.preview',{id:handle,profile:PROFILE});
+ line('14.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ const imported=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
+ assert.deepEqual((await storedMessages(imported.session_id)).map(message=>`${message.role} "${short(message.content)}"`),
+  recorded('14.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
+ const resumed=await socket.must('session.resume',{session_id:imported.session_id,profile:PROFILE});
+ const goOn=await turn(socket,resumed.session_id,`${mark()}\nREPLY continued here`);
+ line('14.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
+ const run=await runOn(imported.session_id,'REPLY by a Run');
+ line('14.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
+ const again=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
+ const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
+ const second=await socket.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
+ line('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
+ const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
+ line('14.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
+ const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
+ assert.equal(codex.already_imported,false);
+ const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
+  return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
+ line('14.14','files that are not a session',[
+  await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
+  await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
+  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+ const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
+ line('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
+ await socket.close();
+});
+
+// Section 15 (#1493): the fake's LIMIT ends the turn at once where the Engine first waits and tries again itself (15.2,
 // not compared), and its reset is a second away, not a minute, so the retry is sent once it passed, polled for.
-test('14. a rate limit\'s reset ends the turn with it, and the words sent again with the cut run once, as on the pinned Engine', async()=>{
+test('15. a rate limit\'s reset ends the turn with it, and the words sent again with the cut run once, as on the pinned Engine', async()=>{
  const limited=openSocket(); await limited.ready;
  const alone=await create(limited); const later=await create(limited);
  await turn(limited,later.session_id,`${mark()}\nREPLY before the limit`);
  const texts=new Map([[alone.session_id,`${mark()} alone\nLIMIT 1\nREPLY after the reset`],[later.session_id,`${mark()} after\nLIMIT 1\nREPLY after the reset`]]);
  const [aloneEnd,afterEnd]=await Promise.all([alone,later].map(each=>turn(limited,each.session_id,texts.get(each.session_id))));
  const surface=afterEnd.complete.error_surface??{};
- line('14.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
+ line('15.1','a turn whose model calls are all refused 429 with a reset ahead ends with message.complete',
   `status ${afterEnd.complete.status}; error_surface ${Object.keys(surface).join(', ')}; code ${surface.code}, retryable ${surface.retryable}; resets_at in epoch seconds, ahead of the end: ${typeof surface.resets_at==='number'&&surface.resets_at*1000>Date.now()}; the same for the session's first message: ${aloneEnd.complete.status} ${aloneEnd.complete.error_surface?.code}`);
  const failedRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
  const failedHistory=(await limited.must('session.history',{session_id:later.session_id})).messages;
  const keptSurface=failedHistory.at(-1)?.display_metadata?.error_surface;
- line('14.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
+ line('15.3','the session holds afterwards',`${failedRows.join(', ')}; session.history's failed_turn row carries display_metadata.error_surface, code ${keptSurface?.code}, the same resets_at: ${keptSurface?.resets_at===surface.resets_at}; persisted_turn.user_row_id is the person's row: ${afterEnd.complete.persisted_turn?.user_row_id===afterEnd.submitted.user_row_id}`);
  const reset=Math.max(surface.resets_at,aloneEnd.complete.error_surface.resets_at)*1000;
  await until(()=>Date.now()>reset,'the reset');
  const resend=async(session,submitted,extra={})=>{
@@ -470,14 +525,14 @@ test('14. a rate limit\'s reset ends the turn with it, and the words sent again 
  };
  const again=await resend(later,afterEnd.submitted);
  const againRows=(await storedMessages(later.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- line('14.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
+ line('15.4','after the reset, prompt.submit {text, truncate_before_row_id: the person\'s row, confirm_truncate: true} answers',
   again.error?`error ${again.error.code} ${short(again.error.message)}`:`${Object.keys(again.result).sort().join(', ')}, status ${again.result.status}; the turn ends "${again.complete.text}"; the session holds ${againRows.join(', ')}`);
  const bare=await resend(alone,aloneEnd.submitted);
- line('14.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
+ line('15.5','the same on a session whose first message it is',bare.error?`error ${bare.error.code}: ${short(bare.error.message)}`:`status ${bare.result.status}`);
  const empty=await resend(alone,aloneEnd.submitted,{confirm_empty_truncate:true});
  const emptyRows=(await storedMessages(alone.stored_session_id)).map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`);
- line('14.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
+ line('15.5','with confirm_empty_truncate: true as well',empty.error?`error ${empty.error.code} ${short(empty.error.message)}`:`status ${empty.result.status}; the turn ends "${empty.complete.text}"; the session holds ${emptyRows.join(', ')}`);
  const gone=await limited.call('prompt.submit',{session_id:later.session_id,text:'again',truncate_before_row_id:afterEnd.submitted.user_row_id,confirm_truncate:true});
- line('14.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
+ line('15.6','the same row cut a second time',gone.error?`error ${gone.error.code}: ${short(gone.error.message)}`:`status ${gone.result?.status}`);
  await limited.close();
 });

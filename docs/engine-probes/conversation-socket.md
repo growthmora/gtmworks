@@ -42,9 +42,9 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and lines
-14.1 and 14.3 to 14.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 14.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, and lines
+15.1 and 15.3 to 15.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -147,6 +147,7 @@ mark a socket session by its stored id. Not run: the probe marked no session.
 | A built-in sent to `command.dispatch` | `command.dispatch {name: "help"}` | Error `4018`: "not a quick/plugin/bundle/skill command: help". A built-in runs with `slash.exec`. |
 | A built-in that writes a message | `slash.exec {command: "/plan a launch week"}` | `{type: "send", message}`: as for a Skill, the client sends `message` as the next turn (`/plan`, `/queue`, `/learn`, `/init`, `_SLASH_BUILTINS` in `tui_gateway/methods_tools.py`). |
 | What the socket's client may run | `slash.exec {command: "/whoami"}` | "You: cli (local terminal) … Slash commands: all available": the Engine gates no command for a socket client, so gtmworks's written Roles are the only gate. |
+| `/pet`, `/hatch`, `/battery` (#1507) | Read in the pinned image's code, not run | All three are `cli_only` (`hermes_cli/commands.py`): `slash.exec` hands them to the terminal's own handler, which writes the profile's `display.pet` or `display.battery` and prints a line. The mascot is drawn only by the terminal's status bar and by Desktop's own window (`apps/desktop/src/components/pet/floating-pet.tsx`, from `pet.info`); `/hatch` makes a pet with image calls (`agent/pet/generate`); the battery is the Engine machine's own (`agent/battery.py`, `psutil`). No reading of the battery reaches a browser, and the Engine draws no mascot for one: `lib/engine-commands.mjs` hides all three for everyone (`/pet` terminal, `/hatch` money, `/battery` engine). |
 
 ## 6. Read-outs
 
@@ -318,7 +319,39 @@ so a web client that does not load the plugin's code runs none. What a plugin do
 hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
 turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
 
-## 14. A rate limit's reset (#1493)
+## 14. A session from another app (#1498)
+
+Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
+`tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
+
+**It reads the logs on the Engine's own disk, never the client's.** `session.foreign.list` walks the home folder of the
+process that serves the socket, the dashboard (`HOME=/opt/data` in the pinned image): Claude Code's
+`~/.claude/projects/*/*.jsonl` and Codex's `~/.codex/sessions/**/rollout-*.jsonl` (or `CLAUDE_CONFIG_DIR`/`CODEX_HOME`,
+which an install sets for neither). A request names no path: the list hands out a handle, `sha256("<source>:<path>")`,
+and `session.foreign.preview` and `session.foreign.import` take only that. Desktop runs beside its backend, so the
+person's own logs are there; a browser of gtmworks is on another machine, and no method takes a file's bytes.
+
+**So the person uploads the file, and the Engine imports it.** The Engine's own files route writes a file under its
+managed root, which is that same home (`/api/files/upload`, `/opt/data` locked): put in a folder of its own under
+`.claude/projects/` or `.codex/sessions/`, the file is listed, and imported by its handle with the Engine's own parser.
+Nothing of Hermes is changed and gtmworks parses nothing.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| List | `session.foreign.list {source?, offset?, limit?}` | `{sessions, next_offset, host, unreadable}`; each row `{id, source, label, title, cwd, mtime, turn_count, excerpt}`. Empty on a fresh Engine. |
+| Put the file | `POST /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url, overwrite: false}` on the management listener | `{ok, entry, path}`: `path` is the file's absolute path on the Engine, under the dashboard's home. Read in code: the decoded file may be up to 100 MiB (`web_routers/files.py` `_decode_data_url`, `_MANAGED_FILE_MAX_BYTES`), so the importer's 32 MB is the limit a person meets. |
+| Preview | `session.foreign.preview {id, profile}` | `{messages, total, truncated, already_imported, cwd}`: the last 40 turns. |
+| Import | `session.foreign.import {id, profile}` | `{session_id, already_imported}`: a stored session of the profile, `source: claude-code` or `codex-cli`, titled from the log. Its messages read with the session routes as any other's: the person's words and the assistant's, a tool call written as `[ran tool: <name>]`, tool answers and thinking left out. Without `profile` it goes to the default profile. |
+| Continue | `session.resume {session_id, profile}`, then `prompt.submit` | The turn runs on the imported history. **A Run on it is refused**, `409 permission_denied`, as on a session the socket made. |
+| Again | the same file, or the same Claude Code or Codex session (its own id) from another file, into the same profile | `already_imported: true` and the first import's session. Into another profile: a new session. |
+| Not a session | a Codex log where Claude Code logs go, plain text, an empty file | error `-32602` "This session has no readable conversation messages". A log over 32 MB: "This log exceeds the 32 MB preview and import limit" (read in code). A handle of no file: "Session no longer available. Refresh the list and try again". |
+| Tidy up | `DELETE /api/files {path: <folder>, recursive: true}` | 200; the imported session stays. |
+
+What this means for gtmworks: a session is imported only into a Conversation whose Turns run on the socket. The Engine
+keeps one import of a foreign session per profile, so a second person bringing the same session to the same Agent is
+given the first one's session: gtmworks, which knows whose each session is, refuses it to them.
+
+## 15. A rate limit's reset (#1493)
 
 Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
 the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
@@ -445,7 +478,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 14 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
+behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
 and the shape of each answer.
 
 ```
@@ -571,14 +604,33 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
---- 14. a rate limit's reset
-14.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-14.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
-14.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
-14.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
-14.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
-14.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
-14.6 the same row cut a second time: error 4018: target user message is no longer in session history
+
+
+--- 14. a session from another app
+14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+14.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+14.9 a Run on the imported session: 409 permission_denied
+14.10 the same file imported again: already_imported true, the same session: true
+14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+14.12 the same file into another profile: already_imported false, another session: true
+14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+--- 15. a rate limit's reset
+15.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+15.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+15.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+15.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+15.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)
