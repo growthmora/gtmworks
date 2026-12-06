@@ -174,11 +174,15 @@ export const boardImportStore=({inCompany})=>({
     for(const label of card.labels) labelled.push({company_id:company,board_id:board.id,card_id:id,label_id:labelId.get(label)});
     // Two of the export's people matched to one person put them on a card once.
     const onCard=new Set(), invitedTo=new Set();
+    let nameOnly=false;
     for(const person of card.members) {
      const member=someone(person), invited=guestOf.get(person);
      if(member&&!onCard.has(member)) { onCard.add(member); members.push({company_id:company,board_id:board.id,card_id:id,person_id:member,added_by:me}); }
      else if(invited&&!invitedTo.has(invited.id)) { invitedTo.add(invited.id); waiting.push({link_id:invited.id,company_id:company,board_id:board.id,card_id:id}); }
+     else if(!member&&!invited) nameOnly=true;
     }
+    // A name is on no card: the card is said once.
+    if(nameOnly) missed.push({part:'cards',name:card.name,why:'memberOut'});
     const voted=new Set();
     let unkept=0;
     for(const person of card.voters) {
@@ -190,6 +194,7 @@ export const boardImportStore=({inCompany})=>({
     if(unkept) { counts.votes.out+=unkept; missed.push({part:'votes',name:card.name,why:'votesOut'}); }
     for(const file of card.attachments) {
      const attachment=randomUUID();
+     if(file.by&&!someone(file.by)) changed.push({part:'attachments',name:file.name,why:'attachedByYou'});
      attachments.push({id:attachment,company_id:company,board_id:board.id,card_id:id,name:file.name,url:file.url,created_by:someone(file.by)??me,
       created_at:file.at??new Date().toISOString()});
      if(file.source) files.push({attachment_id:attachment,company_id:company,board_id:board.id,card_id:id,source:file.source,
@@ -213,6 +218,8 @@ export const boardImportStore=({inCompany})=>({
    const checklistId=new Map(read.checklists.map(list=>[list.id,randomUUID()]));
    await insertRows(db,'checklists',read.checklists.map((list,index)=>({id:checklistId.get(list.id),company_id:company,board_id:board.id,card_id:cardId.get(list.card),
     name:list.name,position:origin+index*step,created_by:me})));
+   // An item's person who is no person of the Company leaves it with none, said for the item.
+   for(const list of read.checklists) for(const item of list.items) if(item.member&&!someone(item.member)) missed.push({part:'items',name:item.name,why:'itemPersonOut'});
    await insertRows(db,'checklist_items',read.checklists.flatMap(list=>list.items.map((item,index)=>({company_id:company,board_id:board.id,
     checklist_id:checklistId.get(list.id),name:item.name,position:origin+index*step,checked:item.checked,person_id:someone(item.member),due_at:item.due,created_by:me}))));
 

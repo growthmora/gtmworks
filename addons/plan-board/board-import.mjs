@@ -34,7 +34,7 @@ const reminders=Object.freeze([0,5,10,15,60,120,1440,2880]);
  * (messages/board-import.*.json, `importWhy…`).
  */
 export const whys=Object.freeze(['noList','noCard','noField','tooLong','noName','noColour','picture','stickers','location','history','exportLimit',
- 'fileElsewhere','fileTooLarge','fileFailed','nameOnly','tooManyFields','tooManyOptions','valueInvalid','startAfterDue','linkInvalid','emptyComment','guestWaiting','votesOut']);
+ 'fileElsewhere','fileTooLarge','fileFailed','nameOnly','tooManyFields','tooManyOptions','valueInvalid','startAfterDue','linkInvalid','emptyComment','guestWaiting','votesOut','memberOut','itemPersonOut','attachedByYou']);
 /** The parts of a board the report counts. */
 export const parts=Object.freeze(['people','lists','cards','labels','checklists','items','comments','attachments','files','fields','values','votes']);
 

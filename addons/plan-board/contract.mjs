@@ -188,6 +188,12 @@ export const importHeaders=Object.freeze({key:'x-plan-board-import-key',token:'x
 /** Why a file did not come in, as the gate says it. */
 export const importFailures=Object.freeze(['notFound','refused','tooLarge','unavailable','notSource']);
 /**
+ * Whether a host is one a file is fetched from with the key: a name of two words or more, not an address of numbers nor
+ * a name kept for a machine's own network. The gate also refuses one that resolves inside it (lib/plan-board-import.mjs).
+ * @param {string} host
+ */
+export const namedHost=host=>/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)&&!/^[0-9.]+$/.test(host)&&!/\.(local|internal|localhost)$/i.test(host);
+/**
  * An imported attachment's source address, when it is one the gate fetches with the key: https, on a named host (no
  * address of numbers, no single word such as localhost), at the path its source keeps a card's uploaded file at
  * (/1/cards/<card>/attachments/<attachment>/download/<name>), with nothing after it; null for anything else. The Add-on
@@ -198,9 +204,7 @@ export function importSource(value) {
  if(typeof value!=='string'||value.length>2048) return null;
  let url;
  try { url=new URL(value); } catch { return null; }
- const host=url.hostname;
- if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash) return null;
- if(!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)||/^[0-9.]+$/.test(host)||/\.(local|internal|localhost)$/i.test(host)) return null;
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.search||url.hash||!namedHost(url.hostname)) return null;
  return /^\/1\/cards\/[0-9a-z]{1,64}\/attachments\/[0-9a-z]{1,64}\/download\/[^/]+$/i.test(url.pathname)?url:null;
 }
 

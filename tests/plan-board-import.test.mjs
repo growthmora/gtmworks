@@ -8,7 +8,7 @@ import { parts, readExport, sourceFile, whys } from '../addons/plan-board/board-
 import { importFailures, importSource } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
-import { credentialOf, importedFile } from '../lib/plan-board-import.mjs';
+import { credentialOf, guardedGet, importedFile } from '../lib/plan-board-import.mjs';
 
 // A board export in the shape the REA lab board's has, with made-up people and the source's host replaced
 // (tests/fixtures/plan-board-import/lab-board.json).
@@ -170,4 +170,13 @@ test('every part the report counts, every reason it gives and every failure of a
  const catalogues=cataloguesOf('addons/plan-board/messages');
  const keys=[...parts.map(part=>`importPart${capital(part)}`),...whys.map(why=>`importWhy${capital(why)}`),...importFailures.map(failure=>`importFail${capital(failure)}`)];
  for(const language of /** @type {const} */ (['en','ar'])) assert.deepEqual(keys.filter(key=>!catalogues[language][key]),[],language);
+});
+
+test('a source whose name resolves inside the install\'s own network is refused at the moment of connecting',async()=>{
+ for(const address of ['127.0.0.1','10.1.2.3','169.254.169.254','::1']) {
+  /** @type {any} */
+  const inside=(/** @type {string} */ _host,/** @type {any} */ _options,/** @type {Function} */ done)=>done(null,[{address,family:address.includes(':')?6:4}]);
+  await assert.rejects(guardedGet(new URL('https://files.boards.example/1/cards/a/attachments/b/download/x.png'),{headers:{},signal:AbortSignal.timeout(5000)},inside),
+   (/** @type {any} */ error)=>error.code==='EREFUSED',address);
+ }
 });
