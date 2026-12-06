@@ -39,7 +39,7 @@ const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${ar
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
-// The largest image image.attach_bytes takes (line 13.17).
+// The largest image image.attach_bytes takes (line 14.17).
 const attachImageMost=25*1024*1024;
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -134,7 +134,7 @@ export function chatSocket(settings,engine) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
-  // 13.16): a page not here gives the probe's "no content extracted".
+  // 14.16): a page not here gives the probe's "no content extracted".
   pages:/** @type {Map<string,string>} */(new Map()),
   // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
   // note (desktop.auto_continue, on by default, within 15 minutes, session_auto_continue.py). A test turns it off.
@@ -200,8 +200,8 @@ export function chatSocket(settings,engine) {
   return chat;
  };
 
- // The text a turn reads (line 13.8): each `@file:` line that names a file staged on this session as text, its words in
- // its place; a file of another kind is named as on disk (13.6), and an `@url:` line is left, as nothing loads here.
+ // The text a turn reads (line 14.8): each `@file:` line that names a file staged on this session as text, its words in
+ // its place; a file of another kind is named as on disk (14.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
   const link=/^@url:([`"']?)(.+)\1$/.exec(line);
   if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
@@ -471,9 +471,9 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   // The images staged for the session go with this message, a queued one included (line 13.1): its row keeps them as
-   // `@image:` lines after the words (13.18), and the turn reads each staged file's words where its `@file:` line names
-   // it (13.8), as the Engine inlines a text file.
+   // The images staged for the session go with this message, a queued one included (line 14.1): its row keeps them as
+   // `@image:` lines after the words (14.18), and the turn reads each staged file's words where its `@file:` line names
+   // it (14.8), as the Engine inlines a text file.
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
    state.submitted.push({live:chat.live,text});
@@ -485,9 +485,9 @@ export function chatSocket(settings,engine) {
    void play(chat,read);
    return true;
   }
-  // A person's files (section 13): an image staged for the next message, under the profile's images/, up to 25 MB;
+  // A person's files (section 14): an image staged for the next message, under the profile's images/, up to 25 MB;
   // any other file written to the session's attachments/ and named by an `@file:` reference; a PDF's pages are not
-  // rendered by the pinned image (13.4).
+  // rendered by the pinned image (14.4).
   case 'image.attach_bytes': {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');

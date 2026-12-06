@@ -398,7 +398,7 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
 
-// Attachments (#1494, the probe's section 13): what a person attached reaches the Engine its own way, and the Agent's
+// Attachments (#1494, the probe's section 14): what a person attached reaches the Engine its own way, and the Agent's
 // Turn reads it. Every file is given as gtmworks gives it, its own bytes in base64.
 const fileOf=(name,type,text)=>({name,type,base64:Buffer.from(text).toString('base64')});
 const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
@@ -406,7 +406,7 @@ const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
 test('a message\'s files and link go with its Turn: an image staged, any other file named by its reference, the link by its own',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
- // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (13.8).
+ // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (14.8).
  const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY Harbour Deli sold 41 cans\n');
  const sent=await sendTurn({conversation,text:'What sold best?',files:[pixel,sheet,fileOf('brief.pdf','application/pdf','%PDF-1.4 brief')],links:['https://tidewater.example/launch']});
  assert.equal(sent.state,'started');

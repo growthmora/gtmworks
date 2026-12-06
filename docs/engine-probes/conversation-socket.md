@@ -280,7 +280,42 @@ says "the wake word" then, and shows a phrase only when it does not name the Eng
 Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
 one person of a Company listens at a time.
 
-## 13. Attachments (#1494)
+## 13. What a plugin adds around the box (#1503)
+
+**The pinned Engine gives a web client nothing for them, so gtmworks builds nothing.** Read on 2026-12-06 in the source
+of the pinned release (tag `v0.23.0` of `NousResearch/hermes-agent`, commit `2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`),
+not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the questions that settle
+it as lines 13.1 to 13.3 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
+next run.
+
+What Hermes Desktop shows around the box for a plugin (A21 of the inventory, `docs/measurements/conversation-itself.md`) is not data the Engine sends. It is the plugin's desktop
+half, `<plugin>/desktop/plugin.js`, plain ES module code that the Desktop's renderer loads and runs with the app's full
+authority (`apps/desktop/src/contrib/runtime-loader.ts`: "this is NOT a capability boundary"). Its `register(ctx)` adds
+React contributions to the composer's areas (`apps/desktop/src/app/chat/composer/contrib.ts`):
+
+| What a person sees | Desktop area | What it is |
+| --- | --- | --- |
+| A banner above the box | `composer.top` (render) | A React component of the plugin's |
+| A row in the attach menu | `composer.attachments` (data) | `{label, icon, run(ctx)}`: `run` is the plugin's function |
+| Action pills | `composer.microActions` (data) | `{resolve(ctx)}`, a plugin function that returns the pills, each `{id, label, icon, run(sessionId)}` with `run` the plugin's function |
+| A send rewritten | `composer.middleware` (data) | `{handler(draft)}`, a plugin function run in the renderer before `prompt.submit` |
+
+| Where a client could get them | What the pinned Engine gives | Read in |
+| --- | --- | --- |
+| The socket, `/api/ws` | No method or event for any of the four. `plugins.list` answers `{plugins: [{name, version, enabled}]}`. `plugins.manage {action: "list"}`, the Desktop's Plugins hub, gives each plugin's row with `has_desktop_half` and `install_dir`: it says a desktop half exists, not what it shows, and that half is code. Neither gives a banner, a row or a pill to draw. The pinned contract's 261 methods hold no `composer` method; `plugin.card`, an event only v0.23.5 declares (section 9), is not in the pinned Engine. | `tui_gateway/methods_tools.py` (`_SIMPLE_RPCS`, `_plugins_list`), `apps/shared/src/gateway-contract.openrpc.json` |
+| The management listener's `/api/desktop-plugins/*` | `404`: the routes are mounted with `route_on("desktop_plugins")`, which only the Webapp surface turns on, the browser-hosted Desktop a gateway serves when its `config.yaml` sets `webapp.enabled: true`. gtmworks's managed configuration (`scripts/engine-managed.yml`) does not, so its Engine's listener is the `gateway` surface, with `desktop_plugins=False`. | `hermes_cli/web_server_surface.py` (`POLICIES`), `hermes_cli/web_server.py` (its `include_router` of `desktop_plugins`), `gateway/run_api.py` (where it sets `ui_surface = "webapp"`), `gateway/webapp_listener.py` |
+
+So a web client of gtmworks's Engine cannot read a plugin's banner, attach rows or pills, and even where the Webapp
+serves the desktop half, what it serves is code to run with the page's authority, not a banner and pills to draw in
+gtmworks's look. Running a plugin's code in a gtmworks page would let it act as the person signed in, past gtmworks's
+gate (ADR 0033); drawing it needs a description the Engine does not give.
+
+The middleware of A21 is the renderer's `composer.middleware`, not the Engine's: in Hermes Desktop it runs in the app,
+so a web client that does not load the plugin's code runs none. What a plugin does to a send inside the Engine, its
+hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
+turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
+
+## 14. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -290,7 +325,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 13.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 14.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -403,7 +438,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 13 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
+behind. Section 14 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
 sections 1 to 9 printed the same lines but 4.10, whose refusal the plugin words since #1442. The tables above give the
 parameters the probe sent and the shape of each answer.
 
@@ -530,26 +565,26 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
---- 13. attachments
-13.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-13.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-13.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-13.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-13.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-13.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-13.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-13.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-13.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-13.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-13.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-13.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-13.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-13.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-13.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-13.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-13.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-13.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-13.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+--- 14. attachments
+14.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+14.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+14.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+14.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+14.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+14.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+14.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+14.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+14.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+14.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+14.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+14.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+14.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+14.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+14.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+14.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+14.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+14.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+14.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)

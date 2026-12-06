@@ -95,7 +95,7 @@ const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').repl
 // (use-composer-url-dialog.ts). A large paste is a text file attached the same way (large-paste.ts). What the model was
 // then asked is read from the fake model's own record.
 async function attachments() {
- say('--- 13. attachments');
+ say('--- 14. attachments');
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const lastUser=async marker=>{
@@ -113,29 +113,29 @@ async function attachments() {
  const files=[];
  // An image.
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'shot.png'});
- answer('13.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ answer('14.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const seen=await lastUser(imageMarker);
  const imageNote=text=>short(text.slice(0,text.indexOf(imageMarker)).replace(/upload_\w+\.png/g,'upload_<name>.png'));
- answer('13.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
+ answer('14.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
  const nextMarker=mark(); await turn(socket,live,`${nextMarker}\nREPLY the turn after`);
  const nextSeen=await lastUser(nextMarker);
- answer('13.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
+ answer('14.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
  // A PDF of two pages.
  const brief=pdf(['Brief page one: tidewater cold brew','Brief page two: launch in May']);
  // pdf.attach renders the pages to pictures with poppler's pdftoppm (methods_prompt.py), when the image holds it.
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:brief.toString('base64'),filename:'brief.pdf'},180000);
- answer('13.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
+ answer('14.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
  if(!paged.error) await turn(socket,live,`${paged.result.text}\n\n${mark()}\nREPLY read the brief`);
- // So a PDF goes as any other file, below (13.5 on), and the Agent reads it with its own tools.
- files.unshift(['13.5','a PDF','brief.pdf','application/pdf',brief]);
+ // So a PDF goes as any other file, below (14.5 on), and the Agent reads it with its own tools.
+ files.unshift(['14.5','a PDF','brief.pdf','application/pdf',brief]);
  // Any other file: a spreadsheet as CSV and as a workbook, a Word document, a large paste.
  files.push(
-  ['13.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
-  ['13.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
-  ['13.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
-  ['13.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
+  ['14.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
+  ['14.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
+  ['14.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
+  ['14.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
  );
  for(const [line,label,name,type,bytes] of files) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,bytes)});
@@ -144,31 +144,31 @@ async function attachments() {
   await turn(socket,live,`${staged.ref_text}\n\n${marker}\nREPLY read ${name}`);
   const read=await lastUser(marker);
   const said=read.text.includes(sheetMarker)||read.text.includes('tidewater cold brew')?'its words, inlined':read.text.includes('binary file, not inlined')?`a note: "${short(read.text.slice(read.text.indexOf('binary file')).split('.')[0])}." and where it is on disk, for its tools`:short(read.text);
-  answer(String(Number(line.split('.')[1])+1).replace(/^/,'13.'),`the turn whose text starts with its ref_text gives the model`,said);
+  answer(String(Number(line.split('.')[1])+1).replace(/^/,'14.'),`the turn whose text starts with its ref_text gives the model`,said);
  }
  const python=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c','import importlib.util as u; print(",".join(m for m in ["openpyxl","docx","pandas","pypdf","fitz"] if u.find_spec(m)))');
- answer('13.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
+ answer('14.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
  // A link.
  const page=`${modelAddress.replace(/:\d+$/,':8080')}/probe-page`;
  const linkMarker=mark();
  await turn(socket,live,`@url:${page}\n\n${linkMarker}\nREPLY read the link`);
  const linked=await lastUser(linkMarker);
- answer('13.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
+ answer('14.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
  // Past the Engine's limits.
  const big=Buffer.alloc(26*1024*1024,1);
  const bigImage=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png(),big]).toString('base64'),filename:'big.png'},120000);
- answer('13.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
+ answer('14.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
  // The stored record of a turn that carried an image: what the session's messages route gives back.
  const stored=await storedMessages(made.stored_session_id);
  const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
- answer('13.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ answer('14.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
  // An image staged for a message that then is not sent (another of its files was refused) is taken back by its path,
  // so the next turn does not carry it (lib/engine/turns.mjs sendOnce).
  const staged=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'taken-back.png'});
  const detached=await socket.must('image.detach',{session_id:live,path:staged.path});
  const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
  const back=await lastUser(backMarker);
- answer('13.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
+ answer('14.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
  await socket.close();
 }
 
@@ -177,8 +177,8 @@ await main(async()=>{
  // A stack kept up for another try (KEEP=1) already has the profile.
  const have=await must('list profiles',manage('/api/profiles'));
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
- // PROBE_ONLY=13 runs section 13 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
- if(process.env.PROBE_ONLY==='13') { await attachments(); return; }
+ // PROBE_ONLY=14 runs section 14 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
+ if(process.env.PROBE_ONLY==='14') { await attachments(); return; }
 
  // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
  say('--- 1. a turn, start to end');
@@ -653,6 +653,22 @@ await main(async()=>{
   await other.close();
  }
  await wakeSocket.close();
+
+ // --- 13. What a plugin adds around the box (#1503) ---------------------------------------------------------------------
+ // In Hermes Desktop a plugin's banner above the box, its attach-menu rows, its pills and its send middleware are the
+ // plugin's desktop half (`<plugin>/desktop/plugin.js`), code the Desktop's renderer runs (apps/desktop/src/app/chat/
+ // composer/contrib.ts). A web client reaches that code only through `/api/desktop-plugins/*`, which the Engine serves
+ // on its Webapp surface alone (hermes_cli/web_server_surface.py). This reads what the socket and the management
+ // listener gtmworks reaches give a client: the socket's two plugin lists, and that door.
+ say('--- 13. what a plugin adds around the box');
+ const plugged=openSocket(); await plugged.ready;
+ const pluginList=await plugged.call('plugins.list',{});
+ answer('13.1','plugins.list answers',pluginList.error?`error ${pluginList.error.code}: ${short(pluginList.error.message)}`:`${Object.keys(pluginList.result).sort().join(', ')}; each row ${[...new Set((pluginList.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ const managed=await plugged.call('plugins.manage',{action:'list'});
+ answer('13.2','plugins.manage {action: list} answers',managed.error?`error ${managed.error.code}: ${short(managed.error.message)}`:`${Object.keys(managed.result).sort().join(', ')}; each row ${[...new Set((managed.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ await plugged.close();
+ const desktopPlugins=await manage('/api/desktop-plugins/root');
+ answer('13.3','GET /api/desktop-plugins/root on the management listener',`${desktopPlugins.status}${desktopPlugins.status<300?` ${short(desktopPlugins.text)}`:''}`);
  await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.
