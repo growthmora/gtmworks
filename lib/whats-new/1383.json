@@ -1,0 +1,12 @@
+{
+ "issue": 1383,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Plan board templates, collections and a calendar link",
+  "body": "Make a board a template and start new boards from the Company's gallery of templates, group boards in collections and filter the boards page by one, and add a board's dated cards and checklist items to your own calendar with a link you can regenerate or switch off."
+ },
+ "ar": {
+  "title": "قوالب ومجموعات بوردات الخطة ولينك للتقويم",
+  "body": "خلّي البورد قالب وابدأ بوردات جديدة من معرض قوالب الشركة، وجمّع البوردات في مجموعات واعرض صفحة البوردات بمجموعة واحدة، وضيف شغلانات البورد وعناصر التشيك ليست اللي ليها ميعاد للتقويم بتاعك بلينك تقدر تعمله من جديد أو تقفله."
+ }
+}

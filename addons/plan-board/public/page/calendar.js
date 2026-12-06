@@ -1,0 +1,57 @@
+import { api, el, failedWith, t } from './shared.js';
+import { boardId } from './board.js';
+import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
+import { visiting } from './who.js';
+import { held } from './state.js';
+
+// The calendar link (#1383, spec #1365 story 24), from the board menu: the person's own link to this board, which adds
+// its cards and checklist items with a due date to their calendar. They make it, copy it, regenerate it (the old one
+// stops at once) and switch it off. The feed itself is the Add-on's (../../routes/calendar.mjs).
+/** The person's link as the API answers it (its path under the Add-on's address), null for none, undefined until read. */
+let link;
+const address = path => new URL(path, document.baseURI).href;
+
+/** Whether a change is on its way: one at a time, and a read meanwhile keeps the change's answer. */
+let changing = false;
+async function readLink() {
+  if (changing) return;
+  link = undefined;
+  try { const read = (await api('GET', `boards/${boardId}/calendar`)).link; if (!changing) link = read; } catch { held.menuSaid = t('loadFailed'); }
+  if (held.menuPanel === 'calendar') drawBoardMenu();
+}
+/** The link made (again, under a new address) or switched off. */
+async function change(method, said) {
+  if (changing) return;
+  changing = true;
+  held.menuSaid = '';
+  drawBoardMenu();
+  try { link = (await api(method, `boards/${boardId}/calendar`)).link; held.menuSaid = said; }
+  catch (error) { held.menuSaid = failedWith(error); }
+  changing = false;
+  drawBoardMenu();
+  document.getElementById(link ? 'calendar-url' : 'make-calendar-link')?.focus();
+}
+function drawCalendar(body) {
+  body.append(el('p', { class: 'note', text: t('calendarSaid') }));
+  if (link === undefined) { body.append(el('p', { class: 'empty', text: '…' })); return; }
+  if (!link) {
+    body.append(el('p', { text: t('calendarOff') }), el('button', { type: 'button', class: 'primary', id: 'make-calendar-link', disabled: changing, text: t('makeCalendarLink'), onclick: () => change('POST', '') }));
+    return;
+  }
+  const url = el('input', { type: 'text', id: 'calendar-url', class: 'calendar-url', readonly: true, dir: 'ltr', value: address(link), 'aria-label': t('yourCalendarLink') });
+  url.addEventListener('focus', () => url.select());
+  body.append(el('label', { for: 'calendar-url', text: t('yourCalendarLink') }), url,
+    el('div', { class: 'row' },
+      el('button', { type: 'button', id: 'copy-calendar-link', text: t('copyLink'), onclick: async () => {
+        try { await navigator.clipboard.writeText(address(link)); held.menuSaid = t('linkCopied'); } catch { url.select(); }
+        drawBoardMenu();
+      } }),
+      el('button', { type: 'button', id: 'regenerate-calendar-link', disabled: changing, text: t('regenerateCalendarLink'), onclick: () => change('POST', t('calendarRegenerated')) }),
+      el('button', { type: 'button', class: 'danger', id: 'switch-off-calendar-link', disabled: changing, text: t('switchOffCalendar'), onclick: () => change('DELETE', t('calendarSwitchedOff')) })));
+}
+
+morePanels.push({
+  name: 'calendar', title: 'calendarLink', draw: drawCalendar, open: readLink,
+  // Anyone signed in who reads the board has their own; a visitor has no calendar of it.
+  item: () => visiting ? null : el('button', { type: 'button', id: 'menu-calendar', text: t('calendarLink'), onclick: () => showPanel('calendar') }),
+});
