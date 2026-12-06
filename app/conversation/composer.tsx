@@ -92,7 +92,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
+  }}:undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
    if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).

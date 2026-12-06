@@ -23,4 +23,4 @@
   .gw .composer__steer { position: relative; }
   .gw .composer__steer::before { content: ""; position: absolute; inset: -8px -4px; }
 }
-@media (prefers-reduced-motion: reduce) { .gw :is(.composer__steer, .steer-in) { animation: none; } .gw .steer-in.is-pending .steer-in__tag > span { animation: none; } .gw .composer__steer:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .gw :is(.composer__steer, .steer-in) { animation: none; } .gw .steer-in.is-pending .steer-in__tag > span { animation: none; } .gw .composer__steer:active:not(:disabled) { transform: none; } }
