@@ -449,6 +449,7 @@ test('a Turn that ended while the socket was away, past what the Engine plays ba
   liveOf(session).ring.length=0;
   assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
  } finally { fake.settings.chat.fallbackFor=null; }
+});
 
 // A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into
 // the Agent's profile, its folder removed, and the imported session then takes the Conversation's next Turn.
