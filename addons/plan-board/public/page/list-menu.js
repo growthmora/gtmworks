@@ -206,6 +206,8 @@ function inSavedOrder(list, answered) {
 function sortCards(list, by) {
   draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/sort`, { by, board: boardId }).then(made => {
+    // A sort that changes no card's place writes no change, so none comes back on the socket (#1808).
+    if (made && !made.cards.length) held.ownOnItsWay--;
     if (made?.cards.length) inSavedOrder(list, made.cards);
   });
 }
@@ -218,6 +220,8 @@ function archiveCards(list, which) {
   draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/archive-cards`, { which, board: boardId }).then(made => {
     if (!made) return;
+    // Each card archived is a change of its own that comes back on the socket; write counted one (#1808).
+    held.ownOnItsWay += made.cards.length - 1;
     const archived = new Set(made.cards);
     if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
   });
