@@ -237,7 +237,7 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  assert.match(page,new RegExp(`data-board="${plan.id}"`));
  assert.match(page,/<script type="application\/json" id="words">/);
  // The script that reads a card's description, served beside the page's own (#1373).
- assert.match(page,/<script src="markdown\.js" defer><\/script><script type="module" src="app\.js"><\/script>/);
+ assert.match(page,/<script src="markdown\.js" defer><\/script><script type="module" src="page\/start\.js"><\/script><script type="module" src="app\.js"><\/script>/);
  const reader=await ask('/markdown.js',gate());
  assert.equal(reader.status,200);
  assert.match(await reader.text(),/globalThis\.planBoardMarkdown/);

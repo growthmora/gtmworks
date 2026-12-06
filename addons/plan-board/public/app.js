@@ -18,14 +18,11 @@
 // to another, move all its cards, sort them, archive all or the completed ones, watch it, pin it (pinned lists come
 // first and stay in view while the board scrolls), collapse it to a strip, give it a colour and set a card limit, past
 // which the list warns.
-// 
-// This file is the page's entry, a native ES module (#1701): a board's page reads the board's own modules (page/start.js),
-// each area of the page in its own file under page/, and every page has the keyboard shortcuts below.
-// addons/plan-board/README.md says which area lives where; a change of one area edits its file alone.
-import { boardPage, canvas } from './page/shared.js';
-
-// ---------- one board ----------
-if (boardPage && canvas) await import('./page/start.js');
+//
+// This file is the page's entry, a native ES module (#1701), on every page of the Add-on: the keyboard shortcuts. A
+// board's page reads the board's own modules first (page/start.js, ahead of this one in the page), each area of the
+// page in its own file under page/. addons/plan-board/README.md says which area lives where; a change of one area edits
+// its file alone.
 
 // ---------- keyboard shortcuts ----------
 const shortcuts = document.getElementById('shortcuts');

@@ -29,17 +29,19 @@ export const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visito
 export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==guest;
 
 /**
- * A page of the Add-on, in the person's language and direction and their light or dark.
+ * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
+ * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
+ * @param {boolean} [canChange] @param {boolean} [board]
  */
-function page(at,title,body,canChange=writes(at.role)) {
+function page(at,title,body,canChange=writes(at.role),board=false) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script><script type="module" src="app.js"></script></head>`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}<script type="module" src="app.js"></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -90,7 +92,7 @@ export function boardPage(at,board,card,settings) {
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'));
+  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true);
 }
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and
