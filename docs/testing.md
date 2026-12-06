@@ -15,7 +15,8 @@ workflow's header (`.github/workflows/ci.yml`), `docs/agents/checks.md` and `doc
 restate none of it. A number the workflow sets (a job's time limit, the shard count, the lanes a shard runs) is written
 only in the workflow, beside the run it was measured on: read it there. As Hermes and T3 Code run their CI (#76), a
 first job decides what runs. Every job runs on a GitHub-hosted `ubuntu-latest` runner (vault decision 0038, #334), and a
-job that starts the local Supabase stack first reserves its ports (`scripts/ci-runner.mjs reserved-ports`, #225).
+stack's ports lie below the range the runner's kernel and Docker hand out, so nothing on the runner can hold one (#1621,
+`tests/lane.mjs`).
 
 In the merge queue and on a push to `main`, "yes" means unless every changed file is a document; on a pull request a
 suite runs when its own files change, as the list below the table says.
@@ -122,7 +123,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (#697). A change to it runs it with the browser suite's own area,
   on a draft as on a ready pull request, and `check` is red when its job failed or was cancelled or was skipped while
   the browser suite was asked for (`scripts/ci-verdict.mjs`).
-- `cloud-verify` is the walk a cloud session runs before a push (`npm run cloud:verify`,
+- `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
   its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board and Apps.
@@ -130,8 +131,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the browser suite's own area (the
   cloud scripts are in it), on `main` whenever every suite runs and on a manual run with `-f e2e=true`, and `check` is
-  red when its job failed or was cancelled or was skipped while the browser suite was asked for. A cloud session still
-  runs it before every push.
+  red when its job failed or was cancelled or was skipped while the browser suite was asked for. A cloud session runs it
+  itself only when its change touches a screen or step the journey walks (#1702).
 - `budgets` is the measured navigation budgets (project `measured`, `tests/navigation.spec.ts`, #224), on `main` and
   on a manual run only, with a machine no other job shares: `./ci.sh budgets` starts one lane's stack, builds the app
   and runs `npx playwright test --project=measured --no-deps`. `check` does not wait for it (Omar, 2026-11-17, #257). A
@@ -232,12 +233,18 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   `tests/clock.mjs` in the runner's own zone (`sidebar.test.mjs`), so the same check meets a different midnight in each
   zone. A change to the workflow or its test runs it on its own pull request.
 
-No job of the full check has a time limit of its own (#1558, Omar, 2026-12-04), so a job is never cancelled for being
-slow: a slow run is not a wrong one. Until then each job had a limit near its own minutes (#410), and on 2026-12-04 that
-limit ended healthy install areas and emptied the merge queue (#1446). What ends a job that hangs is GitHub's own limit
-for a job, six hours; such a job ends as cancelled or failed, and `check` is red either way. `tests/ci-budgets.test.mjs`
-fails when a job of the full check is given a limit. The jobs outside the full check keep their own, written in
-`.github/workflows/ci.yml` and nowhere else.
+Every job has a time limit (#1635). A job of the full check has a ceiling for a hang, not a limit near its own time:
+well clear of the slowest green run of any job on `main`, so a job is never cancelled for being slow: a slow run is not
+a wrong one (#1558, Omar, 2026-12-04). Until then each job had a limit near its own minutes (#410), and on 2026-12-04
+that limit ended healthy install areas and emptied the merge queue (#1446). With no limit at all GitHub's own, six
+hours, applied: on 2026-12-05 a hung `fast` job of a push to `main` held every later push to `main` behind it in its
+concurrency group, each cancelled before a job started, and a hung job in a group of the merge queue would hold every
+pull request behind it as long (#1635). A job that reaches its ceiling ends as cancelled, and `check` is red.
+`tests/ci-budgets.test.mjs` fails when a job has no limit, or a job of the full check has one under the ceiling. Each
+limit is written in `.github/workflows/ci.yml` and nowhere else. Inside `fast`, `scripts/ci-fast.mjs` has a limit of
+its own that ends before the job's: a step still running then is stopped and red, and the job's log lists
+the processes still running under it, so a hung test file is named, which the six-hour run's log could not do, since
+a step's output is printed when it ends.
 
 A pull request that changes only screens runs the fast job with its component tests; its look is held to the design
 system and checked once at delivery, with no screenshot compared in CI (#805). A change to the journeys'

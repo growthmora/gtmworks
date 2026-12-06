@@ -6,7 +6,7 @@ import { forgetListeners } from '../lib/engine/transport.mjs';
 import { changeProject, deleteProject, forgetTurns, generateIdea, makeProject, openTurns, readProjects, sendTurn, turnEvents } from '../lib/engine/turns.mjs';
 
 // A folder of an Agent's work folder as one of the Engine's own projects (#1497), driven through the socket holder as
-// gtmworks drives it, against the Hermes wire fake as section 6 of docs/engine-probes/conversation-socket.md recorded the
+// gtmworks drives it, against the Hermes wire fake as section 7 of docs/engine-probes/conversation-socket.md recorded the
 // pinned Engine. Each case acts as gtmworks does and reads what a person's sidebar reads; none names a socket method.
 
 const PROFILE='chat';

@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // Conversation started in it working in that folder; the project's rename, colour, hide and delete (with Undo) acting on
 // the Engine's own project and leaving the folder's files; and its idea, IDEA.md, written, read back and generated. The
 // fake Engine (tests/fake-hermes-socket.mjs) holds the projects as the pinned Engine's projects.db does
-// (docs/engine-probes/conversation-socket.md, section 6), and its plugin route writes IDEA.md as the Work sandbox would.
+// (docs/engine-probes/conversation-socket.md, section 7), and its plugin route writes IDEA.md as the Work sandbox would.
 // Every wait is on what the page or the Engine shows, never a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
