@@ -36,6 +36,8 @@ export const failedRunText='Something else went wrong while the model was answer
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
+// #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
+const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment']);
 /** @param {any} settings @param {string} name */
 const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
 /** @param {any} settings @param {string} name */
@@ -1482,7 +1484,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...planCardTools,...(pluginToolOffered(settings,name)?['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']:[])]}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
