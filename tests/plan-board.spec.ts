@@ -88,6 +88,11 @@ for(const size of [{name:'desktop',viewport:{width:1280,height:800}},{name:'phon
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).not.toBe('IFRAME');
    for(let presses=0;presses<60&&await page.evaluate(()=>document.activeElement?.tagName)!=='IFRAME';presses++) await page.keyboard.press('Tab');
    await expect.poll(()=>page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
+   // The page's first stop is its search box (#1390), where a key is typed, not a shortcut; the next is past it.
+   await expect(inside(page).locator('#search-q')).toBeFocused();
+   await page.keyboard.press('Tab');
+   await expect(inside(page).locator('#search-q')).not.toBeFocused();
+   expect(await page.evaluate(()=>document.activeElement?.tagName)).toBe('IFRAME');
    await page.keyboard.press('?');
    await expect(inside(page).getByRole('dialog',{name:'Keyboard shortcuts'})).toBeVisible();
   } finally { await context.close(); }

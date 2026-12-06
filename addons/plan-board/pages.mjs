@@ -39,10 +39,17 @@ export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==gues
 /** The words of the bell's filter, by its choice (store/notifications.mjs noteFilters). */
 const filterWords=/** @type {const} */({mentions:'noteFilterMentions',comments:'noteFilterComments',assigned:'noteFilterAssigned',dates:'noteFilterDates',cards:'noteFilterCards',boards:'noteFilterBoards'});
 /**
+ * The search box at the top of every page of a person's (#1390): it offers the first cards and boards found as the person
+ * types, and Enter opens the search page with all of them (page/search.js). @param {(name:string,...values:string[])=>string} t
+ */
+const searchBoxOf=t=>`<form class="search-box" id="search-box" role="search" method="get" action="search"><label class="visually-hidden" for="search-q">${escape(t('search'))}</label>`
+ +`<input type="search" id="search-q" name="q" dir="auto" maxlength="500" autocomplete="off" placeholder="${escape(t('searchPlaceholder'))}" aria-controls="search-suggestions" aria-expanded="false">`
+ +`<div class="search-suggestions" id="search-suggestions" hidden></div></form>`;
+/**
  * The Plan board's bell (#1377), at the top of every page of a person's: the count of their unread notifications, and its
  * panel, which page/bell.js fills. @param {(name:string,...values:string[])=>string} t
  */
-const bellOf=t=>`<div class="top-bar"><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
+const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
  +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
  +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
  +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
@@ -75,7 +82,8 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${script?`<script type="module" src="page/${script}.js"></script>`:''}`
   +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
-  +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script>'}</head>`
+  // The search box beside it (#1390).
+  +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script><script type="module" src="page/search.js"></script>'}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -190,7 +198,7 @@ function photoCredit(t,photo) {
 }
 /**
  * The way between a person's own pages (#1395): Home (the Company's boards), their cards, their activity and their
- * settings, the one they are on marked. @param {(name:string,...values:string[])=>string} t @param {'home'|MePage} on
+ * settings, the one they are on marked; on the search page (#1390), none. @param {(name:string,...values:string[])=>string} t @param {'home'|'search'|MePage} on
  */
 const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">`
  +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['settings','settings','settingsTab']]
@@ -214,6 +222,41 @@ export function mePage(at,which,settings) {
   :'<p class="empty">…</p>';
  return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
   +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
+}
+/**
+ * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
+ * written, what pressing it adds to the search, and its words. The last two lines are about every operator.
+ */
+const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#labelname','#','searchOpLabel'],['board:id','board:','searchOpBoard'],['list:name','list:','searchOpList'],
+ ['has:attachments','has:attachments','searchOpHas'],['has:checklists','has:checklists','searchOpHasMore'],['due:day','due:day','searchOpDue'],['created:day','created:day','searchOpCreated'],['edited:day','edited:day','searchOpEdited'],
+ ['description:','description:','searchOpParts'],['is:open','is:open','searchOpOpen'],['is:complete','is:complete','searchOpComplete'],['is:incomplete','is:incomplete','searchOpIncomplete'],
+ ['is:archived','is:archived','searchOpArchived'],['is:starred','is:starred','searchOpStarred'],['sort:created','sort:created','searchOpSort'],['-has:members','-has:members','searchOpNot'],['"…"','"','searchOpQuotes']]);
+/**
+ * The search page (#1390): what was searched, in a box to search again, the page's own filters as the reading records
+ * them (last updated, a board, closed boards and archived cards, starred boards only, card descriptions, the sort) in
+ * the same form, so the page's address holds them; the cards and boards found, which page/search.js reads from the API
+ * and draws; and the operators' help, each pressed to add it to the search. In colour-blind mode when the person turned it on.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} q @param {{colourBlind:boolean}} settings
+ */
+export function searchPage(at,q,settings) {
+ const t=wordsOf(at.language);
+ const choice=(/** @type {string} */ name,/** @type {string} */ label,/** @type {Array<[string,string]>} */ options)=>`<span class="search-choice"><label for="search-${name}">${escape(t(label))}</label> <select id="search-${name}" name="${name}">`
+  +options.map(([value,word])=>`<option value="${value}">${escape(t(word))}</option>`).join('')+'</select></span>';
+ const box=(/** @type {string} */ name,/** @type {string} */ label,checked=false)=>`<label class="search-choice"><input type="checkbox" id="search-${name}" name="${name}" value="1"${checked?' checked':''}> ${escape(t(label))}</label>`;
+ return page(at,t('searchTitle'),`${meNav(t,'search')}<main class="home search-page${settings.colourBlind?' colour-blind':''}" id="search-page"><header><h1>${escape(t('searchTitle'))}</h1></header>`
+  +`<form class="search-form" id="search-form" role="search" method="get" action="search"><div class="search-row"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
+  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPagePlaceholder'))}">`
+  +`<button type="submit" class="primary">${escape(t('search'))}</button></div>`
+  +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
+  +`${choice('board','searchByBoard',[['','searchFindBoard']])}${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
+  // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
+  +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
+  +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
+  +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
+  +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
+  +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
+  +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')
+  +'</dl></details></main>');
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
