@@ -67,9 +67,11 @@ export async function GET(request:NextRequest) {
   if(target.state==='missing'||target.state==='profileMissing') return refuse('conversationNotFound',404);
   if(params.get('subagents')==='1') {
    if(!onSocket) return only({end:'none'});
-   // A process that holds nothing of the session yet (one started since the Turn) opens it on the socket as a send does,
-   // so the Engine's Turn that answers the sub-agents' result is followed here.
-   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.open({conversation,session:found.hermes_session_id}).catch(()=>null);
+   // Only an Agent the reader is known to see, on an Engine that answers: the views are its sub-agents' words.
+   if(target.state!=='found') return only({end:'unreachable'});
+   // A process that holds nothing of the session yet (one started since the Turn) resumes it on the socket, so the
+   // Engine's Turn that answers the sub-agents' result is followed here; a read never makes a session.
+   if(found.hermes_session_id) await target.engine.turns.open({conversation,session:found.hermes_session_id,resumeOnly:true}).catch(()=>null);
    return subagentStream(request,conversation);
   }
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the

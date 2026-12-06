@@ -22,3 +22,10 @@ test('in a batch the session says only ended of, each sub-agent shows how the re
  expect(withRelay(card('ended',12),relay('done'))).toMatchObject({state:'done',seconds:12});
  expect(withRelay(card('ended',12),relay('working')).state).toBe('ended');
 });
+
+test('an older page\'s card whose result was not read takes the relay\'s state, working included',()=>{
+ const unread:SubagentCard={...card('ended'),unread:true};
+ expect(withRelay(unread,relay('working')).state).toBe('working');
+ expect(withRelay(unread,relay('failed')).state).toBe('failed');
+ expect(withRelay(unread,new Map()).state).toBe('ended');
+});

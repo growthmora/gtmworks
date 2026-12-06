@@ -37,7 +37,7 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 // and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and
 // removed and whether the Turn made it. A changed file with a key opens as a file the reply names does.
 export type SubagentLine={tool:string,preview:string|null};
-export type SubagentCard={id:string,goal:string,state:'working'|'done'|'failed'|'stopped'|'ended',seconds?:number,summary?:string,lines?:SubagentLine[],count?:number};
+export type SubagentCard={id:string,goal:string,state:'working'|'done'|'failed'|'stopped'|'ended',seconds?:number,summary?:string,lines?:SubagentLine[],count?:number,unread?:true};
 export type ChangedFile=MessageFile&{added:number,removed:number,made:boolean};
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once

@@ -434,6 +434,46 @@ test('a reader of the sub-agents reads each change as it comes, and its read end
  assert.equal(turnEvents(conversation,0).filter(event=>event.kind==='turn').length,2);
 });
 
+test('a sub-agent that ends while its person\'s next Turn is open: the read waits for the Engine\'s Turn that answers the result',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[]; let lastAtEnd=null;
+ const reading=(async()=>{
+  for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>view.state).join());
+  lastAtEnd=turnEvents(conversation,0).filter(event=>event.kind==='turn').at(-1)?.turn;
+ })();
+ await until(()=>seen.length,'the first view');
+ // The person's next Turn, held open while the sub-agent ends.
+ const {turn:mine}=await sendTurn({conversation,text:'DELAY 1\nREPLY mine'});
+ const live=liveOf(session).live;
+ await until(()=>fake.settings.chat.held.has(live),'the person\'s Turn to be held');
+ fake.settings.chat.release(id);
+ await until(()=>seen.at(-1)==='done','the sub-agent to end');
+ fake.settings.chat.release(live);
+ await reading;
+ assert.ok(lastAtEnd&&lastAtEnd!==mine,'the read ended once the Engine\'s own Turn began, after the person\'s');
+});
+
+test('a read that comes back after the Engine\'s answering Turn began and ended ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('quick\nDELAY 1\nREPLY soon')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const views=followSubagents(conversation,new AbortController().signal);
+ assert.equal((await views.next()).value[0].state,'working');
+ fake.settings.chat.release(id);
+ assert.equal((await views.next()).value[0].state,'done');
+ // Away while the Engine's Turn begins and ends: the read still knows it began.
+ await ended(conversation,2);
+ const at=Date.now();
+ assert.equal((await views.next()).done,true);
+ assert.ok(Date.now()-at<5000,'not held for the wait meant for a Turn yet to begin');
+});
+
 test('a sub-agent still working when the Conversation moves to another session is let go, and its reader told',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});

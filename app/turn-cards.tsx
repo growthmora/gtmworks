@@ -123,7 +123,7 @@ export function useSubagentRelay(company:string,conversation:string,cards:Subage
     // None works here: the page reads its session again, which says how each ended. While a card still says one works
     // (its result not stored yet, or this process lost its view), both are read again, more slowly each time, until
     // the session says it ended.
-    if(end==='none') { if(!working) return; if(told) endedRef.current(); }
+    if(end==='none') { if(!working) return; if(told) { endedRef.current(); failures=0; } }
     failures++;
     await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**failures,30000)));
    }
@@ -139,6 +139,7 @@ export function useSubagentRelay(company:string,conversation:string,cards:Subage
 export function withRelay(card:Subagent,views:ReadonlyMap<string,View>):View {
  const view=views.get(card.id);
  if(!view) return card;
- const state=card.state==='working'||card.state==='ended'&&view.state!=='working'?view.state:card.state;
+ // An older page's card whose result was not read (`unread`) takes the relay's state, working included.
+ const state=card.state==='working'||card.unread||card.state==='ended'&&view.state!=='working'?view.state:card.state;
  return {...card,lines:view.lines,count:view.count,...(view.summary?{summary:view.summary}:{}),state,...(card.seconds===undefined&&view.seconds!==undefined?{seconds:view.seconds}:{})};
 }
