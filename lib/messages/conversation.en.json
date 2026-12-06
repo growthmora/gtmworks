@@ -312,5 +312,9 @@
   "conversationBranchedFrom": "Branched from {0} · at {1}’s {2} reply",
   "conversationOpenOriginal": "Open the original",
   "conversationBranchMade": "A branch was made from this reply",
-  "conversationOpenBranch": "Open the branch"
+  "conversationOpenBranch": "Open the branch",
+  "conversationSteer": "Steer",
+  "conversationSteerLabel": "Steer {0}: send this into the Turn it is working on (Ctrl+Enter)",
+  "conversationSteering": "Steering · lands after this step",
+  "conversationSteered": "Steer"
 }
