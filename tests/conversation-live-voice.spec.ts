@@ -229,9 +229,12 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   const off=page.request.post('/api/voice-settings',{data:{company,live:false}});
   await expect.poll(()=>writing,{timeout:20000}).toBe(true);
   const read=fake.settings.configReads.length;
-  const opening=page.request.post('/api/live-voice',{data:offer});
-  // The offer is in: it has read its Agent's options.
+  let answered=false;
+  const opening=page.request.post('/api/live-voice',{data:offer}).then(answer=>{ answered=true; return answer; });
+  // The offer is at the queue: its Agent's options are the last thing it reads before it (lib/live-voice.ts), and while
+  // Off is held it is still unanswered, has not read the Company, and has asked the Engine for no session.
   await expect.poll(()=>fake.settings.configReads.slice(read).includes(profile),{timeout:20000}).toBe(true);
+  expect([answered,fake.settings.configReads.slice(read).includes(space),fake.settings.liveSessions.length]).toEqual([false,false,before+2]);
   release();
   expect((await off).status()).toBe(200);
   expect([(await opening).status(),fake.settings.liveSessions.length]).toEqual([403,before+2]);
