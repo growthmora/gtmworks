@@ -2,5 +2,5 @@
  "issue": 1384,
  "date": "2026-12-06",
  "en": { "title": "Mention an agent on a Plan card", "body": "Type @ in a Plan card’s comment to mention one of your agents beside the board’s people: the card shows the agent working, then its answer under its name and face with any files it made, and its comment opens what it did." },
- "ar": { "title": "منشن وكيل على كارت في بورد الخطة", "body": "اكتب @ في تعليق على كارت في بورد الخطة ومنشن وكيل من وكلاءك جنب ناس البورد: الكارت بيبين إن الوكيل شغّال، وبعدين رده باسمه ووشه ومعاه أي ملفات عملها، وتعليقه بيفتح اللي عمله." }
+ "ar": { "title": "منشن وكيل في بورد الخطة", "body": "اكتب @ في تعليق في بورد الخطة ومنشن وكيل من وكلاءك جنب ناس البورد: هتشوف إن الوكيل شغّال، وبعدين رده باسمه ووشه ومعاه أي ملفات عملها، وتعليقه بيفتح اللي عمله." }
 }
