@@ -869,3 +869,34 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 17.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
 17.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
 ```
+
+# 10. References with "@" (#1501)
+
+Read in the pinned Engine's code, not run: the probe's Engine has no Work sandbox, and a reference's reach is the
+sandbox's question. `tests/fake-hermes-socket.mjs` plays what is written here, and `tests/conversation-turns.test.mjs`
+drives it through the holder.
+
+- **The grammar is the Engine's.** `agent/context_references.py` `REFERENCE_PATTERN` reads `@file:`, `@folder:`,
+  `@url:` and `@git:` with a value, and `@diff` and `@staged` alone; a value with a space or a bracket is quoted with a
+  backtick, a double or a single quote (`format_reference_value`). Hermes Desktop's composer adds `@image:` and `@tool:`
+  (`apps/desktop/src/app/chat/composer/hooks/use-at-completions.ts`). gtmworks writes and reads the same tokens
+  (`lib/reference-text.mjs`), and sends `@git:`, `@diff` and `@staged` never (group 21's lock, vault decision 0129).
+- **The Engine expands `@file:` and `@folder:` on its own disk** (`tui_gateway/prompt_turn.py`,
+  `preprocess_context_references(prompt, cwd=_session_cwd(session), allowed_root=cwd)`). An install's Agents work in the
+  Work sandbox over ssh (ADR 0018); the Engine's disk holds no `/work`, so a work-folder path expands to "not found".
+- **Hermes's own answer for a file it cannot reach by path is to stage it**: `file.attach {session_id, data_url, name}`
+  writes the bytes under `<profile home>/attachments/` and answers `{ref_text: "@file:<that path>"}`, which the expansion
+  allows (`_agent_staged_path`). The path is named from the session's working folder when the attachments folder lies inside
+  it (`_attachment_ref_path`), and a name taken already gets `-2`, `-3`… before its suffix; gtmworks reads either form.
+  `image.attach_bytes {session_id, content_base64, filename}` answers `{attached: true, path}`, and the image goes with
+  the next `prompt.submit` unless `image.detach {session_id, path}` lets it go first (`tui_gateway/methods_prompt.py`);
+  `image.attach {session_id, path}` stages one already on the Engine's disk again, as a rate limit's retry does with the
+  images its failed try carried. gtmworks reads the file in the
+  sandbox, as the Library does, stages it, and sends the reference the Engine answered; a folder is staged as the list of
+  what it holds (`lib/conversation-references.mjs`). An image whose answer comes late on an open socket was staged all
+  the same, so gtmworks waits for that answer while the send holds its Conversation and lets the image go
+  (`attachReference`).
+- **`@url:` the Engine fetches itself** (`web_extract`), its page inlined under "Attached Context", a page with nothing
+  in it a line under "Context Warnings".
+- **`toolsets.list {session_id}`** answers `{toolsets: [{name, description, tool_count, enabled}]}` for a held session;
+  "@" offers the ones on, without a toolset no Agent gets (`lib/agent-toolsets.mjs`).
