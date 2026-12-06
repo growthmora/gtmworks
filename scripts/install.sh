@@ -916,8 +916,22 @@ engine_stop() {
   [ -f "$(engine_folder first)/.env" ] || docker stop "$(engine_project first)" > /dev/null 2>&1 || true
 }
 # A stop Docker did not carry out is named, and the backup stops before it copies a volume a live Engine still writes to
-# (#378, C9). What was stopped starts again from the exit handler, and no archive is written.
+# (#378, C9). What was stopped starts again from the exit handler, and no archive is written. A container that outlasts
+# Docker's kill window fails its stop while dockerd is still killing it, and exits seconds later: each is read again for
+# up to GTMWORKS_STOP_WAIT seconds (60 by default) before it counts as still running (#1804).
 engines_stopped() {
+  seconds=${GTMWORKS_STOP_WAIT:-60}
+  until engines_not_running; do
+    seconds=$((seconds-1))
+    [ "$seconds" -gt 0 ] || {
+      echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
+      return 1
+    }
+    sleep 1
+  done
+}
+# Zero once every Engine and sandbox reads stopped; otherwise the ones that do not are left in $running.
+engines_not_running() {
   running=
   for name in $(engine_names); do
     for container in "$(engine_project "$name")" "$(sandbox_container "$name")"; do
@@ -928,10 +942,7 @@ engines_stopped() {
       [ "$state" = false ] || running="$running $container"
     done
   done
-  [ -z "$running" ] || {
-    echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
-    return 1
-  }
+  [ -z "$running" ]
 }
 # An install the previous release made runs its one Engine in a `hermes` container of the install project and has no
 # Engine folder (#385): this release's backup would take no Engine data and its restore would take the Engine away, so
