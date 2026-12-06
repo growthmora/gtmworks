@@ -78,7 +78,9 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // (lib/composer-undo.mjs): Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl+Y step through typing (a burst at a time), a paste, a
 // picked entry, a sentence put in, a recalled message and an emoji; a sent message starts it over. A `:shortcode:` turns
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
-export type MessageBoxHandle={insert:(sentence:string)=>void,fill:(sentence:string)=>void};
+// `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
+// suggestion pressed while it sends is left, as ever.
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -424,9 +426,8 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
  const insertLater=useRef<string[]>([]);
- useImperativeHandle(ref,()=>({insert(sentence) {
-  // Words given back while the box is busy (a steer let go as Stop is on its way, #1837) go in once it is free.
-  if(busy) { insertLater.current=[...insertLater.current,sentence]; return; }
+ useImperativeHandle(ref,()=>({insert(sentence,later=false) {
+  if(busy) { if(later) insertLater.current=[...insertLater.current,sentence]; return; }
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
   put(next,next.length);
  },fill(sentence) {

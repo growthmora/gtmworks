@@ -72,7 +72,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   // Refused after its Turn's end carried it on (#1837): the Turn it named never begins, so the message drawn for it goes;
   // the words are still in the box, which the refusal left them in.
   else if(steer.state==='refused') release(record.messages.filter(message=>message.kind==='sending'&&message.run===steer.id).map(message=>Number(message.id)));
-  else if(writer) suggest(steer.text);
+  else if(writer) suggest(steer.text,true);
  };
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
