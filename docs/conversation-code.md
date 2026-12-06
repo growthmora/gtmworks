@@ -26,6 +26,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
+| Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
 | An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
@@ -54,6 +55,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The placeholder while the Conversation loads | `placeholder.tsx` | `thread.css` |
 | The thread: the turns in order, and the record they are drawn from | `turns.tsx`, `record.ts` | `thread.css` |
 | A reply's row: its face, its actions and where it was branched from | `reply-row.tsx` | `message-actions.css` |
+| Regenerate and edit: their buttons, the editor in a message's place, the cut drawn while it runs (#1504) | `rerun.tsx` | `message-actions.css` |
 | A reply drawn as Markdown, and a long message folded (`app/reply-markdown.tsx`) | | `reply.css` |
 | A step and the Agent's thinking (`app/run-steps.tsx`, `app/thinking-block.tsx`) | | `steps.css` |
 | A card in a reply: a question or a request to act, a made Agent's | `asking-card.tsx` | `cards.css` |
@@ -89,6 +91,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
+| Regenerate and edit | `conversation-turns-rerun.test.mjs` |
 | Staged images and "@" references | `conversation-turns-attachments.test.mjs` |
 
 The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a module per family of methods under `tests/fake-hermes-socket/`, each answering its own methods (two that claim one method fail at once):

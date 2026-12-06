@@ -54,8 +54,10 @@ create policy card_visits_update on public.work_card_visits for update using (tr
 -- A CHECK constraint naming the type in a literal is re-read with the renamed type, so these two go and come back.
 alter table public.members drop constraint members_agent_role_check; alter table public.role_permissions drop constraint no_contributor_viewer_approval;
 drop function if exists public.save_approval_step(uuid,bigint,text,integer,uuid,public.member_role);
--- The Plan board Add-on's view of the people reads members.role (#1368), which did not exist then: it goes for the replay.
+-- The Plan board Add-on's views of the people (#1368) and of the Agents each Member may mention (#1384) read
+-- members.role, which did not exist then: they go for the replay.
 drop view plan_board.people;
+drop view plan_board.agent_picks;
 alter type public.member_role rename to member_role_current;
 create type public.member_role as enum ('owner','manager','contributor','reviewer','viewer');
 alter table public.members alter column role type public.member_role using role::text::public.member_role;

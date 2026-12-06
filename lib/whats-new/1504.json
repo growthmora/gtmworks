@@ -1,0 +1,6 @@
+{
+ "issue": 1504,
+ "date": "2026-12-06",
+ "en": { "title": "Regenerate a reply, or edit your message", "body": "Regenerate under an Agent's latest reply asks for it again, and Edit under a message you sent runs the Conversation again from your new words." },
+ "ar": { "title": "اكتب الرد تاني، أو عدّل رسالتك", "body": "«اكتب الرد تاني» تحت آخر رد للوكيل بيطلبه منه تاني، و«عدّل» تحت رسالة بعتها بيشغّل المحادثة تاني من كلامك الجديد." }
+}

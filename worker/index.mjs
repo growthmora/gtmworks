@@ -13,6 +13,7 @@ import { keepHeldConversationRuns } from '../lib/conversation-held-runs.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
 import { dropForgottenFiles } from '../lib/plan-board-files.mjs';
+import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 checkSettings();
 // The worker's elevated database client; every loop uses it.
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
@@ -98,4 +99,7 @@ await Promise.all([
  loop('Held changes',()=>logHeldAgentChanges(db),60000),
  // Plan board files no row names go from the install's storage: a deleted or erased attachment's or sticker's, and one
  // sent that no row took within ten minutes (#1375, lib/plan-board-files.mjs).
- loop('Plan board files',()=>dropForgottenFiles(db),5000)]);
+ loop('Plan board files',()=>dropForgottenFiles(db),5000),
+ // An Agent a Member mentioned on a Plan card: its Run started with its tools' grant, and closed once the Engine says it
+ // ended, taking the grant back (#1384, lib/plan-board-mentions.mjs).
+ loop('Plan board mentions',()=>keepPlanBoardMentions(db),2000)]);

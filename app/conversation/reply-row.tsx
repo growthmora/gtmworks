@@ -10,6 +10,7 @@ import { ReplyMore } from '@/app/conversation-branch';
 import { ReadAloudButton, ReadingTag, useReadingReply } from '@/app/read-aloud';
 import type { Reaction } from '@/lib/message-reactions.mjs';
 import { useConversationText } from '@/app/conversation/text';
+import { RegenerateButton } from '@/app/conversation/rerun';
 
 // A reply that can be read aloud (#1482): an Agent's reply in its Engine session, with words. A stopped or cut-off turn,
 // the main Agent's opening (no message of the session) and a question's card are not.
@@ -41,10 +42,10 @@ export function SenderReading({reply}:{reply:number}) {
 // The row under a reply (#1477, #1482, #1492; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
 // (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
 // React after them where the reply can take one (#1492), and ⋯ (#1491) holds Branch into a new Conversation, where the
-// reply can be branched from.
-export function ReplyActions({message,readable,react,branch,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+// reply can be branched from. Regenerate (#1504) comes after Copy, under the latest reply only (design: agentActs).
+export function ReplyActions({message,readable,react,branch,regenerate,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},regenerate?:()=>void,c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
- return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
+ return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{regenerate&&<RegenerateButton c={row.c} run={regenerate}/>}{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
   {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}
   {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} note={row.c('conversationBranchNote')} run={branch.run}/>}</MessageActions>;
 }

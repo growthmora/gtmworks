@@ -281,6 +281,17 @@ export function turnCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
+   // A rewind (Desktop's regenerate, edit and Retry, 15.4–15.6, 19.1–19.10): the session is cut before the person's row
+   // named, which must still be there, and the words are sent as a new turn. Its consent (confirm_truncate) is asked
+   // first (19.7), and a cut is never queued: while a turn runs it is refused busy, queued: true or not, until the turn's
+   // end, a stopped one's included (19.8–19.10). A cut that leaves no message of the person's asks its own consent; one
+   // that drops later messages of the person's is taken with or without confirm_deep_truncate (19.4, 19.6).
+   const cut=params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null;
+   if(cut&&params.confirm_truncate!==true) return fail(4029,'truncation parameters require confirm_truncate=true; an ordinary prompt.submit must not drop session history (update your Hermes client if a rewind was intended)'),true;
+   if(cut&&chat.running) return fail(4009,'session busy'),true;
+   // A test's turn the Engine began between a rerun's wait and its cut (#1504): the next cut is refused busy once, after
+   // `busyCut` ran (it may write a row, as another client of the Engine's would).
+   if(cut&&state.busyCut) { const ran=state.busyCut; state.busyCut=null; ran(chat); return fail(4009,'session busy'),true; }
    // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
    // `@image:` lines after the words (18.18).
    const images=chat.images; chat.images=[];
@@ -289,12 +300,8 @@ export function turnCalls(ctx) {
    // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
    const read=sent;
    if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
-   // A rewind (Desktop's regenerate and Retry, 15.4–15.6): the session is cut before the person's row named, which must
-   // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
-   // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
    let survivors=null;
-   if(params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null) {
-    if(params.confirm_truncate!==true) return fail(4028,'truncation requires confirm_truncate=true'),true;
+   if(cut) {
     const rows=store(chat)?.messages??[];
     const at=rows.findIndex(row=>row.role==='user'&&row.row_id===Number(params.truncate_before_row_id));
     if(at<0) return fail(4018,'target user message is no longer in session history'),true;

@@ -186,10 +186,33 @@ test('a steer stopped from another tab before its answer came goes back into the
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
  answer();
  // The page that sent it knows it once the answer comes, and its words come back; the other tab's box stays empty.
+ await expect(box(page)).toHaveAttribute('aria-busy','false',{timeout:20000});
  await expect(box(page)).toHaveValue('Only the first week.\nREPLY never steered',{timeout:20000});
  await expect(page.locator('.steer-in')).toHaveCount(0);
  await expect(box(other)).toHaveValue('');
  const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
  expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
  await other.close();
+});
+
+test('a steer the Engine refuses after its Turn carried it on leaves no message and no failure (#1847)',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await working(page,'Name the product.\nDELAY 30\nREPLY Lumen.');
+ // The Engine's answer to the steer is decided only when the test lets it go: after the Turn ended, it refuses it.
+ let answer=()=>{}; fake.settings.chat.steerLater=(later:()=>void)=>{ answer=later; };
+ await box(page).fill('Make it shorter.\nREPLY never steered');
+ await steerButton(page).click();
+ await expect.poll(()=>fake.settings.chat.steerLater,{timeout:20000}).toBeNull();
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ // The Turn ends with its reply; the steer, carried on as the next Turn, is drawn as the person's message.
+ await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Lumen.',{timeout:20000});
+ await expect.poll(async()=>(await thread(page)).slice(0,3),{timeout:20000}).toEqual(['person Name the product.','agent Lumen.','person Make it shorter.']);
+ answer();
+ // Refused, that Turn never began: its message goes, no failure is shown, and the words stay in the box.
+ await expect(box(page)).toHaveAttribute('aria-busy','false',{timeout:20000});
+ await expect.poll(()=>thread(page),{timeout:20000}).toEqual(['person Name the product.','agent Lumen.']);
+ await expect(box(page)).toHaveValue('Make it shorter.\nREPLY never steered');
+ await expect(page.locator('[data-outcome=cut], [data-outcome=lost], [data-outcome=no-reply]')).toHaveCount(0);
+ await page.reload();
+ await expect.poll(()=>thread(page),{timeout:20000}).toEqual(['person Name the product.','agent Lumen.']);
 });

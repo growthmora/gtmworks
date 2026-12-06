@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReferences, letImagesGo, oneSendAtATime, prepareAttachments, prepareReferences, referenceEngine, toolsOf, workEntries } from '../lib/conversation-references.mjs';
+import { checkReferences, letImagesGo, oneSendAtATime, prepareAttachments, prepareReferences, referenceEngine, stagedReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
 import { leadingReferences, referenceText, referenceWords, referencesIn, sameSentWords } from '../lib/reference-text.mjs';
 import { conversationTitle } from '../lib/conversation-title.mjs';
 
@@ -36,6 +36,13 @@ test('a path outside the Agent\'s own folder is refused, and git, diff and stage
  assert.deepEqual(checkReferences(stored,{kept:true}).state==='ok'&&checkReferences(stored,{kept:true}).references.map(each=>each.kind),['image']);
  assert.equal(checkReferences('@file:/etc/passwd again',{kept:true}).state,'outside');
  assert.deepEqual(checkReferences('@file:attachments/brief.md again',{kept:true}).state==='ok'&&checkReferences('@file:attachments/brief.md again',{kept:true}).references,[]);
+ // An edit keeps only the staged files its stored row named (#1504): those stay as they are, wherever they are in the
+ // words; another staged path is refused, and a relative path is a new reference of the work folder.
+ const row=new Set(['/opt/data/profiles/co-1/attachments/brief.md']);
+ assert.deepEqual(stagedReferences('@file:attachments/a.md words @file:/opt/data/profiles/co-1/attachments/brief.md @url:https://example.com'),new Set(['attachments/a.md',...row]));
+ assert.deepEqual(checkReferences('new words @file:/opt/data/profiles/co-1/attachments/brief.md',{kept:row}).state==='ok'&&checkReferences('new words @file:/opt/data/profiles/co-1/attachments/brief.md',{kept:row}).references,[]);
+ assert.equal(checkReferences('@file:/opt/data/profiles/co-1/attachments/other.md',{kept:row}).state,'outside');
+ assert.deepEqual(checkReferences('@file:attachments/brief.md again',{kept:row}).state==='ok'&&checkReferences('@file:attachments/brief.md again',{kept:row}).references.map(each=>each.target),['attachments/brief.md']);
  const ok=checkReferences('@file:plans/brief.md @folder:reports @image:shots/a.png @url:https://example.com @tool:web words');
  assert.equal(ok.state,'ok');
 });
