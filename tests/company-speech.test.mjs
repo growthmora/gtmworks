@@ -57,7 +57,7 @@ test('an Owner sets the language once: Automatic is a blank stt.language on ever
   const automatic=await voice(owner,fake,{language:''});
   assert.equal(automatic.status,200);
   assert.deepEqual(automatic.body,{provider:'openai',keys:['openai'],language:'',model:'whisper-1',prompt:'',trimSilence:true,
-   languages:['','ar','en'],models:['whisper-1','gpt-4o-mini-transcribe','gpt-4o-transcribe','gpt-transcribe'],live:false,liveReady:true,failed:[]});
+   languages:['','ar','en'],models:['whisper-1','gpt-4o-mini-transcribe','gpt-4o-transcribe','gpt-transcribe'],live:false,liveReady:true,liveApart:[],failed:[]});
   for(const name of all) assert.equal(profileOf(fake,name).config.stt.language,'',name);
   const arabic=await voice(owner,fake,{language:'ar'});
   assert.equal(arabic.body.language,'ar');
@@ -74,7 +74,7 @@ test('the model, the vocabulary and the silence trim reach every profile of the 
   await change(owner,fake,{provider:'groq',intent:'set',value:key});
   const set=await voice(owner,fake,{model:'whisper-large-v3',prompt:'  gtmworks, Hermes, Omar  ',trimSilence:false});
   assert.deepEqual(set.body,{provider:'groq',keys:['groq'],language:'en',model:'whisper-large-v3',prompt:'gtmworks, Hermes, Omar',trimSilence:false,
-   languages:['','ar','en'],models:['whisper-large-v3-turbo','whisper-large-v3'],live:false,liveReady:false,failed:[]});
+   languages:['','ar','en'],models:['whisper-large-v3-turbo','whisper-large-v3'],live:false,liveReady:false,liveApart:[],failed:[]});
   for(const name of all) {
    const {stt}=profileOf(fake,name).config;
    assert.deepEqual([stt.provider,stt.groq,stt.prompt,stt.cloud_trim_silence],['groq',{model:'whisper-large-v3'},'gtmworks, Hermes, Omar',false],name);
@@ -90,7 +90,7 @@ test('the model, the vocabulary and the silence trim reach every profile of the 
   await voice(owner,fake,{language:'ar'});
   for(const name of all) assert.deepEqual([profileOf(fake,name).config.stt.language,profileOf(fake,name).config.stt.elevenlabs.language_code],['ar',''],name);
   assert.deepEqual(await readVoice(owner,fake),{provider:'elevenlabs',keys:['elevenlabs','groq'],language:'ar',model:'scribe_v1',prompt:'gtmworks, Hermes, Omar',trimSilence:false,
-   languages:['','ar','en'],models:['scribe_v2','scribe_v1'],live:false,liveReady:false});
+   languages:['','ar','en'],models:['scribe_v2','scribe_v1'],live:false,liveReady:false,liveApart:[]});
  } finally { await fake.close(); }
 });
 
@@ -425,5 +425,10 @@ test('an Agent whose profile does not hold the GPT-Live switch once written is n
   fake.settings.staleConfigOf.add(one.agents[1]);
   const on=await voice(owner,fake,{live:true});
   assert.deepEqual([on.body.live,on.body.failed],[true,[{agent:agentId(one.agents[1]),name:'Designer'}]]);
+  // A later read, as after a reload, still names it, and once a switch reaches it, none.
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[{agent:agentId(one.agents[1]),name:'Designer'}]);
+  fake.settings.staleConfigOf.clear();
+  await voice(owner,fake,{live:true});
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[]);
  } finally { await fake.close(); }
 });

@@ -149,6 +149,14 @@ test('turning GPT-Live off where an Agent was missed is tried again Off, though 
  await expect.poll(() => sent.map(item => item.body.live)).toEqual([false, false]);
 });
 
+test('after a reload, an Agent the GPT-Live switch missed is named, and Try again sends the switch again', async () => {
+ const sent = engine(voice({ liveReady: true, live: false, liveApart: [{ agent: 'a-2', name: 'Designer' }] }));
+ const screen = await voicePage();
+ await expect.element(screen.getByText('The change did not reach Designer. Try again.', { exact: false })).toBeVisible();
+ (screen.getByRole('button', { name: 'Try again' }).element() as HTMLButtonElement).click();
+ await expect.poll(() => sent.map(item => item.body)).toEqual([{ company, live: false }]);
+});
+
 test('a Manager reads GPT-Live as On, with no switch', async () => {
  engine(voice({ live: true, liveReady: true, trimSilence: true, prompt: 'manager read' }));
  await voicePage(false);

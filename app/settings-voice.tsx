@@ -20,7 +20,7 @@ const providerNames:Record<string,string>={deepgram:'Deepgram Nova-3',elevenlabs
 type Provider=NonNullable<CompanyVoice['provider']>;
 const order=Object.keys(providerNames) as Provider[];
 type Read={data:CompanyVoice|null,readAt:number,state:'reading'|'read'|'failed'};
-const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prompt:null,trimSilence:null,languages:null,models:null,live:null,liveReady:null};
+const unread:CompanyVoice={provider:null,keys:null,language:null,model:null,prompt:null,trimSilence:null,languages:null,models:null,live:null,liveReady:null,liveApart:null};
 const voiceOf=(data:Record<string,unknown>|null):CompanyVoice=>({...unread,...(data as Partial<CompanyVoice>|null)});
 
 export function VoiceSettings({company,slug,owner}:{company:string,slug:string,owner:boolean}) {
@@ -44,6 +44,9 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
  // again while the Company already reads Off).
  const [missed,setMissed]=useState<{names:string[],change:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>}|null>(null);
  const current=saved.value;
+ // Agents the Company's GPT-Live switch missed, read with the page, so the switch can be sent again after a reload.
+ const apart=current.liveApart?.length?{names:current.liveApart.map(item=>item.name||t('settingsModelsAnAgent')),change:{live:current.live===true}}:null;
+ const shownMissed=missed??apart;
  // One option, saved at once to every profile; the answer is the Engine's own read-back.
  const change=async(options:Partial<Pick<CompanyVoice,'language'|'model'|'prompt'|'trimSilence'|'live'>>)=>{
   const answer=await saved.save({...current,...options},()=>send('/api/voice-settings',{company,...options}),found=>voiceOf(found.data));
@@ -117,7 +120,7 @@ export function VoiceSettings({company,slug,owner}:{company:string,slug:string,o
   {saved.saving&&<p className="set-hint is-saving" role="status">{t('settingsSaving')}</p>}
   {read.state==='failed'&&read.data&&<p className="set-hint" role="status">{t('settingsPartReadAgain')}</p>}
   {saved.error&&<p className="set-err" role="alert">{t(saved.error==='speechNotAllowed'?'settingsVoiceOwnerOnly':saved.error==='liveVoiceNotReady'?'settingsLiveVoiceNeeds':'settingsVoiceError')}</p>}
-  {missed&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',missed.names.join(', '))}{owner&&<> <button type="button" className="link-btn" onClick={()=>void change(missed.change)}>{t('tryAgain')}</button></>}</p>}
+  {shownMissed&&<p className="set-err" role="alert">{t('settingsSpeechNotReached',shownMissed.names.join(', '))}{owner&&<> <button type="button" className="link-btn" onClick={()=>void change(shownMissed.change)}>{t('tryAgain')}</button></>}</p>}
   {!owner&&<p className="set-hint">{t('settingsVoiceOwnerOnly')}</p>}
  </section>{live}</>;
 }

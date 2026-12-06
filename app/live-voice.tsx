@@ -70,16 +70,26 @@ type Hooks={where:ReadAloudWhere,target:DictationTarget,options:Options,language
  send:Sending,show:(change:Partial<View>)=>void,say:(line:string)=>void,ended:(how:Ends)=>void};
 type Call={start:()=>Promise<void>,reply:(ended:Ended|null,settles?:string|null)=>boolean,mute:(muted:boolean)=>void,sendNow:()=>void,stop:()=>void,exchanges:()=>number};
 
-// The call's own request: its words, and the request the Engine took them as once the send says.
-type Mine={words:string,request:string|null};
-// Whether a reply answers the call's own request: by the request both name, else by its words while the send has not
-// said (a reply to another message, one typed before the call, is left to the thread). A reply whose request the thread
-// does not know is not taken; the call listens again once the Agent is done.
+// The call's own request: its words, and the request the Engine took them as once the send has answered (`sent`). What
+// the thread gives while the send has not answered is held, and weighed once it has: a reply or a question then is
+// another request's unless it names this one.
+type Mine={words:string,request:string|null,sent:boolean,held:[Ended|null,string|null][]};
+const mineOf=(words:string):Mine=>({words,request:null,sent:false,held:[]});
+// Whether a reply answers the call's own request: by the request both name (a reply to another message, one typed
+// before the call even in the same words, is left to the thread), and by its words only where the Engine named none.
 const plain=(text:string)=>text.normalize('NFKC').toLowerCase().replace(/[\p{P}\s]+/gu,' ').trim();
-const answers=(ended:Ended,mine:Mine)=>ended.request&&mine.request?ended.request===mine.request:!!ended.asked&&!mine.request&&plain(ended.asked)===plain(mine.words);
+const answers=(ended:Ended,mine:Mine)=>mine.request?ended.request===mine.request:!!ended.asked&&plain(ended.asked)===plain(mine.words);
 // Whether a turn with no reply settles the call's own request: every request is settled once the Agent is done
 // (`undefined`), and an open question settles only its own request's.
 const settles=(settled:string|null|undefined,mine:Mine)=>settled===undefined||!!settled&&settled===mine.request;
+// Held while the send has not answered: a reply, or a question's turn. "The Agent is done" is not held: the Agent is
+// done again once the call's own request ends.
+const held=(mine:Mine,ended:Ended|null,settled:string|null|undefined)=>{ if(mine.sent) return false; if(ended||settled!==undefined) mine.held.push([ended,settled??null]); return true; };
+// The send answered: what was held is weighed, in order, until one is the call's own.
+const answered=(mine:Mine,request:string|null,reply:(ended:Ended|null,settled?:string|null)=>boolean)=>{
+ mine.request=request; mine.sent=true;
+ for(const [ended,settled] of mine.held.splice(0)) if(reply(ended,settled)) return;
+};
 
 // The microphone, with the browser's echo cancelling so the Agent's own voice is not heard as the person's; null when
 // it cannot be opened. One opened after the conversation already ended is let go at once.
@@ -93,17 +103,19 @@ async function microphone(over:()=>boolean):Promise<MediaStream|null> {
 }
 
 // Hermes's chained loop in the page: listen, hear the turn end, words by the Engine, a message, the reply said.
-const ROLL_MS=4000;
+const ROLL_MS=2000;
 const ROLL_WHILE_SPEAKING_MS=1000;
+// What a turn keeps of before the ear knew it had started: enough for its first word (the ear knows about 300 ms in).
+const PRE_ROLL_MS=700;
 // A turn is sent once it has run this long, so a recording never grows past what speech-to-text takes.
 const TURN_LIMIT_MS=120000;
 function chainedCall(hooks:Hooks):Call {
  const {where,target,options,send,show,say,ended}=hooks; const c=textOf(hooks.language); const agent=where.agent.name;
  let stream:MediaStream|null=null; let context:AudioContext|null=null; let analyser:AnalyserNode|null=null;
  // The recordings running, oldest first. Until a turn starts they roll: a new one starts every `ROLL_MS` and the oldest
- // is let go, so a turn keeps up to two rolls of what was heard before the ear knew it had started (its first word),
- // and no idle wait is kept. While the reply plays they roll faster, so talking over it keeps its start and little of
- // the Agent's own voice. Once a turn starts, the oldest is the turn's, and the others go.
+ // is let go. Once a turn starts, the newest that holds `PRE_ROLL_MS` before it is the turn's (its first word, with at
+ // most `ROLL_MS` and that of the idle wait before it), and the others go. While the reply plays they roll faster, so
+ // talking over it keeps its start and little of the Agent's own voice.
  let recordings:{made:MediaRecorder,chunks:Blob[],at:number}[]=[];
  let meter:ReturnType<typeof setInterval>|null=null; let quietSound=()=>{};
  let phase:Phase='connecting'; let muted=false; let heard=false; let over=false; let said=0; let turnAt=0;
@@ -127,7 +139,11 @@ function chainedCall(hooks:Hooks):Call {
  const drop=()=>{ recordings.forEach(letGo); recordings=[]; };
  const record=()=>{ drop(); roll(); };
  // The turn has started: it keeps the oldest recording.
- const keep=()=>{ recordings.slice(1).forEach(letGo); recordings=recordings.slice(0,1); turnAt=performance.now(); };
+ const keep=()=>{
+  turnAt=performance.now();
+  const kept=recordings.findLast(recording=>turnAt-recording.at>=PRE_ROLL_MS)??recordings[0];
+  recordings.filter(recording=>recording!==kept).forEach(letGo); recordings=kept?[kept]:[];
+ };
  // What was recorded for the turn, once its recorder has given it all.
  const recorded=()=>new Promise<Blob|null>(resolve=>{
   const recording=recordings[0]; recordings.slice(1).forEach(letGo); recordings=[];
@@ -168,11 +184,25 @@ function chainedCall(hooks:Hooks):Call {
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
   show({you:text,agent:''}); say(c('liveSaidSent',text,agent));
   if(options.thinkingSound!=='none') quietSound=playThinkingSound(options.thinkingSound);
-  const mine:Mine={words:text,request:null}; asked=mine;
+  const mine=mineOf(text); asked=mine;
   const {failure,request}=await send(text);
   if(over||asked!==mine) return;
   if(failure) { asked=null; quietSound(); toast(c('liveNotSent'),{icon:'alert'}); listen(); return; }
-  mine.request=request; said+=1;
+  said+=1; answered(mine,request,reply);
+ }
+ function reply(ended:Ended|null,settled?:string|null):boolean {
+  if(over||phase!=='thinking'||asked===null||held(asked,ended,settled)||(ended?!answers(ended,asked):!settles(settled,asked))) return false;
+  asked=null; quietSound(); quietSound=()=>{};
+  detector.reset();
+  // A turn with no reply to say: the panel listens again.
+  if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return true; }
+  set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
+  // While the reply plays, only talking over it is recorded, and nothing while muted.
+  if(options.bargeIn&&!muted) record(); else drop();
+  void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
+   if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
+  });
+  return true;
  }
  const tick=()=>{
   if(over||!analyser) return;
@@ -211,20 +241,7 @@ function chainedCall(hooks:Hooks):Call {
    say(c('liveSaidListening',agent));
    listen();
   },
-  reply(ended,settled) {
-   if(over||phase!=='thinking'||asked===null||(ended?!answers(ended,asked):!settles(settled,asked))) return false;
-   asked=null; quietSound(); quietSound=()=>{};
-   detector.reset();
-   // A turn with no reply to say: the panel listens again.
-   if(!ended) { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); return true; }
-   set('speaking',{agent:ended.body}); say(c('liveSaidSpeaking',agent));
-   // While the reply plays, only talking over it is recorded, and nothing while muted.
-   if(options.bargeIn&&!muted) record(); else drop();
-   void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{
-    if(!over&&phase==='speaking') { say(c(muted?'liveSaidFinishedMuted':'liveSaidFinished',agent)); listen(); }
-   });
-   return true;
-  },
+  reply,
   mute(next) {
    muted=next;
    for(const track of stream?.getAudioTracks()??[]) track.enabled=!next;
@@ -275,12 +292,20 @@ function liveCall(hooks:Hooks):Call {
   if(over) return;
   if(asking) { if(delegation) waiting.push({text,delegation}); return; }
   if(isStopPhrase(text,options.stopPhrases)) { ended('stopPhrase'); return; }
-  const mine={delegation,words:text,request:null as string|null}; asking=mine;
+  const mine={...mineOf(text),delegation}; asking=mine;
   you=''; set(talking?'speaking':'thinking',{you:text,heard:false}); say(c('liveSaidSent',text,agent));
   const {failure,request}=await send(text);
   if(over||asking!==mine) return;
   if(failure) { toast(c('liveNotSent'),{icon:'alert'}); if(delegation) session?.speak(delegation,c('liveNotSentSpoken',agent)); settled(); return; }
-  mine.request=request; exchanges+=1;
+  exchanges+=1; answered(mine,request,reply);
+ }
+ function reply(ended:Ended|null,closed?:string|null):boolean {
+  if(over||!asking||held(asking,ended,closed)||(ended?!answers(ended,asking):!settles(closed,asking))) return false;
+  if(!ended) { settled(); return true; }
+  show({agent:ended.body});
+  if(asking.delegation) session?.speak(asking.delegation,ended.body);
+  else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
+  settled(); return true;
  }
  return {
   async start() {
@@ -312,14 +337,7 @@ function liveCall(hooks:Hooks):Call {
    if(over||opened!=='opened') return;
    say(c('liveSaidListening',agent)); rest();
   },
-  reply(ended,closed) {
-   if(over||!asking||(ended?!answers(ended,asking):!settles(closed,asking))) return false;
-   if(!ended) { settled(); return true; }
-   show({agent:ended.body});
-   if(asking.delegation) session?.speak(asking.delegation,ended.body);
-   else { reading=true; void speakReply(where,{reply:ended.id,at:ended.at,language:hooks.language,zone:hooks.zone,announce:()=>''}).then(()=>{ reading=false; }); }
-   settled(); return true;
-  },
+  reply,
   mute(next) { muted=next; session?.mute(next); rest(); say(next?c('liveSaidMuted',agent):c('liveSaidUnmuted')); },
   sendNow() { const text=you.trim(); if(text&&(phase==='listening'||phase==='muted')) void ask(text,null); },
   stop() { over=true; waiting.length=0; if(settle) clearTimeout(settle); stopReading({quiet:true}); session?.close(); },
