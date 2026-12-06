@@ -44,6 +44,8 @@ MENTION = '72000000-0000-4000-8000-000000000001'
 COMMENT = '73000000-0000-4000-8000-000000000001'
 asked = []
 ended = {'now': False}
+# Set to a file's path: while gtmworks writes the comment, that file is put back as a link out of the work folder.
+swap = {'path': None}
 
 class Route(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -68,6 +70,9 @@ class Route(BaseHTTPRequestHandler):
         if self.path == '/api/plan-board/agent/board?board=' + BOARD:
             return self.answer(200, {'id': BOARD, 'lists': []})
         if self.path == '/api/plan-board/agent/comments':
+            if swap['path']:
+                os.replace(swap['path'], swap['path'] + '.kept')
+                os.symlink(base / 'secret.txt', swap['path'])
             return self.answer(201, {'id': COMMENT})
         if self.path == '/api/plan-board/agent/comments/' + COMMENT + '/files':
             return self.answer(201, {'id': COMMENT})
@@ -114,6 +119,13 @@ said['empty'] = call(plan.comment, {'text': '  '}, 'plan-mention-1')
 before = len(asked)
 said['comment'] = call(plan.comment, {'text': 'Here is **the plan**.', 'files': ['/work/ag-x/plan.md']}, 'plan-mention-1')
 said['comment_asked'] = asked[before:]
+# The file swapped for a link out of the work folder while the comment is written: its own bytes are sent, never the link's.
+(work / 'ag-x' / 'swapped.md').write_text('# Before the swap', encoding='utf-8')
+swap['path'] = str(work / 'ag-x' / 'swapped.md')
+before = len(asked)
+said['swapped'] = call(plan.comment, {'text': 'Swapped', 'files': ['/work/ag-x/swapped.md']}, 'plan-mention-1')
+said['swapped_sent'] = [one['body'] for one in asked[before:] if one['path'].endswith('/files')]
+swap['path'] = None
 ended['now'] = True
 said['after_end_on_route'] = call(plan.read_card, {}, 'plan-mention-1')
 ended['now'] = False
@@ -165,6 +177,12 @@ test('the tools read the granted card and board, and comment on the card with fi
  }
 });
 
+test('a file put back as a link out of the work folder while the comment is written sends its own bytes, never the link\'s (#1384)',()=>{
+ const said=run();
+ assert.deepEqual([said.swapped.success,said.swapped.attached],[true,['swapped.md']]);
+ assert.deepEqual(said.swapped_sent,['# Before the swap']);
+});
+
 test('a grant a Run goes on using is kept while it lasts; one no tool used for a day is gone (#1384)',()=>{
  const said=run();
  assert.deepEqual([said.kept_by_use,said.kept_since,said.unused_for_a_day],[true,true,false]);
@@ -178,8 +196,8 @@ test('a file outside the work folder, behind a link anywhere on its way, a folde
  }
  assert.deepEqual([said.empty.success,said.empty.error],[false,'Write the comment\'s text.']);
  assert.ok(!said.asked.some(one=>one.body?.includes('the Engine key')),'nothing of a file outside the work folder left the Engine');
- // Refused files leave no comment behind: only the one comment asked for with its file was written.
- assert.equal(said.asked.filter(one=>one.path==='/api/plan-board/agent/comments').length,1);
+ // Refused files leave no comment behind: none of the comments they were asked with was written.
+ assert.equal(said.asked.filter(one=>one.path==='/api/plan-board/agent/comments'&&JSON.parse(one.body).body==='Done').length,0);
 });
 
 test('the plugin offers every Agent the three tools alone, none that moves, changes, archives or joins a card (#1384)',()=>{
