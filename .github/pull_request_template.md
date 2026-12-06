@@ -11,6 +11,7 @@ ready and What's new (#442). Otherwise say why none is needed. -->
 - [ ] Entry added as `lib/whats-new/<issue>.json`, or this change is nothing a person sees.
 
 ## Roadmap
-<!-- A change that builds a line of ROADMAP.md does not edit it (#1821): say here which line, ⚪/🟡 to ✅ or the words it
-gains, and the issues for its evidence. Hermes's docs-only pass marks it after the merge
-(docs/agents/pull-requests.md). Otherwise say it builds no line. -->
+<!-- Only for a change that builds a line of ROADMAP.md, which it does not edit (#1821). One bullet per line it touches,
+exactly: `- <area heading> | <the line's current text, quoted exactly, or NEW> | <the new text, 🟡 for merged work>`.
+Hermes's docs-only pull request applies it after the merge (docs/agents/pull-requests.md). Delete this heading when the
+change builds no line: a body without it changes no line. -->

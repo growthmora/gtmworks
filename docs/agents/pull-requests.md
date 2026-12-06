@@ -14,11 +14,22 @@ What's new (#442).
 ## A change that builds a line of `ROADMAP.md`
 
 The pull request does not edit `ROADMAP.md` or the README's Roadmap list (#1821): every feature's mark in that one file
-put the other open pull requests in conflict, and each merge of `main` to clear it cost a full CI run. Write in its body,
-under `## Roadmap`, the line it builds and what changes there: ⚪ or 🟡 to ✅, the words the line gains, the issues to add
-to its evidence, and a feature found on the way as a new ⚪ line. The roadmap is marked after the merge, by Hermes's
-docs-only pass, which reads the `## Roadmap` sections of the pull requests merged since its last pass and writes them in
-`ROADMAP.md` and the README's Roadmap list, several at once, in a pull request of its own.
+put the other open pull requests in conflict, and each merge of `main` to clear it cost a full CI run. Its body carries
+a `## Roadmap` heading with one bullet per line it touches, in this exact form:
+
+```markdown
+## Roadmap
+
+- <area heading> | <the line's current text, quoted exactly as in ROADMAP.md, or NEW> | <the new text, with its marker and evidence brackets>
+```
+
+Quote the current text exactly, so the pass finds the line even when other pull requests have moved it. The new text
+marks merged work 🟡, never ✅: ✅ is "merged and released", which Hermes's pass sets once the release that carries the
+merge is out. A feature found on the way is a `NEW` bullet marked ⚪. The pull request's number and its `Closes #n` stay
+in its body; the pass adds `#<pr>` to the line's brackets. A body with no `## Roadmap` heading changes no line.
+
+Hermes's docs-only pull request applies the blocks after the merge, several merged pull requests at once, in
+`ROADMAP.md` and the README's Roadmap list.
 
 ## GitHub refuses to arm auto-merge
 

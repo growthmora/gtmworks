@@ -7,8 +7,11 @@ area below and edit its files; a file that would pass 600 lines holds more than 
 
 ## Adding an area
 
-A new area of the board is new files, and edits none that another area also edits (#1821): every area's files are
-found by their folders (`areas.mjs`, `messages.mjs`), so one pull request's merge leaves the others without a conflict.
+A new area of the board is mostly new files (#1821): its routes, store, words, look and tables are found by their
+folders (`areas.mjs`, `messages.mjs`, `pages.mjs`), so one pull request's merge leaves the others without a conflict.
+Three shared edits remain, each a line of its own: the page module's start in `page/start.js` (its order matters), a
+file a visitor needs in `contract.mjs`'s `visitorPath`, and the area's row in the table below. Helpers the server
+itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `app.mjs` by name.
 
 - **Its API:** `routes/<area>.mjs` exports `<area>Routes`, a list of routes (`routes/requests.mjs`, `Route`); `app.mjs`
   answers every `…Routes` list of `routes/`. A route's path is its own words and ids, and no path is answered by two
