@@ -35,13 +35,14 @@ export function useDetailsPanel():DetailsPanel {
 }
 
 // The chat's floating title (design-reference: .head-pill). With an Agent, or a `details` label, it is the
-// button that shows the details. `corner` sits in the bar's end corner (design-reference: .chat__corner).
+// button that shows the details. `corner` sits in the bar's end corner (design-reference: .chat__end), one slot for what a
+// Conversation's head ends with: a Project's folder and idea, the wake word's ear.
 // `before`: what stands before the title, the project of a Conversation in one (#1497).
 export function HeadPill({panel,agent,details,face,title,titleDir,corner,before}:{panel?:DetailsPanel,agent?:string,details?:string,face:ReactNode,title:string,titleDir?:'auto',corner?:ReactNode,before?:ReactNode}) {
  const {t}=useI18n();
  const inside=<>{face}{before}<span className="head-pill__title" dir={titleDir}>{title}</span></>;
  const label=details??(agent?t('chatDetailsOf',agent):undefined);
- return <div className="chat__top"><h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{corner}</div>;
+ return <div className="chat__top"><h1 className="chat__h">{panel&&label?<button type="button" className="head-pill" id="btn-details" aria-controls="details" aria-expanded={panel.expanded} aria-label={`${title} · ${label}`} onClick={panel.toggle}>{inside}</button>:<span className="head-pill">{inside}</span>}</h1>{corner&&<div className="chat__end">{corner}</div>}</div>;
 }
 
 const tabs=[{key:'activity',label:'chatTabActivity'},{key:'tasks',label:'chatTabTasks'},{key:'files',label:'chatTabFiles'},{key:'memory',label:'chatTabMemory'},{key:'log',label:'chatTabLog'}] as const;

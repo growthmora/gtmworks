@@ -44,7 +44,9 @@ export function idOf(message:SessionMessage) {
 function summaryText(content:unknown) {
  return textOf(content).replace(/\[CONTEXT COMPACTION[^\]]*\]/gi,'').trim();
 }
-const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
+// The Engine's note a turn its restart cut is run again with (display_kind auto_continue, #1486) starts no turn: what the
+// Engine does after it is the cut turn's, drawn under the person's message, which a Try again asks again.
+const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind!=='auto_continue'&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
 const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.finish_reason==='tool_calls'||(Array.isArray(message.tool_calls)&&message.tool_calls.length>0&&message.finish_reason!=='stop'));
@@ -163,7 +165,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const body=replyText(message,profile);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
-   if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
+   // The Engine's note a cut turn is run again with (startsTurn) is not the person's words.
+   if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
