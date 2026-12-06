@@ -281,7 +281,7 @@
   "itemDue": "Due date of the item {0}",
   "itemDueIs": "{0}: due {1}",
   "itemDueTitle": "Change due date",
-  "itemReminderHint": "The item’s member, or the card’s members when it has none, is reminded a day before.",
+  "itemReminderHint": "A reminder is recorded a day before for the item’s member, or for the card’s members when it has none or its member can no longer see the board.",
   "checklistBadge": "Checklist items: {0} of {1} checked",
   "dragItem": "Drag to move; Alt+↑ or Alt+↓ moves it too",
   "watch": "Watch",

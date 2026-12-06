@@ -161,12 +161,14 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(laneRows(`select board_id from plan_board.comments where id='${second}'`)).toEqual([{board_id:other}]);
   expect((await call(member.request,'GET',`cards/${card}/history`)).status).toBe(404);
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments.map((one:{id:string})=>one.id)).toEqual([second]);
-  // Its watcher, the Observer, is not on the private board it is now on: a reminder of its next due date is not theirs.
+  // Its watcher, the Observer, is not on the private board it is now on, nor is its member (#1663): a reminder of its
+  // next due date is neither's. The board's Admin, who reads it, watches it too and is reminded.
   expect(laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
+  expect((await call(admin.request,'PUT',`cards/${card}/watching`,{watching:true})).status).toBe(200);
   const later=new Date(Date.now()+120_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
   await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
-   .toEqual([{people:[people.manager],watchers:[]}]);
+   .toEqual([{people:[],watchers:[people.reviewer]}]);
  } finally { for(const one of [admin,member,observer,viewer]) await one.context.close(); }
 });
 
