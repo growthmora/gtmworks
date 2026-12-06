@@ -262,6 +262,8 @@
   "conversationAgentMissing": "This agent’s profile is gone from the agent engine, so nothing was sent. Restore the engine’s backup, or remove the agent.",
   "conversationUnread": "This Conversation couldn’t be read.",
   "conversationHermesFailed": "The agent engine could not be reached. Your message was not sent; it is still in the box. Ask the install owner to start it.",
+  "queueBusy": "A reply is still being written, so this queued message waits for it.",
+  "queueSaveFiles": "A queued message is words alone. Take the file off to save it.",
   "conversationEngineNotReached": "The agent engine could not be reached. Try again.",
   "conversationEngineBusy": "Not sent: the agent engine is already working on as many replies as it takes. Your message is still in the box.",
   "conversationQueueFull": "Not sent: too many messages are already waiting for this agent. Your message is still in the box.",

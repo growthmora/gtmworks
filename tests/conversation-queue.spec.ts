@@ -81,7 +81,7 @@ test('two messages sent during a Turn show as "2 queued" in the order sent, are 
  // Nothing of it reached the Engine: it waits in this browser, not drawn in the thread as a message.
  expect(liveOf(stored).queue).toHaveLength(0);
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer']);
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(1,{timeout:20000});
  // A reload shows the same queue.
  await page.reload();
  await opened(page);
@@ -108,6 +108,12 @@ test('a queued message edited in the box runs with its new words; a deleted one 
  await expect(box(page)).toHaveValue('REPLY to be edited');
  await expect(page.getByText('Editing queued message')).toBeVisible();
  await expect(panel(page).locator('.qrow').first()).toContainText('Editing');
+ // A reload while editing brings back the person's own unsent words, never the queued message.
+ await page.reload();
+ await expect(box(page)).toHaveValue('words of my own',{timeout:20000});
+ await opened(page);
+ await panel(page).getByRole('button',{name:'Edit queued message 1'}).click();
+ await expect(box(page)).toHaveValue('REPLY to be edited');
  await box(page).fill('REPLY edited words');
  await page.getByRole('button',{name:'Save queued message'}).click();
  await expect(box(page)).toHaveValue('words of my own');
@@ -244,4 +250,29 @@ test('"Steer with this" takes a queued message out of the line and sends it into
  await expect(panel(page)).toHaveCount(0);
  const kept=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages;
  expect(kept.filter(row=>row.role==='user').map(row=>row.display_kind??'message')).toEqual(['message','steer','message']);
+});
+
+test('a queued message on its way to the Engine when the page reloads is sent again under its own key and runs once',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY after the reload');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ // Its hand-off is held on its way, as on a slow network, and the page is reloaded meanwhile.
+ let handed=()=>{}; const reached=new Promise<void>(resolve=>{ handed=resolve; });
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()==='POST'&&route.request().postDataJSON()?.idle===true) { handed(); return; }
+  await route.continue();
+ });
+ release(stored);
+ await reached;
+ // Drawn as sent, with the Agent shown working on it, while the hand-off is on its way.
+ await expect(replies(page).filter({hasText:'first answer'})).toHaveCount(1,{timeout:30000});
+ await expect(page.locator('.msg[data-author=person]').last()).toContainText('REPLY after the reload');
+ await expect(panel(page)).toHaveCount(0);
+ await page.unrouteAll({behavior:'ignoreErrors'});
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(replies(page)).toHaveText([/first answer/,/after the reload/],{timeout:30000});
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY after the reload']);
 });

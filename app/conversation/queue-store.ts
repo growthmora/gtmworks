@@ -13,8 +13,12 @@ import { useCallback, useSyncExternalStore } from 'react';
 //  - `paused`: Stop was pressed while messages waited; none starts on its own until Resume or Send next.
 //  - `next`: the message Send next put first in line, marked "Next" until it is sent.
 //  - `key`: the send key the message goes with once handed to the Engine; an edited message gets a new one.
+//  - `handing`: the message is on its way to the Engine. It stays kept, out of the panel, until the Engine took it, so a
+//    reload meanwhile sends it again under the same key, which the server answers with the Turn it already started.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
-export type Queued={id:string,key:string,text:string,at:string};
+export type Queued={id:string,key:string,text:string,at:string,handing?:true};
+// Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
+export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
 type Entry={person:string,queues:Record<string,Queue>};
 
@@ -68,8 +72,18 @@ function subscribe(listener:()=>void) {
 export const queueActs={
  add:(queue:Queue,text:string,id=crypto.randomUUID()):Queue=>({...queue,entries:[...queue.entries,{id,key:id,text,at:new Date().toISOString()}]}),
  remove:(queue:Queue,id:string):Queue=>({...queue,entries:queue.entries.filter(each=>each.id!==id),...(queue.next===id?{next:undefined}:{})}),
- // A message deleted and brought back by Undo takes its place again, and is Next again if it was.
- restore:(queue:Queue,entry:Queued,at:number,next=false):Queue=>queue.entries.some(each=>each.id===entry.id)?queue:{...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],...(next?{next:entry.id}:{})},
+ // A message deleted and brought back by Undo takes its place again among the messages still waiting: after the one before
+ // it, or else before the one after it, or else first, as those before it have gone. It is Next again if it was, and a
+ // queue that was paused is paused again.
+ restore:(queue:Queue,entry:Queued,place:Place,{next=false,paused=false}:{next?:boolean,paused?:boolean}={}):Queue=>{
+  if(queue.entries.some(each=>each.id===entry.id)) return queue;
+  const after=place.after?queue.entries.findIndex(each=>each.id===place.after):-1;
+  const before=place.before?queue.entries.findIndex(each=>each.id===place.before):-1;
+  const at=after>=0?after+1:before>=0?before:0;
+  return {...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],paused:queue.paused||paused,...(next?{next:entry.id}:{})};
+ },
+ placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
+ handing:(queue:Queue,id:string,on:boolean):Queue=>({...queue,entries:queue.entries.map(each=>each.id!==id?each:on?{...each,handing:true as const}:{id:each.id,key:each.key,text:each.text,at:each.at})}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{...each,text,key:crypto.randomUUID()}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); return entry?{...queue,entries:[entry,...queue.entries.filter(each=>each!==entry)],next:id}:queue; },

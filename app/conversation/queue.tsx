@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
 import { useConversationText } from '@/app/conversation/text';
-import { queueActs, type Queue, type Queued } from '@/app/conversation/queue-store';
+import { queueActs, type Place, type Queue, type Queued } from '@/app/conversation/queue-store';
 
 // The queue panel above the box (#1500; design-reference-conversation: 3-steer-queue-shelf.html, the queue panel and
 // NOTES.md "Queue"). Collapsed it is one line, "N queued" and the next message; expanded, a numbered row for each message
@@ -21,7 +21,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const [open,setOpen]=useState(false);
  const [preview,setPreview]=useState<string|null>(null);
  const [menu,setMenu]=useState<string|null>(null);
- const [undo,setUndo]=useState<{entry:Queued,at:number,next:boolean}|null>(null);
+ const [undo,setUndo]=useState<{entry:Queued,at:number,place:Place,next:boolean,paused:boolean}|null>(null);
  const menuRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{ if(!undo) return; const timer=setTimeout(()=>setUndo(null),undoFor); return ()=>clearTimeout(timer); },[undo]);
  // The menu closes on a press outside it, and its first choice takes the keyboard as it opens.
@@ -32,15 +32,16 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
   document.addEventListener('pointerdown',outside);
   return ()=>document.removeEventListener('pointerdown',outside);
  },[menu]);
- const entries=queue.entries; const count=entries.length;
+ // A message on its way to the Engine is no longer drawn here: the thread draws it as sent.
+ const entries=queue.entries.filter(each=>!each.handing); const count=entries.length;
  if(!count&&!undo) return null;
  const remove=(entry:Queued)=>{
   const at=entries.indexOf(entry);
+  setMenu(null); setUndo({entry,at,place:queueActs.placeOf(queue,entry.id),next:queue.next===entry.id,paused:queue.paused});
   change(now=>queueActs.remove(now,entry.id));
-  setMenu(null); setUndo({entry,at,next:queue.next===entry.id});
  };
  const undoLine=undo&&<li key="undo" className="qundo" role="status"><span className="qundo__t">{c('queueDeleted')}</span>
-  <button type="button" className="link-btn link-btn--strong" onClick={()=>{ change(now=>queueActs.restore(now,undo.entry,undo.at,undo.next)); setUndo(null); }}><ShellIcon name="sendBackLtr"/>{c('queueUndo')}</button></li>;
+  <button type="button" className="link-btn link-btn--strong" onClick={()=>{ change(now=>queueActs.restore(now,undo.entry,undo.place,{next:undo.next,paused:undo.paused})); setUndo(null); }}><ShellIcon name="sendBackLtr"/>{c('queueUndo')}</button></li>;
  if(!count) return <div className="strip"><section className="queue queue--solo" aria-label={c('queuePanel')}><ul className="queue__list">{undoLine}</ul></section></div>;
  const listId='queue-list';
  const keys=(event:KeyboardEvent<HTMLDivElement>)=>{

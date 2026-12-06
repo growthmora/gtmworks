@@ -72,8 +72,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   else if(writer) suggest(steer.text);
  };
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
- // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
- useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
+ // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none. A
+ // turn lost in a restart still holds them (#1407): they run once it is discarded, so they stay waiting meanwhile.
+ useEffect(()=>{ if(!run.following&&!run.working&&!run.lostRun) settle(); },[run.following,run.working,run.lostRun]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
  // already open, follows it as it would one it found open when it opened.
  const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;

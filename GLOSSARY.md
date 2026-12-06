@@ -67,7 +67,7 @@ A message a person sends into a Turn that is still running, to change its direct
 _Avoid_: redirect, interrupt, nudge
 
 **Queued message / رسالة في الطابور**:
-A message a person sends while a Turn on the Engine's socket runs and that waits its own Turn, in the order sent, shown above the box. The pinned Engine's socket has no queue a person can manage (two text messages merge into one Turn, Stop empties it, and nothing lists, edits or removes one), so, as Hermes Desktop does on that socket, the person's own browser keeps it and hands it to the Engine as its own Turn once the one before ends; no table or column of gtmworks holds it (#1500, ADR 0049). It drains only while a page of that Conversation is open, and lives in one browser: another device does not see it. A message with files or links, or a command, is still queued by the Engine itself. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends.
+A message a person sends while a Turn runs, shown above the box, that waits for its own Turn in the order sent. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends. The queue is kept in the person's own browser (ADR 0049): it is sent only while a page of that Conversation is open, and another device does not see it.
 _Avoid_: pending message, waiting turn
 
 **Engine / المحرك**:

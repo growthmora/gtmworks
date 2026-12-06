@@ -33,8 +33,12 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    No table, no column and no server process of gtmworks holds it, so [ADR 0033](0033-an-interface-and-a-gatekeeper-over-hermes.md)
    stays whole.
 2. **One message at a time, only when the session is idle.** A message is handed to the Engine as its own Turn once no
-   Turn works, no retry waits and no message sent before it waits its Turn. Two never reach the Engine together, so the
-   Engine never merges them. One tab hands each message (a Web Lock per Conversation).
+   Turn works, no retry waits and no message sent before it waits its Turn. gtmworks's server, which holds the socket,
+   checks it again and refuses the message while a Turn of that Conversation runs, waits to begin or waits for its
+   reset, whichever tab or device started it (`idle`, `queueBusy`). Two never reach the Engine together, so the Engine
+   never merges them. One tab hands each message (a Web Lock per Conversation), and the message stays kept until the
+   Engine took it: a reload meanwhile sends it again under the same send key, which the server answers with the Turn it
+   already started.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
    running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload, until their Turn
    runs or a Stop lets them go.

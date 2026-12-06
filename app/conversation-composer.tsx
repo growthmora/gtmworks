@@ -375,11 +375,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
- const sending=busy&&!drawn;
+ const sending=busy&&!drawn; const editingQueued=!!editing;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links); },[keeping,keepPerson,keepPlace,text,files,links,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
- useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
+ // While a queued message is in the box (#1500, `editing`) the kept draft stays the person's own unsent words, set aside
+ // until it is saved or left: a reload meanwhile brings those back, never the queued message.
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links); },[keeping,keepPerson,keepPlace,text,files,links,sending,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending,editingQueued]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); setLeftOut(null); };

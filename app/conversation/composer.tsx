@@ -104,10 +104,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
  // A message as the Conversation's next Turn: drawn at once, and the reply followed once the Engine took it.
- const sendNow=async(message:string,sendKey:string,files:File[],links:string[]):Promise<Sent>=>{
+ // `idle`: a message from the queue above the box (#1500), which the server refuses while a Turn runs (`queueBusy`).
+ const sendNow=async(message:string,sendKey:string,files:File[],links:string[],idle=false):Promise<Sent>=>{
   // A message on its way names its files and its links under it, as it will once sent.
   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
-  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
+  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(idle?{idle:true}:{})};
   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
   // take back the line its end gave.
@@ -124,28 +125,35 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // The queued message in the box, and the words the box held before it, which come back once it is saved or left.
  const [editing,setEditing]=useState<{id:string,aside:string}|null>(null);
  const handing=useRef(false);
+ // Each hand-off that settled, so the queue is looked at again after it: the Turn may have ended while it was on its way.
+ const [handed,setHanded]=useState(0);
  // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
- // while it is still the next one and the queue is not paused, unless it is the one Send next sends now (`alone`).
- // Refused, it goes back first in line and the queue pauses, so it is not sent again and again.
+ // while it is still the next one and the queue is not paused, unless it is the one Send next sends now (`alone`). The
+ // server sends it only while no Turn runs, whichever tab or device started that Turn (`idle`). It stays kept, marked
+ // on its way, until the Engine took it (queue-store.ts, `handing`). Refused because a Turn runs, it waits first in
+ // line for that Turn's end; refused otherwise, the queue pauses, so it is not sent again and again.
  const hand=useCallback(async(id:string,alone=false)=>{
   const person=queueing?.person; if(!person||handing.current) return;
-  handing.current=true;
+  // Looked at again only after a hand-off this tab made: another tab's on its way, or a Turn running, changes nothing.
+  handing.current=true; let again=false;
   try {
    await oneHand(conversation.id,async()=>{
     const now=readQueue(person,conversation.id);
     const entry=now.entries.find(each=>each.id===id);
     if(!entry||!alone&&(now.paused||now.entries[0]?.id!==id)) return;
-    change(queue=>queueActs.remove(queue,id));
-    const answered=await sendNow(entry.text,entry.key,[],[]);
-    if(typeof answered==='string') change(queue=>queueActs.pause(queueActs.restore(queue,entry,0)));
+    change(queue=>queueActs.handing(queue,id,true));
+    const answered=await sendNow(entry.text,entry.key,[],[],true);
+    if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
+    else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
+    else change(queue=>queueActs.pause(queueActs.handing(queue,id,false)));
    });
-  } finally { handing.current=false; }
+  } finally { handing.current=false; if(again) setHanded(count=>count+1); }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps -- sendNow reads this render's sending
  const head=queue.entries[0];
  useEffect(()=>{
   if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;
   void hand(head.id);
- },[queueing?.busy,queue.paused,head?.id,editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[queueing?.busy,queue.paused,head?.id,editing?.id,handed]); // eslint-disable-line react-hooks/exhaustive-deps
  const edit=(entry:Queued)=>{
   const aside=editing?editing.aside:own.current?.read()??'';
   setEditing({id:entry.id,aside});
@@ -153,20 +161,18 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  };
  const boxEditing:BoxEditing|undefined=editing?{line:c('queueEditingLine'),cancel:c('queueEditCancel'),save:c('queueSave'),leave:()=>{ own.current?.fill(editing.aside); setEditing(null); }}:undefined;
  // Stop pauses the queue (design-reference-conversation PROPOSALS 14): paused before the stop is asked, so the Turn's end
- // never hands the next message on; a stop refused leaves the queue as it was.
+ // never hands the next message on. A stop that seemed to fail may still have stopped the Turn (its answer lost), so the
+ // queue stays paused either way, with Resume beside it.
  const stopping=(stop:()=>Promise<string|null>)=>async()=>{
-  const was=queue.paused;
   if(queueing) change(queueActs.pause);
-  const failure=await stop();
-  if(failure&&queueing&&!was) change(queueActs.resume);
-  return failure;
+  return await stop();
  };
  // Steer with this (#1499; design q8): the message leaves the line and goes into the running Turn; refused, it is put back
  // where it was.
  const steerWith=(into:(text:string)=>Promise<string|null>)=>async(entry:Queued)=>{
-  const at=queue.entries.findIndex(each=>each.id===entry.id);
+  const place=queueActs.placeOf(queue,entry.id);
   change(queue=>queueActs.remove(queue,entry.id));
-  if(await into(entry.text).catch(()=>'conversationFailed')) change(queue=>queueActs.restore(queue,entry,Math.max(at,0)));
+  if(await into(entry.text).catch(()=>'conversationFailed')) change(queue=>queueActs.restore(queue,entry,place));
  };
  const stopFor=steer?.stop?{label:c('conversationStop',conversation.agent_name),run:stopping(steer.stop)}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:stopping(async()=>{
   const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
@@ -182,6 +188,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words.
    if(editing) {
+    // A queued message is words alone: a file added while editing is not dropped quietly, Save is refused with the line.
+    if(files.length) return 'queueSaveFiles';
     const {id,aside}=editing; setEditing(null);
     change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
     return {fill:aside};

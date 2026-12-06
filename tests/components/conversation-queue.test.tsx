@@ -59,6 +59,36 @@ test('Delete takes a row away at once with Undo in its place, which puts it back
  expect(words()).toEqual(['one', 'two', 'three']);
 });
 
+test('Undo puts a message back among those still waiting, and a paused queue stays paused', async () => {
+ queued('one', 'two', 'three');
+ const { screen } = await panel();
+ await screen.getByRole('button', { name: /3 queued/ }).click();
+ await screen.getByRole('button', { name: 'Delete queued message 2' }).click();
+ // The first one goes to the Engine meanwhile: "two" comes back before "three", not after it.
+ changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[0].id));
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(words()).toEqual(['two', 'three']);
+ // The last message of a paused queue, deleted and brought back, waits for Resume as before.
+ changeQueue('p1', 'c1', queue => queueActs.remove(queue, queue.entries[1].id));
+ changeQueue('p1', 'c1', queueActs.pause);
+ await expect.poll(() => text(screen.container.querySelector('.queue__head .tag'))).toBe('Paused');
+ await screen.getByRole('button', { name: 'Delete queued message 1' }).click();
+ expect(readQueue('p1', 'c1')).toEqual({ entries: [], paused: false });
+ await screen.getByRole('button', { name: 'Undo' }).click();
+ expect(readQueue('p1', 'c1').paused).toBe(true);
+ expect(words()).toEqual(['two']);
+});
+
+test('a message on its way to the Engine stays kept but is no longer drawn in the panel', async () => {
+ queued('one', 'two');
+ changeQueue('p1', 'c1', queue => queueActs.handing(queue, queue.entries[0].id, true));
+ const { screen } = await panel();
+ await expect.poll(() => text(screen.container.querySelector('.queue__count'))).toBe('1 queued');
+ await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');
+ expect(words()).toEqual(['one', 'two']);
+ expect(readQueue('p1', 'c1').entries[0].handing).toBe(true);
+});
+
 test('Send next while a Turn runs puts a message first, marked Next', async () => {
  queued('one', 'two', 'three');
  const { screen } = await panel();
