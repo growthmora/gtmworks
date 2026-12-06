@@ -35,7 +35,7 @@ export function notesMail({slug,language,notes},origin) {
 
 /**
  * Sends one email through the install's service: what routes/email.mjs sends a person (their board's address).
- * @param {Settings} settings @returns {import('./routes/email.mjs').Mail}
+ * @param {Settings} settings @returns {import('./store/frame.mjs').Mail}
  */
 export const mailer=settings=>(to,{subject,text,language})=>sendMail(settings,{to,message:composeMail({from:settings.from,to,subject,text,language})});
 

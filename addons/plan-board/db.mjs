@@ -1,33 +1,5 @@
+import { areaStores } from './areas.mjs';
 import { storeFrame } from './store/frame.mjs';
-import { migrationsStore } from './store/migrations.mjs';
-import { boardsStore } from './store/boards.mjs';
-import { boardMenuStore } from './store/board-menu.mjs';
-import { activityStore } from './store/activity.mjs';
-import { labelsStore } from './store/labels.mjs';
-import { attachmentsStore } from './store/attachments.mjs';
-import { backgroundsStore } from './store/backgrounds.mjs';
-import { stickersStore } from './store/stickers.mjs';
-import { commentsStore } from './store/comments.mjs';
-import { cardsStore } from './store/cards.mjs';
-import { descriptionFilesStore } from './store/description-files.mjs';
-import { listsStore } from './store/lists.mjs';
-import { remindersStore } from './store/reminders.mjs';
-import { membersStore } from './store/members.mjs';
-import { invitesStore } from './store/invites.mjs';
-import { guestsStore } from './store/guests.mjs';
-import { cardActionsStore } from './store/card-actions.mjs';
-import { bulkStore } from './store/bulk.mjs';
-import { checklistsStore } from './store/checklists.mjs';
-import { eraseStore } from './store/erase.mjs';
-import { drawerStore } from './store/drawer.mjs';
-import { plannerStore } from './store/planner.mjs';
-import { splitStore } from './store/split.mjs';
-import { templatesStore } from './store/templates.mjs';
-import { collectionsStore } from './store/collections.mjs';
-import { calendarStore } from './store/calendar.mjs';
-import { notificationsStore } from './store/notifications.mjs';
-import { emailStore } from './store/email.mjs';
-
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
 // Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to, and whether the Plan board
@@ -59,54 +31,22 @@ import { emailStore } from './store/email.mjs';
 // item, a change of a card they follow, a due date coming. Each notification is made from the activity entry in the same
 // transaction, and reaches the person's open pages and the browsers they allowed once it has committed.
 //
-// A person is sent their notifications by email too, as often as they chose and of the events they chose, once the
-// install owner set a sending service (#1396); and a person emails a Plan card into a board, or a comment into a card,
-// once the install receives email.
-//
 // This file is the store's one entry (#1701): it puts the store together from its areas under store/, one file per
-// area, and says nothing else. addons/plan-board/README.md says which area lives where; a change of one area edits its
-// file alone.
+// area, each found by its `<area>Store` (areas.mjs, #1821), and says nothing else. addons/plan-board/README.md says which
+// area lives where; a change of one area edits its file alone, and a new area adds its file with no line here.
 export { mayAdd, mayComment } from './store/access.mjs';
 /** @typedef {import('./store/frame.mjs').Asker} Asker */
 /** @typedef {import('./store/boards.mjs').Board} Board */
 /** @typedef {import('./store/access.mjs').Access} Access */
 
+const stores=await areaStores();
+
 /**
  * @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
- * @param {{mailing?:boolean}} [options] whether the install sends email (#1396)
+ * @param {{mail?:import('./store/frame.mjs').Mail|null}} [options] `mail` sends one email, while the install sends email (#1396)
  */
-export function boardStore(url,options={}) {
+export function boardStore(url,options) {
  const frame=storeFrame(url,options);
  const {pool}=frame;
- return {
-  ...migrationsStore(frame),
-  ...boardsStore(frame),
-  ...boardMenuStore(frame),
-  ...activityStore(frame),
-  ...labelsStore(frame),
-  ...attachmentsStore(frame),
-  ...backgroundsStore(frame),
-  ...stickersStore(frame),
-  ...commentsStore(frame),
-  ...cardsStore(frame),
-  ...descriptionFilesStore(frame),
-  ...listsStore(frame),
-  ...remindersStore(frame),
-  ...membersStore(frame),
-  ...invitesStore(frame),
-  ...guestsStore(frame),
-  ...cardActionsStore(frame),
-  ...bulkStore(frame),
-  ...checklistsStore(frame),
-  ...drawerStore(frame),
-  ...plannerStore(frame),
-  ...splitStore(frame),
-  ...eraseStore(frame),
-  ...templatesStore(frame),
-  ...collectionsStore(frame),
-  ...calendarStore(frame),
-  ...notificationsStore(frame),
-  ...emailStore(frame),
-  end:()=>pool.end(),
- };
+ return Object.assign({},...stores.map(area=>area.value(frame)),{end:()=>pool.end()});
 }

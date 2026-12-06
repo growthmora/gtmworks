@@ -16,11 +16,11 @@ const databaseUrl=process.env.PLAN_BOARD_DATABASE_URL??'';
 if(!/^postgres(ql)?:\/\//.test(databaseUrl)) { console.error('PLAN_BOARD_DATABASE_URL must be the Add-on role\'s connection to gtmworks\'s database.'); process.exit(1); }
 // The install's sending service (#1396, smtp.mjs): the Plan board sends email only once its owner set it.
 const mail=mailSettings();
-const store=boardStore(databaseUrl,{mailing:mail!==null});
+const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null});
 const port=Number.parseInt(process.env.PORT??'',10)||8080;
 const host=process.env.HOST||'0.0.0.0';
 // The domain the install receives email at is the gate's to say, on each request (contract.mjs gateHeaders.receiving).
-const server=planBoardServer({key,store,mail:mail?mailer(mail):undefined});
+const server=planBoardServer({key,store});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
 // Each notification on to the browsers its person allowed to show it (#1377), signed with the install's own push key.

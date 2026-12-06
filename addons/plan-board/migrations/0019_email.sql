@@ -46,3 +46,6 @@ do $$ declare t text; begin
    with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)$p$,t);
  end loop;
 end $$;
+
+comment on table plan_board.email_settings is 'How often a person is sent their Plan board notifications by email, never, periodically or instantly, and of which events (#1396): how a person asked to be told, about people (ADR 0045).';
+comment on table plan_board.board_emails is 'A person''s own address for emailing Plan cards into a board, and the list and place they land in (#1396): what a person sends in and where, about people (ADR 0045).';

@@ -9,7 +9,6 @@ import { bodyOf } from './requests.mjs';
 // is offered only while the install receives email (the gate's receiving domain), and email notifications only while it
 // sends it (the store's `sending`).
 /** @typedef {import('./requests.mjs').Route} Route */
-/** @typedef {(to:string,mail:{subject:string,text:string,language:'en'|'ar'})=>Promise<void>} Mail */
 
 const boardPath=uuid.source.slice(1,-1);
 /** The domain the install receives email at, as the gate passed it; refused while it receives none. @param {import('node:http').IncomingMessage} request */
@@ -21,11 +20,8 @@ function receivingOf(request) {
 /** A board address as the page shows it. @param {{token:string,list:string|null,position:string}} row @param {string} domain */
 const addressOf=({token,...rest},domain)=>({address:`${token}@${domain}`,...rest});
 
-/**
- * The routes, sending with `mail` the board's address to its person (undefined while the install sends no email).
- * @param {Mail|undefined} mail @returns {Route[]}
- */
-export const emailRoutes=mail=>[
+/** @type {Route[]} */
+export const emailRoutes=[
  ['GET',/^\/api\/email$/,async(store,by)=>[200,await store.emailSettings(by)],true],
  ['PUT',/^\/api\/email$/,async(store,by,_,request)=>[200,await store.setEmailSettings(by,await bodyOf(request))],true],
  ['GET',new RegExp(`^/api/boards/(${boardPath})/email$`,'i'),async(store,by,[board],request)=>{
@@ -42,11 +38,10 @@ export const emailRoutes=mail=>[
  // The address sent to the person's own email, in their language, while the install sends email.
  ['POST',new RegExp(`^/api/boards/(${boardPath})/email/send$`,'i'),async(store,by,[board],request)=>{
   const domain=receivingOf(request);
-  if(!mail) throw new Refused(404,'noEmail');
   const {address}=addressOf(await store.boardEmail(by,board),domain);
   const own=await store.ownEmail(by,board);
   const t=wordsOf(own.language);
-  await mail(own.email,{subject:t('boardEmailSubject'),text:t('boardEmailText',own.board,address),language:own.language});
+  await store.mailPerson(own.email,{subject:t('boardEmailSubject'),text:t('boardEmailText',own.board,address),language:own.language});
   return [200,{sent:true}];
  }],
 ];

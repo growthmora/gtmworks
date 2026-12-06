@@ -59,7 +59,16 @@ async function settingsOf(db,by) {
 }
 
 /** @param {StoreFrame} frame */
-export const emailStore=({inCompany,pool,mailing})=>({
+export const emailStore=({inCompany,pool,mailing,mail})=>({
+
+  /**
+   * Sends one email to a person, while the install sends email. @param {string} to
+   * @param {{subject:string,text:string,language:'en'|'ar'}} message
+   */
+  mailPerson:async(to,message)=>{
+   if(!mail) throw new Refused(404,'noEmail');
+   await mail(to,message);
+  },
 
   /**
    * How often the person is sent their notifications by email and of which events, and whether the install sends email

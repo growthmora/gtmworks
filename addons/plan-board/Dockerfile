@@ -5,7 +5,7 @@ WORKDIR /addon
 ENV NODE_ENV=production PORT=8080
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY --chown=node:node contract.mjs frames.mjs refused.mjs labels.mjs dates.mjs stickers.mjs files.mjs comments.mjs export.mjs db.mjs pages.mjs live.mjs push.mjs push-out.mjs smtp.mjs mail-in.mjs mail-out.mjs app.mjs server.mjs ./
+COPY --chown=node:node *.mjs ./
 COPY --chown=node:node store ./store
 COPY --chown=node:node routes ./routes
 COPY --chown=node:node migrations ./migrations

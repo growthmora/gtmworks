@@ -47,11 +47,17 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  */
 
 /**
+ * Sends one email to a person (#1396, ../mail-out.mjs mailer).
+ * @typedef {(to:string,mail:{subject:string,text:string,language:'en'|'ar'})=>Promise<void>} Mail
+ */
+
+/**
  * The store's frame: its pool of connections, who watches each board, who is told of each person's notifications, and
  * its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
- * @param {{mailing?:boolean}} [options] whether the install sends email (#1396, ../smtp.mjs mailSettings)
+ * @param {{mail?:Mail|null}} [options] `mail` sends one email, while the install sends email (#1396, ../smtp.mjs mailSettings)
  */
-export function storeFrame(url,{mailing=false}={}) {
+export function storeFrame(url,{mail=null}={}) {
+ const mailing=Boolean(mail);
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
  pool.on('error',()=>{});
@@ -151,5 +157,5 @@ export function storeFrame(url,{mailing=false}={}) {
    }
   }
  };
- return {pool,watchers,noticers,inCompany,mailing};
+ return {pool,watchers,noticers,inCompany,mailing,mail};
 }

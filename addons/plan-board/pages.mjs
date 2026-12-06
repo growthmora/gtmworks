@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
+import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
 
@@ -12,15 +13,21 @@ import { noteFilters } from './store/notifications.mjs';
 export const here=dirname(fileURLToPath(import.meta.url));
 /** The Add-on's version, from its package. */
 export const version=JSON.parse(readFileSync(join(here,'package.json'),'utf8')).version;
+/** The Add-on's words in each language: every area's catalogue of messages/, read once (messages.mjs, #1821). */
+export const catalogues=cataloguesOf(join(here,'messages'));
 
-/** @type {Record<'en'|'ar',Record<string,string>>} */
-const catalogues={en:JSON.parse(readFileSync(join(here,'messages/en.json'),'utf8')),ar:JSON.parse(readFileSync(join(here,'messages/ar.json'),'utf8'))};
 /** @param {'en'|'ar'} language */
 export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} */ ...values)=>{
  const said=catalogues[language][name];
  if(said===undefined) throw new Error(`Missing message: ${name}`);
  return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 };
+/**
+ * The page's stylesheets, every one of public/ (#1821): gtmworks's values and the Add-on's own look first, then each
+ * area's own in name order, so a new area's look is a file of its own and no line here. The split screen's own (#1394) is
+ * linked only on a page drawn in it, and the bell's (#1377) only on a person's page, beside its script.
+ */
+const stylesheets=['tokens.css','app.css',...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','app.css','bell.css'].includes(name)).sort()];
 const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -64,7 +71,7 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="fronts.css"><link rel="stylesheet" href="backgrounds.css">${split?'<link rel="stylesheet" href="split.css">':''}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
+  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
   +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script>'}</head>`
