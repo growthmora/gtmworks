@@ -1,0 +1,6 @@
+{
+ "issue": 1498,
+ "date": "2026-12-05",
+ "en": { "title": "Continue a Claude Code or Codex session here", "body": "In a new chat with an agent, choose Continue from Claude Code or Codex and pick the session file: it becomes your own conversation with that agent, its messages come with it, and you carry on from there. This shows where your company’s conversations run on the agent engine’s own chat." },
+ "ar": { "title": "كمّل جلسة Claude Code أو Codex هنا", "body": "في شات جديد مع وكيل، اختار «كمّل من Claude Code أو Codex» واختار ملف الجلسة: هتبقى محادثتك انت مع الوكيل ده، ورسايلها بتيجي معاها، وتكمّل من عندها. ده بيظهر لما تكون محادثات شركتك شغالة على الشات بتاع محرك الوكلاء نفسه." }
+}

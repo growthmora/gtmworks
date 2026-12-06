@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
 
@@ -442,5 +443,59 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
   await turn(socket,made.session_id,`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"silent"}}\nREPLY ok`);
   assert.match(JSON.parse((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content).error,/^BLOCKED: Action timed out without user response\..* Silence is not consent\.$/);
  } finally { fake.settings.chat.approvalTimeout=limit; }
+ await socket.close();
+});
+
+test('a session from another app is put on the Engine\'s disk through its files route and imported by its handle (#1498)', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const listedFirst=await socket.must('session.foreign.list',{});
+ assert.equal(recorded('14.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
+ const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
+ const put=async(path,text)=>(await fetch(`${fake.managementAddress}/api/files/upload`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
+  body:JSON.stringify({path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false})})).json();
+ const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ // The probe's own two logs (probe.mjs section 14).
+ const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
+  {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
+  {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
+ const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+  {type:'response_item',payload:{type:'function_call',name:'shell'}},
+  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+ const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
+ const handle=handleOf('claude',placed.path);
+ const row=(await socket.must('session.foreign.list',{})).sessions.find(one=>one.id===handle);
+ line('14.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
+ const preview=await socket.must('session.foreign.preview',{id:handle,profile:PROFILE});
+ line('14.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ const imported=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
+ assert.deepEqual((await storedMessages(imported.session_id)).map(message=>`${message.role} "${short(message.content)}"`),
+  recorded('14.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
+ const resumed=await socket.must('session.resume',{session_id:imported.session_id,profile:PROFILE});
+ const goOn=await turn(socket,resumed.session_id,`${mark()}\nREPLY continued here`);
+ line('14.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
+ const run=await runOn(imported.session_id,'REPLY by a Run');
+ line('14.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
+ const again=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
+ const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
+ const second=await socket.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
+ line('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
+ const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
+ line('14.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
+ const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
+ assert.equal(codex.already_imported,false);
+ const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
+  return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
+ line('14.14','files that are not a session',[
+  await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
+  await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
+  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+ const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
+ line('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  await socket.close();
 });
