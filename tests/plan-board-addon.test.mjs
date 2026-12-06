@@ -9,7 +9,7 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { imageType } from '../addons/plan-board/files.mjs';
-import { activityKinds, boardSettings, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -452,6 +452,44 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  // A visitor's standing never carries a person, and a person's never lacks one.
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-role':'visitor'}))).status,404);
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
+});
+
+test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
+ const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
+ // As Postgres writes a timestamptz through the gate's client, to the microsecond.
+ for(const since of ['2026-12-05T21:58:08.123456+00:00','2026-12-05 21:58:08+02','2026-12-05T21:58:08Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key)?.onSince,since);
+ }
+ assert.equal(cameThroughGate(headers(),key)?.onSince,null);
+ for(const since of ['yesterday','2026-12-05','2026-12-05T21:58:08','2026-12-05T21:58:08.1234567Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key),null,since);
+ }
+});
+
+test('the turn-on the gate names reaches the store with the person, unchanged, and none when it names none (#1628)',async()=>{
+ const boards=store.boards;
+ /** @type {unknown[]} */ const asked=[];
+ store.boards=async by=>{ asked.push(by.onSince); return []; };
+ try {
+  const since='2026-12-05T21:58:08.123456+00:00';
+  assert.equal((await ask('/api/boards',gate({'x-gtmworks-on-since':since}))).status,200);
+  assert.equal((await ask('/api/boards',gate())).status,200);
+  assert.deepEqual(asked,[since,null]);
+ } finally { store.boards=boards; }
+});
+
+test('a page or a read the store refuses as missing, the Plan board turned off for the Company meanwhile, is the missing page, not a failure (#1628)',async()=>{
+ const boards=store.boards;
+ store.boards=async()=>{ throw new Refused(404,'notFound'); };
+ try {
+  for(const path of ['/','/api/boards']) {
+   const answer=await ask(path,gate());
+   assert.equal(answer.status,404,path);
+  }
+  // A board with no name shows the boards again: read before its answer starts, so a refusal is still the missing page.
+  const unnamed=await fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',headers:{...gate({'x-gtmworks-role':'contributor'}),'content-type':'application/x-www-form-urlencoded'},body:'name=%20%20'});
+  assert.equal(unnamed.status,404);
+ } finally { store.boards=boards; }
 });
 
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
