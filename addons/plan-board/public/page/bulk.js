@@ -12,7 +12,7 @@ import { held } from './state.js';
 /** The most cards selected together, as recorded. */
 const largest = 20;
 /** The cards selected, in the order they were, and the bar's open panel ('move', 'copy' or 'labels'). */
-Object.assign(held, { selected: [], bulkPanel: null });
+Object.assign(held, { selected: [], bulkPanel: null, bulkBusy: false });
 export const isSelected = id => held.selected.includes(id);
 const bar = el('div', { class: 'bulk-bar', role: 'region', hidden: true });
 
@@ -35,10 +35,14 @@ const chosen = () => held.selected.map(cardOf).filter(Boolean);
 /** One act on every card selected, then the board read again with them as they are now. */
 async function act(body, done) {
   const cards = chosen().map(found => found.card.id).filter(id => !id.startsWith('pending-'));
-  if (!cards.length) return;
+  // One act at a time: a second press while the first is on its way would act on the same cards again (a repeating
+  // card marked complete twice moves on twice); the bar's acts are off until the answer, and a failed one may be tried again.
+  if (!cards.length || held.bulkBusy) return;
   held.bulkPanel = null;
+  held.bulkBusy = true;
   drawBar();
-  const made = await write('POST', `boards/${boardId}/cards/bulk`, { cards, ...body });
+  let made;
+  try { made = await write('POST', `boards/${boardId}/cards/bulk`, { cards, ...body }); } finally { held.bulkBusy = false; drawBar(); }
   if (!made) return;
   held.selected = [];
   refresh();
@@ -69,6 +73,7 @@ export function drawBar() {
       el('button', { type: 'button', class: 'bulk-clear', 'data-focus': 'bulk-clear', text: t('clearSelection'), onclick: () => { clear(); say(t('selectionCleared')); } })),
     held.bulkPanel && drawPanel()].filter(Boolean));
   bar.hidden = false;
+  for (const button of bar.querySelectorAll('.bulk-acts button')) button.disabled = held.bulkBusy;
   if (keepFocus) bar.querySelector(`[data-focus="${keepFocus}"]`)?.focus();
 }
 

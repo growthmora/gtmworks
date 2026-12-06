@@ -4,6 +4,7 @@ import { lockedBoard } from './access.mjs';
 import { copyOne } from './card-actions.mjs';
 import { changeOne } from './cards.mjs';
 import { labelOff, labelOn } from './labels.mjs';
+import { step } from './positions.mjs';
 import { iso } from './rows.mjs';
 
 // Plan cards selected together (#1378, spec #1365 story 35): up to 20 cards of one board moved, copied, labelled, marked
@@ -26,6 +27,17 @@ const lockedAway=async(/** @type {Connection} */ db,/** @type {Asker} */ by,/** 
  try { await lockedBoard(db,by,to); }
  catch(error) { throw error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
 };
+
+/**
+ * The position right after a card in its list: halfway to the open card after it, leaving out the cards still to be
+ * placed, or a step on when it is the last.
+ * @param {Connection} db @param {string} cardId @param {string[]} pending
+ */
+async function rightAfter(db,cardId,pending) {
+ const [{position,next}]=await db.query(`select p.position,(select min(n.position) from plan_board.cards n where n.list_id=p.list_id
+  and n.archived_at is null and n.position>p.position and n.id<>all($2::uuid[])) as next from plan_board.cards p where p.id=$1`,[cardId,pending]);
+ return next===null?position+step:(position+next)/2;
+}
 
 /** @param {StoreFrame} frame */
 export const bulkStore=({inCompany})=>({
@@ -70,10 +82,19 @@ export const bulkStore=({inCompany})=>({
     const to=body.board===undefined||body.board===null?board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
     if(!to) throw new Refused(400,'boardInvalid');
     if(to!==board&&!(across&&across<board)) await lockedAway(db,by,to);
+    // Once a placement has spread the list out, the positions sent for the cards after it no longer stand where they
+    // were meant to: each of those goes right after the card placed before it, so they keep the order selected.
+    /** @type {string|null} */
+    let last=null;
+    let spread=false;
     for(const [index,card] of ordered.entries()) {
-     if(act==='move') keep(await changeOne(db,by,card.id,{board:to,list:body.list,position:positions[index]}));
-     else if(card.mirror_of) skipped.push(card.id);
-     else keep(await copyOne(db,by,card.id,{name:card.name,board:to,list:body.list,position:positions[index],keep:everything}));
+     if(act==='copy'&&card.mirror_of) { skipped.push(card.id); continue; }
+     const position=spread&&last?await rightAfter(db,last,ids.slice(index)):positions[index];
+     const answer=act==='move'?await changeOne(db,by,card.id,{board:to,list:body.list,position})
+      :await copyOne(db,by,card.id,{name:card.name,board:to,list:body.list,position,keep:everything});
+     if(/** @type {any} */(answer)?.spreadOut) spread=true;
+     last=/** @type {any} */(answer)?.id??card.id;
+     keep(answer);
     }
    } else if(act==='label') {
     if(typeof body.on!=='boolean') throw new Refused(400,'onInvalid');

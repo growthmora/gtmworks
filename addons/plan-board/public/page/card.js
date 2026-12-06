@@ -57,7 +57,8 @@ export function openCard(id, { push = true, replace = false } = {}) {
   if (!foundOf(id) || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
   const another = held.opened !== id;
-  held.opened = id; held.popover = null; held.editing = null; held.search = ''; held.viewing = null;
+  // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
+  held.opened = id; held.popover = null; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
   forgetChecklists();
   if (push) address(`c/${id}`, replace);

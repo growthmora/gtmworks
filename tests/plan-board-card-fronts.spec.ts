@@ -153,6 +153,22 @@ test('through the gate, up to 20 cards of a board are moved, copied, labelled, m
   const copies=(await bulk(request,board,{cards:[ids.C,ids.D,mirror],act:'copy',list:doing,positions:[2**48,2**48+16384,2**48+32768]})).body;
   expect(copies.skipped).toEqual([mirror]);
   expect(copies.cards.map((card:Card)=>[card.name,card.labels,card.due])).toEqual([['C',[],'2027-05-02T09:00:00.000Z'],['D',[green.id],null]]);
+  // Into a gap too narrow for them all, the list is spread out on the way and the cards still land in the order selected.
+  const tight=(await call(request,'POST',`boards/${board}/lists`,{name:'Tight'})).body.id as string;
+  const edge:Record<string,string>={};
+  for(const [name,position] of [['L',2**47],['R',2**47+1]] as const) {
+   edge[name]=(await call(request,'POST',`lists/${tight}/cards`,{name})).body.id;
+   await call(request,'PATCH',`cards/${edge[name]}`,{list:tight,position});
+  }
+  const [x,y,z]=await Promise.all(['X','Y','Z'].map(async name=>(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id as string));
+  const narrow=[2**47+0.25,2**47+0.5,2**47+0.75];
+  expect((await bulk(request,board,{cards:[x,y,z],act:'move',list:tight,positions:narrow})).status).toBe(200);
+  expect(names(await contents(request,board),tight)).toEqual(['L','X','Y','Z','R']);
+  await call(request,'PATCH',`cards/${edge.R}`,{list:tight,position:(await contents(request,board)).lists.find(one=>one.id===tight)!.cards[0].position+1});
+  const nearL=(await contents(request,board)).lists.find(one=>one.id===tight)!.cards[0].position;
+  expect((await bulk(request,board,{cards:[x,y],act:'copy',list:tight,positions:[nearL+0.25,nearL+0.5]})).status).toBe(200);
+  expect(names(await contents(request,board),tight)).toEqual(['L','X','Y','R','X','Y','Z']);
+
   // Archived together; sent back and deleted together from Archived items (#1381).
   await bulk(request,board,{cards:[ids.C,ids.D],act:'archive'});
   read=await contents(request,board);
@@ -305,6 +321,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.getByRole('dialog',{name:'Late'})).toBeVisible();
    await expect(page).toHaveURL(new RegExp(`/c/${cards.Late}$`));
    await page.keyboard.press('Escape');
+   // Back to a card opened before, with another's quick editor open and a name typed: that card opens whole, as it is.
+   await frontOf(inner,cards.Plain).hover();
+   await frontOf(inner,cards.Plain).getByRole('button',{name:fill(t.quickEdit,'Plain')}).click();
+   await inner.getByRole('dialog',{name:fill(t.quickEditor,'Plain')}).getByRole('textbox',{name:t.cardTitle}).fill('Not Late');
+   await page.goBack();
+   const late=inner.getByRole('dialog',{name:'Late'});
+   await expect(late).toBeVisible();
+   await expect(late.locator('.quick-name')).toHaveCount(0);
+   await page.keyboard.press('Escape');
+   await expect(frontOf(inner,cards.Late).locator('.card-title-text')).toHaveText('Late');
 
    // Selected with Shift and a press, then labelled, marked complete, moved and archived together.
    const selectedOnes=[cards.Late,cards.Plain,cards.Launch];
