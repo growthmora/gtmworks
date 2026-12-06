@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReferences, oneSendAtATime, prepareReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
+import { checkReferences, letImagesGo, oneSendAtATime, prepareReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
 import { leadingReferences, referenceText, referenceWords, referencesIn, sameSentWords } from '../lib/reference-text.mjs';
 import { conversationTitle } from '../lib/conversation-title.mjs';
 
@@ -81,6 +81,13 @@ test('a file and a folder are staged on the Engine and named by the reference it
  const all=await prepareReferences({files:files(large),attach,detach},[1,2,3,4,5,6].map(n=>`@file:${n}.md`).join(' '));
  assert.deepEqual(all,{state:'tooLarge',raw:'@file:6.md'});
  assert.deepEqual(staged,[]);
+ // A folder's listing counts toward it too.
+ const listed={'':[...large[''],{name:'plans',isFolder:true,size:null,time:null}],plans:Array.from({length:30000},(_,n)=>({name:`file-${n}-${'y'.repeat(40)}.md`,isFolder:false,size:1,time:null,body:'y'}))};
+ assert.deepEqual(await prepareReferences({files:files(listed),attach,detach},'@file:1.md @file:2.md @file:3.md @file:4.md @file:5.md @folder:plans'),{state:'tooLarge',raw:'@folder:plans'});
+ // A detach the Engine refuses does not stop the others being let go.
+ const tried=[];
+ await letImagesGo(async path=>{ tried.push(path); if(path==='a') throw new Error('gone'); },['a','b']);
+ assert.deepEqual(tried,['a','b']);
 });
 
 test('"@" lists one folder of the Agent\'s own work folder, newest first, images told apart; tools as the Engine lists them',async()=>{
