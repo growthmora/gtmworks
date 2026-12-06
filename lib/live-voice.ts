@@ -69,7 +69,9 @@ export async function openLiveVoice(db:Database,where:{company:string,person:str
  if(company===null) return {state:'notNow'};
  if(!company) return {state:'off'};
  const opened=await agent.engine.speech.openLive({sdp:offer.sdp,history:await historyOf(db,where.company,agent.row)});
- if(opened.state==='opened') return {state:'opened',sdp:opened.sdp};
+ // The Company is read again once the Engine answers: a switch Off that landed while it opened keeps the session's answer
+ // from the page, so the call never connects and no audio reaches OpenAI.
+ if(opened.state==='opened') return await companyLive(db,where.company)===true?{state:'opened',sdp:opened.sdp}:{state:'off'};
  if(opened.state==='unavailable') return {state:'off'};
  return {state:opened.state==='unreachable'?'notNow':'failed'};
 }

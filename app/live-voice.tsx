@@ -175,8 +175,11 @@ function chainedCall(hooks:Hooks):Call {
   mine.request=request; said+=1;
  }
  const tick=()=>{
-  if(!analyser||muted||over) return;
-  const level=levelOf(analyser,buffer); const now=performance.now();
+  if(over||!analyser) return;
+  const now=performance.now();
+  // Muted mid-turn, the turn's recording still ends at the limit.
+  if(muted) { if(heard&&phase==='muted'&&now-turnAt>=TURN_LIMIT_MS) void turn(); return; }
+  const level=levelOf(analyser,buffer);
   const newest=recordings.at(-1);
   if(phase==='listening') {
    const heardNow=detector.hear(level,now);
@@ -200,7 +203,10 @@ function chainedCall(hooks:Hooks):Call {
    try {
     context=new AudioContext(); analyser=context.createAnalyser(); analyser.fftSize=512;
     context.createMediaStreamSource(stream).connect(analyser); buffer=new Uint8Array(new ArrayBuffer(analyser.fftSize));
-   } catch { analyser=null; }
+   } catch {
+    // With no level to hear, no turn could start or end: the conversation cannot run, and records nothing.
+    if(!over) ended('failed'); return;
+   }
    meter=setInterval(tick,50);
    say(c('liveSaidListening',agent));
    listen();

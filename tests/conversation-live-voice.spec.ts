@@ -203,6 +203,13 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
  expect(opened.status()).toBe(200);
  expect(Object.keys(await opened.json())).toEqual(['sdp']);
  expect(fake.settings.liveSessions.slice(before)).toEqual([{profile,history:2}]);
+ // Switched off while a session opens: the Company is read again once the Engine answers, and the page gets no answer.
+ fake.settings.liveOpening=()=>companyMode('chained');
+ try {
+  const raced=await page.request.post('/api/live-voice',{data:offer});
+  expect([raced.status(),await raced.json()]).toEqual([403,{state:'off'}]);
+ } finally { fake.settings.liveOpening=null; }
+ companyMode('gpt-live');
  // Only the Conversation's own person opens one.
  for(const [email,status] of [['manager@example.com',404],['viewer@example.com',403]] as const) {
   const context=await browser.newContext(); const other=await context.newPage();
@@ -210,7 +217,7 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   expect((await other.request.post('/api/live-voice',{data:offer})).status(),email).toBe(status);
   await context.close();
  }
- expect(fake.settings.liveSessions.length).toBe(before+1);
+ expect(fake.settings.liveSessions.length).toBe(before+2);
  delete fake.settings.profiles.get(profile)!.env;
  companyMode('chained');
 });
@@ -337,4 +344,15 @@ test('a voice Run that fails with no reply to say leaves the conversation listen
   await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Post the reel now'})).toHaveCount(0);
   expect(await playing(page)).toBe(0);
  } finally { fake.settings.ending='completed'; fake.settings.failure=undefined; }
+});
+
+test('with no level to hear the microphone by, the conversation ends at once and records nothing',async({page})=>{
+ test.setTimeout(120000);
+ voiceOf({silence_duration:0.5});
+ await page.addInitScript(()=>{ AudioContext.prototype.createAnalyser=()=>{ throw new Error('no analyser'); }; });
+ await openConversation(page);
+ await page.getByRole('button',{name:'Talk with Lead'}).click();
+ await expect(page.getByText('The live voice conversation couldn’t start. Try again.')).toBeVisible({timeout:20000});
+ await expect(panel(page)).toHaveCount(0);
+ expect(await recording(page)).toEqual([]);
 });
