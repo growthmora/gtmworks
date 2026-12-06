@@ -28,6 +28,15 @@ test('a new edit after an undo drops what could be redone, and a reset forgets e
  assert.equal(history.undo(at('abX')), null);
 });
 
+// #1501: a chip taken off with the text unchanged is its own step, so an undo gives the chip back and keeps the words.
+test('an edit that changes only the references picked with "@" is a step of its own', () => {
+ const history = undoHistory(() => 0); const picked = [{ kind: 'file', value: 'brief.md' }]; const none = [];
+ history.record({ ...at('hi'), references: picked });
+ history.record({ ...at('hi'), references: none });
+ assert.deepEqual(history.undo({ ...at('hi'), references: none }), { ...at('hi'), references: none });
+ assert.deepEqual(history.undo({ ...at('hi'), references: none }), { ...at('hi'), references: picked });
+});
+
 test('Ctrl or Cmd with Z undoes; with Shift, or Ctrl+Y, redoes; an Arabic keyboard is read by the key\'s place', () => {
  const key = (key, more = {}) => ({ key, code: '', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
  assert.ok(isUndo(key('z', { ctrlKey: true })));

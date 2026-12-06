@@ -13,7 +13,8 @@ import { ReplyFiles } from '@/app/reply-files';
 import { Bubble } from '@/app/reply-markdown';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, referenceIcons, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { leadingReferences } from '@/lib/reference-text.mjs';
 import { addCommandNote, useCommandNotes, type CommandNote, type CommandSaid } from '@/lib/command-notes';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn, type Thought } from '@/lib/conversations';
@@ -278,7 +279,12 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
-   {!!message.body.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{message.body}</Bubble>}
+   {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
+       showed them (design-reference-conversation: "above the bubble in a sent message"). */}
+   {(()=>{ const {references,words}=leadingReferences(message.body); return <>
+    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
+    {!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+   </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
@@ -495,6 +501,17 @@ function slashSource(company:string,conversation:string,agent:string|null):Slash
   } catch { return null; }
  }};
 }
+// "@" in a private Conversation (#1501): one folder of the Agent's own work folder and its tools, as gtmworks lists them
+// for the person (app/api/conversation-references); '' is the folder's top.
+function referenceSource(company:string,conversation:string,agent:string|null):ReferenceSource {
+ return {read:async folder=>{
+  try {
+   const response=await fetch(`/api/conversation-references?${new URLSearchParams({company,conversation,...(agent?{agent}:{}),...(folder?{folder}:{})})}`,{cache:'no-store'});
+   if(!response.ok) return null;
+   return await response.json() as ReferenceList;
+  } catch { return null; }
+ }};
+}
 async function runCommand(body:{company:string,conversation:string,agent?:string,text:string,sendKey:string}):Promise<{failure:string|null,answer:CommandAnswer|null}> {
  try {
   const response=await fetch('/api/conversation-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -513,13 +530,14 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
  const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
+ const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
  return <>
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} send={async(message,sendKey,files):Promise<Sent>=>{
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files):Promise<Sent>=>{
    if(steer?.answer&&!files.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).

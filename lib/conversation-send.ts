@@ -42,7 +42,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // not go on a Turn yet (#1494): such a send is refused, and its words and files stay in the box.
  if(await turnsOnSocket(db,company)) {
   if(images.length) return {state:'refused',error:'conversationFilesLater',status:400};
-  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,project});
+  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,project,kept:rerun});
  }
  // A project's folder is a session's working folder on the socket alone (#1497): a Run has none.
  if(project) return {state:'refused',error:'projectNotAllowed',status:403};
