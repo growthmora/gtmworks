@@ -1379,6 +1379,26 @@ test('a retry whose submit is refused after it staged its images again lets them
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
 });
 
+test('a message sent while the retry stages its images again lets the retry go and waits for it to let them go, so it goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY raced retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ // The person sends a new message the moment the Engine stages the retry's image again, before it answers.
+ /** @type {Promise<any>|null} */
+ let racing=null;
+ fake.settings.chat.onImageAttach=()=>{ racing=sendTurn({conversation,text:'REPLY the new one'}); };
+ await until(()=>racing,'the new message to be sent');
+ const raced=await racing;
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===raced.turn),'the new message to reply');
+ // The retry was let go, and the new message went without its image.
+ const letGo=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn);
+ assert.equal(letGo?.outcome,'stopped');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
 test('images staged while a queued Turn begins stay the later message\'s, and its retry goes with them (#1501, Codex)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
