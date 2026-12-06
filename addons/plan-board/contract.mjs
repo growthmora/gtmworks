@@ -45,7 +45,7 @@ export const visitor='visitor';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0012_comments_watching.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0013_card_actions.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -62,7 +62,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.restored','card.deleted','guest.invited',
  'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
- 'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched']);
+ 'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
+ 'card.template','card.merged','card.voted','card.unvoted']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;

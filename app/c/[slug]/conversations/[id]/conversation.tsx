@@ -36,6 +36,9 @@ import { useConversationArchive } from '@/app/conversation-archive';
 import { useConversationRename } from '@/app/conversation-rename';
 import { useConversationDelete } from '@/app/conversation-delete';
 import { toast } from '@/app/toast';
+import { writeClipboard } from '@/lib/clipboard';
+import { FloatingBox } from '@/app/floating-box';
+import { conversationSessionId } from '@/app/conversation-archive-actions';
 import { useRouter } from 'next/navigation';
 import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 
@@ -84,7 +87,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
-  <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)} anyFile={anyFile}/>
+  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)} anyFile={anyFile}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
 
@@ -114,35 +117,48 @@ function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:D
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
 // archive it, or restore it while it is archived, export it and delete it (#1261). Its person tidies their own, whatever
-// their Role. A deleted Conversation leaves for All conversations.
+// their Role. A deleted Conversation leaves for All conversations. "Copy session ID" (#1507, B93) copies its Engine
+// session's stored id, as Desktop's session menu does, read at each press: a first Turn may have made it since the page
+// opened, and a session the Engine would not resume is replaced by a new one.
 function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
  const chat={id:conversation.id,title:useShownTitle(conversation.id,title,unnamed)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
+ const copySession=async()=>{
+  const read=await conversationSessionId(company,conversation.id).catch(()=>null);
+  if(read?.state==='none') { toast(t('conversationSessionNone'),{icon:'x'}); return; }
+  if(read?.state!=='done') { toast(t('conversationSessionNotCopied'),{icon:'x'}); return; }
+  if(await writeClipboard(read.session)) toast(t('conversationSessionCopied'),{icon:'check'});
+  else toast(t('conversationSessionNotCopied'),{icon:'x'});
+ };
  return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
   ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
   :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
   {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},
+  {key:'session',icon:'copy',label:t('conversationCopySession'),run:()=>void copySession()},
   {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chat)}]}/>{confirm}{dialog}{chatActs.confirm}</div>;
 }
 
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply
 // once loaded (#297). Over it, while the Conversation is archived, the line that says so (design-reference-card:
 // renderChat's arc-line); a message sent then has brought it back (restore_written_conversation), which a toast says.
-function ChatComposer({company,conversation,writer,box,archived,restored,anyFile}:{company:string,conversation:ThreadConversation,writer:boolean,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void,anyFile:boolean}) {
+function ChatComposer({company,conversation,writer,person,box,archived,restored,anyFile}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void,anyFile:boolean}) {
  const {live:store}=useView(); const {t}=useI18n(); const router=useRouter();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const sent=()=>{ if(!archived) return; restored(); router.refresh(); toast(t('conversationBack'),{icon:'restore'}); };
  // While a reply is read aloud, the bar above the box keeps it in reach; with no voice engine, the quiet line under the
  // box says who sets one up (#1482).
  // A live voice conversation's panel takes the box's place (#1496); on a phone it covers the chat.
+ // The box of a person who writes here floats out of its dock and back (#1507, app/floating-box.tsx).
  const held=useLiveHeld(conversation.id);
- return <div className={`composer-area${held?' is-live':''}`}>{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
+ const className=`composer-area${held?' is-live':''}`;
+ const inside=<>{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
   <ReadAloudBar/>
   <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} anyFile={anyFile}/>
-  <ReadAloudNotSetUp/></div>;
+  <ReadAloudNotSetUp/></>;
+ return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }
 
 // The transcript's boundary renders only when the transcript itself changes. This frame renders again while it

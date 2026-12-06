@@ -629,7 +629,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await labels.getByRole('button',{name:t.createLabel}).click();
    await open.getByRole('textbox',{name:t.labelTitle,exact:true}).fill('Video');
    await open.getByRole('radio',{name:fill(t.shadeBold,t.hueSky)}).click();
-   await open.getByRole('button',{name:t.create}).click();
+   await open.getByRole('button',{name:t.create,exact:true}).click();
    await expect(labels.getByRole('checkbox',{name:'Video'})).toBeChecked();
    await labels.getByRole('searchbox',{name:t.searchLabels}).fill('vid');
    await expect(labels.locator('.picks').getByRole('checkbox')).toHaveCount(1);
@@ -669,7 +669,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Moved by pressing its list's name: to Doing.
    await open.getByRole('button',{name:fill(t.moveFromList,'Ideas')}).click();
    await open.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
-   await open.getByRole('button',{name:t.move,exact:true}).click();
+   await open.getByRole('dialog',{name:t.moveCard}).getByRole('button',{name:t.move,exact:true}).click();
    await expect(open.getByRole('button',{name:fill(t.moveFromList,'Doing')})).toBeVisible();
    await expect.poll(()=>cardNames(inner,'Doing')).toEqual(['Two drafts']);
    await page.screenshot({path:test.info().outputPath(`plan-board-open-card-${language}.png`)});
@@ -1127,7 +1127,7 @@ test('a Dates or Move form being filled in on an open card is kept when an earli
   await dialog.getByLabel(en.list,{exact:true}).selectOption(doing);
   await refusedAndReadAgain();
   await expect(dialog.getByLabel(en.list,{exact:true})).toHaveValue(doing);
-  await dialog.getByRole('button',{name:en.move,exact:true}).click();
+  await dialog.getByRole('dialog',{name:en.moveCard}).getByRole('button',{name:en.move,exact:true}).click();
   await expect.poll(async()=>(await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards.map((one:{id:string})=>one.id)).toEqual([card]);
   await expect(dialog.getByRole('button',{name:fill(en.moveFromList,'Doing')})).toBeVisible();
   expect((await call(page.request,'GET',`boards/${board}`)).body.lists[1].cards[0].members).toEqual([]);

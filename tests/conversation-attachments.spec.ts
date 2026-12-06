@@ -9,7 +9,7 @@ import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files
 // #1494: a private Conversation whose Turns run on the Engine's socket takes any file, by the picker, by dropping files on
 // the Conversation and by pasting an image; a paste longer than 3,000 characters becomes one "Pasted content" file; a
 // link is attached and its page fetched by the Engine. The files go the Engine's own way (image.attach_bytes, file.attach,
-// an `@url:` reference, docs/engine-probes/conversation-socket.md section 14) and gtmworks keeps none of them. The fake
+// an `@url:` reference, docs/engine-probes/conversation-socket.md section 15) and gtmworks keeps none of them. The fake
 // Engine plays a Turn from what its model is given, as the probe's fake model did (tests/fake-hermes-socket.mjs): a CSV's
 // words are inlined, so its REPLY line is the Agent's reply; a fetched page's words likewise. No step waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -80,7 +80,7 @@ test('a PDF and a spreadsheet go with the message: each previews first, the Agen
  // The spreadsheet's words reached the Agent: its reply is the one they hold.
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Harbour Deli sold the most: 41 cans\./,{timeout:30000});
  // The PDF is the Engine's, in the session's attachments, as the person's own bytes, and the model was told where it is
- // for its tools (line 14.6); on the pinned Engine the Agent reads it with pypdf (line 14.15).
+ // for its tools (line 15.6); on the pinned Engine the Agent reads it with pypdf (line 15.15).
  const pdfAttached=fake.settings.chat.attached.find(each=>each.name==='brief.pdf');
  expect(pdfAttached).toMatchObject({kind:'file',bytes:brief.length});
  expect(personRows(conversation).at(-1)).toBe('@file:attachments/brief.pdf\n@file:attachments/week1.csv\n\nWhich shop sold the most?');

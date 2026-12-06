@@ -1,4 +1,4 @@
-// The small files section 14 of the probe attaches (#1494), made here byte by byte so the probe needs nothing beside
+// The small files section 15 of the probe attaches (#1494), made here byte by byte so the probe needs nothing beside
 // Node: a PNG, a PDF of two pages with words on each, a spreadsheet as CSV and as an Excel workbook, and a Word document.
 // Each carries a marker word the probe then looks for in what the fake model was asked.
 import {crc32,deflateSync} from 'node:zlib';

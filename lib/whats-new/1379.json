@@ -1,0 +1,6 @@
+{
+ "issue": 1379,
+ "date": "2026-12-05",
+ "en": { "title": "Move, copy, mirror, share and vote on a Plan card", "body": "An open Plan card has its actions: move or copy it to any board at the place you choose, mirror it onto another board, make it a template, share its link, QR code, number, print or JSON, merge cards, vote, and archive or delete it." },
+ "ar": { "title": "انقل وانسخ واعمل مراية وشارك وصوّت على أي شغلانة في بورد الخطة", "body": "الشغلانة المفتوحة بقى ليها أوامرها: انقلها أو انسخها لأي بورد في المكان اللي تختاره، اعمل لها مراية على بورد تاني، خليها قالب، شارك لينكها وكود QR ورقمها أو اطبعها أو صدّرها JSON، ادمج الشغلانات، صوّت، وأرشفها أو امسحها." }
+}

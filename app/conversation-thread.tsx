@@ -488,8 +488,10 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
    const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
    const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
-   settled?.(failure,answer);
-   if(!failure) { asked(); sent?.(); }
+   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
+   // take back the line its end gave.
+   const over=settled?.(failure,answer)===true;
+   if(!failure) { if(!over) asked(); sent?.(); }
    return failure??{accepted:answer};
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>

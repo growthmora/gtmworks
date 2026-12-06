@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and lines 10.2, 10.3, 10.7, 10.8 and 10.10 (not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15 (not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -144,6 +144,7 @@ mark a socket session by its stored id. Not run: the probe marked no session.
 | A built-in sent to `command.dispatch` | `command.dispatch {name: "help"}` | Error `4018`: "not a quick/plugin/bundle/skill command: help". A built-in runs with `slash.exec`. |
 | A built-in that writes a message | `slash.exec {command: "/plan a launch week"}` | `{type: "send", message}`: as for a Skill, the client sends `message` as the next turn (`/plan`, `/queue`, `/learn`, `/init`, `_SLASH_BUILTINS` in `tui_gateway/methods_tools.py`). |
 | What the socket's client may run | `slash.exec {command: "/whoami"}` | "You: cli (local terminal) … Slash commands: all available": the Engine gates no command for a socket client, so gtmworks's written Roles are the only gate. |
+| `/pet`, `/hatch`, `/battery` (#1507) | Read in the pinned image's code, not run | All three are `cli_only` (`hermes_cli/commands.py`): `slash.exec` hands them to the terminal's own handler, which writes the profile's `display.pet` or `display.battery` and prints a line. The mascot is drawn only by the terminal's status bar and by Desktop's own window (`apps/desktop/src/components/pet/floating-pet.tsx`, from `pet.info`); `/hatch` makes a pet with image calls (`agent/pet/generate`); the battery is the Engine machine's own (`agent/battery.py`, `psutil`). No reading of the battery reaches a browser, and the Engine draws no mascot for one: `lib/engine-commands.mjs` hides all three for everyone (`/pet` terminal, `/hatch` money, `/battery` engine). |
 
 ## 6. Read-outs
 
@@ -315,7 +316,39 @@ so a web client that does not load the plugin's code runs none. What a plugin do
 hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
 turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
 
-## 14. Attachments (#1494)
+## 14. A session from another app (#1498)
+
+Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
+`tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
+
+**It reads the logs on the Engine's own disk, never the client's.** `session.foreign.list` walks the home folder of the
+process that serves the socket, the dashboard (`HOME=/opt/data` in the pinned image): Claude Code's
+`~/.claude/projects/*/*.jsonl` and Codex's `~/.codex/sessions/**/rollout-*.jsonl` (or `CLAUDE_CONFIG_DIR`/`CODEX_HOME`,
+which an install sets for neither). A request names no path: the list hands out a handle, `sha256("<source>:<path>")`,
+and `session.foreign.preview` and `session.foreign.import` take only that. Desktop runs beside its backend, so the
+person's own logs are there; a browser of gtmworks is on another machine, and no method takes a file's bytes.
+
+**So the person uploads the file, and the Engine imports it.** The Engine's own files route writes a file under its
+managed root, which is that same home (`/api/files/upload`, `/opt/data` locked): put in a folder of its own under
+`.claude/projects/` or `.codex/sessions/`, the file is listed, and imported by its handle with the Engine's own parser.
+Nothing of Hermes is changed and gtmworks parses nothing.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| List | `session.foreign.list {source?, offset?, limit?}` | `{sessions, next_offset, host, unreadable}`; each row `{id, source, label, title, cwd, mtime, turn_count, excerpt}`. Empty on a fresh Engine. |
+| Put the file | `POST /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url, overwrite: false}` on the management listener | `{ok, entry, path}`: `path` is the file's absolute path on the Engine, under the dashboard's home. Read in code: the decoded file may be up to 100 MiB (`web_routers/files.py` `_decode_data_url`, `_MANAGED_FILE_MAX_BYTES`), so the importer's 32 MB is the limit a person meets. |
+| Preview | `session.foreign.preview {id, profile}` | `{messages, total, truncated, already_imported, cwd}`: the last 40 turns. |
+| Import | `session.foreign.import {id, profile}` | `{session_id, already_imported}`: a stored session of the profile, `source: claude-code` or `codex-cli`, titled from the log. Its messages read with the session routes as any other's: the person's words and the assistant's, a tool call written as `[ran tool: <name>]`, tool answers and thinking left out. Without `profile` it goes to the default profile. |
+| Continue | `session.resume {session_id, profile}`, then `prompt.submit` | The turn runs on the imported history. **A Run on it is refused**, `409 permission_denied`, as on a session the socket made. |
+| Again | the same file, or the same Claude Code or Codex session (its own id) from another file, into the same profile | `already_imported: true` and the first import's session. Into another profile: a new session. |
+| Not a session | a Codex log where Claude Code logs go, plain text, an empty file | error `-32602` "This session has no readable conversation messages". A log over 32 MB: "This log exceeds the 32 MB preview and import limit" (read in code). A handle of no file: "Session no longer available. Refresh the list and try again". |
+| Tidy up | `DELETE /api/files {path: <folder>, recursive: true}` | 200; the imported session stays. |
+
+What this means for gtmworks: a session is imported only into a Conversation whose Turns run on the socket. The Engine
+keeps one import of a foreign session per profile, so a second person bringing the same session to the same Agent is
+given the first one's session: gtmworks, which knows whose each session is, refuses it to them.
+
+## 15. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -325,7 +358,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 14.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 15.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -438,7 +471,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 14 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
+behind. Section 15 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
 sections 1 to 9 printed the same lines but 4.10, whose refusal the plugin words since #1442. The tables above give the
 parameters the probe sent and the shape of each answer.
 
@@ -565,26 +598,45 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
---- 14. attachments
-14.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-14.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-14.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-14.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-14.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-14.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-14.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-14.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-14.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-14.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-14.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-14.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-14.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-14.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-14.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-14.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-14.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-14.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-14.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+
+
+--- 14. a session from another app
+14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+14.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+14.9 a Run on the imported session: 409 permission_denied
+14.10 the same file imported again: already_imported true, the same session: true
+14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+14.12 the same file into another profile: already_imported false, another session: true
+14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+--- 15. attachments
+15.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+15.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+15.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+15.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+15.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+15.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+15.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+15.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+15.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+15.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+15.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+15.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+15.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+15.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+15.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+15.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+15.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+15.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+15.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)
