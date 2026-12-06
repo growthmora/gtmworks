@@ -93,7 +93,7 @@ test('coming back while the Run still works shows the Agent working, and the rep
  const run=await sent(page,'Plan the launch');
  fake.settings.release(run.id);
  await expect(page.locator('[data-live] .activity__t')).toHaveText('web_search · accounting courses Cairo…',{timeout:20000});
- await expect(page.locator('li[data-live] [data-writing]')).toHaveText(/^Reply to:/,{timeout:20000});
+ await expect(page.locator('li[data-live] [data-writing]')).toHaveText('Reply',{timeout:20000});
  await first.close();
  const back=await browser.newContext(); const again=await back.newPage();
  await open(again,conversation);
@@ -107,8 +107,10 @@ test('coming back while the Run still works shows the Agent working, and the rep
  // once, then looked at again while it is written. Each later look reads what is drawn now and waits for nothing: once
  // the reply ends its writing line is gone, and a read that waited for it would wait until the test's own time ran out
  // (#1109).
- await expect(writing).toHaveText(/^Reply to:(?![\s\S]*Reply to:)/,{timeout:20000});
+ // Back, the first word is drawn once; then the rest is written while the page watches.
+ await expect(writing).toHaveText('Reply',{timeout:20000});
  fake.settings.releaseWriting(run.id);
+ await expect(writing).toHaveText(/^Reply to:(?![\s\S]*Reply to:)/,{timeout:20000});
  for(let look=0;look<6;look++) {
   const text=(await writing.allTextContents()).join('');
   expect(text.split('Reply to:').length-1,`once, not "${text}"`).toBeLessThanOrEqual(1);
