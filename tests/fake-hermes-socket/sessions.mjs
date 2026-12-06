@@ -53,6 +53,8 @@ export function sessionsOf(ctx) {
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
+  // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
+  busyCut:/** @type {((chat:any)=>void)|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),

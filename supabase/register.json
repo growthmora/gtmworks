@@ -9,6 +9,10 @@
    "group": "people",
    "why": "A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375)."
   },
+  "plan_board_mentions": {
+   "group": "people",
+   "why": "Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."
@@ -525,6 +529,10 @@
   "Plan board files": {
    "kind": "checks and corrects",
    "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367)."
+  },
+  "Plan board mentions": {
+   "kind": "drives Runs",
+   "does": "Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384)."
   },
   "Agent key waits": {
    "kind": "pushes to the Engine",

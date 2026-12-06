@@ -1,0 +1,15 @@
+{
+  "anAgent": "An Agent",
+  "agentLabel": "Agent",
+  "agentFor": "for {0}",
+  "agentWorking": "is working on it",
+  "agentNoComment": "finished without writing a comment.",
+  "agentFailed": "couldn't answer this time.",
+  "openRun": "Open the Run",
+  "commentFiles": "Files",
+  "runEnded": "This Run has ended.",
+  "otherBoard": "An Agent can only work on the board it was mentioned on.",
+  "otherCard": "An Agent can only comment on the card it was mentioned on.",
+  "notAnAgent": "Only an Agent mentioned on this card can do this.",
+  "noFile": "No file was sent."
+}
