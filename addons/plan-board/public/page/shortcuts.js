@@ -61,7 +61,8 @@ let flagTimer = 0;
 function hideFlag() { clearTimeout(flagTimer); flag.hidden = true; }
 /** A change of the person's own came back on the socket: one Z undoes is offered to undo, for a few seconds. */
 export function offerUndo(entry) {
-  if (!canChange || !undoable.includes(entry?.kind)) return;
+  // An undo's or a redo's own entries are not offered: Z passes over them, so it would undo another act.
+  if (!canChange || entry?.undo || !undoable.includes(entry?.kind)) return;
   flag.hidden = false;
   clearTimeout(flagTimer);
   flagTimer = setTimeout(hideFlag, 8000);
@@ -226,6 +227,12 @@ export function start() {
   document.addEventListener('copy', copied);
   document.addEventListener('cut', copied);
   document.addEventListener('paste', pasted);
+  // Right-click on a card of the selection goes to what is done with the cards selected, as E does.
+  canvas.addEventListener('contextmenu', event => {
+    const id = event.target.closest?.('[data-card]')?.dataset.card;
+    const together = id && held.selected?.includes(id) ? document.querySelector('.bulk-bar button') : null;
+    if (together) { event.preventDefault(); together.focus(); }
+  });
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !held.board || typing(event.target)) return;
     const key = keyOf(event);

@@ -50,6 +50,7 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
   const one=(await call(request,'POST',`lists/${ideas}/cards`,{name:'One'})).body.id as string;
   const two=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Two'})).body.id as string;
+  const three=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Three'})).body.id as string;
   const away=(await call(request,'POST',`lists/${(await call(request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id}/cards`,{name:'Away'})).body.id as string;
   const [green]=(await contents(request,board)).labels;
   const undo=()=>call(request,'POST',`boards/${board}/undo`,{since});
@@ -103,6 +104,11 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect((await activity(request,board))[0]).toMatchObject({kind:'card.label_added',card:two,undo:null,reverses:null});
   // The card has it already: nothing to repeat, and no older act in its place.
   expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  // A newer act R does not repeat (a rename) is the last act: nothing to repeat, never the label before it.
+  await call(request,'PATCH',`cards/${one}`,{name:'One, once more'});
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:three})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  expect(cardIn(await contents(request,board),three)?.labels).toEqual([]);
+  expect((await undo()).body).toEqual({act:'undo',entries:1});
   // The dates popover's save is one act: repeated on another card whole, and undone whole.
   await call(request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-04-01T09:00:00.000Z',repeat:null,reminder:15}});
   expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).body).toEqual({act:'repeat',entries:2});

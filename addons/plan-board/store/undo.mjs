@@ -198,10 +198,10 @@ export const undoStore=({inCompany})=>({
    const board=await lockedBoard(db,by,boardId);
    const target=await lockedCard(db,by,typeof body.card==='string'?body.card:'');
    if(target.board!==board) throw new Refused(400,'cardInvalid');
-   // Their newest act of a kind repeated alone: one that gives this card nothing new (it has the label already) is
-   // nothing to repeat, never an older act in its place.
-   const act=(await actsOf(db,by,board,sinceOf(body.since))).find(one=>one.undo!=='undo'&&one.entries.some(entry=>repeatable.includes(entry.kind)));
-   const made=act&&await tried(db,()=>repeatOn(db,by,board,act.entries,target.id));
+   // Their newest act that is not an undo: one of a kind that is not repeated (a rename), or that gives this card
+   // nothing new (it has the label already), is nothing to repeat, never an older act in its place.
+   const act=(await actsOf(db,by,board,sinceOf(body.since))).find(one=>one.undo!=='undo');
+   const made=act?.entries.some(entry=>repeatable.includes(entry.kind))&&await tried(db,()=>repeatOn(db,by,board,act.entries,target.id));
    if(made) return {act:'repeat',entries:made.filter(change=>change.entry.board===board).length};
    throw new Refused(409,'nothingToRepeat');
   }),

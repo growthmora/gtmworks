@@ -58,10 +58,10 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
   +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
   +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
   +`<dt><kbd>←</kbd> <kbd>K</kbd> <kbd>→</kbd> <kbd>J</kbd></dt><dd>${escape(t('shortcutCardBacks'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCopy'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCut'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteText'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCopy'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCut'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteText'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
   +`<dt><kbd>]</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
   +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
   +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
@@ -69,7 +69,7 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
   +`<dt><kbd>-</kbd></dt><dd>${escape(t('shortcutChecklist'))}</dd>`
   +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
   +`<dt><kbd>Enter</kbd>, <kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutOpen'))}</dd>`
   +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
   +`<dt><kbd>1</kbd> … <kbd>9</kbd> <kbd>0</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
