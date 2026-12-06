@@ -2,6 +2,7 @@ import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
+import { withdrawMentions } from './comments.mjs';
 import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
 import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
@@ -125,8 +126,11 @@ export const cardActionsStore=({inCompany})=>({
    const card=await lockedCard(db,by,cardId,{archived:true});
    // Written before the card goes, while its mirrors still name it, so their boards are told.
    await recordActivity(db,by,{...aboutCard(card),kind:'card.deleted',before:{name:card.name,number:card.number}});
-   // Its attachments' files go with it, listed for gtmworks's worker to delete from storage (#1375).
-   const files=await db.query('select file from plan_board.attachments where card_id=$1 and file is not null',[card.id]);
+   // Its attachments' files go with it, and those its Agents' comments handed (#1384), listed for gtmworks's worker to
+   // delete from storage (#1375).
+   const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
+    select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
+   await withdrawMentions(db,'card_id',card.id);
    await db.query('delete from plan_board.cards where id=$1',[card.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:card.id};

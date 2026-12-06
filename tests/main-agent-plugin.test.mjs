@@ -9,7 +9,8 @@ import { companyEngine } from '../lib/engine/handle.mjs';
 
 // gtmworks's plugin (#884; #1056, spec #1054) against the Hermes wire fake: it arrives with the install, mounted where the
 // Engine scans its bundled plugins and enabled by the managed configuration, so the Engine loads it for every profile at
-// its start. Its toolset is offered to the main Agent's profile alone, and its route (the Owner marks) answers on every
+// its start. Its toolset is offered to the main Agent's profile with its own tools, and to every other Agent's with the
+// three Plan card tools alone (#1384), and its route (the Owner marks) answers on every
 // profile it is loaded for. plugin.yaml names the revision of the plugin's other files, which the Engine reports for what
 // it loaded.
 const company='10000000-0000-0000-0000-000000000084';
@@ -18,13 +19,16 @@ const own='ag-a0000000000000000000000000000084';
 const install=fake=>({address:fake.address,managementAddress:fake.managementAddress,profile:'default',key:'test-only-key'});
 const offered=async(fake,profile)=>(await (await fetch(`${fake.address}/p/${profile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json())
  .data.filter(toolset=>toolset.enabled).map(toolset=>toolset.name);
+/** The tools of the plugin's toolset a profile's Runs are offered. */
+const toolsOf=async(fake,profile)=>(await (await fetch(`${fake.address}/p/${profile}/v1/toolsets`,{headers:{Authorization:'Bearer test-only-key'}})).json())
+ .data.find(toolset=>toolset.enabled&&toolset.name==='gtmworks')?.tools??[];
 const provided=async(fake,profile)=>{
  const config=profileConfig(profile);
  assert.equal((await provideProfile(install(fake),{name:profile,soul:'',config})).state,'configured');
 };
 const descriptionOf=async()=>/^description: "(.*)"$/m.exec((await releasePlugin()).find(file=>file.path==='plugin.yaml').data.toString())[1];
 
-test('the install\'s plugin is offered on the main Agent\'s profile alone, at this release\'s revision, and its route answers there', async () => {
+test('the install\'s plugin is offered on the main Agent\'s profile with its own tools, at this release\'s revision, and its route answers there', async () => {
  const fake=await engineServing(company);
  try {
   await provided(fake,main);
@@ -32,7 +36,9 @@ test('the install\'s plugin is offered on the main Agent\'s profile alone, at th
   fake.settings.bundledPlugin=true;
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
-  assert.ok(!(await offered(fake,own)).includes('gtmworks'),'another Agent is offered no plugin toolset');
+  // Another Agent is offered the plugin's toolset with the three Plan card tools alone (#1384), none of the main Agent's.
+  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment'],'another Agent is offered the Plan card tools alone');
+  assert.ok((await toolsOf(fake,main)).includes('gtmworks_make_agent'),'the main Agent is offered its own tools beside them');
   const connection={...install(fake),profile:main};
   assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:true});
   // The route the plugin mounts is there for every profile it loads on; gtmworks marks the main Agent's sessions only.

@@ -59,7 +59,7 @@ export function el(tag, attributes = {}, ...children) {
 export const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
 const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly',
-  commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment',
+  commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',
   // Board features and Custom Fields (#1386).
