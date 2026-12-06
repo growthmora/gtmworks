@@ -1575,14 +1575,15 @@ backup_archive() {
       # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
       set -- \( \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
         -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
-      # tar reads each line as a pattern, so each one is escaped to name only its own path.
+      # Every name of a file with several but its first, then every entry archived, each by its own path: tar reads a
+      # pattern to leave out against the end of every path (`-X`), so it is given the names to keep instead, none twice.
+      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + \
+        | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
       {
-        find engines work -mindepth 1 \( "$@" \) -prune -print
-        find engines work -mindepth 1 \( "$@" \) -prune -o -type l -print
-        find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + \
-          | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }"
-      } | sed "s/[][*?\\\\]/\\\\&/g" > /tmp/excluded
-      tar -czf - -X /tmp/excluded -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
+        find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list
+        find engines work \( "$@" \) -prune -o ! -type l -print | awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names -
+      } > /tmp/entries
+      tar -czf - --no-recursion -T /tmp/entries
     ' > .install-lock/backup.tgz || return 1
   archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
   mv .install-lock/backup.tgz "$archive" || return 1

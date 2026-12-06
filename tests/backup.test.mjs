@@ -9,17 +9,19 @@ import { backupIncludes, backupExcludes, backupCommands } from '../lib/backup.mj
 const install = readFileSync('scripts/install.sh', 'utf8');
 
 function archivedPaths() {
-  const start = install.indexOf('tar -czf');
-  assert.notEqual(start, -1, 'scripts/install.sh has the backup tar command');
+  const start = install.indexOf('tar -czf - --no-recursion -T /tmp/entries');
+  assert.notEqual(start, -1, 'scripts/install.sh has the backup tar command, which archives a list of entries');
   assert.notEqual(install.indexOf('> .install-lock/backup.tgz', start), -1, 'the backup tar writes .install-lock/backup.tgz');
-  // The command runs in a shell inside the helper container since #399 (it finds the work folders' caches first), so
-  // it ends at its own line's end.
-  const end = install.indexOf('\n', start);
-  // A continued command is one command: drop the backslashes that break it across lines.
-  const args = install.slice(start, end).replace(/\\\s*\n/g, ' ').split(/\s+/).filter(Boolean);
-  const root = args.indexOf('-C');
-  assert.notEqual(root, -1, 'the archive is made from one root');
-  return args.slice(root + 2).sort();
+  // Since #1803 tar archives each entry by its own path, listed by `find` from the folders and files the backup holds:
+  // the paths every `find` of that list starts from, up to its first test.
+  const list = install.slice(install.lastIndexOf('\n      {\n', start), install.indexOf('} > /tmp/entries', start - 200));
+  const finds = list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find '));
+  assert.ok(finds.length > 0, 'the archive is made from the paths its list finds');
+  return finds.flatMap(line => {
+   const args = line.split(/\s+/).slice(1);
+   const tests = args.findIndex(arg => arg.startsWith('\\(') || arg.startsWith('-') || arg === '|');
+   return tests === -1 ? args : args.slice(0, tests);
+  }).sort();
 }
 
 test('the Backup section holds exactly what scripts/install.sh archives', () => {

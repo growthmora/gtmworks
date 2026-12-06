@@ -835,6 +835,10 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/report.md'),'the report',{mode:0o644});
  linkSync(join(directory,'volumes/gtmworks-folder-first/co-first/report.md'),join(directory,'volumes/gtmworks-folder-first/co-first/.cache/report.md'));
  writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site/index.html'),'the second site',{mode:0o644});
+ // A work folder's own copy of a path that ends as an Engine's left-out folder does is kept: only the path from the
+ // archive's root counts (#1803).
+ mkdirSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/fixtures/engines/first/cache'),{recursive:true});
+ writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/fixtures/engines/first/cache/kept.md'),'kept');
  writeFileSync(join(directory,'volumes/gtmworks-folder-second-company/ag-second/site/node_modules/pkg/index.js'),'module');
  writeFileSync(join(directory,'bin/docker'),`#!/usr/bin/env node
 import assert from 'node:assert/strict';
@@ -886,8 +890,9 @@ if(args[0]==='compose') {
  }
  const backingUp=command[0]==='sh'&&String(command[2]).includes('tar -czf');
  if(backingUp) {
-  // BusyBox has one global -C, unlike GNU tar's positional -C options.
-  assert.equal(command[2].match(/ -C /g).length,1);
+  // tar gets every entry by its own path and no pattern, which BusyBox would match against the end of every path (#1803).
+  assert.ok(command[2].includes('tar -czf - --no-recursion -T /tmp/entries'));
+  assert.ok(!command[2].includes(' -X '));
   assert.ok(args.includes('gtmworks-folder-first:/work/first:ro'),'the first work folder is archived');
   assert.ok(args.includes('gtmworks-folder-second-company:/work/second-company:ro'),'the second work folder is archived');
   assert.ok(args.includes(cwd+'/.env.install:/.env.install:ro'));
@@ -954,6 +959,7 @@ if(args[0]==='compose') {
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
  // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
  assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)(\/|$)/.test(entry)),'the archive holds nothing an Engine rebuilds');
+ assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
  for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
  for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
