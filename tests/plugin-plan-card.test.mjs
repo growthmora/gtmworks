@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 const root=join(dirname(fileURLToPath(import.meta.url)),'..');
 const plugin=join(root,'lib/engine/gtmworks-plugin');
 const script=String.raw`
-import importlib.util, json, os, pathlib, sqlite3, sys, tempfile, threading, types
+import importlib.util, json, os, pathlib, sqlite3, sys, tempfile, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 plugin = pathlib.Path(sys.argv[1])
@@ -161,6 +161,17 @@ said['act_cover'] = call(plan.suggest, {'image': '/work/ag-x/cover.png'}, 'plan-
 said['act_not_image'] = call(plan.suggest, {'image': '/work/ag-x/not-an-image.png'}, 'plan-act-1')
 said['act_outside'] = call(plan.suggest, {'image': str(base / 'secret.txt')}, 'plan-act-1')
 said['act_no_grant'] = call(plan.suggest, {'summary': 'x'}, 'plan-mention-2')
+# The image saved for the vision tool goes with the Run: when it ends, or, for a Run that never ended, once a grant
+# would have lasted; another Run's image stays.
+other = pathlib.Path(read['image']['path']).with_name('73000000-0000-4000-8000-000000000001.png')
+other.write_bytes(PNG)
+said['act_ended'] = plan.end('plan-act-1')
+said['act_image_gone'] = not pathlib.Path(read['image']['path']).exists()
+said['other_image_kept'] = other.exists()
+os.utime(other, (time.time() - plan.LONGEST_SECONDS - 1,) * 2)
+plan.give('plan-act-2', ACT_GRANT, BOARD, CARD, MENTION)
+said['left_image_gone'] = not other.exists()
+plan.end('plan-act-2')
 said['act_asked'] = [{'path': one['path'], 'type': one['type'], 'name': one['name'], 'body': one['body']} for one in asked[before:]]
 
 class Ctx:
@@ -244,6 +255,8 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
  assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png']]);
  assert.deepEqual(JSON.parse(sent[0].body),{summary:'Where it stands.',board:'70000000-0000-4000-8000-000000000001'});
  assert.ok(!said.act_asked.some(one=>one.body?.includes('the Engine key')),'nothing that is not an image left the Engine');
+ assert.deepEqual([said.act_ended,said.act_image_gone,said.other_image_kept],[1,true,true],'the image of a Run that ended is gone, another Run\'s stays');
+ assert.equal(said.left_image_gone,true,'an image a Run left behind is gone once a grant would have lasted');
 });
 
 test('the plugin offers every Agent the four tools alone, none that moves, changes, archives or joins a card (#1384, #1385)',()=>{

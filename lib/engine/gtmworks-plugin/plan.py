@@ -141,6 +141,7 @@ def give(session_id: str, grant: str, board: str, card: str, mention: str) -> No
     db = _db()
     with db:
         db.execute("DELETE FROM plan_grants WHERE given < ?", (time.time() - LONGEST_SECONDS,))
+        _forget_seen(older_than=time.time() - LONGEST_SECONDS)
         db.execute("INSERT OR REPLACE INTO plan_grants(session_id,grant_key,board,card,mention,given) VALUES (?,?,?,?,?,?)",
                    (session_id, grant, board.lower(), card.lower(), mention.lower(), time.time()))
 
@@ -149,7 +150,30 @@ def end(session_id: str) -> int:
     """The grant of a session taken back; how many there were."""
     db = _db()
     with db:
+        held_by = db.execute("SELECT mention FROM plan_grants WHERE session_id=?", (session_id,)).fetchone()
+        if held_by:
+            _forget_seen(mention=held_by[0])
         return db.execute("DELETE FROM plan_grants WHERE session_id=?", (session_id,)).rowcount
+
+
+def _forget_seen(mention: str | None = None, older_than: float | None = None) -> None:
+    """The images saved for the vision tool taken away: the one of a Run that ended, or every one a Run left behind
+    unused for as long as a grant lasts. A link in the folder is removed, never followed."""
+    seen = _seen_folder()
+    try:
+        names = os.listdir(seen)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(seen, name)
+        try:
+            if mention is not None and name.rsplit(".", 1)[0] != mention:
+                continue
+            if older_than is not None and os.lstat(path).st_mtime >= older_than:
+                continue
+            os.unlink(path)
+        except OSError:
+            continue
 
 
 def held(session_id: str):
