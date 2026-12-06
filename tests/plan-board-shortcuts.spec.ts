@@ -217,6 +217,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    other.id=(await call(request,'POST','boards',{name:other.name})).body.id;
    const read=()=>contents(request,board);
    const card=async(name:string)=>cardIn(await read(),ids[name]);
+   /** A key pressed on another keyboard: what it writes and where it is, sent to what has the focus. */
+   const azerty=(key:string,code:string)=>inner.locator('body').evaluate((_,[key,code])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true})),[key,code]);
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
@@ -359,6 +361,16 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('-');
    await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
    await page.keyboard.press('Escape');
+   // On AZERTY, M is where `;` is on others and `-` where 6 is: each is the key it writes.
+   await opened.focus();
+   await azerty('m','Semicolon');
+   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await opened.focus();
+   await azerty('-','Digit6');
+   await expect(opened.getByRole('dialog',{name:t.addChecklist})).toBeVisible();
+   await expect.poll(async()=>(await read()).lists[0].cards.find(one=>one.name==='After One')?.labels).toEqual([]);
+   await page.keyboard.press('Escape');
    await page.keyboard.press('Escape');
    await expect(opened).toBeHidden();
    // C archives the card; Z sends it back.
@@ -373,8 +385,15 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await one.focus();
    await page.keyboard.press('c');
    await expect(one).toBeHidden();
-   await inner.locator('body').evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyW',bubbles:true})));
+   await azerty('z','KeyW');
    await expect(one).toBeVisible();
+   // On AZERTY `,` is where M is on others: it moves the card, and opens no members.
+   await one.focus();
+   await azerty(after,'KeyM');
+   await expect.poll(async()=>(await card('One'))?.listName).toBe('Doing');
+   await expect(inner.getByRole('dialog',{name:t.members})).toHaveCount(0);
+   await page.keyboard.press('z');
+   await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
    // ] opens the board menu and closes it, from inside it too.
    await page.keyboard.press(']');
    const menu=inner.getByRole('dialog',{name:t.boardMenu});

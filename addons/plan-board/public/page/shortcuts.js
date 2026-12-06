@@ -29,19 +29,24 @@ import { held } from './state.js';
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
 
 /**
- * The letter, digit or mark a key stands for: the Latin letter or mark it writes (Z is Z on AZERTY and QWERTZ too), or,
- * on a keyboard that writes another script (Arabic), the one in its place on a Latin keyboard.
+ * The letter, digit or mark a key stands for: the Latin letter, digit or mark it writes (Z is Z and `,` is `,` on AZERTY
+ * and QWERTZ too); a digit row that writes no digit unshifted (AZERTY) by its place; and on a keyboard that writes another
+ * script (Arabic), the letter or mark in its place on a Latin keyboard.
  */
 export function keyOf(event) {
   const key = event.key?.length === 1 ? event.key.toLowerCase() : event.key;
-  if (/^[a-z]$/.test(key ?? '')) return key;
-  if (/^Key[A-Z]$/.test(event.code ?? '')) return event.code.slice(3).toLowerCase();
-  if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code.slice(5);
+  if (/^[a-z0-9]$/.test(key ?? '')) return key;
   if ([',', '.', '-', ']'].includes(key)) return key;
+  if (Object.hasOwn(angles, key ?? '')) return angles[key];
+  if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code.slice(5);
+  // A Latin letter that is no shortcut (ö, é) stays itself: its place is another letter's on this keyboard.
+  if (/^\p{Script=Latin}$/u.test(key ?? '')) return key;
+  if (/^Key[A-Z]$/.test(event.code ?? '')) return event.code.slice(3).toLowerCase();
   const marks = { Comma: ',', Period: '.', Minus: '-', BracketRight: ']' };
-  if (marks[event.code]) return marks[event.code];
-  return { '<': ',', '>': '.' }[key] ?? key;
+  return marks[event.code] ?? key;
 }
+/** `<` and `>` are Shift with `,` and `.` on a Latin keyboard. */
+const angles = { '<': ',', '>': '.' };
 /** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
 const typing = target => target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
