@@ -295,6 +295,16 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  await talk(page);
  await expect.poll(()=>playing(page)).toBe(0);
  await quiet(page);
+ // That talk is the next turn, and its reply plays: muted as it ends, the conversation listens again recording nothing,
+ // and Unmute starts a fresh recording.
+ await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+ await panel(page).getByRole('button',{name:'Mute'}).click();
+ await endSound(page);
+ await expect(panel(page).getByText('Muted · Lead can’t hear you')).toBeVisible();
+ expect(await recording(page)).toEqual([]);
+ const again=await made(page);
+ await panel(page).getByRole('button',{name:'Unmute'}).click();
+ await expect.poll(()=>recording(page)).toEqual([again]);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 

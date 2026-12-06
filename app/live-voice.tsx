@@ -158,7 +158,8 @@ function chainedCall(hooks:Hooks):Call {
   if(over) return;
   heard=started; if(!started) detector.reset();
   set(muted?'muted':'listening',{you:'',heard:started});
-  if(started&&recordings.length) keep(); else record();
+  // Muted, nothing is recorded until Unmute starts a fresh recording.
+  if(started&&recordings.length) keep(); else if(muted) drop(); else record();
  };
  async function turn() {
   if(over||!heard||(phase!=='listening'&&phase!=='muted')) return;

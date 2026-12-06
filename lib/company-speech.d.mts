@@ -8,3 +8,4 @@ export function changeCompanySpeech(db:SupabaseClient,request:{company:string,pr
 export type CompanyVoice={provider:SpeechProvider|null,keys:SpeechProvider[]|null,language:string|null,model:string|null,prompt:string|null,trimSilence:boolean|null,languages:string[]|null,models:string[]|null,live:boolean|null,liveReady:boolean|null,liveApart?:{agent:string|null,name:string|null}[]|null};
 export function readCompanyVoice(db:SupabaseClient,request:{company:string}):Promise<CompanyVoice>;
 export function changeCompanyVoice(db:SupabaseClient,request:{company:string,language?:unknown,model?:unknown,prompt?:unknown,trimSilence?:unknown,live?:unknown}):Promise<{status:number,body:(CompanyVoice&{failed:{agent:string|null,name:string|null}[]})|{error:string}}>;
+export function openingLiveVoice<T>(company:string,open:()=>Promise<T>):Promise<T>;

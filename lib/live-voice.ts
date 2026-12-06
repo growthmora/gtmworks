@@ -2,6 +2,7 @@ import { agentEngine } from './engine/handle.mjs';
 import { keyTarget } from './provider-keys.mjs';
 import { conversationMessagesPage } from './conversation-messages';
 import { voicePreferencesFromRow } from './voice-preferences.mjs';
+import { openingLiveVoice } from './company-speech.mjs';
 
 // A live voice conversation (#1496) in a person's own private Conversation, as Hermes Desktop holds one: the page holds
 // the microphone, and the Engine is reached through gtmworks's gate (app/api/live-voice, app/api/dictation,
@@ -65,13 +66,18 @@ export async function openLiveVoice(db:Database,where:{company:string,person:str
  const read=await agent.engine.speech.conversing();
  if(read.state!=='found') return {state:'notNow'};
  if(read.mode!=='gpt-live'||!read.liveReady) return {state:'off'};
- const company=await companyLive(db,where.company);
- if(company===null) return {state:'notNow'};
- if(!company) return {state:'off'};
- const opened=await agent.engine.speech.openLive({sdp:offer.sdp,history:await historyOf(db,where.company,agent.row)});
- // The Company is read again once the Engine answers: a switch Off that landed while it opened keeps the session's answer
- // from the page, so the call never connects and no audio reaches OpenAI.
- if(opened.state==='opened') return await companyLive(db,where.company)===true?{state:'opened',sdp:opened.sdp}:{state:'off'};
- if(opened.state==='unavailable') return {state:'off'};
- return {state:opened.state==='unreachable'?'notNow':'failed'};
+ const history=await historyOf(db,where.company,agent.row);
+ // The Company's switch is read and the Engine asked with no switch under way (openingLiveVoice), so Off pressed before
+ // the session is asked for reaches no Engine.
+ return await openingLiveVoice(where.company,async():Promise<LiveVoiceOpened>=>{
+  const company=await companyLive(db,where.company);
+  if(company===null) return {state:'notNow'};
+  if(!company) return {state:'off'};
+  const opened=await agent.engine.speech.openLive({sdp:offer.sdp,history});
+  // Read again once the Engine answers, for a switch made by another web process: its Off keeps the session's answer
+  // from the page, so the call never connects.
+  if(opened.state==='opened') return await companyLive(db,where.company)===true?{state:'opened',sdp:opened.sdp}:{state:'off'};
+  if(opened.state==='unavailable') return {state:'off'};
+  return {state:opened.state==='unreachable'?'notNow':'failed'};
+ });
 }

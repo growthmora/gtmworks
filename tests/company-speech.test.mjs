@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { readSpeech, writeSpeech, readConversing } from '../lib/engine/speech.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
-import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic } from '../lib/company-speech.mjs';
+import { changeCompanySpeech, readCompanySpeech, changeCompanyVoice, readCompanyVoice, deepgramCommand, deepgramArabic, openingLiveVoice } from '../lib/company-speech.mjs';
 // The driver calls a test answers its own way, by their names before #782, as the Engine handle names them.
 const DRIVER={'read':'speech.read','write':'speech.write','conversing':'speech.conversing'};
 
@@ -430,5 +430,31 @@ test('an Agent whose profile does not hold the GPT-Live switch once written is n
   fake.settings.staleConfigOf.clear();
   await voice(owner,fake,{live:true});
   assert.deepEqual((await readVoice(owner,fake)).liveApart,[]);
+ } finally { await fake.close(); }
+});
+
+test('a GPT-Live open waits for a switch under way and reads the Company after it, and a switch waits for an open under way', async () => {
+ const fake=await engineServing(company);
+ try {
+  madeCompany(fake,one);
+  for(const name of all) profileOf(fake,name).env={OPENAI_API_KEY:'sk-company-own-key-0000000000'};
+  const owner=sessions({owner:true});
+  await change(owner,fake,{provider:'openai',intent:'set',value:key});
+  await voice(owner,fake,{live:true});
+  const mode=()=>profileOf(fake,one.space).config.voice.voice_chat_mode;
+  // Off pressed just before a session is asked for: the open reads the Company once Off is written.
+  const order=[];
+  const off=voice(owner,fake,{live:false}).then(()=>order.push('switched'));
+  const opened=openingLiveVoice(company,async()=>{ order.push(`opened on ${mode()}`); });
+  await Promise.all([off,opened]);
+  assert.deepEqual(order,['switched','opened on chained']);
+  // A switch pressed while a session is being asked for waits for it.
+  let finish=()=>{};
+  const open=openingLiveVoice(company,()=>new Promise(resolve=>{ finish=resolve; }));
+  const on=voice(owner,fake,{live:true});
+  for(let turn=0;turn<20;turn++) await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(mode(),'chained','the switch waits for the open');
+  finish(); await open; await on;
+  assert.equal(mode(),'gpt-live');
  } finally { await fake.close(); }
 });
