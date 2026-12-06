@@ -1,0 +1,1 @@
+| `fake-hermes-socket/rows.mjs` | helper of `fake-hermes-socket.mjs` (#1753): a reaction kept on a session's row (#1492) and a branch of a session by its idempotency key (#1491) | — | `engine-chat-socket.test.mjs`, `engine-message-reactions.test.mjs` | helper, new (#1753) |
