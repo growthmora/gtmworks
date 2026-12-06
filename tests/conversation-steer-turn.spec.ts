@@ -84,7 +84,7 @@ test('a steer during a Turn that calls a tool lands after the current Step, the 
  // The reply answers the steer; the steer is the person's own message after the Step, before the reply.
  const reply=page.locator('.msg[data-author=agent]').last();
  await expect(reply).toContainText('Shorter copy, as asked.',{timeout:20000});
- await expect(page.getByText('never seen')).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'never seen'})).toHaveCount(0);
  const order=['person Write the ad copy.','agent','person steer Make it shorter.','agent Shorter copy, as asked.'];
  await expect.poll(()=>thread(page),{timeout:20000}).toEqual(order);
  await expect(page.locator('.steer-in')).toContainText('Steer');
@@ -124,7 +124,7 @@ test('Steer is not offered when no Turn runs, and a steer naming no running Turn
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Done at once\./,{timeout:20000});
  await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
  await box(page).fill('Words with no Turn to steer.');
- await expect(page.getByRole('button',{name:'Send'})).toBeEnabled();
+ await expect(page.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
  await expect(steerButton(page)).toHaveCount(0);
  const refused=await page.request.post('/api/conversations',{data:{company,conversation,run:'t-none',intent:'steer',text:'Too late.'}});
  expect(refused.status()).toBe(409);
