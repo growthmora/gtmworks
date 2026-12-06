@@ -6,7 +6,6 @@ import { execFileSync } from 'node:child_process';
 import { dbContainerOf, photosHostOf, serverLogOf } from './lane.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { readExport } from '../addons/plan-board/board-import.mjs';
 
 // #1398: a board brought in from another product's export. The Company's Administrator reads the export, matches each of
 // its people to a person of the Company, a Guest to invite or their name only before anything is written, and imports it
@@ -25,7 +24,12 @@ const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'ps
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 const fixture='tests/fixtures/plan-board-import/lab-board.json';
 const exported=JSON.parse(readFileSync(fixture,'utf8'));
-const sourcePeople=readExport(exported).people;
+// The export's people as its page offers them: its members, and whoever wrote on it without being one. Read from the
+// fixture itself: the Add-on's modules are imported only by the Add-on, since a spec that loads one through Playwright's
+// own loader hands that copy to a later spec of the same worker that loads the Add-on's store (plan-board-erase.spec.ts).
+type SourcePerson={id:string,fullName:string};
+const sourcePeople=[...new Map([...exported.members as SourcePerson[],...(exported.actions as Array<{memberCreator?:SourcePerson}>).flatMap(action=>action.memberCreator?[action.memberCreator]:[])]
+ .map(one=>[one.id,{id:one.id,name:one.fullName}])).values()];
 const personNamed=(name:string)=>sourcePeople.find(one=>one.name===name)!.id;
 const key='e2e-import-key-1398', token='e2e-import-token-1398';
 const password='guest-password-1398';
