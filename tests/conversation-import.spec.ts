@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 
 // #1498 (spec #1460 story 86): on an Agent's empty chat, a person continues a session from Claude Code or Codex. They
 // choose its file and the app it came from; the Engine imports it into the Agent's profile (the fake Engine reads it as
-// the probe's section 11 recorded), and the page moves to the person's own Conversation with that Agent, its history the
+// the probe's section 12 recorded), and the page moves to the person's own Conversation with that Agent, its history the
 // session's, which goes on as a Turn on the Engine's socket. A file that is not a session is refused with the reason, a
 // session another person already brought to that Agent is refused to the next, and where the Company's Conversations do
 // not run on the socket, or for a Viewer, nothing is offered. No step waits a fixed time.

@@ -326,6 +326,40 @@ test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and 
  await crossing.close();
 });
 
+test('11. a branch answers as the pinned Engine did, and leaves its parent as it was', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const parent=await create(socket);
+ await turn(socket,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const wordsOf=content=>typeof content==='string'?content:'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await storedMessages(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ const key=`probe-branch-${mark()}`;
+ const branched=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await storedMessages(branched.stored_session_id);
+ line('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ // Each carried message keeps the parent's time (11.4), and the branch's row and list row name its parent (11.5, 11.6).
+ assert.deepEqual(childRows.map(message=>message.timestamp),parentRows.filter(readable).slice(0,count).map(message=>message.timestamp));
+ const childRow=await storedRow(branched.stored_session_id);
+ assert.equal(childRow.parent_session_id,parent.stored_session_id);
+ assert.ok(childRow.started_at>=childRows.at(-1).timestamp,'started after its last carried message');
+ const listed=(await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`)).sessions.find(one=>one.id===branched.stored_session_id);
+ assert.equal(listed?.parent_session_id,parent.stored_session_id);
+ const again=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(socket,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await storedMessages(parent.stored_session_id);
+ line('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ const nothing=await create(socket);
+ const empty=await socket.call('session.branch',{session_id:nothing.session_id,count:1});
+ line('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await socket.close();
+});
+
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  const dropping=openSocket(); await dropping.ready;
  const dropped=await create(dropping);
@@ -402,12 +436,12 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
 test('a session from another app is put on the Engine\'s disk through its files route and imported by its handle (#1498)', async()=>{
  const socket=openSocket(); await socket.ready;
  const listedFirst=await socket.must('session.foreign.list',{});
- assert.equal(recorded('11.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
+ assert.equal(recorded('12.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
  const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
  const put=async(path,text)=>(await fetch(`${fake.managementAddress}/api/files/upload`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
   body:JSON.stringify({path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false})})).json();
  const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
- // The probe's own two logs (probe.mjs section 11).
+ // The probe's own two logs (probe.mjs section 12).
  const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
   {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
   {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
@@ -420,35 +454,35 @@ test('a session from another app is put on the Engine\'s disk through its files 
  const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
  const handle=handleOf('claude',placed.path);
  const row=(await socket.must('session.foreign.list',{})).sessions.find(one=>one.id===handle);
- line('11.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
+ line('12.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
  const preview=await socket.must('session.foreign.preview',{id:handle,profile:PROFILE});
- line('11.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ line('12.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
  const imported=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
- line('11.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
+ line('12.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
  assert.deepEqual((await storedMessages(imported.session_id)).map(message=>`${message.role} "${short(message.content)}"`),
-  recorded('11.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
+  recorded('12.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
  const resumed=await socket.must('session.resume',{session_id:imported.session_id,profile:PROFILE});
  const goOn=await turn(socket,resumed.session_id,`${mark()}\nREPLY continued here`);
- line('11.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
+ line('12.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
  const run=await runOn(imported.session_id,'REPLY by a Run');
- line('11.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
+ line('12.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
  const again=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
- line('11.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
+ line('12.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
  const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
  const second=await socket.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
- line('11.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
+ line('12.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
  const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
- line('11.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
+ line('12.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
  const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
  const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
  assert.equal(codex.already_imported,false);
  const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
   return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
- line('11.14','files that are not a session',[
+ line('12.14','files that are not a session',[
   await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
   await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
   await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
  const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
- line('11.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
+ line('12.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  await socket.close();
 });

@@ -447,17 +447,62 @@ await main(async()=>{
  const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
  answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
 
- // --- 11. A session from another app (#1498) ----------------------------------------------------------------------------
+ // --- 11. A branch (#1491) -----------------------------------------------------------------------------------------------
+ // Hermes Desktop's "branch from here" on the pinned Engine (tui_gateway/methods_session_branch.py): `session.branch` of a
+ // live session copies the first `count` rows of its history that a person reads (a person's or an Agent's row with
+ // words) into a new stored session of the same profile, and the parent is left as it was. gtmworks counts those rows in
+ // the session as its messages route gives them (the route lib/engine/sessions.mjs reads), up to the reply.
+ say('--- 11. a branch');
+ const branching=openSocket(); await branching.ready;
+ const parent=await create(branching);
+ await turn(branching,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const readRows=async session=>(await must(`read the messages of ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=oldest&limit=100&include_compacted=true&inline_images=false`))).messages;
+ const wordsOf=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='string'?part:part?.text??'').join(''):'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await readRows(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ answer('11.1','the parent\'s rows, as the messages route gives them',parentRows.map(message=>`${message.role}${readable(message)?'':'(no words)'}`).join(', '));
+ const branchKey=`probe-branch-${randomUUID().slice(0,8)}`;
+ const branched=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await readRows(branched.stored_session_id);
+ answer('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ const sameUid=childRows.every((message,index)=>!!message.message_uid&&message.message_uid===parentRows.filter(readable)[index]?.message_uid);
+ const sameTime=childRows.every((message,index)=>message.timestamp===parentRows.filter(readable)[index]?.timestamp);
+ answer('11.4','each carried message keeps the parent\'s',`message_uid: ${sameUid}; timestamp: ${sameTime}`);
+ const childRow=await storedRow(branched.stored_session_id);
+ answer('11.5','the branch\'s stored row',`parent_session_id is the parent's: ${childRow.parent_session_id===parent.stored_session_id}; source ${childRow.source}; title "${childRow.title}"; started after its last carried message: ${Number(childRow.started_at)>Number(childRows.at(-1)?.timestamp)}`);
+ const listed2=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
+ const listedChild=listed2.sessions.find(one=>one.id===branched.stored_session_id);
+ answer('11.6','the profile\'s session list holds it',listedChild?`yes; its row names parent_session_id: ${listedChild.parent_session_id===parent.stored_session_id}; started_at: ${typeof listedChild.started_at}`:'no');
+ const again=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(branching,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await readRows(parent.stored_session_id);
+ answer('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ await branching.close();
+ const reopen=openSocket(); await reopen.ready;
+ const resumedChild=await reopen.must('session.resume',{session_id:branched.stored_session_id,profile:PROFILE});
+ const laterTurn=await turn(reopen,resumedChild.session_id,`${mark()}\nREPLY the branch again`);
+ answer('11.9','session.resume of the branch\'s stored id on another socket, then prompt.submit',`"${laterTurn.complete.text}"`);
+ const nothing=await reopen.must('session.create',{profile:PROFILE});
+ const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
+ answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await reopen.close();
+ // --- 12. A session from another app (#1498) ----------------------------------------------------------------------------
  // Hermes Desktop's import (apps/desktop/src/app/session-import) lists the Claude Code and Codex logs the Engine finds on
  // its own disk, by a handle (session.foreign.list), and imports one by it (session.foreign.import): a request names no
  // path (hermes_cli/foreign_sessions_browser.py). The log is put on the Engine's disk here through its own files route,
  // as gtmworks puts a file a person uploads, and the handle is the one the Engine hands out for that file.
- say('--- 11. a session from another app');
+ say('--- 12. a session from another app');
  const importing=openSocket(); await importing.ready;
  const foreignList=await importing.must('session.foreign.list',{});
- answer('11.1','session.foreign.list answers',`${Object.keys(foreignList).join(', ')}; ${foreignList.sessions.length} sessions on a fresh Engine`);
+ answer('12.1','session.foreign.list answers',`${Object.keys(foreignList).join(', ')}; ${foreignList.sessions.length} sessions on a fresh Engine`);
  const home=docker('exec','-u','10000',engine.container,'sh','-c','tr "\\0" "\\n" < /proc/$(pgrep -f " dashboard " | head -1)/environ | sed -n "s/^HOME=//p"');
- answer('11.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl`);
+ answer('12.2','where the dashboard looks for them: its HOME',`${home.trim()}, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl`);
  const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
  const put=async(path,text)=>must(`upload ${path}`,manage('/api/files/upload',{method:'POST',body:{path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false}}));
  const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
@@ -467,46 +512,46 @@ await main(async()=>{
   {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
   {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
  const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
- answer('11.3','/api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers',`ok ${placed.ok}; the file is under the dashboard's HOME: ${placed.path.startsWith(`${home.trim()}/.claude/projects/`)}`);
+ answer('12.3','/api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers',`ok ${placed.ok}; the file is under the dashboard's HOME: ${placed.path.startsWith(`${home.trim()}/.claude/projects/`)}`);
  const foreignListed=await importing.must('session.foreign.list',{});
  const claudeHandle=handleOf('claude',placed.path);
  const foreignRow=foreignListed.sessions.find(one=>one.id===claudeHandle);
- answer('11.4','session.foreign.list then lists it, by sha256("<source>:<path>")',foreignRow?`${Object.keys(foreignRow).join(', ')}; source ${foreignRow.source}, title "${foreignRow.title}", turn_count ${foreignRow.turn_count}`:'not listed');
+ answer('12.4','session.foreign.list then lists it, by sha256("<source>:<path>")',foreignRow?`${Object.keys(foreignRow).join(', ')}; source ${foreignRow.source}, title "${foreignRow.title}", turn_count ${foreignRow.turn_count}`:'not listed');
  const foreignPreview=await importing.must('session.foreign.preview',{id:claudeHandle,profile:PROFILE});
- answer('11.5','session.foreign.preview {id, profile} answers',`${Object.keys(foreignPreview).join(', ')}; ${foreignPreview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ answer('12.5','session.foreign.preview {id, profile} answers',`${Object.keys(foreignPreview).join(', ')}; ${foreignPreview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
  const foreignImported=await importing.must('session.foreign.import',{id:claudeHandle,profile:PROFILE});
- answer('11.6','session.foreign.import {id, profile} answers',`${Object.keys(foreignImported).join(', ')}; already_imported ${foreignImported.already_imported}`);
+ answer('12.6','session.foreign.import {id, profile} answers',`${Object.keys(foreignImported).join(', ')}; already_imported ${foreignImported.already_imported}`);
  const importedRow=await storedRow(foreignImported.session_id);
- answer('11.7','the imported session, read with the session routes',`source ${importedRow.source}, title "${importedRow.title}", in the profile's list ${(await must('list sessions',manage(`/api/sessions?profile=${PROFILE}&limit=100`))).sessions?.some(one=>one.id===foreignImported.session_id)}; its messages ${(await storedMessages(foreignImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ answer('12.7','the imported session, read with the session routes',`source ${importedRow.source}, title "${importedRow.title}", in the profile's list ${(await must('list sessions',manage(`/api/sessions?profile=${PROFILE}&limit=100`))).sessions?.some(one=>one.id===foreignImported.session_id)}; its messages ${(await storedMessages(foreignImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
  const resumedImport=await importing.must('session.resume',{session_id:foreignImported.session_id,profile:PROFILE});
  const goOn=await turn(importing,resumedImport.session_id,`${mark()}\nREPLY continued here`);
- answer('11.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(foreignImported.session_id)).map(message=>message.role).join(', ')}`);
+ answer('12.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(foreignImported.session_id)).map(message=>message.role).join(', ')}`);
  const runOnImport=await api(runs(PROFILE),{method:'POST',body:{input:`${mark()}\nREPLY by a Run`,session_id:foreignImported.session_id}});
- answer('11.9','a Run on the imported session',`${runOnImport.status} ${runOnImport.json?.error?.code??''}`.trim());
- const again=await importing.must('session.foreign.import',{id:claudeHandle,profile:PROFILE});
- answer('11.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===foreignImported.session_id}`);
+ answer('12.9','a Run on the imported session',`${runOnImport.status} ${runOnImport.json?.error?.code??''}`.trim());
+ const importedAgain=await importing.must('session.foreign.import',{id:claudeHandle,profile:PROFILE});
+ answer('12.10','the same file imported again',`already_imported ${importedAgain.already_imported}, the same session: ${importedAgain.session_id===foreignImported.session_id}`);
  const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
  const second=await importing.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
- answer('11.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===foreignImported.session_id}`);
+ answer('12.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===foreignImported.session_id}`);
  const otherProfile=await importing.must('session.foreign.import',{id:claudeHandle,profile:'default'});
- answer('11.12','the same file into another profile',`already_imported ${otherProfile.already_imported}, another session: ${otherProfile.session_id!==foreignImported.session_id}`);
+ answer('12.12','the same file into another profile',`already_imported ${otherProfile.already_imported}, another session: ${otherProfile.session_id!==foreignImported.session_id}`);
  const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
   {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
   {type:'response_item',payload:{type:'function_call',name:'shell'}},
   {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
  const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
  const codexImported=await importing.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
- answer('11.13','a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
+ answer('12.13','a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported',`already_imported ${codexImported.already_imported}; source ${(await storedRow(codexImported.session_id)).source}; its messages ${(await storedMessages(codexImported.session_id)).map(message=>`${message.role} "${short(message.content)}"`).join(', ')}`);
  const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await importing.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
   return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
- answer('11.14','files that are not a session',[
+ answer('12.14','files that are not a session',[
   await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
   await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
   await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
  const unknown=await importing.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
- answer('11.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
+ answer('12.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  const cleared=await manage('/api/files',{method:'DELETE',body:{path:placed.path.replace(/\/[^/]+$/,''),recursive:true}});
- answer('11.16','the uploaded folder removed (DELETE /api/files {path, recursive})',`${cleared.status}; the imported session stays: ${(await manage(`/api/sessions/${foreignImported.session_id}?profile=${PROFILE}`)).status===200}`);
+ answer('12.16','the uploaded folder removed (DELETE /api/files {path, recursive})',`${cleared.status}; the imported session stays: ${(await manage(`/api/sessions/${foreignImported.session_id}?profile=${PROFILE}`)).status===200}`);
  await importing.close();
 });
 // A socket the Engine still holds open would keep the probe running.

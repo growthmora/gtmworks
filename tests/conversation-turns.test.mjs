@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { branchTurns, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -393,6 +393,52 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+test('a branch is a new session with the messages up to the reply; its own Turn leaves the original as it was, and a branch asked again is the same',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY the first reply'}); await ended(conversation);
+ await sendTurn({conversation,text:'REPLY the second reply'}); await ended(conversation,2);
+ const person=randomUUID(), branch=randomUUID();
+ // Up to the first reply: the person's message and the reply, the two rows a person reads.
+ const branched=await branchTurns({conversation,person,branch,count:2,name:'First · branch'});
+ assert.equal(branched.state,'branched');
+ assert.notEqual(branched.session,session);
+ const copied=fake.settings.sessions.get(branched.session);
+ assert.deepEqual(copied.messages.map(row=>`${row.role} ${row.content}`),['user REPLY the first reply','assistant the first reply']);
+ assert.equal(copied.parent_session_id,session);
+ assert.equal((await branchTurns({conversation,person,branch,count:2,name:'First · branch'})).session,branched.session,'the same branch asked again is the same');
+ // The branch's own Conversation takes its Turn on its own session; the original's holds none of it.
+ const child=randomUUID();
+ assert.equal((await openTurns(connection,{conversation:child,session:branched.session})).made,false);
+ await sendTurn({conversation:child,text:'REPLY only in the branch'}); await ended(child);
+ assert.ok(!fake.settings.sessions.get(session).messages.some(row=>String(row.content).includes('only in the branch')));
+ assert.equal(fake.settings.sessions.get(branched.session).messages.at(-1).content,'only in the branch');
+});
+
+// The fake Engine answers a key asked again with its branch whatever session asks (the widest the Engine could key them):
+// the same branch id from another Conversation, or from another person, is still a branch of its own (#1678).
+test('the same branch id asked of another Conversation or by another person never answers the first branch',async()=>{
+ const person=randomUUID(), branch=randomUUID();
+ const sessions=[];
+ for(const asker of [person,person,randomUUID()]) {
+  const conversation=randomUUID();
+  const {session}=await openTurns(connection,{conversation,session:null});
+  await sendTurn({conversation,text:'REPLY a reply'}); await ended(conversation);
+  const made=await branchTurns({conversation,person:asker,branch,count:2});
+  assert.equal(made.state,'branched');
+  assert.equal(fake.settings.sessions.get(made.session).parent_session_id,session,'the branch is of the Conversation that asked');
+  sessions.push(made.session);
+ }
+ assert.equal(new Set(sessions).size,3);
+});
+
+test('a branch of a Conversation not open, or with nothing to carry, makes nothing',async()=>{
+ assert.equal((await branchTurns({conversation:randomUUID(),person:randomUUID(),branch:randomUUID(),count:1})).state,'notOpen');
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ assert.equal((await branchTurns({conversation,person:randomUUID(),branch:randomUUID(),count:1})).state,'empty');
 });
 
 // #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected

@@ -220,6 +220,25 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   await context.close();
  }
  expect(fake.settings.liveSessions.length).toBe(before+2);
+ // An offer made while Settings → Voice's Off is being written waits for that switch, then reads the Company as it left
+ // it: the two routes share the Company's one queue in the built app, so the Engine is never asked for a session.
+ voiceOf({silence_duration:0.5,voice_chat_mode:'gpt-live'});
+ let release=()=>{}; let writing=false;
+ fake.settings.configWriting=written=>{ if(written!==space) return null; writing=true; return new Promise<void>(resolve=>{ release=resolve; }); };
+ try {
+  const off=page.request.post('/api/voice-settings',{data:{company,live:false}});
+  await expect.poll(()=>writing,{timeout:20000}).toBe(true);
+  const read=fake.settings.configReads.length;
+  let answered=false;
+  const opening=page.request.post('/api/live-voice',{data:offer}).then(answer=>{ answered=true; return answer; });
+  // The offer is at the queue: its Agent's options are the last thing it reads before it (lib/live-voice.ts), and while
+  // Off is held it is still unanswered, has not read the Company, and has asked the Engine for no session.
+  await expect.poll(()=>fake.settings.configReads.slice(read).includes(profile),{timeout:20000}).toBe(true);
+  expect([answered,fake.settings.configReads.slice(read).includes(space),fake.settings.liveSessions.length]).toEqual([false,false,before+2]);
+  release();
+  expect((await off).status()).toBe(200);
+  expect([(await opening).status(),fake.settings.liveSessions.length]).toEqual([403,before+2]);
+ } finally { fake.settings.configWriting=null; release(); }
  delete fake.settings.profiles.get(profile)!.env;
  companyMode('chained');
 });
@@ -284,13 +303,13 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
  await quiet(page);
  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
- // While the reply plays, one recording waits for a talk over it.
- await expect.poll(()=>recording(page).then(list=>list.length)).toBe(1);
+ // While the reply plays, recordings wait for a talk over it (they roll, two at a time at most).
+ await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.length<=2)).toBe(true);
  await panel(page).getByRole('button',{name:'Mute'}).click();
  await expect.poll(()=>recording(page)).toEqual([]);
  const before=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page)).toEqual([before]);
+ await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(made=>made>=before))).toBe(true);
  // A talk over the reply still stops it.
  await talk(page);
  await expect.poll(()=>playing(page)).toBe(0);
@@ -304,7 +323,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  expect(await recording(page)).toEqual([]);
  const again=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page)).toEqual([again]);
+ await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(made=>made>=again))).toBe(true);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 
