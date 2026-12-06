@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, stoppableTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -509,6 +509,8 @@ test('a /bg\'s own Conversation has its Turn open until the Engine says the task
  assert.deepEqual(await openTurns(connection,{conversation:second,session:again.session}),{state:'open',session:again.session,made:false});
  assert.equal(openTurn(second),again.session,'still followed once opened');
  assert.equal(await stopTurn({conversation:second,turn:again.session}),'notRunning');
+ // Archiving asks about and stops the Turn a stop reaches, which the task is not.
+ assert.equal(stoppableTurn(second),null);
  assert.equal(openTurn(second),again.session,'not stopped');
  fake.settings.chat.holdBackground=false;
  const sent=await sendTurn({conversation:second,text:'REPLY my own turn'});
