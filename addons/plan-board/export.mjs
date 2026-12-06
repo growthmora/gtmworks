@@ -4,7 +4,7 @@
 
 /** The columns of a board's CSV export, each by its words in the catalogues. */
 export const csvColumns=Object.freeze(['csvCard','csvNumber','csvName','csvLink','csvDescription','csvList','csvLabels','csvMembers',
- 'csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvVotes']);
+ 'csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvComments','csvVotes']);
 
 /**
  * One cell as CSV writes it: quoted when it holds a comma, a quote or a line break. A cell a spreadsheet would read as a
@@ -20,11 +20,11 @@ export function csvCell(value) {
 /**
  * A board's Plan cards as CSV (story 20): its open cards in their lists' order, then its archived ones, a row each. Each
  * row names the card, its link at the install's address, its list, labels and members by name, its dates and whether
- * it is complete or archived, and its checklist items done and in all, attachments and votes. It starts with a byte
+ * it is complete or archived, and its checklist items done and in all, attachments, comments and votes. It starts with a byte
  * order mark, so a spreadsheet reads Arabic right.
- * @param {any} read the board's read (store/boards.mjs contents) @param {{words:(name:string)=>string,link:(card:string)=>string}} options
+ * @param {any} read the board's read (store/boards.mjs contents) @param {{words:(name:string)=>string,link:(card:string)=>string,comments?:Map<string,number>}} options
  */
-export function boardCsv(read,{words,link}) {
+export function boardCsv(read,{words,link,comments=new Map()}) {
  const labels=new Map((read.labels??[]).map(label=>[label.id,label.name||label.colour]));
  const people=new Map((read.people??[]).map(person=>[person.id,person.name]));
  const lists=new Map([...(read.lists??[]),...(read.archivedLists??[])].map(list=>[list.id,list.name]));
@@ -33,7 +33,7 @@ export function boardCsv(read,{words,link}) {
   const items=(card.checklists??[]).flatMap(checklist=>checklist.items??[]);
   return [card.id,card.number,card.name??'',link(card.id),card.description??'',lists.get(card.list)??'',
    (card.labels??[]).map(id=>labels.get(id)??'').filter(Boolean).join(', '),(card.members??[]).map(id=>people.get(id)??'').filter(Boolean).join(', '),
-   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter(item=>item.checked).length,items.length,(card.attachments??[]).length,(card.voters??[]).length];
+   card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter(item=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,(card.voters??[]).length];
  };
  const rows=[csvColumns.map(name=>words(name)),...(read.lists??[]).flatMap(list=>list.cards.map(card=>row(card,false))),...(read.archivedCards??[]).map(card=>row(card,true))];
  return `﻿${rows.map(cells=>cells.map(csvCell).join(',')).join('\r\n')}\r\n`;

@@ -117,8 +117,11 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   expect(JSON.stringify(found.body)).not.toContain('e2e-photos-key');
   expect(asked.at(-1)).toEqual({path:'/search/photos?query=sea&page=1&per_page=18&orientation=landscape&content_filter=high',key:'Client-ID e2e-photos-key'});
   expect((await call(request,'GET','photos')).body.photos.map((photo:{id:string})=>photo.id)).toEqual(['new1']);
-  // A visitor searches nothing.
+  // A visitor searches nothing, nor a Viewer, who may set no background with what it finds.
   expect((await visitor.get(`${addon}/api/photos?q=sea`)).status()).toBe(404);
+  const searched=asked.length;
+  expect(await call(viewer.page.request,'GET','photos?q=sea')).toMatchObject({status:403,body:{error:'readOnly'}});
+  expect(asked.length).toBe(searched);
   // Chosen by its id: the gate reads it from the library, the Add-on keeps it with its credit, and the library is told
   // it was used. The uploaded image before it goes from storage.
   const chosen=await call(request,'PUT',`boards/${board}/background`,undefined,{'x-plan-board-photo':'sea2'});
@@ -132,6 +135,8 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   expect((await call(request,'PUT',`boards/${board}/background`,undefined,{'x-plan-board-photo':'nothere'})).body).toEqual({error:'photoInvalid'});
   const forged=Buffer.from(JSON.stringify({id:'x',image:'https://evil.example/x.png',thumb:'https://evil.example/x.png',link:'https://evil.example',by:'Evil',byLink:'https://evil.example'})).toString('base64url');
   expect((await call(request,'PUT',`boards/${board}/background`,{colour:'red'},{'x-gtmworks-photo':forged})).body.background).toEqual({colour:'red'});
+  // Nor is a photo a page writes in the body kept: a body names a colour alone.
+  expect((await call(request,'PUT',`boards/${board}/background`,{photo:JSON.parse(Buffer.from(forged,'base64url').toString())})).body).toEqual({error:'colourInvalid'});
   const before=asked.length;
   expect((await call(viewer.page.request,'PUT',`boards/${board}/background`,undefined,{'x-plan-board-photo':'sea1'})).status).toBe(403);
   expect((await call(viewer.page.request,'PUT',`boards/${board}/background`,{colour:'teal'})).status).toBe(403);
@@ -155,11 +160,12 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'=1+1 launch, "teaser"'})).body;
   await call(request,'POST',`cards/${card.id}/members`,{person:reviewer});
+  await call(request,'POST',`cards/${card.id}/comments`,{body:'Looks good'});
   const json=await call(request,'GET',`boards/${board}/export.json`);
   expect(json.status).toBe(200);
   expect(json.headers['content-disposition']).toBe(`attachment; filename*=UTF-8''Plan-June.json`);
   expect(json.body).toMatchObject({id:board,name:'Plan: June',lists:[{id:list,name:'Ideas',cards:[{id:card.id,number:1,members:[reviewer]}]}]});
-  expect(json.body.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['card.member_added','card.created','list.created','board.created']);
+  expect(json.body.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['comment.added','card.member_added','card.created','list.created','board.created']);
   expect(json.body.you).toBeUndefined();
   const csv=await request.get(`${addon}/api/boards/${board}/export.csv`);
   expect([csv.status(),csv.headers()['content-type'],csv.headers()['content-disposition']]).toEqual([200,'text/csv; charset=utf-8',`attachment; filename*=UTF-8''Plan-June.csv`]);
@@ -167,6 +173,8 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   const origin=new URL(page.url()).origin;
   expect(text.startsWith('﻿Card ID,Card number,Card name,Card link,')).toBe(true);
   expect(text).toContain(`${card.id},1,"'=1+1 launch, ""teaser""",${origin}${frame}/c/${card.id},,Ideas,,مراجع`);
+  // Its checklist items done and in all, attachments, comments and votes.
+  expect(text.split('\r\n').find(line=>line.startsWith(card.id))?.endsWith(',0,0,0,1,0')).toBe(true);
   // A Viewer reads the board, so exports it; another Company gets the missing page.
   expect((await call(viewer.page.request,'GET',`boards/${board}/export.json`)).status).toBe(200);
   theirGateOn();
@@ -263,7 +271,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const saved=await download;
    expect(saved.suggestedFilename()).toBe(`Grounds-${language}.csv`);
    const csv=readFileSync(await saved.path(),'utf8');
-   expect(csv.split('\r\n')[0]).toBe(`﻿${['csvCard','csvNumber','csvName','csvLink','csvDescription','csvList','csvLabels','csvMembers','csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvVotes'].map(name=>t[name]).join(',')}`);
+   expect(csv.split('\r\n')[0]).toBe(`﻿${['csvCard','csvNumber','csvName','csvLink','csvDescription','csvList','csvLabels','csvMembers','csvStart','csvDue','csvComplete','csvArchived','csvChecklistDone','csvChecklistTotal','csvAttachments','csvComments','csvVotes'].map(name=>t[name]).join(',')}`);
    expect(csv).toContain(`,Teaser,${new URL(page.url()).origin}${frame}/c/`);
    const pageInside=page.frames().find(one=>one.url().includes('/plan/addon/'))!;
    await pageInside.evaluate(()=>{ (window as unknown as {printed:number}).printed=0; window.print=()=>{ (window as unknown as {printed:number}).printed++; }; });

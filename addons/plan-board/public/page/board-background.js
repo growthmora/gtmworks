@@ -115,7 +115,7 @@ export function drawBackgroundPanel(body, redraw) {
       el('img', { src: photo.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' })),
     el('p', { class: 'photo-by' }, el('bdi', {}, outLink(photo.byLink, photo.by))))));
   body.append(...[el('p', { class: 'field-name', text: t('photos') }), form,
-    photos.busy && !photos.found.length ? el('p', { class: 'empty', text: '…' }) : null,
+    photos.busy && !photos.found.length ? el('p', { class: 'empty', text: t('photosSearching') }) : null,
     photos.failed ? el('p', { class: 'empty', role: 'status', text: t('photosFailed') }) : null,
     photos.page && !photos.found.length && !photos.busy && !photos.failed ? el('p', { class: 'empty', text: t('noPhotos') }) : null,
     photos.found.length ? grid : null,

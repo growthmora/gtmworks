@@ -32,7 +32,7 @@ export const boardExportRoutes=[
   // A card's link is its own address in gtmworks's frame (/c/<slug>/plan/c/<card>), at the install's address.
   const prefix=String(request.headers[gateHeaders.prefix]??'').replace(/\/addon$/,'');
   const origin=String(request.headers[gateHeaders.origin]??'');
-  const csv=boardCsv(read,{words:wordsOf(language),link:card=>`${origin}${prefix}/c/${card}`});
+  const csv=boardCsv(read,{words:wordsOf(language),link:card=>`${origin}${prefix}/c/${card}`,comments:await store.commentCounts(by,board)});
   return [200,Buffer.from(csv,'utf8'),saved(`${fileNameOf(read.name)}.csv`,'text/csv; charset=utf-8')];
  }],
 ];

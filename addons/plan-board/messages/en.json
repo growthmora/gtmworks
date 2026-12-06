@@ -725,6 +725,8 @@
   "csvChecklistDone": "Checklist items done",
   "csvChecklistTotal": "Checklist items",
   "csvAttachments": "Attachments",
+  "csvComments": "Comments",
+  "photosSearching": "Searching photos…",
   "csvVotes": "Votes",
   "csvYes": "Yes",
   "csvNo": "No"

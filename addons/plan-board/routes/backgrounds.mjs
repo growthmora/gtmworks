@@ -27,7 +27,9 @@ export const backgroundsRoutes=[
  ['PUT',new RegExp(`^/api/boards/${id}/background$`,'i'),async(store,by,[board],request)=>{
   const photo=photoOfRequest(request);
   if(photo!==undefined) { request.resume(); return [200,await store.setBackground(by,board,{photo})]; }
-  return [200,await store.setBackground(by,board,await bodyOf(request))];
+  // A body names a colour alone: a photo is kept only as the gate read it from the library, never as a page wrote it.
+  const body=await bodyOf(request);
+  return [200,await store.setBackground(by,board,{colour:body&&typeof body==='object'?/** @type {any} */(body).colour:undefined})];
  }],
  ['DELETE',new RegExp(`^/api/boards/${id}/background$`,'i'),async(store,by,[board])=>[200,await store.setBackground(by,board,null)]],
 ];
