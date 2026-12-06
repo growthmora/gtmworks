@@ -2155,6 +2155,7 @@
   "logActGuestLinkMade": "invited as a Guest",
   "logActGuestLinkUsed": "joined as a Guest with the link for",
   "logActGuestRemoved": "removed the Guest",
+  "conversationBranchFailed": "Couldn’t branch this Conversation. Try again.",
   "projects": "Projects",
   "projectsNone": "No projects yet. The + opens a folder as one.",
   "projectsHidden": "Hidden · {0}",
