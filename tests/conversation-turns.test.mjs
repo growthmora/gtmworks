@@ -470,6 +470,7 @@ test('a /btw is answered beside a running Turn, which it neither stops nor adds 
  assert.match(background.session,/^bg_[0-9a-f]{6}$/);
  const own=fake.settings.sessions.get(background.session);
  assert.equal(own.profile,PROFILE);
+ await until(()=>own.messages.length===2,'the background reply');
  assert.deepEqual(own.messages.map(row=>`${row.role} ${row.content}`),['user REPLY done in the background','assistant done in the background']);
  const other=randomUUID();
  const reopened=await openTurns(connection,{conversation:other,session:background.session});
@@ -477,6 +478,44 @@ test('a /btw is answered beside a running Turn, which it neither stops nor adds 
  await sendTurn({conversation:other,text:'REPLY the background session goes on'});
  await ended(other);
  assert.equal(read(other).slice(1,-1).join(''),'the background session goes on');
+});
+
+test('a /bg\'s own Conversation has its Turn open until the Engine says the task is done, and one opened to send in is the person\'s to drive',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.holdBackground=true;
+ try {
+  const made=randomUUID();
+  const background=await runSide({conversation,kind:'background',text:'REPLY written while away',follow:made});
+  assert.equal(background.state,'background');
+  // Its page follows it as any Turn: open, the Agent working, until the task's end, then it reads the session.
+  assert.equal(openTurn(made),background.session);
+  assert.deepEqual(turnEvents(made,0).map(event=>`${event.kind} ${event.turn}`),[`turn ${background.session}`]);
+  assert.equal(openTurn(conversation),null,'the asking Conversation has no Turn of it');
+  const follow=new AbortController(); const heard=[];
+  const reading=(async()=>{ for await(const event of followTurns(made,0,follow.signal)) { heard.push(`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`); if(event.kind==='end') follow.abort(); } })();
+  assert.ok(fake.settings.chat.release('bg'));
+  await reading;
+  assert.deepEqual(heard,['turn','end done']);
+  assert.equal(openTurn(made),null);
+  assert.deepEqual(fake.settings.sessions.get(background.session).messages.map(row=>row.content),['REPLY written while away','written while away']);
+  // Opened to send in before the task is done: its background Turn ends there, and the person's message is a Turn of
+  // its own on the session.
+  const second=randomUUID();
+  const again=await runSide({conversation,kind:'background',text:'REPLY still writing',follow:second});
+  assert.equal(openTurn(second),again.session);
+  assert.deepEqual(await openTurns(connection,{conversation:second,session:again.session}),{state:'open',session:again.session,made:false});
+  assert.equal(openTurn(second),null);
+  assert.deepEqual(turnEvents(second,0).map(event=>`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`),['turn','end done']);
+  fake.settings.chat.holdBackground=false;
+  const sent=await sendTurn({conversation:second,text:'REPLY my own turn'});
+  assert.equal(sent.state,'started');
+  await ended(second);
+  // The task's end that comes later is no Turn of it now.
+  fake.settings.chat.release('bg');
+  await until(()=>fake.settings.sessions.get(again.session).messages.some(row=>row.content==='still writing'),'the task\'s own reply');
+  assert.equal(turnEvents(second,0).filter(event=>event.kind==='end').length,2);
+ } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 
 test('/agents reads the sub-agents and the running background processes beside the session, and a slash worker\'s progress line is not shown',async()=>{

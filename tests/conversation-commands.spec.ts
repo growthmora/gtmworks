@@ -223,6 +223,20 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  await expect(page).toHaveURL(new RegExp(`${String(href)}$`),{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1,{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Done in the background.');
+ // One opened while its task still runs follows it as any Turn, and draws the reply when the task is done, with no reload.
+ await commandsReady(page);
+ fake.settings.chat.holdBackground=true;
+ try {
+  await run(page,'/bg REPLY Finished while you watched.');
+  const later=noteOf(page,'/bg').last();
+  await expect(later).toContainText('Running in the background as a new Conversation of yours.',{timeout:20000});
+  const opened=String(await later.getByRole('link',{name:'Open it'}).getAttribute('href'));
+  await later.getByRole('link',{name:'Open it'}).click();
+  await expect(page).toHaveURL(new RegExp(`${opened}$`),{timeout:20000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(0,{timeout:20000});
+  expect(fake.settings.chat.release('bg')).toBe(true);
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Finished while you watched.',{timeout:20000});
+ } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 
 test('a Manager reviews a held Skill with /skills and approves it: the Agent has it; /memory pending answers',async({page})=>{
