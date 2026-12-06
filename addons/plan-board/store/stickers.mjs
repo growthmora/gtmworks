@@ -29,6 +29,14 @@ function stickerPlace(body,was) {
  return {x:at('x',0,100),y:at('y',0,100),rotate};
 }
 /** A sticker placed on an open card of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
+/**
+ * A placed sticker taken off its card's front, an activity entry: as a person takes it off, and as a rule's "remove
+ * stickers" does (#1392). @param {Connection} db @param {Asker} by @param {any} card @param {string} id
+ */
+export async function stickerOff(db,by,card,id) {
+ await db.query('delete from plan_board.card_stickers where id=$1',[id]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'card.sticker_removed',before:{sticker:id}});
+}
 const lockedSticker=async(db,by,id)=>{
  const [found]=await db.query('select card_id as card from plan_board.card_stickers where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
@@ -107,8 +115,7 @@ export const stickersStore=({inCompany})=>({
   /** A placed sticker taken off its card's front. @param {Asker} by @param {string} id */
   removeSticker:(by,id)=>inCompany(by,async db=>{
    const {card,sticker}=await lockedSticker(db,by,id);
-   await db.query('delete from plan_board.card_stickers where id=$1',[sticker.id]);
-   await recordActivity(db,by,{...aboutCard(card),kind:'card.sticker_removed',before:{sticker:sticker.id}});
+   await stickerOff(db,by,card,sticker.id);
    return cardRead(db,card.id);
   }),
 });

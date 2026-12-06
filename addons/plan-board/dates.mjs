@@ -53,3 +53,33 @@ export function nextDue(due,repeat,zone='UTC') {
  const year=Math.floor(months/12), month=months%12+1;
  return instantOf({...clock,year,month,day:Math.min(clock.day,daysIn(year,month))},zone);
 }
+
+/**
+ * When a calendar rule of a board's automation (#1392) runs next after an instant: at its time of day ('HH:MM') on the
+ * wall clock of its zone, once on its date, every day, on its days of the week (0 Sunday to 6 Saturday), or every month
+ * on its day (a month without that day on its last day). Null when it will not run again (a date gone by).
+ * @param {{every:string,time:string,zone:string,days?:number[],day?:number,date?:string}} schedule @param {Date} after
+ * @returns {Date|null}
+ */
+export function nextRun(schedule,after) {
+ const [hour,minute]=schedule.time.split(':').map(Number);
+ const zone=schedule.zone;
+ if(schedule.every==='once') {
+  const [year,month,day]=/** @type {string} */(schedule.date).split('-').map(Number);
+  const at=instantOf({year,month,day,hour,minute,second:0,ms:0},zone);
+  return at>after?at:null;
+ }
+ const today=wallClock(after,zone);
+ // A year of days is enough for any of them; a month's day runs on its last day when the month has fewer.
+ for(let ahead=0;ahead<=366;ahead++) {
+  const date=new Date(Date.UTC(today.year,today.month-1,today.day+ahead));
+  const year=date.getUTCFullYear(), month=date.getUTCMonth()+1, day=date.getUTCDate();
+  const fits=schedule.every==='day'
+   ||(schedule.every==='week'&&(schedule.days??[]).includes(date.getUTCDay()))
+   ||(schedule.every==='month'&&day===Math.min(/** @type {number} */(schedule.day),daysIn(year,month)));
+  if(!fits) continue;
+  const at=instantOf({year,month,day,hour,minute,second:0,ms:0},zone);
+  if(at>after) return at;
+ }
+ return null;
+}

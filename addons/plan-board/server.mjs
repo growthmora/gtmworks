@@ -36,4 +36,13 @@ const reminding=setInterval(()=>{
  remindingNow=true;
  void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)).finally(()=>{ remindingNow=false; });
 },remindEvery);
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+// The boards' automation rules (#1392, store/rule-runs.mjs), on the Add-on's own clock: every 5 seconds, a rule runs a
+// few seconds after what sets it going; the local stack looks every second (scripts/web.sh). One pass at a time.
+const automateEvery=(Number.parseInt(process.env.PLAN_BOARD_AUTOMATE_SECONDS??'',10)||5)*1000;
+let automatingNow=false;
+const automating=setInterval(()=>{
+ if(automatingNow) return;
+ automatingNow=true;
+ void store.automate().catch(error=>console.error(`Running the boards' rules failed: ${error.message}`)).finally(()=>{ automatingNow=false; });
+},automateEvery);
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); clearInterval(automating); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

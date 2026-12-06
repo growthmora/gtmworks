@@ -191,6 +191,32 @@ export async function changeOne(db,by,cardId,body) {
  return spreadOut?{...moved,spreadOut}:moved;
 }
 
+/**
+ * A person made a member of a Plan card (#1372): one of the people of the Company who reads its board. Already a member,
+ * nothing is written. In the transaction given: a rule's join or member (#1392) is part of its run.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {unknown} asked the person's id
+ */
+export async function memberOn(db,by,cardId,asked) {
+ const card=await lockedCard(db,by,cardId);
+ if(card.mirror_of) throw new Refused(400,'mirrorCard');
+ if(typeof asked!=='string'||!uuid.test(asked)) throw new Refused(400,'personInvalid');
+ const person=asked.toLowerCase();
+ // One who reads the board (#1370): a private board's cards are for its own people.
+ if(!await personReads(db,by.company,card.board,person)) throw new Refused(400,'personInvalid');
+ const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
+  on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
+ if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});
+ return cardRead(db,card.id);
+}
+/** A member taken off a Plan card. Not a member, nothing is written. @param {Connection} db @param {Asker} by @param {string} cardId @param {string} person */
+export async function memberOff(db,by,cardId,person) {
+ const card=await lockedCard(db,by,cardId);
+ if(card.mirror_of) throw new Refused(400,'mirrorCard');
+ const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
+ if(gone.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_removed',before:{person:gone[0].person_id}});
+ return cardRead(db,card.id);
+}
+
 /** @param {StoreFrame} frame */
 export const cardsStore=({inCompany})=>({
 
@@ -222,29 +248,8 @@ export const cardsStore=({inCompany})=>({
    */
   changeCard:(by,cardId,body)=>inCompany(by,db=>changeOne(db,by,cardId,body)),
 
-  /**
-   * A person made a member of a Plan card (#1372): one of the people of the Company the board is in. Already a member,
-   * nothing is written.
-   * @param {Asker} by @param {string} cardId @param {{person?:unknown}} body
-   */
-  addCardMember:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
-   const person=body.person.toLowerCase();
-   // One who reads the board (#1370): a private board's cards are for its own people.
-   if(!await personReads(db,by.company,card.board,person)) throw new Refused(400,'personInvalid');
-   const added=await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)
-    on conflict do nothing returning person_id`,[by.company,card.board,card.id,person,by.person]);
-   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_added',after:{person}});
-   return cardRead(db,card.id);
-  }),
-  /** A member taken off a Plan card. Not a member, nothing is written. @param {Asker} by @param {string} cardId @param {string} person */
-  removeCardMember:(by,cardId,person)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   const gone=await db.query('delete from plan_board.card_members where card_id=$1 and person_id=$2 returning person_id',[card.id,idOf(person)]);
-   if(gone.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.member_removed',before:{person:gone[0].person_id}});
-   return cardRead(db,card.id);
-  }),
+  /** memberOn, above, in a transaction of its own. @param {Asker} by @param {string} cardId @param {{person?:unknown}} body */
+  addCardMember:(by,cardId,body)=>inCompany(by,db=>memberOn(db,by,cardId,body.person)),
+  /** memberOff, above, in a transaction of its own. @param {Asker} by @param {string} cardId @param {string} person */
+  removeCardMember:(by,cardId,person)=>inCompany(by,db=>memberOff(db,by,cardId,person)),
 });

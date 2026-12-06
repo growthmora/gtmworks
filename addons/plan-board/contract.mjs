@@ -80,7 +80,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
- 'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared']);
+ 'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared',
+ 'rule.made','rule.changed','rule.deleted','rule.stopped']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;

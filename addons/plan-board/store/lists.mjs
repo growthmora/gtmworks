@@ -9,6 +9,7 @@ import { cardRead, listColumns, mirrored, nameOf } from './rows.mjs';
 // A board's lists and their menu (#1368, #1380, #1701): adding, renaming, moving, archiving and restoring a list, and
 // copying it, moving it to another board, moving, sorting and archiving its cards.
 /** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** The colours a list may be given (#1380): gtmworks's own hues (DESIGN.md), by their names, as the database checks. */
 const listColours=Object.freeze(['green','amber','red','violet','blue','sky','teal','rose','indigo','slate']);
@@ -21,6 +22,42 @@ const sorts=Object.freeze({
  name:'c.name collate "und-x-icu"',
  due:'c.due_at nulls last',
 });
+/** A rule's sorts (#1392): by a field, up or down; the cards with no date last either way. */
+const ruleOrder=Object.freeze({
+ due:{asc:'c.due_at nulls last',desc:'c.due_at desc nulls last'},
+ start:{asc:'c.start_at nulls last',desc:'c.start_at desc nulls last'},
+ name:{asc:'c.name collate "und-x-icu"',desc:'c.name collate "und-x-icu" desc'},
+ created:{asc:'c.created_at',desc:'c.created_at desc'},
+ votes:{asc:'(select count(*) from plan_board.card_votes v where v.card_id=c.id)',desc:'(select count(*) from plan_board.card_votes v where v.card_id=c.id) desc'},
+});
+/** The order a sort asks for: a list menu's word, or a rule's `{by, order}`. @param {unknown} how @returns {string|null} */
+const orderOf=how=>{
+ if(typeof how==='string') return Object.hasOwn(sorts,how)?sorts[/** @type {keyof typeof sorts} */(how)]:null;
+ const {by,order}=/** @type {{by?:unknown,order?:unknown}} */(how??{});
+ if(typeof by!=='string'||!Object.hasOwn(ruleOrder,by)||(order!=='asc'&&order!=='desc')) return null;
+ return ruleOrder[/** @type {keyof typeof ruleOrder} */(by)][order];
+};
+
+/**
+ * A list's open Plan cards sorted: by the date they were made, newest or oldest first, by name, or by due date (the
+ * cards with none last); a rule's by its field, up or down (`ruleOrder`). The sort is one activity entry, with the order before and after; a sort that changes no card's
+ * place writes nothing. In the transaction given: a rule's sort (#1392) is part of its run.
+ * @param {Connection} db @param {Asker} by @param {string} listId @param {unknown} how @param {unknown} [onBoard]
+ */
+export async function sortList(db,by,listId,how,onBoard) {
+ const list=await lockedList(db,by,listId,onBoard,{cards:'changed'});
+ if(list.archivedAt) throw notFound();
+ const order=orderOf(how);
+ if(!order) throw new Refused(400,'sortInvalid');
+ const was=(await db.query('select id from plan_board.cards c where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])).map(row=>row.id);
+ const now=(await db.query(`select id from plan_board.cards c where list_id=$1 and archived_at is null order by ${order},c.position,c.created_at,c.id`,[list.id])).map(row=>row.id);
+ if(now.every((id,index)=>id===was[index])) return {cards:[]};
+ const cards=await db.query(`update plan_board.cards t set position=$2::float8+(s.n-1)*$3::float8
+  from unnest($4::uuid[]) with ordinality as s(id,n) where t.id=s.id and t.list_id=$1 returning t.id,t.position`,[list.id,origin,step,now]);
+ cards.sort((a,b)=>a.position-b.position);
+ await recordActivity(db,by,{board:list.board,list:list.id,kind:'list.sorted',before:{order:was},after:{by:how,order:now}});
+ return {cards};
+}
 
 /** @param {StoreFrame} frame */
 export const listsStore=({inCompany})=>({
@@ -202,20 +239,7 @@ export const listsStore=({inCompany})=>({
    * card's place writes nothing.
    * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
-  sortCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
-   if(list.archivedAt) throw notFound();
-   const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
-   if(!order) throw new Refused(400,'sortInvalid');
-   const was=(await db.query('select id from plan_board.cards c where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])).map(row=>row.id);
-   const now=(await db.query(`select id from plan_board.cards c where list_id=$1 and archived_at is null order by ${order},c.position,c.created_at,c.id`,[list.id])).map(row=>row.id);
-   if(now.every((id,index)=>id===was[index])) return {cards:[]};
-   const cards=await db.query(`update plan_board.cards t set position=$2::float8+(s.n-1)*$3::float8
-    from unnest($4::uuid[]) with ordinality as s(id,n) where t.id=s.id and t.list_id=$1 returning t.id,t.position`,[list.id,origin,step,now]);
-   cards.sort((a,b)=>a.position-b.position);
-   await recordActivity(db,by,{board:list.board,list:list.id,kind:'list.sorted',before:{order:was},after:{by:body.by,order:now}});
-   return {cards};
-  }),
+  sortCards:(by,listId,body)=>inCompany(by,db=>sortList(db,by,listId,body.by,body.board)),
 
   /**
    * A list's open Plan cards archived: all of them, or only the complete ones. Each card archived is an activity entry.

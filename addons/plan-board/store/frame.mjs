@@ -18,8 +18,8 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * Plan board the gate let the request through under (`onSince`, #1628; none for a visitor). A visitor, who came by a
  * public board's address and is no Member of the Company, has no person and the Role `visitor`.
  * An Agent mentioned on a Plan card acts for the person who mentioned it (#1384): `agent` and `mention` name it and the
- * mention its Run answers.
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null}} Asker
+ * mention its Run answers. A rule (#1392) runs as the person who made it: `rule` names it, and the changes it makes.
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,rule?:string|null}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
@@ -31,7 +31,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * answer was lost), and told when a card a mirror on the board shows was changed (#1379).
  * @typedef {{change:(change:Change)=>void,lost:()=>void,mirror?:()=>void}} Watcher
  */
-/** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},agent?:{id:string,name:string|null,colour:string|null}|null,board:string}} Entry */
+/** An activity entry, as the board's activity reads it. @typedef {{id:number,kind:string,at:string,list:string|null,card:string|null,before:unknown,after:unknown,person:{id:string,name:string|null},agent?:{id:string,name:string|null,colour:string|null}|null,rule?:{id:string,name:string|null}|null,board:string}} Entry */
 /**
  * A transaction's place in the line of a board's changes, taken when it locks the board: its changes are sent once it
  * has committed and every transaction that locked the board before it is done. @typedef {{changes:Change[],done:boolean}} Turn

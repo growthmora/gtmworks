@@ -1,0 +1,148 @@
+import { guest } from '../contract.mjs';
+import { nextRun } from '../dates.mjs';
+import { Refused } from '../refused.mjs';
+import { actionsOf, listOfTrigger, otherBoards, ruleName, triggerOf } from '../rules.mjs';
+import { boardFor, idOf, notFound, personReads, readBoard } from './access.mjs';
+import { recordActivity } from './activity.mjs';
+import { iso } from './rows.mjs';
+
+// A board's automation rules (#1392, spec #1365 stories 29, 66, 78 and 81): made, changed, turned on and off and deleted
+// by the board's Admins, read with their log by whoever reads the board. What a trigger and an action may be is
+// ../rules.mjs; running them is store/rule-runs.mjs. A rule runs as the Admin who last made or changed it (its maker):
+// the Agents its "mention an Agent" offers are those picked for them, and a rule whose maker left the board or the Company
+// stops until an Admin turns it on again, becoming its maker.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {import('../rules.mjs').Trigger} Trigger */
+/** @typedef {import('../rules.mjs').Action} Action */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+
+/** A rule as the Automation panel reads it: its maker named as gtmworks has them now (null once they left the Company). */
+const ruleColumns=`r.id,r.name,r.trigger,r.actions,r.list_id as list,r.enabled,r.stopped,r.made_at as "madeAt",r.changed_at as "changedAt",r.next_at as "nextAt",
+ json_build_object('id',r.maker,'name',(select p.name from plan_board.people p where p.person_id=r.maker and p.company_id=r.company_id)) as maker,
+ (select json_build_object('at',x.at,'outcome',x.outcome,'why',x.why) from plan_board.rule_runs x where x.rule_id=r.id order by x.id desc limit 1) as "lastRun"`;
+/** @param {any} rule */
+const ruleOf=rule=>({...rule,madeAt:iso(rule.madeAt),changedAt:iso(rule.changedAt),nextAt:iso(rule.nextAt),lastRun:rule.lastRun&&{...rule.lastRun,at:new Date(rule.lastRun.at).toISOString()}});
+/** A rule as the panel reads it. @param {Connection} db @param {string} id */
+const ruleRead=async(db,id)=>ruleOf((await db.query(`select ${ruleColumns} from plan_board.rules r where r.id=$1`,[id]))[0]);
+
+/**
+ * A rule's trigger and actions, checked against its board as its maker sees it: each list an open list of the board
+ * (or of the other board a move or copy names, one whose cards the maker changes), each label the board's, each person one who reads it, and each Agent one picked for the maker (ADR 0033 item 5); a
+ * Guest is offered no Agent. @param {Connection} db @param {Asker} by the maker @param {string} board
+ * @param {unknown} trigger @param {unknown} actions @returns {Promise<{trigger:Trigger,actions:Action[]}>}
+ */
+async function checked(db,by,board,trigger,actions) {
+ const kept=triggerOf(trigger), did=actionsOf(actions);
+ for(const other of otherBoards(did,board)) {
+  try { await boardFor(db,by,other,'member'); }
+  catch(error) { throw error instanceof Refused?new Refused(400,'boardInvalid'):error; }
+ }
+ const lists=[[board,listOfTrigger(kept)],...did.map(action=>[action.board??board,action.list])].filter(([,list])=>list);
+ const open=new Set((await db.query(`select board_id||':'||id as list from plan_board.lists where archived_at is null and board_id=any($1::uuid[]) and id=any($2::uuid[])`,
+  [[...new Set(lists.map(([on])=>on))],lists.map(([,list])=>list)])).map(row=>row.list));
+ if(lists.some(([on,list])=>!open.has(`${on}:${list}`))) throw new Refused(400,'listInvalid');
+ const labels=did.flatMap(action=>action.label?[action.label]:[]);
+ const theirs=new Set((await db.query('select id from plan_board.labels where board_id=$1 and id=any($2::uuid[])',[board,labels])).map(row=>row.id));
+ if(labels.some(label=>!theirs.has(label))) throw new Refused(400,'labelInvalid');
+ for(const action of did) if(action.person&&!await personReads(db,by.company,board,action.person)) throw new Refused(400,'personInvalid');
+ const agents=did.flatMap(action=>action.agent?[action.agent]:[]);
+ const picked=new Set(agents.length&&by.role!==guest?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by.person,agents])).map(row=>row.agent_id):[]);
+ if(agents.some(agent=>!picked.has(agent))) throw new Refused(400,'agentInvalid');
+ return {trigger:kept,actions:did};
+}
+/** When a rule runs next, if it is a calendar rule: from now. @param {Trigger} trigger */
+const nextOf=trigger=>trigger.kind==='schedule'?nextRun(trigger,new Date()):null;
+/** The newest activity entry of a board: a card rule made or changed now acts on what happens after it. @param {Connection} db @param {string} board */
+const newestEntry=async(db,board)=>(await db.query('select coalesce(max(id),0) as id from plan_board.activity where board_id=$1',[board]))[0].id;
+/** A rule of a board of the Company, its board locked for an Admin's change. @param {Connection} db @param {Asker} by @param {string} id */
+const lockedRule=async(db,by,id)=>{
+ const [found]=await db.query('select board_id as board from plan_board.rules where id=$1 and company_id=$2',[idOf(id),by.company]);
+ if(!found) throw notFound();
+ await boardFor(db,by,found.board,'admin');
+ const [rule]=await db.query('select id,board_id as board,name,trigger,actions,list_id as list,enabled,stopped,maker,next_at from plan_board.rules where id=$1 for update',[idOf(id)]);
+ if(!rule) throw notFound();
+ return rule;
+};
+
+/** @param {StoreFrame} frame */
+export const automationStore=({inCompany})=>({
+
+  /**
+   * A board's rules, in the order they were made, for whoever reads it (#1392): each with its trigger, its actions, its
+   * maker, whether it is on or stopped and why, and how its last run went. With them, the Agents the asker may name in a
+   * "mention an Agent" action (those picked for them; none for a Guest).
+   * @param {Asker} by @param {string} boardId
+   */
+  rules:(by,boardId)=>inCompany(by,async db=>{
+   const board=await readBoard(db,by,boardId);
+   const rules=(await db.query(`select ${ruleColumns} from plan_board.rules r where r.board_id=$1 order by r.made_at,r.id`,[board.id])).map(ruleOf);
+   const agents=by.role===guest||!by.person?[]:await db.query(`select a.agent_id as id,a.name,a.colour from plan_board.agent_picks k join plan_board.agents a on a.agent_id=k.agent_id
+    where k.person_id=$1 order by a.name,a.agent_id`,[by.person]);
+   return {rules,agents};
+  },{snapshot:true}),
+
+  /**
+   * A board's automation log (spec #1365 story 81), newest first: each time a rule ran, on which card, how it went and
+   * what it did; one rule's alone when `rule` names it. No quota counts them. @param {Asker} by @param {string} boardId
+   * @param {{rule?:string|null,before?:number}} [page]
+   */
+  ruleLog:(by,boardId,{rule=null,before}={})=>inCompany(by,async db=>{
+   const board=await readBoard(db,by,boardId);
+   const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
+     (select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id) as "cardName",x.at,x.outcome,x.why,x.did
+    from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3) order by x.id desc limit 50`,
+   [board.id,rule?idOf(rule):null,before??null]);
+   return runs.map(run=>({...run,at:new Date(run.at).toISOString()}));
+  },{snapshot:true}),
+
+  /**
+   * A rule made by one of the board's Admins (#1392), who becomes its maker: its name, its trigger and its actions,
+   * checked against the board. An activity entry of the board. @param {Asker} by @param {string} boardId
+   * @param {{name?:unknown,trigger?:unknown,actions?:unknown}} body
+   */
+  makeRule:(by,boardId,body)=>inCompany(by,async db=>{
+   const board=await boardFor(db,by,boardId,'admin');
+   const name=ruleName(body.name);
+   const {trigger,actions}=await checked(db,by,board.id,body.trigger,body.actions);
+   const [made]=await db.query(`insert into plan_board.rules(company_id,board_id,name,trigger,actions,list_id,maker,seen,next_at)
+    values ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9) returning id`,
+   [by.company,board.id,name,JSON.stringify(trigger),JSON.stringify(actions),listOfTrigger(trigger),by.person,await newestEntry(db,board.id),nextOf(trigger)]);
+   await recordActivity(db,by,{board:board.id,list:listOfTrigger(trigger),kind:'rule.made',after:{rule:made.id,name}});
+   return ruleRead(db,made.id);
+  }),
+
+  /**
+   * A rule changed by one of the board's Admins: its name, its trigger and actions (both together), or turned on or off.
+   * Whoever changes what it does, or turns it on, becomes its maker, and it runs as them; a stopped rule turned on runs
+   * again. A changed card rule acts on what happens from then on. Each change is an activity entry; one that changes
+   * nothing writes none. @param {Asker} by @param {string} ruleId @param {{name?:unknown,trigger?:unknown,actions?:unknown,enabled?:unknown}} body
+   */
+  changeRule:(by,ruleId,body)=>inCompany(by,async db=>{
+   const rule=await lockedRule(db,by,ruleId);
+   if((body.trigger===undefined)!==(body.actions===undefined)) throw new Refused(400,'actionsInvalid');
+   if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
+   const name=body.name===undefined?rule.name:ruleName(body.name);
+   const what=body.trigger===undefined?{trigger:rule.trigger,actions:rule.actions}:await checked(db,by,rule.board,body.trigger,body.actions);
+   const enabled=body.enabled===undefined?rule.enabled&&!rule.stopped:body.enabled;
+   const redone=body.trigger!==undefined&&JSON.stringify(what)!==JSON.stringify({trigger:rule.trigger,actions:rule.actions});
+   const turnedOn=enabled&&(!rule.enabled||Boolean(rule.stopped));
+   if(name===rule.name&&!redone&&enabled===(rule.enabled&&!rule.stopped)) return ruleRead(db,rule.id);
+   // A rule turned on again acts on what happens from then on, not on what happened while it was off.
+   await db.query(`update plan_board.rules set name=$2,trigger=$3::jsonb,actions=$4::jsonb,list_id=$5,enabled=$6,stopped=case when $6 then null else stopped end,
+    maker=case when $7 then $8::uuid else maker end,seen=case when $7 then $9 else seen end,next_at=$10,changed_at=now() where id=$1`,
+   [rule.id,name,JSON.stringify(what.trigger),JSON.stringify(what.actions),listOfTrigger(what.trigger),enabled,redone||turnedOn,by.person,
+    await newestEntry(db,rule.board),!enabled?null:redone||turnedOn?nextOf(what.trigger):rule.next_at]);
+   await recordActivity(db,by,{board:rule.board,list:listOfTrigger(what.trigger),kind:'rule.changed',
+    before:{rule:rule.id,name:rule.name,enabled:rule.enabled&&!rule.stopped},after:{rule:rule.id,name,enabled,...redone?{redone:true}:{}}});
+   return ruleRead(db,rule.id);
+  }),
+
+  /** A rule deleted by one of the board's Admins, with its log. An activity entry of the board. @param {Asker} by @param {string} ruleId */
+  deleteRule:(by,ruleId)=>inCompany(by,async db=>{
+   const rule=await lockedRule(db,by,ruleId);
+   await db.query('delete from plan_board.rules where id=$1',[rule.id]);
+   await recordActivity(db,by,{board:rule.board,list:rule.list,kind:'rule.deleted',before:{rule:rule.id,name:rule.name}});
+   return {deleted:rule.id};
+  }),
+});

@@ -21,6 +21,14 @@ async function endOf(db,kind,owner,asked) {
  * A checklist of an open Plan card (#1374), its board locked for the change and its card read once it is.
  * @param {Connection} db @param {Asker} by @param {string} id
  */
+/**
+ * A checklist taken off its card with its items, an activity entry: as a person deletes it, and as a rule's "remove
+ * checklists" does (#1392). @param {Connection} db @param {Asker} by @param {any} card @param {{id:string,name:string}} checklist
+ */
+export async function checklistOff(db,by,card,checklist) {
+ await db.query('delete from plan_board.checklists where id=$1',[checklist.id]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'checklist.deleted',before:{checklist:checklist.id,name:checklist.name}});
+}
 const lockedChecklist=async(db,by,id)=>{
  const [found]=await db.query('select card_id as card from plan_board.checklists where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
@@ -115,8 +123,7 @@ export const checklistsStore=({inCompany})=>({
   /** A checklist deleted with its items. @param {Asker} by @param {string} checklistId */
   deleteChecklist:(by,checklistId)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
-   await db.query('delete from plan_board.checklists where id=$1',[checklist.id]);
-   await recordActivity(db,by,{...aboutCard(card),kind:'checklist.deleted',before:{checklist:checklist.id,name:checklist.name}});
+   await checklistOff(db,by,card,checklist);
    return cardRead(db,card.id);
   }),
 

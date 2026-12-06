@@ -101,6 +101,22 @@ export const withdrawMentions=async(db,of,id)=>{
  await db.query(`update public.plan_board_mentions set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
 };
 
+/**
+ * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board and
+ * the Agents picked for the writer, each Agent asked to answer it (#1384). In the transaction given: a rule's comment and
+ * its mention of an Agent (#1392) are written as its maker's, in the rule's run.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {unknown} text
+ */
+export async function commentOn(db,by,cardId,text) {
+ const card=await lockedCard(db,by,cardId,{may:'comment'});
+ const said=await commentBody(db,by,card.board,text);
+ const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+  [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents]);
+ await askAgents(db,by,card,made.id,said.agents);
+ await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
+ return commentRead(db,made.id);
+}
+
 /** @param {StoreFrame} frame */
 export const commentsStore=({inCompany})=>({
 
@@ -136,15 +152,7 @@ export const commentsStore=({inCompany})=>({
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
    * @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
    */
-  addComment:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId,{may:'comment'});
-   const said=await commentBody(db,by,card.board,body.body);
-   const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
-    [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents]);
-   await askAgents(db,by,card,made.id,said.agents);
-   await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
-   return commentRead(db,made.id);
-  }),
+  addComment:(by,cardId,body)=>inCompany(by,db=>commentOn(db,by,cardId,body.body)),
   /**
    * A comment's text changed by its author, marked edited; the people it already mentioned may stay mentioned though no
    * longer on the board. The same text writes nothing. @param {Asker} by @param {string} commentId @param {{body?:unknown}} body
