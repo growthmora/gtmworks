@@ -220,6 +220,18 @@ for(const language of ['en','ar'] as const) {
    await rename(`Plain ${language}`,`إعلانُ ${language}`);
    await expect(fronts).toHaveCount(0);
    await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatches,'0')]);
+   // Renamed back into the keyword in its card window, the hidden card is shown again at once, with its list's count.
+   await page.goto(`${frame}/c/${plain}?filter=keyword:plain`);
+   const opened=inner.locator('.card-window');
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain ${language}`);
+   await opened.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(names).toHaveText([`Plain ${language}`]);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatch,'1')]);
+   await opened.press('Escape');
+   await rename(`Plain ${language}`,`إعلانُ ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await button.click();
+   await expect(panel).toBeVisible();
    await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('');
    // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
    await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
