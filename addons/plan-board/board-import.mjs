@@ -34,7 +34,7 @@ const reminders=Object.freeze([0,5,10,15,60,120,1440,2880]);
  * (messages/board-import.*.json, `importWhy…`).
  */
 export const whys=Object.freeze(['noList','noCard','noField','tooLong','noName','noColour','picture','stickers','location','history','exportLimit',
- 'fileElsewhere','fileTooLarge','fileFailed','nameOnly','tooManyFields','tooManyOptions','valueInvalid','startAfterDue','linkInvalid','emptyComment','guestWaiting','votesOut','memberOut','itemPersonOut','attachedByYou']);
+ 'fileElsewhere','fileTooLarge','fileFailed','nameOnly','tooManyFields','tooManyOptions','valueInvalid','startAfterDue','linkInvalid','emptyComment','guestWaiting','votesOut','memberOut','itemPersonOut','attachedByYou','votesMerged','notPublic','fieldRenamed']);
 /** The parts of a board the report counts. */
 export const parts=Object.freeze(['people','lists','cards','labels','checklists','items','comments','attachments','files','fields','values','votes']);
 
@@ -135,7 +135,12 @@ export function readExport(exported) {
  const person=(/** @type {unknown} */ id,/** @type {any} */ seen={})=>{
   const key=idOf(id);
   if(!key) return null;
-  if(!people.has(key)) people.set(key,{id:key,name:cut(lineOf(seen.fullName)||lineOf(seen.username)||key,120).text,username:cut(lineOf(seen.username),120).text,role:/** @type {any} */(roles.get(key)??null)});
+  if(people.has(key)) return key;
+  // A comment's author the export names no details for (`memberCreator` null) is kept by their id alone.
+  const said=isObject(seen)?seen:{};
+  const name=cut(lineOf(said.fullName)||lineOf(said.username)||key,120);
+  if(name.cut) change('people',name.text,'tooLong');
+  people.set(key,{id:key,name:name.text,username:cut(lineOf(said.username),120).text,role:/** @type {any} */(roles.get(key)??null)});
   return key;
  };
  for(const one of arrayOf(board.members)) person(one.id,one);
@@ -174,19 +179,21 @@ export function readExport(exported) {
  for(const one of inOrder(arrayOf(board.customFields))) {
   const id=idOf(one.id), name=cut(lineOf(one.name),100);
   if(!id) continue;
-  if(!kinds[one.type]) { miss('fields',name.text,'valueInvalid'); continue; }
+  if(typeof one.type!=='string'||!Object.hasOwn(kinds,one.type)) { miss('fields',name.text,'valueInvalid'); continue; }
   if(fields.length>=mostFields) { miss('fields',name.text,'tooManyFields'); continue; }
   if(!name.text) { miss('fields',id,'noName'); continue; }
   if(name.cut) change('fields',name.text,'tooLong');
   // A name the board has for a field of the same kind is told apart by a number, as the board allows no two.
   let unique=name.text, n=2;
   while(fields.some(field=>field.kind===kinds[one.type]&&field.name.toLowerCase()===unique.toLowerCase())) unique=`${[...name.text].slice(0,95).join('')} (${n++})`;
+  if(unique!==name.text) change('fields',unique,'fieldRenamed');
   const options=[];
   for(const option of inOrder(arrayOf(one.options))) {
    const optionId=idOf(option.id), said=cut(lineOf(option.value?.text),100);
    if(!optionId) continue;
    if(options.length>=mostOptions) { miss('fields',`${unique}: ${said.text}`,'tooManyOptions'); continue; }
    if(!said.text) { miss('fields',unique,'noName'); continue; }
+   if(said.cut) change('fields',`${unique}: ${said.text}`,'tooLong');
    options.push({id:optionId,name:said.text,colour:typeof option.color==='string'&&labelHues.includes(option.color)?option.color:null});
   }
   fields.push({id,name:unique,kind:kinds[one.type],onFront:one.display?.cardFront===true,options});
@@ -202,7 +209,13 @@ export function readExport(exported) {
   const number=Number.isInteger(one.idShort)?`#${one.idShort}`:'—';
   const named=cut(lineOf(one.name),16384);
   const name=named.text||number;
-  if(!listIds.has(String(one.idList))) { miss('cards',name,'noList'); continue; }
+  if(!listIds.has(String(one.idList))) {
+   // Its attachments and values go with it, each counted as left out.
+   miss('cards',name,'noList');
+   counts.attachments.out+=arrayOf(one.attachments).length;
+   counts.values.out+=arrayOf(one.customFieldItems).length;
+   continue;
+  }
   if(named.cut) change('cards',name,'tooLong');
   if(!named.text) change('cards',name,'noName');
   const desc=cut(textOf(one.desc),16384);
@@ -227,8 +240,9 @@ export function readExport(exported) {
    const fileId=idOf(file.id);
    if(!fileId) continue;
    const link=linkOf(file.url);
-   const fileName=cut(lineOf(file.name)||lineOf(file.fileName)||link||fileId,256).text;
+   const named=cut(lineOf(file.name)||lineOf(file.fileName)||link||fileId,256), fileName=named.text;
    if(!link) { miss('attachments',fileName,'linkInvalid'); continue; }
+   if(named.cut) change('attachments',fileName,'tooLong');
    const at=instantOf(file.date);
    const by=person(file.idMember);
    const size=Number.isSafeInteger(file.bytes)&&file.bytes>=0?file.bytes:null;

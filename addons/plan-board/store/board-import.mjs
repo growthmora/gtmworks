@@ -78,7 +78,8 @@ export const boardImportStore=({inCompany})=>({
   importPreview:(by,exported)=>inCompany(by,async db=>{
    administrator(by);
    const read=readExport(exported);
-   return {name:read.name,people:read.people,company:await companyPeople(db,by.company),counts:read.counts,missed:read.missed,changed:read.changed};
+   // `host`: where a key and token given for the files are sent, shown beside them.
+   return {name:read.name,host:read.origin?new URL(read.origin).host:null,people:read.people,company:await companyPeople(db,by.company),counts:read.counts,missed:read.missed,changed:read.changed};
   },{snapshot:true}),
 
   /**
@@ -99,14 +100,19 @@ export const boardImportStore=({inCompany})=>({
    const counts=structuredClone(read.counts), missed=[...read.missed], changed=[...read.changed];
    const company=by.company, me=/** @type {string} */(by.person);
 
-   // The board, with its settings as the export had them, its maker its Admin.
+   // The board, with its settings as the export had them, its maker its Admin. A public board comes in as the Company's:
+   // who may read it outside the Company is the Administrator's to choose here, not the export's.
    const s=read.settings;
+   const visibility=read.visibility==='public'?'company':read.visibility;
+   if(visibility!==read.visibility) changed.push({part:'board',name:read.name,why:'notPublic'});
    const [board]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,description,commenting,adding_members,company_editing,show_complete,covers,
     aging_style,voting,calendar_sync,custom_fields,background_colour) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
-   [company,name,me,read.visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,read.background]);
+   [company,name,me,visibility,read.description,s.commenting,s.addingMembers,s.companyEditing,s.showComplete,s.covers,s.agingStyle,s.voting,s.calendarSync,s.customFields,read.background]);
    db.took(board.id);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[company,board.id,me]);
    await recordActivity(db,by,{board:board.id,kind:'board.imported',after:{name,from:read.name}});
+   // Its report's row first, which the files still to come in belong to; its words are written once all is in.
+   await db.query("insert into plan_board.imports(board_id,company_id,made_by,report) values($1,$2,$3,'{}'::jsonb)",[board.id,company,me]);
 
    // Its people: each matched to a person is put on the board with the role they had there (at most what their standing
    // in the Company allows); each Guest is invited by email; a name only is kept on what they wrote.
@@ -184,20 +190,23 @@ export const boardImportStore=({inCompany})=>({
     // A name is on no card: the card is said once.
     if(nameOnly) missed.push({part:'cards',name:card.name,why:'memberOut'});
     const voted=new Set();
-    let unkept=0;
+    let unkept=0, merged=0;
     for(const person of card.voters) {
      const voter=someone(person);
      if(voter&&!voted.has(voter)) { voted.add(voter); votes.push({company_id:company,board_id:board.id,card_id:id,person_id:voter}); counts.votes.in++; }
      else if(!voter) unkept++;
+     else merged++;
     }
-    // A vote is a person's: one by a name only, or by a Guest yet to join, is counted out and said once for its card.
+    // A vote is a person's: one by a name only, or by a Guest yet to join, is counted out and said once for its card; so
+    // is a second vote of two of the export's people matched to one person, who votes once.
     if(unkept) { counts.votes.out+=unkept; missed.push({part:'votes',name:card.name,why:'votesOut'}); }
+    if(merged) { counts.votes.out+=merged; missed.push({part:'votes',name:card.name,why:'votesMerged'}); }
     for(const file of card.attachments) {
      const attachment=randomUUID();
      if(file.by&&!someone(file.by)) changed.push({part:'attachments',name:file.name,why:'attachedByYou'});
      attachments.push({id:attachment,company_id:company,board_id:board.id,card_id:id,name:file.name,url:file.url,created_by:someone(file.by)??me,
       created_at:file.at??new Date().toISOString()});
-     if(file.source) files.push({attachment_id:attachment,company_id:company,board_id:board.id,card_id:id,source:file.source,
+     if(file.source) files.push({attachment_id:attachment,import_id:board.id,company_id:company,board_id:board.id,card_id:id,source:file.source,failed:null,
       cover:card.cover?.attachment===file.id?card.cover.size:null});
     }
     for(const value of card.values) {
@@ -234,64 +243,103 @@ export const boardImportStore=({inCompany})=>({
 
    counts.files.in=0;
    const report={from:read.name,counts,missed,changed,waiting:files.length};
-   await db.query('insert into plan_board.imports(board_id,company_id,made_by,report) values($1,$2,$3,$4::jsonb)',[board.id,company,me,JSON.stringify(report)]);
+   await db.query('update plan_board.imports set report=$2::jsonb where board_id=$1',[board.id,JSON.stringify(report)]);
    return {board:board.id,report,files:files.map(file=>file.attachment_id),
     guests:[...invitations.values()].map(({email,role,link})=>({email,role,link}))};
   }),
 
   /**
    * Where an imported attachment's file is fetched from (#1398), for gtmworks's gate alone, which asks it as the
-   * Administrator before it fetches: its source address, while it is still waited for. @param {Asker} by @param {string} boardId @param {string} attachmentId
+   * Administrator before it fetches: its source address, while it is still waited for. @param {Asker} by
+   * @param {string} importId the board the import made @param {string} attachmentId
    */
-  importSource:(by,boardId,attachmentId)=>inCompany(by,async db=>{
+  importSource:(by,importId,attachmentId)=>inCompany(by,async db=>{
    administrator(by);
-   const [file]=await db.query('select source from plan_board.import_files where board_id=$1 and attachment_id=$2 and company_id=$3',[idOf(boardId),idOf(attachmentId),by.company]);
+   const [file]=await db.query('select source from plan_board.import_files where import_id=$1 and attachment_id=$2 and company_id=$3',[idOf(importId),idOf(attachmentId),by.company]);
    if(!file) throw notFound();
    return {source:file.source};
   },{snapshot:true}),
 
   /**
-   * An imported attachment's file come in, as the gate stored it, or given up with why: the attachment holds the file in
-   * place of its link, and its card takes it as its cover when it was the cover and is an image; given up, it stays a link
-   * to its source. Either way the board's report says so. @param {Asker} by @param {string} boardId @param {string} attachmentId
+   * An imported attachment's file come in, as the gate stored it, or not: the attachment holds the file in place of its
+   * link, and its card takes it as its cover when it was the cover and is an image. A file the source refused the key
+   * for, or that it did not give, waits to be tried again with why; one that cannot ever come in (not found, too large,
+   * not the board's own) is given up and stays a link to its source. The import's report says so.
+   * @param {Asker} by @param {string} importId the board the import made @param {string} attachmentId
    * @param {{stored:Stored}|{failed:string}} result
    */
-  importFile:(by,boardId,attachmentId,result)=>inCompany(by,async db=>{
+  importFile:(by,importId,attachmentId,result)=>inCompany(by,async db=>{
    administrator(by);
-   const [found]=await db.query('select b.id from plan_board.boards b where b.id=$1 and b.company_id=$2 for update',[idOf(boardId),by.company]);
+   const [found]=await db.query('select i.board_id as id,i.report from plan_board.imports i where i.board_id=$1 and i.company_id=$2 for update',[idOf(importId),by.company]);
    if(!found) throw notFound();
-   db.took(found.id);
-   const [file]=await db.query(`delete from plan_board.import_files f using plan_board.attachments a where f.attachment_id=$1 and f.board_id=$2 and a.id=f.attachment_id
-    returning f.card_id as card,f.cover,a.name`,[idOf(attachmentId),found.id]);
-   if(!file) throw notFound();
-   const [{report}]=await db.query('select report from plan_board.imports where board_id=$1',[found.id]);
+   const [waiting]=await db.query(`select f.board_id as board,f.card_id as card,f.cover,a.name from plan_board.import_files f join plan_board.attachments a on a.id=f.attachment_id
+    where f.attachment_id=$1 and f.import_id=$2`,[idOf(attachmentId),found.id]);
+   if(!waiting) throw notFound();
+   // The board the card is on now, which a file of its card changes.
+   await db.query('select id from plan_board.boards where id=$1 for update',[waiting.board]);
+   db.took(waiting.board);
+   const report=found.report;
+   const why='failed' in result?(importFailures.includes(result.failed)?result.failed:'unavailable'):null;
+   if(why==='refused'||why==='unavailable') {
+    await db.query('update plan_board.import_files set failed=$2 where attachment_id=$1',[idOf(attachmentId),why]);
+    return {attachment:idOf(attachmentId),report,failed:why};
+   }
+   await db.query('delete from plan_board.import_files where attachment_id=$1',[idOf(attachmentId)]);
    if('stored' in result) {
     await takeFile(db,by.company,result.stored);
     await db.query('update plan_board.attachments set file=$2,type=$3,size=$4,url=null where id=$1',[idOf(attachmentId),result.stored.id,result.stored.type,result.stored.size]);
-    if(file.cover&&imageTypes.includes(result.stored.type)) {
-     await db.query('update plan_board.cards set cover_attachment=$2,cover_size=$3 where id=$1 and cover_attachment is null and cover_colour is null',[file.card,idOf(attachmentId),file.cover]);
+    if(waiting.cover&&imageTypes.includes(result.stored.type)) {
+     await db.query('update plan_board.cards set cover_attachment=$2,cover_size=$3 where id=$1 and cover_attachment is null and cover_colour is null',[waiting.card,idOf(attachmentId),waiting.cover]);
     }
     report.counts.files.in++;
    } else {
-    const why=importFailures.includes(result.failed)?result.failed:'unavailable';
     report.counts.files.out++;
-    report.missed.push({part:'files',name:file.name,why:'fileFailed',detail:why});
+    report.missed.push({part:'files',name:waiting.name,why:'fileFailed',detail:why});
    }
-   report.waiting=Math.max(0,(report.waiting??1)-1);
+   const [{left}]=await db.query('select count(*)::int as left from plan_board.import_files where import_id=$1',[found.id]);
+   report.waiting=left;
    await db.query('update plan_board.imports set report=$2::jsonb where board_id=$1',[found.id,JSON.stringify(report)]);
    return {attachment:idOf(attachmentId),report};
   }),
 
   /**
    * A board's import report (story 101), for the Company's Administrators: what came in and what did not, and the
-   * attachments whose files are still waited for. @param {Asker} by @param {string} boardId
+   * attachments whose files are still waited for, each with why its last try did not bring it in.
+   * @param {Asker} by @param {string} importId the board the import made
    */
-  importReport:(by,boardId)=>inCompany(by,async db=>{
+  importReport:(by,importId)=>inCompany(by,async db=>{
    administrator(by);
-   const [row]=await db.query(`select i.report,b.name,i.made_at as "madeAt",(select p.name from plan_board.people p where p.person_id=i.made_by) as "madeBy"
-    from plan_board.imports i join plan_board.boards b on b.id=i.board_id where i.board_id=$1 and i.company_id=$2`,[idOf(boardId),by.company]);
+   const [row]=await db.query(`select i.report,b.name,i.made_at as "madeAt",(select p.name from plan_board.people p where p.person_id=i.made_by and p.company_id=i.company_id) as "madeBy"
+    from plan_board.imports i join plan_board.boards b on b.id=i.board_id where i.board_id=$1 and i.company_id=$2`,[idOf(importId),by.company]);
    if(!row) throw notFound();
-   const waiting=await db.query('select attachment_id as id from plan_board.import_files where board_id=$1 order by attachment_id',[idOf(boardId)]);
-   return {board:idOf(boardId),name:row.name,madeAt:new Date(row.madeAt).toISOString(),madeBy:row.madeBy,report:row.report,files:waiting.map(one=>one.id)};
+   const waiting=await db.query(`select f.attachment_id as id,a.name,f.failed,f.source from plan_board.import_files f join plan_board.attachments a on a.id=f.attachment_id
+    where f.import_id=$1 order by a.name,f.attachment_id`,[idOf(importId)]);
+   return {board:idOf(importId),name:row.name,madeAt:new Date(row.madeAt).toISOString(),madeBy:row.madeBy,report:row.report,
+    host:waiting.length?new URL(waiting[0].source).host:null,files:waiting.map(({id,name,failed})=>({id,name,failed}))};
   },{snapshot:true}),
+
+  /**
+   * What a board brought in holds of whoever claimed one of its Guest links (#1398) becomes theirs, asked on each of
+   * their requests: the comments they wrote, under their name until now, on whichever board their cards are on now; and
+   * the Plan cards they were on, once they are on the card's board, a Guest by their invitation or a Member made one
+   * before they came. @param {Asker} by
+   */
+  importedArrived:by=>inCompany(by,async db=>{
+   if(!by.person) return;
+   const [pending]=await db.query(`select exists(select 1 from plan_board.comments where author_link is not null and company_id=$1)
+    or exists(select 1 from plan_board.import_card_guests where company_id=$1) as any`,[by.company]);
+   if(!pending.any) return;
+   const ids=(await db.query('select id from plan_board.guest_links where used_by=$1',[by.person])).map(one=>one.id);
+   if(!ids.length) return;
+   await db.query('update plan_board.comments set person_id=$2,author_name=null,author_link=null where author_link=any($1::uuid[]) and company_id=$3',[ids,by.person,by.company]);
+   const boards=await db.query(`select distinct g.board_id as board from plan_board.import_card_guests g
+    join plan_board.members m on m.board_id=g.board_id and m.person_id=$2 where g.link_id=any($1::uuid[]) order by g.board_id`,[ids,by.person]);
+   for(const {board} of boards) {
+    await db.query('select id from plan_board.boards where id=$1 for update',[board]);
+    db.took(board);
+    await db.query(`with waiting as (delete from plan_board.import_card_guests g where g.link_id=any($1::uuid[]) and g.board_id=$3
+      and exists(select 1 from plan_board.members m where m.board_id=g.board_id and m.person_id=$2) returning company_id,board_id,card_id)
+     insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) select company_id,board_id,card_id,$2,$2 from waiting on conflict do nothing`,[ids,by.person,board]);
+   }
+  }),
 });

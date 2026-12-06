@@ -15,19 +15,24 @@ create table plan_board.imports (
 );
 comment on table plan_board.imports is 'The report of a Plan board brought in from another product''s export (#1398): who brought it in, when, and what came in and what did not, with why.';
 
--- An imported attachment whose file is still at its source: the address it is fetched from once (an https address on the
--- export's own origin), and the cover the card takes once the file is an image. The attachment is a link to that address
--- until its file comes in; its row here goes when the file comes in or is given up.
+-- An imported attachment whose file is still at its source: the import it belongs to (`import_id`, which stays its own
+-- when its card moves to another board, `board_id`), the address it is fetched from (an https address on the export's
+-- own origin), the cover the card takes once the file is an image, and why the last try did not bring it in, when the
+-- source refused the key or did not answer, so it is tried again. The attachment is a link to that address until its
+-- file comes in; its row here goes when the file comes in or cannot ever come in.
 create table plan_board.import_files (
  attachment_id uuid primary key references plan_board.attachments(id) on delete cascade,
+ import_id uuid not null references plan_board.imports(board_id) on delete cascade,
  company_id uuid not null,
  board_id uuid not null,
  card_id uuid not null,
  source text not null check (source ~ '^https://[^\s]+$' and char_length(source)<=2048),
  cover text check (cover in ('half','full')),
+ failed text check (failed in ('refused','unavailable')),
  foreign key (card_id,board_id) references plan_board.cards(id,board_id) on update cascade on delete cascade,
  foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
 );
+create index import_files_import on plan_board.import_files(import_id);
 create index import_files_board on plan_board.import_files(board_id);
 comment on table plan_board.import_files is 'An imported Plan card attachment whose file is still to be fetched from its source by the gate (#1398), and the cover it makes.';
 

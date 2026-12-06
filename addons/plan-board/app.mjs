@@ -151,6 +151,9 @@ export function planBoardServer({key,store,receiving}) {
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
+  // What a board brought in holds of whoever claimed its Guest link (#1398) becomes theirs, a Guest's or, made a Member
+  // before they came, a Member's.
+  if(by.person&&store.importedArrived) await store.importedArrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
   // A person's calendar link to a board (#1383): the board's dated cards and items, for a calendar that asks with no

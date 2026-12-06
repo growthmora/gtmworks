@@ -91,6 +91,12 @@
   "importMatchMissing": "Match every person before you import.",
   "importEmailInvalid": "Write a whole email for each Guest.",
   "importPersonInCompany": "One of these emails is someone in the Company already: match them to that person.",
-  "importFailed": "The board couldn’t be imported. Nothing was written.",
+  "importFailed": "The import may not have finished. Before you try again, look in your boards for “{0}”: if it’s there, it came in.",
+  "importWhyVotesMerged": "two people matched to the same person: their votes count once",
+  "importWhyNotPublic": "it was public there; here it’s seen by the Company",
+  "importWhyFieldRenamed": "the board has another field of this kind by that name, so it has a number",
+  "importKeyTo": "They’re sent to {0} only, the address the export names for its board.",
+  "importReportFailed": "The board was imported, but its report couldn’t be shown.",
+  "importRetry": "Try again",
   "didBoardImported": "{0} imported this board from “{3}”"
 }

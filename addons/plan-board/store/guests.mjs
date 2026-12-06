@@ -94,11 +94,6 @@ export const guestsStore=({inCompany})=>({
     if(!still) continue;
     const [made]=await db.query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,$4,$3)
      on conflict (board_id,person_id) do nothing returning role`,[by.company,one.board,by.person,still.role]);
-    // What a board brought in holds of theirs (#1398) becomes theirs with the invitation it was waiting on: the comments
-    // they wrote, under their name until now, and the Plan cards they were on.
-    await db.query('update plan_board.comments set person_id=$2,author_name=null,author_link=null where author_link=$1 and board_id=$3',[one.link,by.person,one.board]);
-    await db.query(`with waiting as (delete from plan_board.import_card_guests where link_id=$1 and board_id=$3 returning company_id,board_id,card_id)
-     insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) select company_id,board_id,card_id,$2,$2 from waiting on conflict do nothing`,[one.link,by.person,one.board]);
     if(!made) continue;
     await recordActivity(db,by,{board:one.board,kind:'member.joined',after:{person:by.person,role:still.role,guest:true}});
     joined.push(one.board);

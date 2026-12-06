@@ -15,7 +15,8 @@ const partWords = { people: 'importPartPeople', lists: 'importPartLists', cards:
 const capital = word => `${word[0].toUpperCase()}${word.slice(1)}`;
 const refusals = { matchMissing: 'importMatchMissing', emailInvalid: 'importEmailInvalid', personInCompany: 'importPersonInCompany', exportInvalid: 'importInvalid',
   tooLarge: 'importTooLarge', importKeyInvalid: 'importKeyInvalid' };
-const refused = error => t(refusals[error?.reason] ?? 'importFailed');
+/** A refusal's words, or `otherwise` when the answer said nothing (lost, or not a refusal). */
+const refused = (error, otherwise) => refusals[error?.reason] ? t(refusals[error.reason]) : otherwise;
 const alert = text => el('p', { class: 'error', role: 'alert', text });
 
 /** The first step: the export chosen and read, nothing written. */
@@ -34,7 +35,7 @@ function chooseFile() {
       const preview = await api('POST', 'imports/preview', exported);
       say('');
       matching(exported, preview);
-    } catch (error) { said.replaceChildren(alert(refused(error))); say(''); }
+    } catch (error) { said.replaceChildren(alert(refused(error, t('loadFailed')))); say(''); }
   } }, el('label', { for: 'import-file', text: t('importFile') }), file, el('button', { type: 'submit', text: t('importRead') }));
   root.replaceChildren(form, said);
 }
@@ -50,12 +51,13 @@ function matching(exported, preview) {
       el('optgroup', { label: t('importMatchPeople') }, preview.company.map(one => el('option', { value: `person:${one.id}`, selected: found?.id === one.id, text: one.name }))),
       el('option', { value: 'guest', text: t('importMatchGuest') }),
       el('option', { value: 'name', selected: !found, text: t('importMatchName') }));
-    const email = el('input', { id: `guest-${person.id}`, type: 'email', dir: 'ltr', maxlength: '120', autocomplete: 'off' });
+    const email = el('input', { id: `guest-${person.id}`, type: 'email', dir: 'ltr', maxlength: '120', autocomplete: 'off', disabled: true });
     const role = el('select', { id: `guest-role-${person.id}` }, ['member', 'observer'].map(one => el('option', { value: one, selected: (person.role === 'observer') === (one === 'observer'), text: roleWord(one) })));
     const guest = el('div', { class: 'import-guest', hidden: true },
       el('label', { for: `guest-${person.id}`, text: t('importGuestEmail', person.name) }), email,
       el('label', { for: `guest-role-${person.id}`, text: t('importGuestRole', person.name) }), role);
-    choice.addEventListener('change', () => { guest.hidden = choice.value !== 'guest'; });
+    // The email is asked, and sent, only of someone invited as a Guest.
+    choice.addEventListener('change', () => { guest.hidden = choice.value !== 'guest'; email.disabled = guest.hidden; email.required = !guest.hidden; });
     const match = () => choice.value === 'guest' ? { guest: email.value.trim(), role: role.value } : choice.value === 'name' ? { name: true } : { person: choice.value.slice(7) };
     return { person, match, item: el('li', { class: 'import-person', 'data-person': person.id },
       el('p', {}, el('bdi', { class: 'who', text: person.name }), person.username ? [' ', el('span', { class: 'note', dir: 'ltr', text: `@${person.username}` })] : null),
@@ -78,19 +80,20 @@ function matching(exported, preview) {
       const credential = { key: key.value.trim(), token: token.value.trim() };
       key.value = ''; token.value = '';
       await report(done.board, done.guests, credential);
-    } catch (error) { said.replaceChildren(alert(refused(error))); say(''); button.disabled = false; }
+    } catch (error) { said.replaceChildren(alert(refused(error, t('importFailed', name.value.trim() || preview.name)))); say(''); button.disabled = false; }
   } },
   el('p', { class: 'note', text: t('importFound', preview.name, String(preview.counts.lists.in), String(preview.counts.cards.in), String(preview.counts.comments.in), String(preview.counts.attachments.in)) }),
   el('section', { 'aria-labelledby': 'import-people-title' }, el('h2', { id: 'import-people-title', text: t('importPeopleTitle') }),
     el('p', { class: 'note', text: t('importPeopleSaid') }), el('ul', { class: 'import-people', id: 'import-people' }, rows.map(row => row.item))),
-  keyFields(key, token),
+  keyFields(key, token, preview.host),
   el('label', { for: 'import-name', text: t('importName') }), name, button);
   root.replaceChildren(form, said);
 }
 
-/** Where the key and token are typed, and what they are for. */
-const keyFields = (key, token) => el('section', { class: 'import-key', 'aria-labelledby': 'import-key-title' },
+/** Where the key and token are typed, what they are for, and the host they are sent to. */
+const keyFields = (key, token, host) => el('section', { class: 'import-key', 'aria-labelledby': 'import-key-title' },
   el('h2', { id: 'import-key-title', text: t('importKeyTitle') }), el('p', { class: 'note', text: t('importKeySaid') }),
+  host ? el('p', { class: 'note', id: 'import-key-host' }, ...t('importKeyTo', '\u0000').split('\u0000').flatMap((part, at) => at ? [el('bdi', { dir: 'ltr', text: host }), part] : [part])) : null,
   el('label', { for: 'import-key', text: t('importKey') }), key, el('label', { for: 'import-token', text: t('importToken') }), token);
 
 /**
@@ -102,7 +105,7 @@ async function bringFiles(board, files, credential, progress) {
   for (const [index, file] of files.entries()) {
     progress.textContent = t('importFiles', String(index + 1), String(files.length));
     try {
-      last = await api('POST', `imports/${board}/files/${file}`, undefined, false, { 'X-Plan-Board-Import-Key': credential.key, 'X-Plan-Board-Import-Token': credential.token });
+      last = await api('POST', `imports/${board}/files/${file.id}`, undefined, false, { 'X-Plan-Board-Import-Key': credential.key, 'X-Plan-Board-Import-Token': credential.token });
     } catch (error) {
       if (error.reason === 'importKeyInvalid') { progress.replaceChildren(alert(t('importKeyInvalid'))); credential.key = ''; credential.token = ''; return last; }
     }
@@ -116,14 +119,29 @@ async function bringFiles(board, files, credential, progress) {
 async function report(board, guests = [], credential = null) {
   const progress = el('p', { class: 'note', id: 'import-progress', role: 'status' });
   root.replaceChildren(progress);
-  let read = await api('GET', `imports/${board}`);
-  if (credential?.key && read.files.length) {
-    await bringFiles(board, read.files, credential, progress);
+  let read;
+  try {
     read = await api('GET', `imports/${board}`);
+    if (credential?.key && read.files.length) {
+      await bringFiles(board, read.files, credential, progress);
+      read = await api('GET', `imports/${board}`);
+    }
+  } catch {
+    // The board is in: its Guests' links, shown once, stay on the page with a way to read its report again.
+    if (credential) { credential.key = ''; credential.token = ''; }
+    root.replaceChildren(alert(t('importReportFailed')), ...guestLinks(guests),
+      el('button', { type: 'button', id: 'import-retry', text: t('importRetry'), onclick: () => report(board, guests) }));
+    return;
   }
   say(t('importDone'));
   draw(read, guests);
 }
+
+/** The Guests' links the import made, each to be copied: shown once, kept nowhere. */
+const guestLinks = guests => guests.length ? [el('section', { 'aria-labelledby': 'import-guests-title' }, el('h2', { id: 'import-guests-title', text: t('importGuestLinks') }),
+  el('p', { class: 'note', text: t('importGuestLinkSaid') }),
+  el('ul', { class: 'import-guests', id: 'import-guests' }, guests.map(one => el('li', {}, el('p', { text: t('importGuestFor', `⁨${one.email}⁩`, roleWord(one.role)) }),
+    el('input', { type: 'text', readonly: true, dir: 'ltr', class: 'import-guest-link', value: new URL(one.link, location.origin).href, 'aria-label': t('importGuestFor', one.email, roleWord(one.role)) })))))] : [];
 
 /** The report drawn: counts in and out of each part, the Guests' links (once), what did not come in and what changed. */
 function draw(read, guests) {
@@ -143,7 +161,10 @@ function draw(read, guests) {
     const credential = { key: keyAgain.value.trim(), token: tokenAgain.value.trim() };
     keyAgain.value = ''; tokenAgain.value = '';
     await report(read.board, [], credential);
-  } }, el('p', { class: 'note', text: t('importWaiting', String(read.files.length)) }), keyFields(keyAgain, tokenAgain), el('button', { type: 'submit', text: t('importBringFiles') })) : null;
+  } }, el('p', { class: 'note', text: t('importWaiting', String(read.files.length)) }),
+    el('ul', { class: 'import-notes', id: 'import-waiting-list' }, read.files.map(file => el('li', { 'data-attachment': file.id }, el('bdi', { text: file.name }),
+      file.failed ? ` — ${t(`importFail${capital(file.failed)}`)}` : null))),
+    keyFields(keyAgain, tokenAgain, read.host), el('button', { type: 'submit', text: t('importBringFiles') })) : null;
   // A part that has nothing to show is null, and append would write it as the word.
   root.append(...[
     el('h2', { id: 'import-report-title', text: t('importReportTitle') }),
@@ -152,10 +173,7 @@ function draw(read, guests) {
       el('thead', {}, el('tr', {}, el('th', { scope: 'col', text: t('importPart') }), el('th', { scope: 'col', text: t('importIn') }), el('th', { scope: 'col', text: t('importOut') }))),
       el('tbody', {}, counted.map(([part, count]) => el('tr', { 'data-part': part }, el('th', { scope: 'row', text: t(partWords[part]) }),
         el('td', { text: String(count.in) }), el('td', { text: String(count.out) }))))),
-    guests.length ? el('section', { 'aria-labelledby': 'import-guests-title' }, el('h2', { id: 'import-guests-title', text: t('importGuestLinks') }),
-      el('p', { class: 'note', text: t('importGuestLinkSaid') }),
-      el('ul', { class: 'import-guests', id: 'import-guests' }, guests.map(one => el('li', {}, el('p', { text: t('importGuestFor', `⁨${one.email}⁩`, roleWord(one.role)) }),
-        el('input', { type: 'text', readonly: true, dir: 'ltr', class: 'import-guest-link', value: new URL(one.link, location.origin).href, 'aria-label': t('importGuestFor', one.email, roleWord(one.role)) }))))) : null,
+    ...guestLinks(guests),
     waiting,
     listOf('import-missed-title', 'importMissedTitle', summary.missed, 'importNothingMissed'),
     summary.changed.length ? listOf('import-changed-title', 'importChangedTitle', summary.changed, 'importNothingMissed') : null,

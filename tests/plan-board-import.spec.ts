@@ -134,7 +134,10 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(report.body.files).toHaveLength(2);
   const fileOf=(name:string)=>String(laneRows(`select id from plan_board.attachments where board_id='${board}' and name='${name}'`)[0].id);
   const [cover,script]=[fileOf('brief cover.png'),fileOf('script.pdf')];
-  expect([...report.body.files].sort()).toEqual([cover,script].sort());
+  expect(report.body.files.map((file:{id:string})=>file.id).sort()).toEqual([cover,script].sort());
+  expect(report.body.files.every((file:{failed:string|null})=>file.failed===null)).toBe(true);
+  // Where a key given for them is sent: the host of the export's own board, shown beside the key.
+  expect(report.body.host).toBe('boards.example');
 
   // Only the Administrator brings a file in, and only with a key and a token the gate takes.
   expect(await call(manager.request,'POST',`imports/${board}/files/${cover}`,undefined,{'x-plan-board-import-key':key,'x-plan-board-import-token':token})).toEqual({status:403,body:{error:'adminOnly'}});
@@ -142,22 +145,28 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(await call(owner.request,'POST',`imports/${board}/files/${cover}`,undefined,{'x-plan-board-import-key':'no spaces here','x-plan-board-import-token':token})).toEqual({status:400,body:{error:'importKeyInvalid'}});
   expect(asked).toEqual([]);
 
-  // A key the source refuses leaves that file a link, said in the report; the right key brings the other in, an image as its cover.
-  expect((await call(owner.request,'POST',`imports/${board}/files/${script}`,undefined,{'x-plan-board-import-key':'wrong-key-1398','x-plan-board-import-token':token})).status).toBe(200);
+  // A key the source refuses leaves that file waiting, with why its try failed; the right key brings both in, an image as its cover.
+  const wrong=await call(owner.request,'POST',`imports/${board}/files/${script}`,undefined,{'x-plan-board-import-key':'wrong-key-1398','x-plan-board-import-token':token});
+  expect(wrong.status).toBe(200);
+  expect(wrong.body.failed).toBe('refused');
+  const waitingStill=await call(owner.request,'GET',`imports/${board}`);
+  expect(waitingStill.body.files).toEqual(expect.arrayContaining([{id:script,name:'script.pdf',failed:'refused'}]));
+  expect(waitingStill.body.report.waiting).toBe(2);
   expect((await call(owner.request,'POST',`imports/${board}/files/${cover}`,undefined,{'x-plan-board-import-key':key,'x-plan-board-import-token':token})).status).toBe(200);
-  expect(asked.map(one=>one.path)).toEqual([`/1/cards/00000000000000000000002c/attachments/000000000000000000000049/download/script.pdf`,
-   `/1/cards/000000000000000000000029/attachments/000000000000000000000047/download/brief%20cover.png`]);
+  expect((await call(owner.request,'POST',`imports/${board}/files/${script}`,undefined,{'x-plan-board-import-key':key,'x-plan-board-import-token':token})).status).toBe(200);
+  const scriptPath=`/1/cards/00000000000000000000002c/attachments/000000000000000000000049/download/script.pdf`;
+  expect(asked.map(one=>one.path)).toEqual([scriptPath,`/1/cards/000000000000000000000029/attachments/000000000000000000000047/download/brief%20cover.png`,scriptPath]);
   expect(asked[1].authorization).toBe(`OAuth oauth_consumer_key="${key}", oauth_token="${token}"`);
   const files=laneRows(`select a.name,a.file is not null as stored,a.url is null as "noLink",coalesce(c.cover_attachment=a.id,false) as cover from plan_board.attachments a join plan_board.cards c on c.id=a.card_id
    where a.board_id='${board}' and a.name in ('brief cover.png','script.pdf') order by a.name`);
-  expect(files).toEqual([{name:'brief cover.png',stored:true,noLink:true,cover:true},{name:'script.pdf',stored:false,noLink:false,cover:false}]);
+  expect(files).toEqual([{name:'brief cover.png',stored:true,noLink:true,cover:true},{name:'script.pdf',stored:true,noLink:true,cover:false}]);
   const after=await call(owner.request,'GET',`imports/${board}`);
   expect(after.body.files).toEqual([]);
-  expect(after.body.report.counts.files).toEqual({in:1,out:2});
-  expect(after.body.report.missed).toEqual(expect.arrayContaining([{part:'files',name:'script.pdf',why:'fileFailed',detail:'refused'}]));
+  expect(after.body.report.counts.files).toEqual({in:2,out:1});
+  expect(after.body.report.missed).not.toEqual(expect.arrayContaining([expect.objectContaining({part:'files',name:'script.pdf'})]));
   // A file is fetched once: asked again it is no file of the import's.
   expect((await call(owner.request,'POST',`imports/${board}/files/${cover}`,undefined,{'x-plan-board-import-key':key,'x-plan-board-import-token':token})).status).toBe(404);
-  expect(asked).toHaveLength(2);
+  expect(asked).toHaveLength(3);
 
   // The key and the token are kept nowhere: not in any row of the database, nor in the app's or the Add-on's log.
   const dump=execFileSync('docker',['exec','-i',dbContainerOf(),'pg_dump','-U','supabase_admin','-d','postgres','--data-only','-n','plan_board','-n','public'],{encoding:'utf8',maxBuffer:256*1024*1024});
@@ -197,7 +206,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    for(const one of sourcePeople) await expect(inner.locator(`#match-${one.id}`)).toBeVisible();
    await expect(inner.locator(`#match-${personNamed('Nour Adel')}`)).toHaveValue('name');
    await inner.locator(`#match-${personNamed('Nour Adel')}`).selectOption(`person:${people.manager}`);
+   // A Guest's email is asked only of someone invited as one.
+   await expect(inner.locator(`#guest-${personNamed('Karim Fawzy')}`)).toBeDisabled();
    await inner.locator(`#match-${personNamed('Karim Fawzy')}`).selectOption('guest');
+   await expect(inner.locator('#import-key-host')).toContainText('boards.example');
    await inner.locator(`#guest-${personNamed('Karim Fawzy')}`).fill(`karim.${language}@example.com`);
    await inner.locator('#import-name').fill(`Lab ${language}`);
    await owner.page.screenshot({path:test.info().outputPath(`import-matching-${language}.png`),fullPage:true});

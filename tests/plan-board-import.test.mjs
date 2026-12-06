@@ -86,6 +86,33 @@ test('a comment copied with a card is one of its comments, kept with its author 
  assert.equal(read.counts.comments.in,before.counts.comments.in+1);
 });
 
+test('a comment whose author the export names no details for is kept by their id, and an omitted card\'s attachments and values are counted out',()=>{
+ const board=lab();
+ const written=board.actions.find((/** @type {any} */ action)=>action.type==='commentCard');
+ board.actions.push({...structuredClone(written),id:'nobody1',idMemberCreator:id(999),memberCreator:null});
+ const read=readExport(board);
+ assert.ok(read.people.some(person=>person.id===id(999)&&person.name===id(999)));
+ const lost=lab();
+ lost.cards[0].idList='gone';
+ lost.cards[0].attachments=[{id:'a1',url:'https://elsewhere.example/a',name:'a'},{id:'a2',url:'https://elsewhere.example/b',name:'b'}];
+ lost.cards[0].customFieldItems=[{idCustomField:'x',value:{text:'y'}}];
+ const before=readExport(lab()), after=readExport(lost);
+ assert.equal(after.counts.attachments.out,before.counts.attachments.out+2);
+ assert.equal(after.counts.values.out,before.counts.values.out+1);
+});
+
+test('a name cut to fit and a field told apart by a number are each named as changed',()=>{
+ const board=lab();
+ board.customFields=[{id:'f0',name:'Same',type:'text',pos:1},{id:'f1',name:'Same',type:'text',pos:2},
+  {id:'f2',name:'Pick',type:'list',pos:3,options:[{id:'o1',value:{text:'o'.repeat(150)},pos:1}]}];
+ for(const card of board.cards) card.customFieldItems=[];
+ board.members.push({id:id(998),fullName:'n'.repeat(200),username:'long'});
+ board.cards[0].attachments=[{id:'a9',url:'https://elsewhere.example/a',name:'f'.repeat(300)}];
+ const read=readExport(board);
+ const changed=read.changed.map(note=>[note.part,note.why]);
+ for(const one of [['fields','fieldRenamed'],['fields','tooLong'],['people','tooLong'],['attachments','tooLong']]) assert.ok(changed.some(note=>note[0]===one[0]&&note[1]===one[1]),one.join(' '));
+});
+
 test('two Custom Fields of one kind and name are told apart, fifty fill a board, and a value the field cannot take is named',()=>{
  const board=lab();
  board.customFields=Array.from({length:52},(_,n)=>({id:`f${n}`,name:n<3?'Same':`Field ${n}`,type:n===2?'number':'text',pos:n}));
@@ -128,7 +155,7 @@ test('the gate fetches a file with the key once, sends it to the source alone, a
  const store=async(/** @type {string} */ company,/** @type {any} */ _body,/** @type {string|null} */ type)=>{ stored.push({company,type}); return {id:'f0000000-0000-0000-0000-000000000001',size:4,type:'image/png'}; };
  const got=await importedFile('10000000-0000-0000-0000-000000000001',source,credential,{fetching,store,env:{}});
  assert.deepEqual(got,{stored:{id:'f0000000-0000-0000-0000-000000000001',size:4,type:'image/png'}});
- assert.deepEqual(calls,[{url:source,headers:{authorization:`OAuth oauth_consumer_key="${credential.key}", oauth_token="${credential.token}"`}}]);
+ assert.deepEqual(calls,[{url:source,headers:{'accept-encoding':'identity',authorization:`OAuth oauth_consumer_key="${credential.key}", oauth_token="${credential.token}"`}}]);
  assert.deepEqual(stored,[{company:'10000000-0000-0000-0000-000000000001',type:'image/png'}]);
  assert.ok(!JSON.stringify(got).includes(credential.key)&&!JSON.stringify(got).includes(credential.token));
 });
@@ -137,7 +164,7 @@ test('a redirect elsewhere leaves the key behind, one to plain http or a bare ad
  const redirected=fakeSource(url=>url===source?new Response(null,{status:302,headers:{location:'https://files.example/signed/a.png'}}):new Response('x',{headers:{'content-type':'image/png'}}));
  const store=async()=>({id:'f0000000-0000-0000-0000-000000000001',size:1,type:'image/png'});
  assert.ok('stored' in await importedFile('c',source,credential,{fetching:redirected.fetching,store,env:{}}));
- assert.deepEqual(redirected.calls.map(call=>[call.url,Object.keys(call.headers)]),[[source,['authorization']],['https://files.example/signed/a.png',[]]]);
+ assert.deepEqual(redirected.calls.map(call=>[call.url,Object.keys(call.headers)]),[[source,['accept-encoding','authorization']],['https://files.example/signed/a.png',['accept-encoding']]]);
  for(const location of ['http://files.example/a.png','https://127.0.0.1/a.png','https://localhost/a.png']) {
   const {fetching}=fakeSource(()=>new Response(null,{status:302,headers:{location}}));
   assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:{}}),{failed:'unavailable'},location);
@@ -146,6 +173,9 @@ test('a redirect elsewhere leaves the key behind, one to plain http or a bare ad
   const {fetching}=fakeSource(()=>new Response('no',{status:/** @type {number} */(status)}));
   assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:{}}),{failed:why});
  }
+ // A file sent encoded would be kept as its encoded bytes: it does not come in.
+ const encoded=fakeSource(()=>new Response('x',{headers:{'content-encoding':'gzip'}}));
+ assert.deepEqual(await importedFile('c',source,credential,{fetching:encoded.fetching,store,env:{}}),{failed:'unavailable'});
  const big=fakeSource(()=>new Response('x',{headers:{'content-length':String(11*1024*1024)}}));
  assert.deepEqual(await importedFile('c',source,credential,{fetching:big.fetching,store,env:{}}),{failed:'tooLarge'});
  const nothing=fakeSource(()=>new Response('x'));
