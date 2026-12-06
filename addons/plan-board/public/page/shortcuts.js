@@ -42,10 +42,12 @@ const typing = target => target instanceof HTMLElement && Boolean(target.closest
 
 /**
  * A write whose change comes back on the socket as anyone's would, put on the board from there: after every write of
- * the page before it, with what it did said, or why not.
+ * the page before it, with what it did said, or why not. @returns {Promise<boolean>} whether it was done
  */
 function asAnyone(method, path, body, said) {
-  held.writes = held.writes.then(() => api(method, path, body).then(() => { if (said) say(said); }, error => say(failedWith(error))));
+  const done = held.writes.then(() => api(method, path, body).then(() => { if (said) say(said); return true; }, error => { say(failedWith(error)); return false; }));
+  held.writes = done;
+  return done;
 }
 /** Z, Shift+Z or R: an undo, a redo or a repeat, read from the acts made since the page first read the board. */
 export function undoAct(path, body = {}) {
@@ -58,11 +60,21 @@ export function undoAct(path, body = {}) {
 const flag = el('div', { class: 'undo-flag', role: 'status', hidden: true },
   el('span', { text: t('pressZToUndo') }), el('button', { type: 'button', text: t('undo'), onclick: () => undoAct('undo') }));
 let flagTimer = 0;
+/** The act the notice is for: its time (an act's entries share it), its first entry, and whether Z undoes it. */
+let offered = null;
 function hideFlag() { clearTimeout(flagTimer); flag.hidden = true; }
-/** A change of the person's own came back on the socket: one Z undoes is offered to undo, for a few seconds. */
-export function offerUndo(entry) {
-  // An undo's or a redo's own entries are not offered: Z passes over them, so it would undo another act.
-  if (!canChange || entry?.undo || !undoable.includes(entry?.kind)) return;
+/**
+ * A change came back on the socket. An act of the person's own that Z undoes whole is offered to undo, for a few
+ * seconds; one with an entry Z does not undo (an upload that is also the cover) is not, and the notice goes once the
+ * act it is for is undone. An undo's or a redo's own entries are never offered: Z passes over them.
+ */
+export function noticed(entry, own) {
+  if (!canChange || !entry) return;
+  if (entry.undo) { if (offered && entry.reverses === offered.key) { offered.whole = false; hideFlag(); } return; }
+  if (!own) return;
+  if (offered?.at === entry.at) { if (!undoable.includes(entry.kind)) { offered.whole = false; hideFlag(); } return; }
+  offered = { at: entry.at, key: entry.id, whole: undoable.includes(entry.kind) };
+  if (!offered.whole) return;
   flag.hidden = false;
   clearTimeout(flagTimer);
   flagTimer = setTimeout(hideFlag, 8000);
@@ -136,16 +148,19 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
 }
 
 // ---------- B: a board found by its name ----------
-const search = el('input', { type: 'search', dir: 'auto', 'aria-label': t('findBoard'), placeholder: t('findBoard') });
-const found = el('ul', { class: 'picks', role: 'listbox', 'aria-label': t('planBoards') });
+// The search box keeps the focus, and names the board Enter opens to a screen reader (aria-activedescendant).
+const search = el('input', { type: 'search', dir: 'auto', role: 'combobox', 'aria-expanded': 'true', 'aria-autocomplete': 'list', 'aria-controls': 'board-finder-list',
+  'aria-label': t('findBoard'), placeholder: t('findBoard') });
+const found = el('ul', { class: 'picks', id: 'board-finder-list', role: 'listbox', 'aria-label': t('planBoards') });
 const finder = el('div', { class: 'board-finder', role: 'dialog', 'aria-label': t('findBoard'), hidden: true }, search, found);
 let boards = [], active = 0, kept = null;
 const shownBoards = () => boards.filter(board => board.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()));
 function drawFinder() {
   const shown = shownBoards();
   active = Math.min(active, Math.max(shown.length - 1, 0));
-  found.replaceChildren(...(shown.length ? shown.map((board, index) => el('li', { role: 'option', 'aria-selected': String(index === active), class: index === active ? 'active' : undefined },
+  found.replaceChildren(...(shown.length ? shown.map((board, index) => el('li', { id: `board-option-${board.id}`, role: 'option', 'aria-selected': String(index === active), class: index === active ? 'active' : undefined },
     el('a', { href: `b/${board.id}`, tabindex: '-1' }, el('bdi', { text: board.name })))) : [el('li', { class: 'empty', text: t('noMatches') })]));
+  if (shown[active]) search.setAttribute('aria-activedescendant', `board-option-${shown[active].id}`); else search.removeAttribute('aria-activedescendant');
 }
 function openFinder() {
   kept = document.activeElement;
@@ -172,6 +187,8 @@ finder.addEventListener('focusout', event => { if (!finder.contains(event.relate
 const clipboardKey = 'plan-board-card-clipboard';
 const keptCard = () => { try { return JSON.parse(localStorage.getItem(clipboardKey) || 'null'); } catch { return null; } };
 let hoveredList = null;
+/** The link of the cut card whose move is on its way. */
+let cutMoving = null;
 /** The card a copy or cut takes: the one with focus, or under the pointer. */
 const cardHere = target => cardOf(target?.closest?.('[data-card]')?.dataset.card ?? hovered);
 
@@ -209,9 +226,16 @@ function pasted(event) {
   const card = keptCard();
   if (card && card.link === text) {
     if (card.cut) {
-      // Moved once: the clipboard holds its link from then on, as any copied link.
-      try { localStorage.removeItem(clipboardKey); } catch {}
-      asAnyone('PATCH', `cards/${card.card}`, { board: boardId, ...end() }, t('cardPasted'));
+      // Pasted again while its move is on its way, it is not sent twice.
+      if (cutMoving === card.link) return;
+      cutMoving = card.link;
+      asAnyone('PATCH', `cards/${card.card}`, { board: boardId, ...end() }, t('cardPasted')).then(moved => {
+        cutMoving = null;
+        // Moved once: the clipboard holds its link from then on, as any copied link. A move refused keeps the cut, to
+        // paste again; a card cut meanwhile is kept.
+        const now = keptCard();
+        if (moved && now?.cut && now.link === card.link) try { localStorage.removeItem(clipboardKey); } catch {}
+      });
     } else asAnyone('POST', `cards/${card.card}/copy`, { name: card.name, board: boardId, ...end(), keep: ['labels', 'members', 'dates', 'checklists'] }, t('cardPasted'));
     return;
   }
@@ -221,7 +245,9 @@ function pasted(event) {
 
 /** The keys of the whole board, and the card keys for the card front with focus or under the pointer. */
 export function start() {
-  boardPage.append(finder, flag);
+  boardPage.append(finder);
+  // Outside the board, which an open card makes inert, and over the card: Undo works with a card open too.
+  document.body.append(flag);
   canvas.addEventListener('pointerover', event => { hoveredList = event.target.closest?.('[data-list]')?.dataset.list ?? null; });
   canvas.addEventListener('pointerleave', () => { hoveredList = null; });
   document.addEventListener('copy', copied);

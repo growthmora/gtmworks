@@ -7,7 +7,7 @@ import { readHistory } from './comments.js';
 import { drawVisibility, readPeople, shareOpen } from './sharing.js';
 import { gone, readArchived } from './board-menu.js';
 import { readActivity } from './activity.js';
-import { offerUndo } from './shortcuts.js';
+import { noticed } from './shortcuts.js';
 import { held } from './state.js';
 
 // Everyone's changes, as they happen (#1369, #1701): each change the socket brings put on the board in the order it was
@@ -39,8 +39,9 @@ export function drain() {
     // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
     const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
-    // A change of the person's own that Z undoes is offered to undo (#1391).
-    if (message.own) { held.ownOnItsWay--; changed ||= aged; ownChanged = true; offerUndo(message.entry); continue; }
+    // A change of the person's own that Z undoes is offered to undo, and the offer goes once it is undone (#1391).
+    noticed(message.entry, message.own);
+    if (message.own) { held.ownOnItsWay--; changed ||= aged; ownChanged = true; continue; }
     if (held.waiting > 0) { held.stale = true; continue; }
     if (held.ownOnItsWay > 0) { inbox.length = 0; refresh(); return; }
     if (!apply(message)) { inbox.length = 0; refresh(); return; }

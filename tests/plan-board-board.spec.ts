@@ -276,10 +276,12 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
   const entries=(await activity(request,board)).filter(entry=>entry.id>since);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
    ['card.reminder_changed',{reminder:1440},null],
-   ['card.due_changed',{due:'2027-01-14T08:30:00.000Z'},null],
+   // The due date taken off a card done records its being done, which undo puts back (#1391).
+   ['card.due_changed',{due:'2027-01-14T08:30:00.000Z',complete:true},null],
    ['card.completed',{complete:false},{complete:true}],
    ['card.reminder_changed',{reminder:60},{reminder:1440}],
-   ['card.repeat_changed',{repeat:'weekly'},null],
+   // A repeat taken off records the zone it was set in, which undo puts back (#1391).
+   ['card.repeat_changed',{repeat:'weekly',zone:'Africa/Cairo'},null],
    ['card.start_changed',{start:'2027-01-11T07:00:00.000Z'},null],
    ['card.repeated',{start:'2027-01-04T07:00:00.000Z',due:'2027-01-07T08:30:00.000Z'},{start:'2027-01-11T07:00:00.000Z',due:'2027-01-14T08:30:00.000Z',repeat:'weekly'}],
    ['card.reminder_changed',null,{reminder:60}],

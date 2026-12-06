@@ -14,6 +14,8 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+/** One value read from the lane's database. */
+const cell=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atc',sql],{encoding:'utf8'}).trim();
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -31,7 +33,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
 type Entry={id:number,kind:string,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null,undo:string|null,reverses:number|null};
-type Card={id:string,name:string,list:string,labels:string[],members:string[],voters:string[],watching?:boolean,due:string|null,reminder:number|null,attachments?:{url:string}[]};
+type Card={id:string,name:string,list:string,labels:string[],members:string[],voters:string[],watching?:boolean,due:string|null,reminder:number|null,complete?:boolean,attachments?:{url:string}[]};
 type Read={lastChange:number,lists:{id:string,name:string,cards:Card[]}[],archivedCards:Card[],labels:{id:string,name:string,colour:string}[]};
 const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
@@ -74,11 +76,12 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect((await activity(request,board))[0]).toMatchObject({kind:'card.moved',card:one,before:{list:doing},after:{list:ideas},undo:'undo',reverses:moved?.id});
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+  const [labelUndone]=await activity(request,board);
   // Shift+Z: the label put back, as a redo naming the undo it reverses; Z again takes it off again.
   expect(await redo()).toEqual({status:200,body:{act:'redo',entries:1}});
   expect(cardIn(await contents(request,board),one)?.labels).toEqual([green.id]);
   const [redone]=await activity(request,board);
-  expect(redone).toMatchObject({kind:'card.label_added',undo:'redo'});
+  expect(redone).toMatchObject({kind:'card.label_added',undo:'redo',reverses:labelUndone.id});
   expect((await undo()).body.act).toBe('undo');
   expect((await activity(request,board))[0]).toMatchObject({kind:'card.label_removed',undo:'undo',reverses:redone.id});
   // The rename undone, then nothing left to undo; Shift+Z makes the newest undo again, the rename.
@@ -87,15 +90,26 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect(await undo()).toEqual({status:409,body:{error:'nothingToUndo'}});
   expect((await redo()).body.act).toBe('redo');
   expect(cardIn(await contents(request,board),one)?.name).toBe('One renamed');
-  // A new act of the person's leaves nothing to redo.
+  // A new act of the person's leaves nothing to redo, one Z does not undo too (a card added).
   await call(request,'POST',`cards/${one}/labels`,{label:green.id});
   expect(await redo()).toEqual({status:409,body:{error:'nothingToRedo'}});
+  expect((await undo()).body.act).toBe('undo');
+  await call(request,'POST',`lists/${ideas}/cards`,{name:'Five'});
+  expect(await redo()).toEqual({status:409,body:{error:'nothingToRedo'}});
+  await call(request,'POST',`cards/${one}/labels`,{label:green.id});
   // Another person's acts are their own: Z undoes the person's, never theirs.
   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   await call(other.page.request,'PATCH',`cards/${two}`,{name:'Two by Manager'});
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),two)?.name).toBe('Two by Manager');
   expect(cardIn(await contents(request,board),one)?.labels).toEqual([]);
+  // A title the person gave that someone changed since is theirs: Z passes over it, to the act before, rather than
+  // write over it.
+  await call(request,'POST',`cards/${three}/labels`,{label:green.id});
+  await call(request,'PATCH',`cards/${three}`,{name:'Three by Reviewer'});
+  await call(other.page.request,'PATCH',`cards/${three}`,{name:'Three by Manager'});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)).toMatchObject({name:'Three by Manager',labels:[]});
 
   // R: the newest act done again to another card, as an act of its own (unmarked), which Z undoes in turn.
   await call(request,'POST',`cards/${one}/labels`,{label:green.id});
@@ -127,8 +141,44 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect((await undo()).body.act).toBe('undo');
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),two)).toMatchObject({voters:[],watching:false});
+  // A move repeated on a card already in that list but not last puts it last; already last, there is nothing to repeat.
+  await call(request,'POST',`lists/${doing}/cards`,{name:'Four'});
+  await call(request,'PATCH',`cards/${one}`,{list:ideas,position:1});
+  await call(request,'PATCH',`cards/${one}`,{list:doing,position:0.25});
+  expect((await contents(request,board)).lists[1].cards.map(card=>card.name)).toEqual(['One renamed','Two by Manager','Four']);
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
+  expect((await contents(request,board)).lists[1].cards.map(card=>card.name)).toEqual(['One renamed','Four','Two by Manager']);
+  expect(await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).toEqual({status:409,body:{error:'nothingToRepeat'}});
+  // A repeat taken off goes back to the zone it was set in, and a due date changed gives back the card's being done.
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
+  expect((await undo()).body.act).toBe('undo');
+  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${three}'`)).toBe('weekly America/New_York');
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
+  await call(request,'PATCH',`cards/${three}`,{complete:true,due:'2027-05-03T09:00:00.000Z'});
+  await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-06-01T09:00:00.000Z',repeat:null,reminder:null}});
+  expect(cardIn(await contents(request,board),three)?.complete).toBe(false);
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)).toMatchObject({due:'2027-05-03T09:00:00.000Z',complete:true});
+  // A move to a private board takes off the members who do not read it; undone, those who read this board are back,
+  // on the card and on its checklist items.
+  const hidden=(await call(request,'POST','boards',{name:'Undo private',visibility:'private'})).body.id as string;
+  const hiddenList=(await call(request,'POST',`boards/${hidden}/lists`,{name:'Inside'})).body.id as string;
+  expect((await call(request,'POST',`cards/${three}/members`,{person:manager})).body.members).toEqual([manager]);
+  const steps=(await call(request,'POST',`cards/${three}/checklists`,{name:'Steps'})).body.made.id as string;
+  const item=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
+  await call(request,'PATCH',`cards/${three}`,{board:hidden,list:hiddenList,position:1});
+  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
+  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
   // Acts made before the page's first read are not the page's to undo.
   const later=(await contents(request,board)).lastChange;
+  expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
+  // A cover of an image deleted since is not put back: the act is passed over, never an error.
+  await call(request,'PUT',`cards/${two}/cover`,{colour:'teal'});
+  query(`update plan_board.activity set before='{"cover":{"attachment":"70000000-0000-4000-8000-00000000dead","colour":null,"size":"half"}}' where id=(select max(id) from plan_board.activity where card_id='${two}' and kind='card.cover_changed')`);
   expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
  } finally { await Promise.all([context.close(),other.context.close(),viewer.context.close()]); }
 });
@@ -197,6 +247,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('z');
    await expect(status).toHaveText(t.undone);
    await expect.poll(async()=>(await card('One'))?.labels).toEqual([green.id,yellow.id]);
+   // The undo is never offered to undo, and the notice for the act it undid is gone.
+   await expect(flag).toBeHidden();
    await expect(one.locator('.label-bar')).toHaveCount(2);
    await page.keyboard.press('Shift+Z');
    await expect(status).toHaveText(t.redone);
@@ -222,7 +274,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press(after);
    await expect.poll(async()=>(await card('Two'))?.listName).toBe('Doing');
    const doingBox=await inner.locator(`[data-list="${doing}"]`).boundingBox(), ideasBox=await inner.locator(`[data-list="${ideas}"]`).boundingBox();
-   expect((doingBox?.x??0)>(ideasBox?.x??0)).toBe(language==='en');
+   if(!doingBox||!ideasBox) throw new Error('A list has no box on the page.');
+   if(language==='en') expect(doingBox.x).toBeGreaterThan(ideasBox.x); else expect(doingBox.x).toBeLessThan(ideasBox.x);
    await expect(two).toBeFocused();
    await page.keyboard.press(before);
    await expect.poll(async()=>(await read()).lists[0].cards.map(one=>one.name)).toEqual(['One','Three','Two']);

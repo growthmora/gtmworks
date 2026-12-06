@@ -253,9 +253,10 @@ export function drawComposer(list) {
     warnPast(list);
     if (at !== 'end') held.composer.after = card.id;
     held.draft = '';
-    draw('.composer textarea');
+    // Shift+Enter closes the composer at once, so nothing typed while the card is saved is lost when it opens.
+    if (open) { held.composer = null; draw(); } else draw('.composer textarea');
     write('POST', () => `lists/${list.id}/cards`, () => at === 'end' ? { name, at: 'end' } : at === null ? { name, at: 'top' } : { name, position: between(previous?.position, next?.position) })
-      .then(made => { if (made) { saved(card, made, 'card'); if (open) { held.composer = null; held.draft = ''; draw(); openCard(made.id); } } });
+      .then(made => { if (made) { saved(card, made, 'card'); if (open) openCard(made.id); } });
   };
   const close = () => { held.composer = null; held.draft = ''; draw(`[data-list="${list.id}"] .add-card`); };
   text.addEventListener('keydown', event => {

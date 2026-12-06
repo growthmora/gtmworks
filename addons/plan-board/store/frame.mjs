@@ -37,7 +37,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
  * on each board it locked, and the boards with a mirror of a card it changed (#1379).
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>}} Connection
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>}} Connection
  */
 
 /** The store's frame: its pool of connections, who watches each board, and its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
@@ -105,7 +105,9 @@ export function storeFrame(url) {
    }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors});
+   // A board unlocked again by a rollback to a savepoint (undo, #1391) leaves the line, letting the next go.
+   const gaveBack=(/** @type {string} */ board)=>{ const turn=turns.get(board); if(!turn) return; turns.delete(board); turn.done=true; sendInTurn(board); };
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors});
    committing=true;
    await client.query('commit');
    committed=true;

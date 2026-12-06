@@ -56,7 +56,11 @@ export async function changeDates(db,by,card,dates) {
  const complete=sameDate(due,card.due_at)&&card.complete;
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
  for(const [kind,field,before,after] of changed) {
-  await recordActivity(db,by,{...about,kind,before:before===null?null:{[field]:before},after:after===null?null:{[field]:after}});
+  // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
+  // took away. The page reads an entry's `after` alone.
+  const extra=kind==='card.repeat_changed'?{zone:card.repeat_zone}:kind==='card.due_changed'&&card.complete&&!complete?{complete:true}:{};
+  const was=before===null&&!Object.values(extra).some(value=>value!==null)?null:{[field]:before,...extra};
+  await recordActivity(db,by,{...about,kind,before:was,after:after===null?null:{[field]:after}});
  }
 }
 
@@ -171,14 +175,18 @@ export async function changeOne(db,by,cardId,body) {
   // board's. Both boards' activity tells of the move.
   const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.labels l where l.id=x.label_id and x.card_id=$1
    returning x.card_id as card,l.name,l.colour,l.created_at`,[card.id]);
-  await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
-   where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,board,by.company]);
+  const gone=await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
+   where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard}) returning m.person_id as person`,[card.id,board,by.company]);
   // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.
-  await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k where k.id=i.checklist_id and k.card_id=$1
-   and i.person_id is not null and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,board,by.company]);
+  const unassigned=await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k,plan_board.checklist_items was
+   where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
+   and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
+   returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
   await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
   await labelsThere(db,by,board,labelled);
-  const moved={before:{board:card.board,list:card.list,position:card.position},after:{board,list:target,position}};
+  // Who was taken off it and its items is kept with the move, so undoing it puts back those who read this board (#1391).
+  const taken=gone.length||unassigned.length?{members:gone.map(one=>one.person),items:unassigned}:{};
+  const moved={before:{board:card.board,list:card.list,position:card.position,...taken},after:{board,list:target,position}};
   await recordActivity(db,by,{...about,kind:'card.moved',...moved});
   const change=await recordActivity(db,by,{board,list:target,card:card.id,kind:'card.moved',...moved});
   spreadOut=await spreadAfter(db,change,'cards',target);
@@ -189,6 +197,22 @@ export async function changeOne(db,by,cardId,body) {
  }
  const moved=await cardRead(db,card.id);
  return spreadOut?{...moved,spreadOut}:moved;
+}
+
+/**
+ * Undoing a move to another board (#1391): the members and checklist items' members the move took off the card, put
+ * back where they read its board again; one who no longer does stays off. @param {Connection} db @param {Asker} by
+ * @param {string} cardId @param {{members?:string[],items?:Array<{item:string,person:string}>}} taken
+ */
+export async function assignedBack(db,by,cardId,{members=[],items=[]}) {
+ const card=await lockedCard(db,by,cardId);
+ for(const person of members) if(await personReads(db,by.company,card.board,person)) await memberOn(db,by,card.id,{person});
+ for(const {item,person} of items) {
+  if(!await personReads(db,by.company,card.board,person)) continue;
+  const [put]=await db.query(`update plan_board.checklist_items i set person_id=$2 from plan_board.checklists k
+   where k.id=i.checklist_id and k.card_id=$3 and i.id=$1 and i.person_id is null returning i.id`,[item,person,card.id]);
+  if(put) await recordActivity(db,by,{...aboutCard(card),kind:'item.member_changed',before:{item,member:null},after:{item,member:person}});
+ }
 }
 
 /**
