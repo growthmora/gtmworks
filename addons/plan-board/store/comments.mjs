@@ -14,7 +14,10 @@ const personNamed=person=>`json_build_object('id',${person},'name',(select p.nam
  * A Plan card's comment as its history reads it (#1376): its author, its Markdown, the people it mentions, when it was
  * written and last edited, and each emoji people reacted with, with who, in the order they were first put on.
  */
-const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",${personNamed('c.person_id')} as person,
+// A comment brought in with its board (#1398) from someone matched to a name only, or a Guest yet to arrive, names them by
+// that name, with no person.
+const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",
+ case when c.person_id is null then json_build_object('id',null,'name',c.author_name) else ${personNamed('c.person_id')} end as person,
  coalesce((select json_agg(${personNamed('u.person')} order by u.n) from unnest(c.mentions) with ordinality u(person,n)),'[]') as mentions,
  coalesce((select json_agg(json_build_object('emoji',r.emoji,'people',r.people) order by r.first,r.emoji) from (select x.emoji,min(x.reacted_at) as first,
   json_agg(${personNamed('x.person_id')} order by x.reacted_at,x.person_id) as people from plan_board.comment_reactions x where x.comment_id=c.id group by x.emoji) r),'[]') as reactions`;

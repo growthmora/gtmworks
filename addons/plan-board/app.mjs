@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { areaRoutes } from './areas.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, here, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
@@ -170,6 +170,8 @@ export function planBoardServer({key,store,receiving}) {
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
    return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):''));
   }
+  // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
+  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at)):missing(response);
   const removing=request.method==='POST'&&/^\/guests\/([^/]+)\/remove$/.exec(path);
   if(removing&&store.removeGuest&&store.guests) {
    if(at.role!=='owner') return missing(response);
