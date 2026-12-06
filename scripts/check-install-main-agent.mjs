@@ -81,7 +81,7 @@ const api=(path,init={})=>fetch(`${connection.address}${path}`,{...init,headers:
 const toolsets=async name=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.filter(one=>one.enabled).map(one=>one.name);
 const toolsetOf=async(name,toolset)=>(await (await api(`/p/${encodeURIComponent(name)}/v1/toolsets`)).json()).data.find(one=>one.enabled&&one.name===toolset)??null;
 // The plugin's tools every Agent's profile is offered (lib/engine/gtmworks-plugin/plan.py, #1384).
-const planCardTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment'];
+const planCardTools=['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest'];
 const profiles=async()=>(await (await manage('/api/profiles')).json()).profiles;
 const route=`/api/plugins/gtmworks/owner-sessions?profile=${profile}`;
 

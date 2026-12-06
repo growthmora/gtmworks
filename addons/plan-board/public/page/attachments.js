@@ -1,3 +1,4 @@
+import { drawPopoverAct } from './acts.js';
 import { api, canChange, el, failedWith, say, t } from './shared.js';
 import { write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
@@ -199,7 +200,8 @@ export function drawCoverPopover(card, shell) {
     card.cover ? el('button', { type: 'button', class: 'wide', 'data-focus': 'remove-cover', text: t('removeCover'), onclick: () => { setCover(card, null); cardWindow.querySelector('.popover button')?.focus(); } }) : null,
     el('p', { class: 'field-name', text: t('coverColours') }), swatches,
     pictures && el('p', { class: 'field-name', text: t('coverAttachments') }), pictures,
-    picker(t('uploadCover'), 'upload-cover', files => { if (files[0]) upload(card, files[0], { cover: true }); }, imageTypes.join(',')));
+    picker(t('uploadCover'), 'upload-cover', files => { if (files[0]) upload(card, files[0], { cover: true }); }, imageTypes.join(',')),
+    drawPopoverAct(card, 'cover', () => { held.popover = null; held.popoverFor = null; }));
 }
 
 /** The person's own uploaded stickers, read once, then kept as they upload and delete. */

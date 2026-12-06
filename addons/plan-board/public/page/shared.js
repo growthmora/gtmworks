@@ -62,6 +62,8 @@ const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descr
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment', runEnded: 'runEnded',
   linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
   drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid',
+  // The AI acts (#1385).
+  noAgent: 'actNoAgent', nothingSuggested: 'actNothingYet', actInvalid: 'actInvalid', notCardImage: 'notCardImage', cardImageTooLarge: 'cardImageTooLarge', promptTooLong: 'promptTooLong',
   // Board features and Custom Fields (#1386).
   featureOff: 'featureOffSaid', tooManyFields: 'tooManyFields', fieldExists: 'fieldExists', tooManyOptions: 'tooManyOptions', valueInvalid: 'fieldValueInvalid', valueTooLong: 'fieldValueTooLong' };
 export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');

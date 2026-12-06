@@ -28,6 +28,9 @@ export const gateHeaders=Object.freeze({
  // them (lib/plan-board-agent.mjs), and with them the Add-on answers its Agent routes alone (routes/agent.mjs).
  agent:'x-gtmworks-agent',
  mention:'x-gtmworks-mention',
+ // Or the AI act its Run does instead of a mention (#1385, a row of public.plan_board_acts), with the Agent: the
+ // Company's main Agent, acting for the person who asked. With it the Add-on answers its act routes alone (routes/acts.mjs).
+ act:'x-gtmworks-act',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -133,10 +136,11 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
 /**
- * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
- * else for no one, so it refuses it before keeping anything.
+ * The paths a file is sent to: a card's attachments, a person's own stickers, a board's background, and the image a
+ * Plan card is made from in a list (#1385). The gate stores a file sent anywhere else for no one, so it refuses it
+ * before keeping anything.
  */
-export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background)$`,'i');
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
@@ -201,8 +205,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
- * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,agent:string|null,mention:string|null}|null}
+ * the person in a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with
+ * exactly one of them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -214,8 +219,8 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
- if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
+ if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

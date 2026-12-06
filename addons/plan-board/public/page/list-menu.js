@@ -1,4 +1,5 @@
 import { api, between, el, rtl, say, t } from './shared.js';
+import { actsOffered, askCardFromImage } from './acts.js';
 import { boardId, load, moving, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
@@ -26,6 +27,7 @@ export function drawMenu(list) {
     return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
       el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
       item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
+      // A card made from an image by the main Agent (#1385), offered to the person to add.
       ofList && item(t('copyList'), () => openPanel(list, 'copy')),
       ofList && item(t('moveList'), () => openPanel(list, 'move')),
       ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
@@ -260,9 +262,12 @@ export function drawComposer(list) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); add(); }
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   });
+  // A card made from an image by the main Agent (#1385), from the composer as the REA reading places it.
+  const fromImage = actsOffered && !list.id.startsWith('pending-')
+    ? el('button', { type: 'button', class: 'from-image', title: t('actCardImageHint'), text: t('actCardFromImage'), onclick: () => askCardFromImage(list) }) : null;
   return el(held.composer.after === 'end' ? 'div' : 'li', { class: 'composer' }, text,
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('addCardButton'), onclick: add }),
-      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
+      el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })), fromImage);
 }
 
 export function drawAddList() {

@@ -1,0 +1,6 @@
+{
+ "issue": 1385,
+ "date": "2026-12-06",
+ "en": { "title": "Ask the main agent on a Plan card", "body": "Your company’s main agent can now summarise an open Plan card, suggest a checklist from Add checklist, make a cover image from Cover, and make a card from an image from a list’s Add a card. What it makes is offered to you alone: add it and it’s your change, or dismiss it and nothing changes." },
+ "ar": { "title": "اطلب من الوكيل الرئيسي في بورد الخطة", "body": "الوكيل الرئيسي للشركة بقى يقدر في بورد الخطة يلخّص اللي حصل، ويقترح تشيك ليست من إضافة تشيك ليست، ويعمل صورة غلاف من الغلاف، ويعمل واحد جديد من صورة تبعتها في الليست. اللي بيعمله بيتعرض عليك انت بس: لو ضفته يبقى تعديلك انت، ولو تجاهلته مفيش حاجة بتتغير." }
+}
