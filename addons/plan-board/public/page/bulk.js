@@ -1,7 +1,9 @@
 import { boardPage, canChange, el, say, t } from './shared.js';
 import { boardId, refresh, write } from './board.js';
 import { draw } from './lists.js';
-import { cardOf, chip, drawPlace, labelText } from './card.js';
+import { cardOf, drawPlace } from './card.js';
+import { labelText } from './activity-words.js';
+import { chip } from './front-parts.js';
 import { held } from './state.js';
 
 // Plan cards selected together (#1378, spec #1365 story 35): a Member presses a card front with Shift (or presses Shift

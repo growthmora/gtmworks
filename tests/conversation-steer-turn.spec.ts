@@ -151,3 +151,19 @@ test('a Member who may not write in the Conversation is refused a steer',async({
  expect(kept.some(row=>/not theirs|wrong Turn/.test(row.content))).toBe(false);
  await expect(page.locator('.steer-in')).toHaveCount(0);
 });
+
+test('a steer that has not landed when the person stops the Turn goes back into the box (#1837)',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await working(page,'Plan the week.\nDELAY 30\nCALL skills_list {}\nREPLY never seen');
+ await box(page).fill('Only Monday.\nREPLY never steered');
+ await steerButton(page).click();
+ await expect(page.locator('.steer-in')).toHaveAttribute('data-steer','waiting',{timeout:20000});
+ await expect(box(page)).toHaveValue('');
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ // The Engine's stop clears the steer: its words come back to the box once Stop is done, and nothing is sent.
+ await expect(box(page)).toHaveValue('Only Monday.\nREPLY never steered',{timeout:20000});
+ await expect(page.locator('.steer-in')).toHaveCount(0);
+ await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
+ const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
+ expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
+});
