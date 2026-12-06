@@ -54,6 +54,16 @@ test('a key, a password and the Engine\'s name are left out of every part, line 
  assert.equal(detail.args,'{\n  "env": {},\n  "keep": "yes"\n}');
 });
 
+test('a sign-in header is left out whatever its scheme: Basic, a cookie and one a proxy reads, in text and as a key',()=>{
+ const detail=stepDetail({tool:'terminal',
+  args:{command:'curl -H "Authorization: Basic dXNlcjpzM2NyM3Q=" -H \'Cookie: session=c00kie-value\' https://api.example.com',headers:{Authorization:'Basic dXNlcjpzM2NyM3Q=',cookie:'session=c00kie-value','Proxy-Authorization':'Basic cHJveHk6cGFzcw==',accept:'json'}},
+  answer:{output:'HTTP/1.1 200 OK\nSet-Cookie: session=c00kie-value; HttpOnly\nproxy-authorization: Basic cHJveHk6cGFzcw==\ndone'},ended:true,failed:false});
+ const all=JSON.stringify(detail);
+ for(const left of ['dXNlcjpzM2NyM3Q','c00kie-value','cHJveHk6cGFzcw']) assert.ok(!all.includes(left),`${left} is left out`);
+ assert.deepEqual(detail.fields,[{name:'output',text:'HTTP/1.1 200 OK\ndone'}]);
+ assert.equal(detail.args,'{\n  "headers": {\n    "accept": "json"\n  }\n}');
+});
+
 test('a part longer than the Engine\'s answer is read is cut, and a call with no arguments opens to none',()=>{
  const long='x'.repeat(partSize+10);
  const detail=stepDetail({tool:'read_file',args:{path:'a.txt'},answer:{content:long},ended:true,failed:false});
