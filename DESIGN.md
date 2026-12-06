@@ -297,6 +297,8 @@ shadows:
   gw-ring-control-dark: '#F5F5F51A 0 0 0 1px inset'
   gw-ring-hairline: '#1C1C1C14 0 0 0 0.5px inset'
   gw-ring-hairline-dark: '#F5F5F50F 0 0 0 0.5px inset'
+  gw-ring-strong: '#1C1C1C3D 0 0 0 1px inset'
+  gw-ring-strong-dark: '#F5F5F538 0 0 0 1px inset'
   gw-shadow-card: '#1C1C1C1F 0 0 0 0.5px, #1C1C1C09 0 2px 8px'
   gw-shadow-card-dark: '#F5F5F51A 0 0 0 0.5px'
 motion:
@@ -483,6 +485,7 @@ The front matter's `shadows` section holds every shadow token, each a value the 
 - **Block ring** (`gw-block-ring`): the hairline inside a reply's table, code or terminal frame (#1474; `design-reference-conversation/5-reading-a-reply.html`, `.mdblock`).
 - **Control ring** (`gw-ring-control`): the 1px ring of a list tool, Filter and the order on All conversations (#1495).
 - **Hairline ring** (`gw-ring-hairline`): the 0.5px ring of a filter chip and of a filter's empty result on All conversations (#1495).
+- **Strong ring** (`gw-ring-strong`): the 1px ring, in the strongest border, of the person's own reaction and of the reaction pressed in the picker (#1492).
 - **Focus** (`outline: 2px solid var(--ring); outline-offset: 2px` on `:focus-visible`; the copied `Button` and `Input` replace the outline with a 3px ring at 50% of the ring colour, `focus-visible:ring-ring/50`; the destructive `Button` variant instead uses a 3px ring at 20% of the destructive colour, `focus-visible:ring-destructive/20`): never removed. The root also defines a 3px halo at 20% of the ring colour (`--focus-ring-halo`, `components/paperclip/theme.css`); the copied controls do not apply it.
 
 The reference's hairline rings (`var(--gw-border-2) 0 0 0 0.5px inset` and the like) are written in place with a colour token; they are on the exceptions list until they become tokens.
