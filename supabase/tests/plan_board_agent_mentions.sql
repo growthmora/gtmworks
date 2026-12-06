@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(19);
+select plan(22);
 -- #1384: a Member mentions an Agent on a Plan card. RS Learning's main Agent is everyone's; "Nour" is picked for the
 -- Contributor (…03) alone; the Owner (…01) sees every Agent. The Agents each may mention (plan_board.agent_picks) are
 -- the ones public.agent_visible_to shows them. The worker reads open mentions with whether each may still go on, a Run's
@@ -47,6 +47,8 @@ set local role service_role;
 select is((select array_agg(row(id,allowed)::text order by id) from public.plan_board_mention_work() where agent_id='a1384000-0000-0000-0000-000000000001'),
  array['(b1384000-0000-0000-0000-000000000001,t)','(b1384000-0000-0000-0000-000000000002,f)'],
  'the worker reads both open mentions, the one by a Member the Agent is not picked for as refused');
+select is((select array_agg(id order by id) from public.plan_board_mention_work('b1384000-0000-0000-0000-000000000001') where agent_id='a1384000-0000-0000-0000-000000000001'),
+ array['b1384000-0000-0000-0000-000000000002'::uuid],'and reads on after the last one it read, so a pass reaches every open mention');
 -- The worker keeps the grant's hash, hands the grant to the Engine, then starts the Run: a tool the Engine calls before
 -- the Run's start is written is answered already.
 update public.plan_board_mentions set session='plan-mention-1',
@@ -62,19 +64,27 @@ select is((select count(*)::int from public.plan_board_mention_granted(encode(sh
  'nor does the hash it is kept as');
 reset role;
 
--- The Run behind the comment, for a person.
+-- A started Run is read on the profile it started on, wherever its Agent is moved meanwhile.
+update public.plan_board_mentions set profile='ag-started-on' where id='b1384000-0000-0000-0000-000000000001';
+set local role service_role;
+select is((select profile from public.plan_board_mention_work() where id='b1384000-0000-0000-0000-000000000001'),'ag-started-on',
+ 'a started Run is followed on the profile it started on');
+reset role;
+
+-- The Run behind the comment, read by the page for the person it signed in.
+set local role service_role;
+select is((select session from public.plan_board_mention_read('10000000-0000-0000-0000-000000000001','b1384000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001')),'plan-mention-1',
+ 'the Owner opens the Run behind the comment');
+select is((select count(*)::int from public.plan_board_mention_read('10000000-0000-0000-0000-000000000001','b1384000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002')),0,
+ 'a Member the Agent is not shown to does not');
+reset role;
 select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001',true);
 set local role authenticated;
-select is((select session from public.plan_board_mention_read('10000000-0000-0000-0000-000000000001','b1384000-0000-0000-0000-000000000001')),'plan-mention-1',
- 'the Owner opens the Run behind the comment');
+select throws_ok($$select * from public.plan_board_mention_read('10000000-0000-0000-0000-000000000001','b1384000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001')$$,
+ '42501',null,'a person''s own client reads no mention past the board''s rules, which are the Add-on''s');
 select throws_ok($$select * from public.plan_board_mention_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')$$,'42501',null,'no person reads a grant');
 select throws_ok($$select * from public.plan_board_mentions$$,'42501',null,'nor the mentions themselves');
-reset role;
-select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-set local role authenticated;
-select is((select count(*)::int from public.plan_board_mention_read('10000000-0000-0000-0000-000000000001','b1384000-0000-0000-0000-000000000001')),0,
- 'a Member the Agent is not shown to does not');
 reset role;
 
 -- The Run ended: its grant reaches nothing any more.

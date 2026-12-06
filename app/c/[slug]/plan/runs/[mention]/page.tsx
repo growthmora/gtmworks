@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { companyReader } from '@/lib/company-reader';
 import { companyEngine } from '@/lib/engine/handle.mjs';
 import { planBoardAnswer, planBoardPrefix } from '@/lib/plan-board-gate.mjs';
+import { planRunRead } from '@/lib/plan-board-agent.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { runSteps, type RunStep } from '@/lib/plan-board-run.mjs';
 import { AgentFace } from '@/components/agent-face';
@@ -15,7 +16,8 @@ import Page from '@/app/page-frame';
 // The Run behind an Agent's comment on a Plan card (#1384, spec #1365): what the Agent a Member mentioned there did, read
 // from its session in the Company's Engine each time the page opens (nothing of it is kept in gtmworks), with how it went
 // and the way back to the card. Any active Member to whom the Agent is shown (public.plan_board_mention_read) and who reads
-// the card's board, as the Add-on answers them through the gate, may open it; anyone else gets the missing page.
+// both the board the Run was asked on and the card's board now, as the Add-on answers them through the gate, may open it:
+// what the Agent wrote in its Run may tell of the board it read. Anyone else gets the missing page.
 export const dynamic='force-dynamic';
 export default async function PlanRunPage({params}:{params:Promise<{slug:string,mention:string}>}) {
  const {slug,mention}=await params;
@@ -24,15 +26,19 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  if(!reader.company||!isUuid(mention)) notFound();
  const company=reader.company;
  const db=await supabase();
- const {data}=await db.rpc('plan_board_mention_read',{c:company.id,asked:mention.toLowerCase()});
- const run=Array.isArray(data)?data[0]:null;
+ const run=await planRunRead(company.id,mention,reader.user.id);
  if(!run) notFound();
- // Whether the person reads the card's board is the Add-on's: asked through the gate as the person, by the card's history.
- const history=`${planBoardPrefix(slug)}/api/cards/${run.card_id}/history`;
- const readable=await planBoardAnswer(new Request(new URL(history,'http://gtmworks.invalid')),{db,person:reader.user.id,slug,pathname:history,search:'',
-  allowed:id=>routePermission(db,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET',id,reader.user.id)}).catch(()=>null);
- await readable?.body?.cancel();
- if(readable?.status!==200) notFound();
+ // Whether the person reads the boards is the Add-on's: asked through the gate as the person, by the board the Run was
+ // asked on and by the card's history, whichever board it is on now.
+ const reads=async(path:string)=>{
+  const asked=`${planBoardPrefix(slug)}/api/${path}`;
+  const answer=await planBoardAnswer(new Request(new URL(asked,'http://gtmworks.invalid')),{db,person:reader.user.id,slug,pathname:asked,search:'',
+   allowed:id=>routePermission(db,'app/c/[slug]/plan/addon/[[...path]]/route.ts','GET',id,reader.user.id)}).catch(()=>null);
+  await answer?.body?.cancel();
+  return answer?.status===200;
+ };
+ const readable=await Promise.all([reads(`boards/${run.board_id}/members`),reads(`cards/${run.card_id}/history`)]);
+ if(!readable.every(Boolean)) notFound();
  const [{data:agent},{data:person}]=await Promise.all([
   db.from('hermes_agents').select('id,name,profile').eq('company_id',company.id).eq('id',run.agent_id).maybeSingle(),
   db.from('people').select('name').eq('id',run.person_id).maybeSingle(),
@@ -43,8 +49,9 @@ export default async function PlanRunPage({params}:{params:Promise<{slug:string,
  let steps:RunStep[]|null=[];
  if(run.session&&run.started_at) {
   const engine=await companyEngine(company.id).catch(()=>null);
-  const read=await engine?.on(agent.profile)?.sessions.messages(run.session,{offset:0}).catch(()=>null);
-  steps=read?.state==='found'?runSteps(read.messages):read?.state==='missing'?[]:null;
+  const read=await engine?.on(run.profile??agent.profile)?.sessions.messages(run.session,{offset:0}).catch(()=>null);
+  // The Run is one turn: its pages before the newest are read back to its start, so its first steps are shown too.
+  steps=read?.state==='found'?runSteps([...read.prefix,...read.messages]):read?.state==='missing'?[]:null;
  }
  const state=run.outcome??(run.started_at?'working':'waiting');
  const card=`/c/${slug}/plan/c/${run.card_id}#comment-${run.comment_id}`;

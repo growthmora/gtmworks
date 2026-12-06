@@ -24,6 +24,7 @@ import mimetypes
 import os
 import pathlib
 import re
+import stat
 import time
 import urllib.error
 import urllib.parse
@@ -46,7 +47,8 @@ WORK_HERE = os.environ.get("GTMWORKS_WORK_FOLDER", "/opt/data/work")
 # The largest file a comment takes, as a Plan card's attachment (addons/plan-board/files.mjs largestFile).
 LARGEST_FILE = 10 * 1024 * 1024
 MOST_FILES = 10
-# How long a grant is kept at most when gtmworks never takes it back (a worker stopped for good): a day.
+# How long a grant no tool has used is kept when gtmworks never takes it back (a worker stopped for good): a day. Each
+# use keeps it a day more, so a Run that goes on using its tools keeps them until gtmworks takes the grant back.
 LONGEST_SECONDS = 24 * 3600
 
 NO_GRANT = ("These Plan card tools work only in the Run a Member started by mentioning you on a Plan card, while it "
@@ -115,9 +117,12 @@ def held(session_id: str):
     """The grant a session's Run carries, or None."""
     if not session_id:
         return None
-    row = _db().execute("SELECT grant_key,board,card,mention,given FROM plan_grants WHERE session_id=?", (session_id,)).fetchone()
+    db = _db()
+    row = db.execute("SELECT grant_key,board,card,mention,given FROM plan_grants WHERE session_id=?", (session_id,)).fetchone()
     if not row or row[4] < time.time() - LONGEST_SECONDS:
         return None
+    with db:
+        db.execute("UPDATE plan_grants SET given=? WHERE session_id=? AND grant_key=?", (time.time(), session_id, row[0]))
     return {"grant": row[0], "board": row[1], "card": row[2], "mention": row[3]}
 
 
@@ -167,20 +172,44 @@ def read_board(args: dict, **kwargs) -> str:
 
 
 def _work_file(path):
-    """A file of the Company's work folder by the path the Agent names it by, where the Engine reads it; None for any
-    other path, a folder, a link out of the work folder, or a file too large."""
+    """A file of the Company's work folder by the path the Agent names it by, read where the Engine reads it: its name
+    and its bytes, or None for any other path, a folder, a link anywhere on its way, or a file too large. Each folder on
+    the way is opened in the one before it and the file in the last, none of them through a link, and the bytes are read
+    from the file so opened: a link put in its place after it was named reaches nothing."""
     if not isinstance(path, str) or not path.strip():
         return None
     named = pathlib.PurePosixPath(path.strip())
     if not named.is_absolute():
         named = pathlib.PurePosixPath(WORK) / named
-    if named.parts[:2] != ("/", WORK.strip("/")):
+    parts = named.parts[2:]
+    if named.parts[:2] != ("/", WORK.strip("/")) or not parts or any(part in (".", "..") for part in parts):
         return None
-    root = pathlib.Path(WORK_HERE).resolve()
-    here = pathlib.Path(WORK_HERE, *named.parts[2:]).resolve()
-    if root not in here.parents or not here.is_file() or here.stat().st_size > LARGEST_FILE:
+    opened = []
+    try:
+        folder = os.open(WORK_HERE, os.O_RDONLY | os.O_DIRECTORY)
+        opened.append(folder)
+        for part in parts[:-1]:
+            folder = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=folder)
+            opened.append(folder)
+        file = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0), dir_fd=folder)
+        opened.append(file)
+        found = os.fstat(file)
+        if not stat.S_ISREG(found.st_mode) or found.st_size > LARGEST_FILE:
+            return None
+        data, left = [], LARGEST_FILE + 1
+        while left > 0:
+            chunk = os.read(file, min(left, 1024 * 1024))
+            if not chunk:
+                break
+            data.append(chunk)
+            left -= len(chunk)
+        data = b"".join(data)
+        return None if len(data) > LARGEST_FILE else (parts[-1], data)
+    except OSError:
         return None
-    return here
+    finally:
+        for one in reversed(opened):
+            os.close(one)
 
 
 def comment(args: dict, **kwargs) -> str:
@@ -193,6 +222,7 @@ def comment(args: dict, **kwargs) -> str:
     asked = args.get("files") or []
     if not isinstance(asked, list) or len(asked) > MOST_FILES:
         return _answer(False, error=f"Attach at most {MOST_FILES} files, as a list of paths.")
+    # Every file read before the comment is written: one that cannot be read is said before anything is written.
     files = []
     for path in asked:
         found = _work_file(path)
@@ -204,11 +234,11 @@ def comment(args: dict, **kwargs) -> str:
     if status != 201 or not isinstance(made, dict) or not ID.match(str(made.get("id") or "")):
         return _refusal(status, made)
     attached, failed = [], []
-    for found in files:
-        kind = mimetypes.guess_type(found.name)[0] or "application/octet-stream"
-        status, read = _ask(grant, "POST", f"comments/{made['id']}/files", found.read_bytes(),
-                            {"Content-Type": kind, "X-Plan-Board-Upload": urllib.parse.quote(found.name)})
-        (attached if status == 201 else failed).append(found.name)
+    for name, data in files:
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        status, read = _ask(grant, "POST", f"comments/{made['id']}/files", data,
+                            {"Content-Type": kind, "X-Plan-Board-Upload": urllib.parse.quote(name)})
+        (attached if status == 201 else failed).append(name)
     return _answer(not failed, comment=made["id"], attached=attached,
                    **({"error": f"The comment was written, but these files were not attached: {', '.join(failed)}."} if failed else {}))
 

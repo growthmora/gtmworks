@@ -99,4 +99,7 @@ test('an Agent\'s mention is written as a person\'s is, read back as the Agent, 
  assert.equal(mentions(key=>names[key]).written(`[@Writer](agent:${agent}) hi`),'@Writer hi');
  // The server reads the Agents a comment mentions, once each, and no person's mention as one.
  assert.deepEqual(agentMentionsIn(`[@W](agent:${agent}) [@W](agent:${agent.toUpperCase()}) [@P](mention:${person})`),[agent]);
+ // One written as code, or escaped, is shown as text and mentions nobody: no Run starts for it.
+ for(const written of [`\`[@W](agent:${agent})\``,`\`\`\`\n[@W](agent:${agent})\n\`\`\``,`\\[@W](agent:${agent})`])
+  assert.deepEqual(agentMentionsIn(written),[],written);
 });

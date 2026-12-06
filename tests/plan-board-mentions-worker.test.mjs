@@ -13,11 +13,17 @@ const company='10000000-0000-0000-0000-000000000001';
 const row=(over={})=>({id:'b1384000-0000-4000-8000-000000000001',company_id:company,agent_id:'a1',person_id:'p1',board_id:'bd',card_id:'cd',comment_id:'cm',
  session:null,run:null,started_at:null,asked_at:'2026-12-06T00:00:00Z',profile:'ag-x',allowed:true,...over});
 
-/** A database that answers the work list and records each update. */
-function dbOf(rows) {
- const updates=[];
+/** A database that answers the work list a page at a time, whether a grant still answers, and records each update. */
+function dbOf(rows,{granted=true,page=200}={}) {
+ const updates=[], asked=[];
  const db={
-  rpc:async name=>{ assert.equal(name,'plan_board_mention_work'); return {data:rows,error:null}; },
+  rpc:async(name,args)=>{
+   asked.push([name,args]);
+   if(name==='plan_board_mention_granted') return {data:granted?[{mention:rows[0].id}]:[],error:null};
+   assert.equal(name,'plan_board_mention_work');
+   const after=args?.after, from=after?rows.findIndex(one=>one.id===after)+1:0;
+   return {data:rows.slice(from,from+page),error:null};
+  },
   from:table=>{
    if(table==='people') return {select:()=>({eq:()=>({maybeSingle:async()=>({data:{name:'Mona'}})})})};
    assert.equal(table,'plan_board_mentions');
@@ -28,7 +34,7 @@ function dbOf(rows) {
    }};
   },
  };
- return {db,updates};
+ return {db,updates,asked};
 }
 /** A Company's Engine with one profile: what it was asked, and the Run state it answers. */
 function engineOf(state='running') {
@@ -43,14 +49,16 @@ function engineOf(state='running') {
 const health=()=>upkeepSchedule();
 
 test('one mention starts one Run on the Agent\'s profile, in its own session, after its grant is kept as a hash and handed to the plugin (#1384)',async()=>{
- const {db,updates}=dbOf([row()]);
+ const {db,updates,asked}=dbOf([row()]);
  const engine=engineOf();
  const grant='G'.repeat(43);
  const done=await keepPlanBoardMentions(db,{health:health(),grantOf:()=>grant,engineOf:engine.engineOf});
  assert.deepEqual(done,{started:1,ended:0,refused:0});
  const session=mentionSession(row().id);
- // The hash first, only while the Run is not started; then the grant to the plugin; then the Run; then its start.
- assert.deepEqual(updates[0].values,{session,grant_hash:grantHash(grant)});
+ // The hash first, with the words the Agent is asked and the profile its Run is on, only while the Run is not started; then whether the grant still
+ // answers, read now rather than when the list was; then the grant to the plugin; then the Run; then its start.
+ assert.deepEqual(updates[0].values,{session,grant_hash:grantHash(grant),input:mentionInput({name:'Mona'}),profile:'ag-x'});
+ assert.deepEqual(asked.find(([name])=>name==='plan_board_mention_granted'),['plan_board_mention_granted',{asked:grant}]);
  assert.deepEqual(updates[0].filters.at(-1),['is','started_at',null]);
  assert.notEqual(updates[0].values.grant_hash,grant,'only the grant\'s hash is kept');
  const [grantCall,sendCall]=engine.calls.filter(([kind])=>kind==='grant'||kind==='send');
@@ -63,9 +71,32 @@ test('one mention starts one Run on the Agent\'s profile, in its own session, af
  assert.match(mentionInput({name:'مراجع'}),/^A Member, مراجع, mentioned you in a comment on a Plan card/);
 });
 
+test('a start tried again sends the words it sent first, and a mention no longer allowed when its Run would be sent is not sent (#1384)',async()=>{
+ const said='A Member, Mona, mentioned you in a comment on a Plan card and is waiting for your answer there.';
+ const {db,updates}=dbOf([row({session:mentionSession(row().id),input:said})]);
+ const engine=engineOf();
+ await keepPlanBoardMentions(db,{health:health(),engineOf:engine.engineOf});
+ assert.equal(updates[0].values.input,said);
+ assert.equal(engine.calls.find(([kind])=>kind==='send')[1].input,said,'the same words, whatever the Member\'s name is now');
+ const refused=dbOf([row()],{granted:false});
+ const later=engineOf();
+ const done=await keepPlanBoardMentions(refused.db,{health:health(),engineOf:later.engineOf});
+ assert.deepEqual(done,{started:0,ended:0,refused:0});
+ assert.equal(later.calls.some(([kind])=>kind==='send'||kind==='grant'),false,'nothing handed to the Engine; the next pass closes it as refused');
+});
+
+test('a pass reads every open mention a page at a time, so mentions an unanswering Engine holds never keep the rest from their turn (#1384)',async()=>{
+ const rows=Array.from({length:450},(_,at)=>row({id:`b1384000-0000-4000-8000-${String(at).padStart(12,'0')}`,company_id:at<400?'stuck':company,allowed:at>=400?false:true}));
+ const {db,asked}=dbOf(rows);
+ const engine=engineOf();
+ const done=await keepPlanBoardMentions(db,{health:health(),engineOf:async id=>id==='stuck'?null:engine.engineOf()});
+ assert.equal(done.refused,50,'the mentions after the first 400 are reached');
+ assert.deepEqual(asked.filter(([name])=>name==='plan_board_mention_work').map(([,args])=>args?.after??null),[null,rows[199].id,rows[399].id]);
+});
+
 test('a started Run is followed until it ends; then the mention is closed and its grant taken back (#1384)',async()=>{
  const started=row({session:'plan-mention-x',run:'run-1',started_at:'2026-12-06T00:00:01Z'});
- for(const [state,outcome] of [['running',null],['completed','completed'],['failed','failed'],['lost','failed']]) {
+ for(const [state,outcome] of [['running',null],['completed','completed'],['failed','failed'],['lost','failed'],['paused','failed']]) {
   const {db,updates}=dbOf([started]);
   const engine=engineOf(state);
   const done=await keepPlanBoardMentions(db,{health:health(),engineOf:engine.engineOf});

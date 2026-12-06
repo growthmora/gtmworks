@@ -79,6 +79,8 @@ export const agentStore=({inCompany})=>({
    sameBoard(mention,body.board);
    if(body.card!==undefined&&body.card!==null&&(typeof body.card!=='string'||body.card.toLowerCase()!==mention.card)) throw new Refused(403,'otherCard');
    const card=await lockedCard(db,by,mention.card,{may:'comment'});
+   // A Plan card moved to another board since the mention is out of the grant's reach, as its read is.
+   if(card.board!==mention.board) throw notFound();
    const said=await commentBody(db,null,card.board,body.body);
    const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,agent_id,mention_id,body,mentions) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
     [by.company,card.board,card.id,by.person,by.agent,mention.id,said.body,said.mentions]);
@@ -96,7 +98,8 @@ export const agentStore=({inCompany})=>({
    const [comment]=await db.query('select id,card_id as card,board_id as board from plan_board.comments where id=$1 and company_id=$2 and mention_id=$3 and agent_id=$4',
     [idOf(commentId),by.company,mention.id,by.agent]);
    if(!comment) throw notFound();
-   await lockedCard(db,by,comment.card,{may:'comment'});
+   const card=await lockedCard(db,by,comment.card,{may:'comment'});
+   if(card.board!==mention.board) throw notFound();
    const said=typeof name==='string'?name.replace(/\s+/g,' ').trim():'';
    if(!said) throw new Refused(400,'nameMissing');
    if([...said].length>256) throw new Refused(400,'nameTooLong');

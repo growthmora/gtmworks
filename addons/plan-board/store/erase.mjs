@@ -51,12 +51,14 @@ export const eraseStore=({pool})=>({
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
       join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where a.file is not null on conflict do nothing`,[id]);
-     // The files the boards' Agents' comments handed (#1384), and who mentioned which Agent on them, go with them.
+     // The files the boards' Agents' comments handed (#1384) go with them.
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select f.company_id,f.file from plan_board.comment_files f
       join plan_board.boards b on b.id=f.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       on conflict do nothing`,[id]);
-     await client.query(`delete from public.plan_board_mentions n using plan_board.boards b, public.addon_erasures e
-      where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at and n.board_id=b.id`,[id]);
+     // Every mention made before the request, its board still here or deleted before (the mentions keep no board of
+     // their own to go with); one made after it stays, as its board does.
+     await client.query(`delete from public.plan_board_mentions n using public.addon_erasures e
+      where e.id=$1 and n.company_id=e.company_id and n.asked_at<=e.requested_at`,[id]);
      const gone=await client.query(`delete from plan_board.boards b using public.addon_erasures e
       where e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at`,[id]);
      await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e

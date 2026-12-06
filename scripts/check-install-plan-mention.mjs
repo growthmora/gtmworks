@@ -54,9 +54,13 @@ try {
   body:JSON.stringify({email:'proxy-owner@example.com',password:'proxy-owner-password'})}).then(answer=>answer.json());
  assert.ok(signed.access_token,'the Administrator signs in');
  const cookie=`sb-gtmworks-auth-token=base64-${Buffer.from(JSON.stringify(signed)).toString('base64url')}`;
- const {data:owned}=await service.from('members').select('company_id,companies(slug)').eq('person_id',signed.user.id).eq('role','owner').is('removed_at',null).order('company_id');
- const first=owned.find(row=>row.companies?.slug);
- const {data:lead}=await service.from('hermes_agents').select('id,name').eq('company_id',first.company_id).eq('is_default',true).single();
+ // The Company of the Administrator's with the Plan board on and a main Agent: the one the Plan board check used.
+ const {data:owned}=await service.from('members').select('company_id,companies(slug)').eq('person_id',signed.user.id).eq('role','owner').is('removed_at',null);
+ const {data:on}=await service.from('company_addons').select('company_id').eq('addon','plan-board').eq('turned_on',true).in('company_id',owned.map(row=>row.company_id));
+ const {data:leads}=await service.from('hermes_agents').select('id,name,company_id').eq('is_default',true).in('company_id',(on??[]).map(row=>row.company_id));
+ const lead=leads?.[0];
+ assert.ok(lead,`a Company of the Administrator's has the Plan board on and a main Agent (${owned.length} owned, ${on?.length??0} with the Plan board on)`);
+ const first=owned.find(row=>row.company_id===lead.company_id);
  const prefix=`/c/${first.companies.slug}/plan/addon/api`;
  const send=async(method,path,body)=>{
   const answer=await fetch(`${app}${prefix}/${path}`,{method,headers:{cookie,origin:appOrigin,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});

@@ -30,7 +30,9 @@ grant select on plan_board.agent_picks to plan_board;
 -- gtmworks's worker starts the Agent's Run for it through its one way to the Engine (lib/plan-board-mentions.mjs), then
 -- closes it when the Run ends. The Run's session is chosen by gtmworks, so the comment opens it; `grant_hash` is the hash
 -- of the grant the Run's three tools carry (lib/engine/gtmworks-plugin/plan.py), good for that board and that card while
--- the Run lasts and for nothing once it has ended. `outcome`: the Run `completed`, `failed` (it ended in error, was
+-- the Run lasts and for nothing once it has ended. `input` is what the Agent is asked, written before the Run is first
+-- sent, so a start tried again sends the very words it sent with the same idempotency key; `profile` is the Agent's profile then,
+-- where its Run is started and read until it ends, wherever the Agent is moved meanwhile. `outcome`: the Run `completed`, `failed` (it ended in error, was
 -- stopped, or the Engine lost it), or was `refused` before it started (the Member left the Company, or the Agent is no
 -- longer picked for them).
 create table public.plan_board_mentions (
@@ -45,6 +47,8 @@ create table public.plan_board_mentions (
  session text check (session ~ '^[A-Za-z0-9_.:-]{1,200}$'),
  run text check (run ~ '^[\w.:-]{1,200}$'),
  grant_hash text unique check (grant_hash ~ '^[0-9a-f]{64}$'),
+ input text check (length(input) between 1 and 4000),
+ profile text check (profile ~ '^[a-zA-Z0-9_-]{1,100}$'),
  started_at timestamptz,
  ended_at timestamptz,
  outcome text check (outcome in ('completed','failed','refused')),
@@ -64,22 +68,23 @@ create policy plan_board_mentions_plan_board on public.plan_board_mentions for a
  using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
 
--- The worker's open mentions: each not ended yet, oldest first, with the Agent's own profile and whether its Run may still
+-- The worker's open mentions: each not ended yet, 200 at a time after the last one read (`after`), so a pass reads them
+-- all and mentions an unanswering Engine holds never keep the rest from their turn; each with the Agent's own profile and whether its Run may still
 -- go on for the Member who asked: they are an active Member (no Guest, whose mention starts nothing) and the Agent is
 -- still picked for them (ADR 0033 item 5), and the Plan board is still on for the Company.
-create function public.plan_board_mention_work() returns table(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid,
- card_id uuid, comment_id uuid, session text, run text, started_at timestamptz, asked_at timestamptz, profile text, allowed boolean)
+create function public.plan_board_mention_work(after uuid default null) returns table(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid,
+ card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamptz, asked_at timestamptz, profile text, allowed boolean)
 language sql stable security definer set search_path='' as $$
- select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.started_at, n.asked_at, a.profile,
+ select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
   exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
- where n.ended_at is null order by n.asked_at limit 200;
+ where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
 $$;
-revoke all on function public.plan_board_mention_work() from public, anon, authenticated, plan_board;
-grant execute on function public.plan_board_mention_work() to service_role;
+revoke all on function public.plan_board_mention_work(uuid) from public, anon, authenticated, plan_board;
+grant execute on function public.plan_board_mention_work(uuid) to service_role;
 
 -- What a Run's grant reaches (lib/plan-board-agent.mjs): the mention the grant was made for, from when the worker handed
 -- it to the Engine until the Run ended (the Engine may call a tool before the worker has written that the Run started; a
@@ -103,16 +108,20 @@ $$;
 revoke all on function public.plan_board_mention_granted(text) from public, anon, authenticated, plan_board;
 grant execute on function public.plan_board_mention_granted(text) to service_role;
 
--- The Run behind a comment (#1384), for the page that opens it: the Agent, its session and how it went, asked with the
--- person's own client, for an active Member of the Company to whom the Agent is shown. Anyone else is answered nothing.
-create function public.plan_board_mention_read(c uuid, asked uuid) returns table(agent_id uuid, session text, run text, asked_at timestamptz,
- started_at timestamptz, ended_at timestamptz, outcome text, board_id uuid, card_id uuid, comment_id uuid, person_id uuid)
+-- The Run behind a comment (#1384), for the page that opens it: the Agent, its session and how it went, for an active
+-- Member of the Company to whom the Agent is shown. Anyone else is answered nothing. Only the page asks, with the person
+-- it has signed in, and it then asks the Add-on whether they read the mention's board and its card's: a board's rules are
+-- the Add-on's, so the person's own client may not read a mention past them.
+create function public.plan_board_mention_read(c uuid, asked uuid, person uuid) returns table(agent_id uuid, session text, run text, asked_at timestamptz,
+ started_at timestamptz, ended_at timestamptz, outcome text, board_id uuid, card_id uuid, comment_id uuid, person_id uuid, profile text)
 language sql stable security definer set search_path='' as $$
- select n.agent_id, n.session, n.run, n.asked_at, n.started_at, n.ended_at, n.outcome, n.board_id, n.card_id, n.comment_id, n.person_id
+ select n.agent_id, n.session, n.run, n.asked_at, n.started_at, n.ended_at, n.outcome, n.board_id, n.card_id, n.comment_id, n.person_id,
+  coalesce(n.profile, (select a.profile from public.hermes_agents a where a.id=n.agent_id))
  from public.plan_board_mentions n
- where n.company_id=c and n.id=asked and auth.uid() is not null
-  and exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null)
-  and public.agent_visible_to(c, auth.uid(), n.agent_id);
+ where n.company_id=c and n.id=asked and person is not null
+  and exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null)
+  and public.agent_visible_to(c, person, n.agent_id);
 $$;
-revoke all on function public.plan_board_mention_read(uuid,uuid) from public, anon, service_role, plan_board;
-grant execute on function public.plan_board_mention_read(uuid,uuid) to authenticated;
+revoke all on function public.plan_board_mention_read(uuid,uuid,uuid) from public, anon, authenticated, plan_board;
+grant execute on function public.plan_board_mention_read(uuid,uuid,uuid) to service_role;
+

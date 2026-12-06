@@ -225,6 +225,9 @@ for(const language of ['en','ar'] as const) {
    await expect(working).toHaveCount(0);
    const run=answer.getByRole('link',{name:t.openRun});
    await expect(run).toHaveAttribute('target','_top');
+   // Her comment can show before the worker wrote that her Run completed: the page is opened once it has.
+   const ran=/\/runs\/([0-9a-f-]{36})$/.exec(await run.getAttribute('href')??'')?.[1]??'';
+   await expect.poll(()=>laneRows(`select outcome from public.plan_board_mentions where id='${ran}'`)[0]?.outcome??null,{timeout:45000}).toBe('completed');
    await run.click();
    await expect(author.page).toHaveURL(/\/c\/rs-learning\/plan\/runs\/[0-9a-f-]{36}$/);
    await expect(author.page.getByRole('main').getByRole('heading',{name:fill(app.planRunTitle,'Nour')})).toBeVisible();

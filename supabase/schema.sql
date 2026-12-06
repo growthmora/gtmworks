@@ -8426,40 +8426,41 @@ $_$;
 ALTER FUNCTION public.plan_board_mention_granted(asked text) OWNER TO postgres;
 
 --
--- Name: plan_board_mention_read(uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: plan_board_mention_read(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.plan_board_mention_read(c uuid, asked uuid) RETURNS TABLE(agent_id uuid, session text, run text, asked_at timestamp with time zone, started_at timestamp with time zone, ended_at timestamp with time zone, outcome text, board_id uuid, card_id uuid, comment_id uuid, person_id uuid)
+CREATE FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) RETURNS TABLE(agent_id uuid, session text, run text, asked_at timestamp with time zone, started_at timestamp with time zone, ended_at timestamp with time zone, outcome text, board_id uuid, card_id uuid, comment_id uuid, person_id uuid, profile text)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select n.agent_id, n.session, n.run, n.asked_at, n.started_at, n.ended_at, n.outcome, n.board_id, n.card_id, n.comment_id, n.person_id
+ select n.agent_id, n.session, n.run, n.asked_at, n.started_at, n.ended_at, n.outcome, n.board_id, n.card_id, n.comment_id, n.person_id,
+  coalesce(n.profile, (select a.profile from public.hermes_agents a where a.id=n.agent_id))
  from public.plan_board_mentions n
- where n.company_id=c and n.id=asked and auth.uid() is not null
-  and exists(select 1 from public.members m where m.company_id=c and m.person_id=auth.uid() and m.removed_at is null)
-  and public.agent_visible_to(c, auth.uid(), n.agent_id);
+ where n.company_id=c and n.id=asked and person is not null
+  and exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null)
+  and public.agent_visible_to(c, person, n.agent_id);
 $$;
 
-ALTER FUNCTION public.plan_board_mention_read(c uuid, asked uuid) OWNER TO postgres;
+ALTER FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) OWNER TO postgres;
 
 --
--- Name: plan_board_mention_work(); Type: FUNCTION; Schema: public; Owner: postgres
+-- Name: plan_board_mention_work(uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
-CREATE FUNCTION public.plan_board_mention_work() RETURNS TABLE(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean)
+CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean)
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
- select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.started_at, n.asked_at, a.profile,
+ select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
   exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
     where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
  from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
- where n.ended_at is null order by n.asked_at limit 200;
+ where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
 $$;
 
-ALTER FUNCTION public.plan_board_mention_work() OWNER TO postgres;
+ALTER FUNCTION public.plan_board_mention_work(after uuid) OWNER TO postgres;
 
 --
 -- Name: plan_board_on(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13767,12 +13768,16 @@ CREATE TABLE public.plan_board_mentions (
     session text,
     run text,
     grant_hash text,
+    input text,
+    profile text,
     started_at timestamp with time zone,
     ended_at timestamp with time zone,
     outcome text,
     CONSTRAINT plan_board_mentions_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
     CONSTRAINT plan_board_mentions_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT plan_board_mentions_input_check CHECK (((length(input) >= 1) AND (length(input) <= 4000))),
     CONSTRAINT plan_board_mentions_outcome_check CHECK ((outcome = ANY (ARRAY['completed'::text, 'failed'::text, 'refused'::text]))),
+    CONSTRAINT plan_board_mentions_profile_check CHECK ((profile ~ '^[a-zA-Z0-9_-]{1,100}$'::text)),
     CONSTRAINT plan_board_mentions_run_check CHECK ((run ~ '^[\w.:-]{1,200}$'::text)),
     CONSTRAINT plan_board_mentions_session_check CHECK ((session ~ '^[A-Za-z0-9_.:-]{1,200}$'::text))
 );
@@ -20753,18 +20758,18 @@ REVOKE ALL ON FUNCTION public.plan_board_mention_granted(asked text) FROM PUBLIC
 GRANT ALL ON FUNCTION public.plan_board_mention_granted(asked text) TO service_role;
 
 --
--- Name: FUNCTION plan_board_mention_read(c uuid, asked uuid); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION plan_board_mention_read(c uuid, asked uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) TO service_role;
 
 --
--- Name: FUNCTION plan_board_mention_work(); Type: ACL; Schema: public; Owner: postgres
+-- Name: FUNCTION plan_board_mention_work(after uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
-REVOKE ALL ON FUNCTION public.plan_board_mention_work() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.plan_board_mention_work() TO service_role;
+REVOKE ALL ON FUNCTION public.plan_board_mention_work(after uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_mention_work(after uuid) TO service_role;
 
 --
 -- Name: FUNCTION plan_board_on(c uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres

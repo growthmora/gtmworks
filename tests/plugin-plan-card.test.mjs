@@ -24,6 +24,8 @@ work = base / 'work'
 (work / 'ag-x' / 'big.bin').write_bytes(b'0' * (10 * 1024 * 1024 + 1))
 (base / 'secret.txt').write_text('the Engine key', encoding='utf-8')
 os.symlink(base / 'secret.txt', work / 'ag-x' / 'out.txt')
+os.symlink(work / 'ag-x', work / 'via')
+os.symlink(base, work / 'ag-x' / 'up')
 os.environ['GTMWORKS_WORK_FOLDER'] = str(work)
 
 store = sqlite3.connect(str(base / 'data.db'), check_same_thread=False)
@@ -97,6 +99,17 @@ said['outside'] = call(plan.comment, {'text': 'Done', 'files': ['/etc/passwd']},
 said['escape'] = call(plan.comment, {'text': 'Done', 'files': ['/work/../secret.txt']}, 'plan-mention-1')
 said['link'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x/out.txt']}, 'plan-mention-1')
 said['big'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x/big.bin']}, 'plan-mention-1')
+said['folder_link'] = call(plan.comment, {'text': 'Done', 'files': ['/work/via/plan.md']}, 'plan-mention-1')
+said['folder_up'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x/up/secret.txt']}, 'plan-mention-1')
+said['folder'] = call(plan.comment, {'text': 'Done', 'files': ['/work/ag-x']}, 'plan-mention-1')
+# A grant a Run keeps using stays: each use keeps it a day more; one unused for a day is gone.
+store.execute("UPDATE plan_grants SET given=given-? WHERE session_id='plan-mention-1'", (plan.LONGEST_SECONDS - 60,))
+said['kept_by_use'] = call(plan.read_card, {}, 'plan-mention-1')['success']
+said['kept_since'] = store.execute("SELECT given FROM plan_grants WHERE session_id='plan-mention-1'").fetchone()[0] > __import__('time').time() - 60
+store.execute("UPDATE plan_grants SET given=given-? WHERE session_id='plan-mention-1'", (plan.LONGEST_SECONDS + 1,))
+said['unused_for_a_day'] = call(plan.read_card, {}, 'plan-mention-1')['success']
+store.execute("UPDATE plan_grants SET given=? WHERE session_id='plan-mention-1'", (__import__('time').time(),))
+store.commit()
 said['empty'] = call(plan.comment, {'text': '  '}, 'plan-mention-1')
 before = len(asked)
 said['comment'] = call(plan.comment, {'text': 'Here is **the plan**.', 'files': ['/work/ag-x/plan.md']}, 'plan-mention-1')
@@ -152,9 +165,14 @@ test('the tools read the granted card and board, and comment on the card with fi
  }
 });
 
-test('a file outside the work folder, behind a link out of it, or too large is never sent (#1384)',()=>{
+test('a grant a Run goes on using is kept while it lasts; one no tool used for a day is gone (#1384)',()=>{
  const said=run();
- for(const [how,answer] of Object.entries({outside:said.outside,escape:said.escape,link:said.link,big:said.big})) {
+ assert.deepEqual([said.kept_by_use,said.kept_since,said.unused_for_a_day],[true,true,false]);
+});
+
+test('a file outside the work folder, behind a link anywhere on its way, a folder, or too large is never sent (#1384)',()=>{
+ const said=run();
+ for(const [how,answer] of Object.entries({outside:said.outside,escape:said.escape,link:said.link,big:said.big,folder_link:said.folder_link,folder_up:said.folder_up,folder:said.folder})) {
   assert.equal(answer.success,false,how);
   assert.match(answer.error,/is not a file of the work folder/,how);
  }

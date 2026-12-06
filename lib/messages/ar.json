@@ -109,7 +109,7 @@
   "planRunState_working": "شغّال…",
   "planRunState_completed": "خلص",
   "planRunState_failed": "معرفش يرد",
-  "planRunState_refused": "مبدأش: المنشن ده مبقاش مسموح",
+  "planRunState_refused": "مبقاش بيرد: المنشن ده مبقاش مسموح",
   "planRunUnread": "المحرك مردش. جرّب تاني بعد شوية.",
   "planRunNotStarted": "التشغيل ده لسه مبدأش.",
   "planRunEmpty": "لسه مفيش حاجة في التشغيل ده.",

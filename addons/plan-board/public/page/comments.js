@@ -52,6 +52,8 @@ export function readHistory() {
     drawHistory();
   }, () => { if (turn !== historyTurn) return; historyFailed = true; drawHistory(); }).finally(() => {
     // An Agent at work on the card is followed until its Run ends: what it writes, or that it failed, shows without a reload.
+    // A read another card's or a later read took over leaves that one's timer as it is.
+    if (turn !== historyTurn || held.opened !== id) return;
     clearTimeout(runTimer);
     if (held.opened === id && cardHistory?.runs?.some(run => run.state === 'waiting' || run.state === 'working')) runTimer = setTimeout(() => { if (held.opened === id) readHistory(); }, runPoll);
   });
