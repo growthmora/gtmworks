@@ -215,3 +215,33 @@ test('a message with a file goes to the Engine\'s own queue, and after a reload 
  await expect(waiting).not.toContainText('It’ll read this after the current reply');
  expect(sentToEngine(stored)).toHaveLength(2);
 });
+
+test('"Steer with this" takes a queued message out of the line and sends it into the running Turn; the rest stay queued',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ const stored=storedOf(conversation);
+ await send(page,'Make it shorter.\nREPLY Shorter copy, as asked.');
+ await send(page,'REPLY later answer');
+ await expect(panel(page).locator('.queue__head')).toContainText('2 queued');
+ await opened(page);
+ await panel(page).getByRole('button',{name:'More for queued message 1'}).click();
+ const menu=panel(page).getByRole('menu',{name:'Queued message 1'});
+ await expect(menu.getByRole('menuitem',{name:/Steer with this/})).toContainText('Sends it into this Turn now');
+ await menu.getByRole('menuitem',{name:/Steer with this/}).click();
+ // It shows as a steer on its way; one stays queued.
+ await expect(page.locator('.steer-in')).toContainText('Make it shorter.',{timeout:20000});
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ await expect(queued(page)).toHaveText(['REPLY later answer']);
+ release(stored);
+ // The reply answers the steer, and the message still queued runs as its own Turn after.
+ await expect(replies(page).filter({hasText:'Shorter copy, as asked.'})).toHaveCount(1,{timeout:30000});
+ await expect(replies(page).last()).toContainText('later answer',{timeout:30000});
+ await expect(panel(page)).toHaveCount(0);
+ const kept=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages;
+ expect(kept.filter(row=>row.role==='user').map(row=>row.display_kind??'message')).toEqual(['message','steer','message']);
+});

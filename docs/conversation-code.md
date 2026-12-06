@@ -15,6 +15,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The live steps: the Engine's events read into gtmworks's (a Turn began, its thinking, Steps, words, its end), kept for readers | `events.mjs` |
 | Reading a Conversation's Turns with no Engine call: the one open, the session held, the events as they come | `read.mjs` |
 | Stop | `stop.mjs` |
+| Steer: a person's words sent into the running Turn, where each lands, or the next Turn (#1499) | `steer.mjs` |
 | The rate limit's retry at its reset (#1493) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
@@ -60,6 +61,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
+| A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | An Agent's empty chat | | `empty-chat.css` |
@@ -78,6 +80,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Sending and queueing | `conversation-turns-send.test.mjs` |
 | Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
 | Stop | `conversation-turns-stop.test.mjs` |
+| Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |

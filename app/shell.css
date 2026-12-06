@@ -19,6 +19,7 @@
 @import './shell/widths.css';
 @import './conversation/message-actions.css';
 @import './conversation/queue.css';
+@import './conversation/steer.css';
 
 /* The raw values tests/design-values.test.mjs lists under app/shell.css (rawValueExceptions) stay in this file until each
    becomes a token: each is its rule's declaration, moved here from its part's file, and so drawn after every rule above.

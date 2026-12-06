@@ -343,8 +343,15 @@
   "queueEditingLine": "بتعدّل رسالة في الطابور",
   "queueEditPlaceholder": "عدّل الرسالة اللي في الطابور",
   "queueWhere": "محفوظة في المتصفح ده، وبتتبعت بس وانت فاتح المحادثة دي هنا",
+  "queueSteer": "وجّه بيها",
+  "queueSteerNow": "بتبعتها جوّه الجولة دي دلوقتي",
+  "queueSteerOnly": "بس و{0} شغال",
   "queueEditCancel": "إلغاء",
   "queueSave": "احفظ الرسالة اللي في الطابور",
   "queueSend": "حطها في الطابور لدورها",
-  "queueSendHeld": "ابعتها لما الرد ده يخلص"
+  "queueSendHeld": "ابعتها لما الرد ده يخلص",
+  "conversationSteer": "وجّه",
+  "conversationSteerLabel": "وجّه {0}: ابعت ده جوّه الجولة اللي شغال عليها (Ctrl+Enter)",
+  "conversationSteering": "بتوجّه · هيوصل بعد الخطوة دي",
+  "conversationSteered": "توجيه"
 }

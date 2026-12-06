@@ -17,8 +17,11 @@ function Harness({ person, conversation, busy, held, acts }: { person: string, c
  const [queue, change] = useQueue(person, conversation);
  return <QueuePanel queue={queue} change={change} busy={busy} held={held} agent="Ads" editing={null} acts={acts}/>;
 }
-const panel = async ({ person = 'p1', conversation = 'c1', busy = true, held = false, language = 'en' as Language, acts = { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn() } } = {}) => {
- const screen = await render(<div className="gw"><LanguageProvider language={language}><Harness person={person} conversation={conversation} busy={busy} held={held} acts={acts}/></LanguageProvider></div>);
+// The panel sits above the box with the thread above it, and a row's menu opens upward: the harness leaves it room.
+type Mocked = ReturnType<typeof vi.fn<(...args: any[]) => void>>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Acts = { edit: Mocked, sendNow: Mocked, resume: Mocked, steer?: Mocked };
+const panel = async ({ person = 'p1', conversation = 'c1', busy = true, held = false, language = 'en' as Language, acts = { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn() } as Acts }: { person?: string, conversation?: string, busy?: boolean, held?: boolean, language?: Language, acts?: Acts } = {}) => {
+ const screen = await render(<div className="gw" style={{ paddingTop: 320 }}><LanguageProvider language={language}><Harness person={person} conversation={conversation} busy={busy} held={held} acts={acts}/></LanguageProvider></div>);
  return { screen, acts };
 };
 const queued = (...texts: string[]) => { for (const text of texts) changeQueue('p1', 'c1', queue => queueActs.add(queue, text)); };
@@ -71,6 +74,31 @@ test('Send next while a Turn runs puts a message first, marked Next', async () =
  await screen.getByRole('button', { name: 'Undo' }).click();
  expect(words()).toEqual(['three', 'one', 'two']);
  await expect.poll(() => text(screen.container.querySelector('.qrow'))).toMatch(/Next/);
+});
+
+test('Steer with this sends a queued message into the running Turn, and is offered only while the Agent works', async () => {
+ queued('one', 'two');
+ const steer = vi.fn();
+ const { screen } = await panel({ acts: { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn(), steer } });
+ await screen.getByRole('button', { name: /2 queued/ }).click();
+ await screen.getByRole('button', { name: 'More for queued message 2' }).click();
+ const item = screen.getByRole('menu', { name: 'Queued message 2' }).getByRole('menuitem', { name: /Steer with this/ });
+ await expect.poll(() => text(item)).toMatch(/Sends it into this Turn now/);
+ await item.click();
+ expect(steer).toHaveBeenCalledWith(expect.objectContaining({ text: 'two' }));
+});
+
+test('with no Turn running, Steer with this says it waits for the Agent and does nothing', async () => {
+ queued('one');
+ const steer = vi.fn();
+ const { screen } = await panel({ busy: false, acts: { edit: vi.fn(), sendNow: vi.fn(), resume: vi.fn(), steer } });
+ await screen.getByRole('button', { name: /1 queued/ }).click();
+ await screen.getByRole('button', { name: 'More for queued message 1' }).click();
+ const item = screen.getByRole('menu', { name: 'Queued message 1' }).getByRole('menuitem', { name: /Steer with this/ });
+ await expect.poll(() => text(item)).toMatch(/Only while Ads works/);
+ expect(item.query()?.getAttribute('aria-disabled')).toBe('true');
+ (item.element() as HTMLElement).click();
+ expect(steer).not.toHaveBeenCalled();
 });
 
 test('Send next with no Turn running sends that message now, alone', async () => {

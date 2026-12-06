@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { cameThroughGate, photoOf, uploadPath, visitorPath } from '../addons/plan-board/contract.mjs';
 import { boardCsv, boardJson, csvCell, csvColumns, fileNameOf } from '../addons/plan-board/export.mjs';
 import { wordsOf } from '../addons/plan-board/pages.mjs';
 import { backgroundOf } from '../addons/plan-board/store/backgrounds.mjs';
 import { photoById, photoFrom, photoLibrary, photoUsed, searchPhotos } from '../lib/plan-board-photos.mjs';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1382 (spec #1365 stories 19, 20 and 97): a board's background, its export and the install's photo library, with no
 // database: what the gate tells the Add-on, the photo the Add-on keeps, the gate's calls of the library with the install
@@ -117,7 +119,7 @@ test('a board\'s CSV export is a row a card, in the person\'s language, safe to 
  assert.ok(csv.includes('c3,3,Shelved,https://app.example.com/c/rs/plan/c/c3,,Old,,,,,No,Yes,0,0,0,0,0'));
  const arabic=boardCsv(read,{words:wordsOf('ar'),link:card=>card});
  assert.ok(arabic.includes('اسم الكارت')&&arabic.includes('أيوه'));
- for(const column of csvColumns) for(const language of ['en','ar']) assert.ok(JSON.parse(readFileSync(`addons/plan-board/messages/${language}.json`,'utf8'))[column],`${column} in ${language}`);
+ for(const column of csvColumns) for(const language of ['en','ar']) assert.ok(catalogues[language][column],`${column} in ${language}`);
  assert.deepEqual(['=1','+1','-1','@x','\tx','plain','a,b'].map(csvCell),["'=1","'+1","'-1","'@x","'\tx",'plain','"a,b"']);
 });
 

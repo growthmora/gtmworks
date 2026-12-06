@@ -1,0 +1,23 @@
+{
+  "addDescription": "ضيف وصف بتفاصيل أكتر…",
+  "descriptionPlaceholder": "اكتب هنا. اكتب / للأوامر، أو @ عشان تمنشن حد على البورد، أو : وحرفين للإيموجي.",
+  "descriptionHint": "بيتحفظ Markdown زي ما كتبته بالظبط. الزق صورة أو اسحبها أو اختارها. Ctrl+Enter بيحفظ، وEsc بيلغي.",
+  "draftKept": "عندك تعديلات على الوصف لسه ما اتحفظتش.",
+  "boldText": "نص عريض",
+  "italicText": "نص مايل",
+  "commands": "الأوامر",
+  "commandHeading1": "عنوان 1",
+  "commandHeading2": "عنوان 2",
+  "commandHeading3": "عنوان 3",
+  "commandBulleted": "قايمة بنقط",
+  "commandNumbered": "قايمة بأرقام",
+  "commandQuote": "اقتباس",
+  "commandCode": "كود",
+  "commandDivider": "خط فاصل",
+  "commandLink": "لينك",
+  "commandMention": "منشن",
+  "commandEmoji": "إيموجي",
+  "commandImage": "صورة",
+  "uploadingImage": "بنرفع {0}…",
+  "imagesUploading": "استنى الصور تخلص رفع، وبعدين احفظ."
+}

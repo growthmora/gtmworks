@@ -75,7 +75,8 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
  } catch { return {failure:'conversationFailed',answer:null}; }
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
-export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
+// `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
+export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>,steer?:(text:string)=>Promise<string|null>};
 // The Conversation's Turn as the queue above the box reads it (#1500): `busy` while a Turn runs, a sent message waits its
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
 // retry, #1493). `person` is whose browser keeps the queue.
@@ -160,6 +161,13 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   if(failure&&queueing&&!was) change(queueActs.resume);
   return failure;
  };
+ // Steer with this (#1499; design q8): the message leaves the line and goes into the running Turn; refused, it is put back
+ // where it was.
+ const steerWith=(into:(text:string)=>Promise<string|null>)=>async(entry:Queued)=>{
+  const at=queue.entries.findIndex(each=>each.id===entry.id);
+  change(queue=>queueActs.remove(queue,entry.id));
+  if(await into(entry.text).catch(()=>'conversationFailed')) change(queue=>queueActs.restore(queue,entry,Math.max(at,0)));
+ };
  const stopFor=steer?.stop?{label:c('conversationStop',conversation.agent_name),run:stopping(steer.stop)}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:stopping(async()=>{
   const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
   if(!failure) asked();
@@ -167,9 +175,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  })}:undefined;
  return <>
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
-   acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume)}}/>}
+   acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words.

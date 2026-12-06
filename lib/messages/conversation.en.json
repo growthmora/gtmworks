@@ -343,8 +343,15 @@
   "queueEditingLine": "Editing queued message",
   "queueEditPlaceholder": "Edit the queued message",
   "queueWhere": "Kept in this browser, and sent only while this Conversation is open here",
+  "queueSteer": "Steer with this",
+  "queueSteerNow": "Sends it into this Turn now",
+  "queueSteerOnly": "Only while {0} works",
   "queueEditCancel": "Cancel",
   "queueSave": "Save queued message",
   "queueSend": "Queue for its own Turn",
-  "queueSendHeld": "Send when this reply ends"
+  "queueSendHeld": "Send when this reply ends",
+  "conversationSteer": "Steer",
+  "conversationSteerLabel": "Steer {0}: send this into the Turn it is working on (Ctrl+Enter)",
+  "conversationSteering": "Steering · lands after this step",
+  "conversationSteered": "Steer"
 }

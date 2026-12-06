@@ -86,6 +86,17 @@ test('the same branch id asked of another Conversation or by another person neve
  assert.equal(new Set(sessions).size,3);
 });
 
+// In one Conversation too: the person is part of the branch's key, not only the Conversation (#1820 review).
+test('the same branch id asked in one Conversation by another person never answers the first person\'s branch',async()=>{
+ const branch=randomUUID(); const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY a reply'}); await ended(conversation);
+ const first=await branchTurns({conversation,person:randomUUID(),branch,count:2});
+ const second=await branchTurns({conversation,person:randomUUID(),branch,count:2});
+ assert.equal(first.state,'branched'); assert.equal(second.state,'branched');
+ assert.notEqual(second.session,first.session);
+});
+
 test('a branch of a Conversation not open, or with nothing to carry, makes nothing',async()=>{
  assert.equal((await branchTurns({conversation:randomUUID(),person:randomUUID(),branch:randomUUID(),count:1})).state,'notOpen');
  const conversation=randomUUID();

@@ -1,0 +1,23 @@
+{
+  "addDescription": "Add a more detailed description…",
+  "descriptionPlaceholder": "Write here. Type / for commands, @ to mention someone on this board, or : and two letters for emoji.",
+  "descriptionHint": "Kept as Markdown, exactly as you write it. Paste, drop or choose images. Ctrl+Enter saves; Esc cancels.",
+  "draftKept": "You have unsaved edits to this description.",
+  "boldText": "bold text",
+  "italicText": "italic text",
+  "commands": "Commands",
+  "commandHeading1": "Heading 1",
+  "commandHeading2": "Heading 2",
+  "commandHeading3": "Heading 3",
+  "commandBulleted": "Bulleted list",
+  "commandNumbered": "Numbered list",
+  "commandQuote": "Quote",
+  "commandCode": "Code block",
+  "commandDivider": "Divider",
+  "commandLink": "Link",
+  "commandMention": "Mention",
+  "commandEmoji": "Emoji",
+  "commandImage": "Image",
+  "uploadingImage": "Uploading {0}…",
+  "imagesUploading": "Wait for the images to finish uploading, then save."
+}

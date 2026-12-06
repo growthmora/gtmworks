@@ -11,10 +11,11 @@ import { queueActs, type Queue, type Queued } from '@/app/conversation/queue-sto
 // next, Edit and Delete. Delete asks nothing: the row's place says so, with Undo, for six seconds (PROPOSALS 13). After
 // Stop the head says Paused, with Resume (PROPOSALS 14). While a reply waits to be continued (a rate limit's retry, #1493)
 // a message is held, not started in the gap: "N held", "Sends when <Agent> finishes this reply".
-// "Steer with this" is the steering ticket's (#1499) and is not drawn until a steer can be sent.
+// "Steer with this" (design q8) sends a row into the running Turn as a steer (#1499); offered only while the Agent works.
 // Where each part of the Conversation lives: docs/conversation-code.md.
 const undoFor=6000;
-export type QueuePanelActs={edit:(entry:Queued)=>void,sendNow:(entry:Queued)=>void,resume:()=>void};
+// `steer` (#1499): while a Turn runs that takes a steer, a queued message can leave the line and go into it.
+export type QueuePanelActs={edit:(entry:Queued)=>void,sendNow:(entry:Queued)=>void,resume:()=>void,steer?:(entry:Queued)=>void};
 export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Queue,change:(act:(queue:Queue)=>Queue)=>Queue,busy:boolean,held:boolean,agent:string,editing:string|null,acts:QueuePanelActs}) {
  const {c}=useConversationText();
  const [open,setOpen]=useState(false);
@@ -48,6 +49,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
   if(event.key==='Escape') { event.preventDefault(); const id=menu; setMenu(null); document.querySelector<HTMLElement>(`[data-queue-more="${id}"]`)?.focus(); }
   else if(event.key==='ArrowDown'||event.key==='ArrowUp') { event.preventDefault(); items[(at+(event.key==='ArrowDown'?1:items.length-1))%items.length]?.focus(); }
  };
+ const canSteer=busy&&!!acts.steer;
  const sendNext=(entry:Queued)=>{
   // The message being edited in the box goes once it is saved, with its new words.
   if(editing===entry.id) return;
@@ -67,6 +69,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
     <button type="button" className="ibtn qrow__quick" aria-label={c('queueDeleteRow',number)} title={c('queueDelete')} onClick={()=>remove(entry)}><ShellIcon name="trash"/></button>
     <span className="qrow__more"><button type="button" className="ibtn" data-queue-more={entry.id} aria-label={c('queueMore',number)} aria-haspopup="menu" aria-expanded={menu===entry.id} onClick={()=>setMenu(menu===entry.id?null:entry.id)}><ShellIcon name="dots"/></button>
      {menu===entry.id&&<div ref={menuRef} className="menu qmenu" role="menu" aria-label={c('queueMenu',number)} onKeyDown={keys}>
+      <button type="button" role="menuitem" className="menu__item" aria-disabled={editingThis||!canSteer||undefined} onClick={()=>{ if(editingThis||!acts.steer||!busy) return; setMenu(null); acts.steer(entry); }}><ShellIcon name="steer"/><span className="menu__t"><span>{c('queueSteer')}</span><span className="menu__d">{canSteer?c('queueSteerNow'):c('queueSteerOnly',agent)}</span></span></button>
       <button type="button" role="menuitem" className="menu__item" aria-disabled={editingThis||undefined} onClick={()=>sendNext(entry)}><ShellIcon name="sendNext"/><span className="menu__t"><span>{c('queueSendNext')}</span><span className="menu__d">{c(busy?'queueSendNextAfter':'queueSendNextNow')}</span></span></button>
       <div className="menu__sep" role="separator"/>
       <button type="button" role="menuitem" className="menu__item" aria-disabled={editingThis||undefined} onClick={()=>{ if(editingThis) return; setMenu(null); acts.edit(entry); }}><ShellIcon name="pencil"/><span className="menu__t"><span>{c('queueEdit')}</span></span></button>

@@ -255,7 +255,7 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // queued message is in the box (design-reference-conversation: 3-steer-queue-shelf, "Editing queued message"): the line
 // inside the top of the box says so, with Cancel, and Send is Save, a check.
 export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
-export function MessageBox({placeholder,label,send,stop,sendLabel,editing,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -303,6 +303,9 @@ export function MessageBox({placeholder,label,send,stop,sendLabel,editing,focus=
  const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
  const clash=(files.length>0||links.length>0)&&clashes(slashList,leading);
  const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0)&&!stillBlocked&&!clash;
+ // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
+ // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
+ const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!chips.length&&!references.length&&!stillBlocked;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
  // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
@@ -582,6 +585,8 @@ export function MessageBox({placeholder,label,send,stop,sendLabel,editing,focus=
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
    event.preventDefault(); recall(event.key==='ArrowUp'); return;
   }
+  // Ctrl or Cmd + Enter steers while a Turn runs (#1499); Enter alone sends, as ever.
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&steerable&&!event.nativeEvent.isComposing) { event.preventDefault(); void steerWords(); return; }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
  useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caretEnd.current??caret.current); selected.current=caret.current; caret.current=null; caretEnd.current=null; },[text]);
@@ -756,6 +761,17 @@ export function MessageBox({placeholder,label,send,stop,sendLabel,editing,focus=
   setBusy(false);
   if(failure) setError(failure);
  }
+ // The words steered into the running Turn leave the box once the Engine took them; refused, they stay, with the reason.
+ async function steerWords() {
+  if(!steer||!steerable||busy||flying.current) return;
+  if(dictation.recording) dictation.finish(false);
+  const said=text.trim();
+  flying.current=true; setBusy(true); setError(''); setList(null); touched();
+  const failure=await steer.run(said).finally(()=>{ flying.current=false; });
+  setBusy(false);
+  if(failure) { setError(failure); return; }
+  setText(''); undo.reset(); refused.current=null; field.current?.focus();
+ }
  // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
  // Conversation only; any other box gets none.
  const floated=useBoxFloat();
@@ -804,6 +820,10 @@ export function MessageBox({placeholder,label,send,stop,sendLabel,editing,focus=
    {voice&&!dictation.recording&&dictation.tip}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
    {!dictation.recording&&live.button}
+   {/* While a Turn runs and the box has words (#1499): Stop as a quiet circle, then Steer, then Send, as the approved
+       design draws them; Send stays the one solid button. */}
+   {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
+   {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
    :<button ref={sendButton} type="button" className="composer__send" aria-label={editing?.save??sendLabel??t('conversationSend')} title={editing?.save??sendLabel} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
   </div>

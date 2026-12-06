@@ -52,6 +52,8 @@ const paths = {
  pause: <path d="M9 5.5v13M15 5.5v13"/>,
  note: <><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.75" cy="17.5" r="2.25"/><circle cx="16.75" cy="15.5" r="2.25"/></>,
  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
+ // Steer (#1499; design-reference-conversation/3-steer-queue-shelf.html: steer): a bend to the end side.
+ steer: <><path d="M5 4.5v6a4 4 0 0 0 4 4h10"/><path d="M15 10.5l4 4-4 4"/></>,
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).
  speaker: <><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.5a7.8 7.8 0 0 1 0 11"/></>,
  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>,
