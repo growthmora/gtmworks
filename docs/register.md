@@ -149,7 +149,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (22)
+## Tables of the plan-board Add-on (23)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
