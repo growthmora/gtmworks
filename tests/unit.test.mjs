@@ -327,6 +327,9 @@ test('an apps read that failed is one line with its cause, ids only (#770)',asyn
  const {appsUnreadLine}=await import('../lib/diagnostics.mjs');
  assert.deepEqual(JSON.parse(appsUnreadLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90',agent:'x',cause:'refused'},{now:new Date('2026-11-25T10:00:00Z')})),{event:'apps_unread',at:'2026-11-25T10:00:00.000Z',company:'0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90',agent:null,cause:'refused'});
  assert.equal(JSON.parse(appsUnreadLine({company:'x',agent:'y',cause:'secret text'})).cause,'failed');
+ const {liveVoiceHeldLine}=await import('../lib/diagnostics.mjs');
+ assert.deepEqual(JSON.parse(liveVoiceHeldLine({company:'0B7E3A52-1c4d-4f6a-9b8e-2d5c7f1a3e90'},{now:new Date('2026-12-06T10:00:00Z')})),{event:'live_voice_held',at:'2026-12-06T10:00:00.000Z',company:'0b7e3a52-1c4d-4f6a-9b8e-2d5c7f1a3e90'});
+ assert.equal(JSON.parse(liveVoiceHeldLine({company:'not an id'})).company,null);
 });
 
 test('a page render is told apart as an open, a prefetch or a refresh from the router\'s headers (#762)',async()=>{
