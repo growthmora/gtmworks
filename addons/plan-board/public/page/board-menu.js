@@ -128,8 +128,8 @@ export function drawHead() {
     el('button', { type: 'button', class: 'primary', id: 'reopen-board', text: t('reopenBoard'), onclick: () => reopen() }),
     el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') })) : null);
   // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
-  // person's hands.
-  if (held.menuOpen && (['menu', 'about', 'settings', 'archived'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
+  // person's hands; the Background panel follows its background, keeping a photo search being typed.
+  if (held.menuOpen && (['menu', 'about', 'settings', 'archived', 'background'].includes(held.menuPanel) || (held.menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
 }
 
 function openBoardMenu(panelName) {

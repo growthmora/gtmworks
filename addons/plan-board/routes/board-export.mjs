@@ -11,10 +11,20 @@ const exportedActivity=1000;
 /** How a file is answered: saved, by a name made of the board's. @param {string} name @param {string} type */
 const saved=(name,type)=>({'Content-Type':type,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`});
 
+/**
+ * A board as an export holds it: its read, with each archived list's Plan cards, which the read leaves out.
+ * @param {any} store @param {any} by @param {string} board
+ */
+async function exportedRead(store,by,board) {
+ const read=await store.contents(by,board);
+ const cards=await store.archivedListCards(by,board);
+ return {...read,archivedLists:read.archivedLists.map((/** @type {any} */ list)=>({...list,cards:cards.filter((/** @type {any} */ card)=>card.list===list.id)}))};
+}
+
 /** @type {Route[]} */
 export const boardExportRoutes=[
  ['GET',new RegExp(`^/api/boards/${id}/export\\.json$`,'i'),async(store,by,[board])=>{
-  const read=await store.contents(by,board);
+  const read=await exportedRead(store,by,board);
   /** @type {any[]} */
   const activity=[];
   // The board's activity a page at a time, as its Activity panel reads it, up to the most an export holds.
@@ -27,7 +37,7 @@ export const boardExportRoutes=[
   return [200,boardJson(read,activity.slice(0,exportedActivity),new Date()),saved(`${fileNameOf(read.name)}.json`,'application/json; charset=utf-8')];
  }],
  ['GET',new RegExp(`^/api/boards/${id}/export\\.csv$`,'i'),async(store,by,[board],request)=>{
-  const read=await store.contents(by,board);
+  const read=await exportedRead(store,by,board);
   const language=request.headers[gateHeaders.language]==='ar'?'ar':'en';
   // A card's link is its own address in gtmworks's frame (/c/<slug>/plan/c/<card>), at the install's address.
   const prefix=String(request.headers[gateHeaders.prefix]??'').replace(/\/addon$/,'');

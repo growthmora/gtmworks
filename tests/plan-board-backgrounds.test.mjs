@@ -97,16 +97,17 @@ const read={id:board,name:'Content plan: May',description:'d',you:{role:'admin'}
  labels:[{id:'l1',name:'Video',colour:'sky'},{id:'l2',name:'',colour:'red_bold'}],people:[{id:'p1',name:'Mona'},{id:'p2',name:'Omar'}],
  lists:[{id:'a',name:'Ideas',cards:[{id:'c1',number:1,name:'=HYPERLINK("x")',description:'Line one\nline, "two"',list:'a',labels:['l1','l2'],members:['p1','p2'],
   start:null,due:'2027-03-01T10:00:00.000Z',complete:true,checklists:[{items:[{checked:true},{checked:false}]}],attachments:[{}],voters:['p1']}]}],
- archivedLists:[{id:'z',name:'Old'}],archivedCards:[{id:'c2',number:2,name:'Gone',description:'',list:'a',labels:[],members:[],start:null,due:null,complete:false,checklists:[],attachments:[],voters:[]}]};
+ archivedLists:[{id:'z',name:'Old',cards:[{id:'c3',number:3,name:'Shelved',description:'',list:'z',labels:[],members:[],start:null,due:null,complete:false,checklists:[],attachments:[],voters:[]}]}],archivedCards:[{id:'c2',number:2,name:'Gone',description:'',list:'a',labels:[],members:[],start:null,due:null,complete:false,checklists:[],attachments:[],voters:[]}]};
 
 test('a board\'s CSV export is a row a card, in the person\'s language, safe to open in a spreadsheet (#1382)',()=>{
  const csv=boardCsv(read,{words:wordsOf('en'),link:card=>`https://app.example.com/c/rs/plan/c/${card}`,comments:new Map([['c1',3]])});
  assert.ok(csv.startsWith('﻿'));
  const lines=csv.slice(1).trimEnd().split('\r\n');
  assert.equal(lines[0],'Card ID,Card number,Card name,Card link,Description,List,Labels,Members,Start date,Due date,Complete,Archived,Checklist items done,Checklist items,Attachments,Comments,Votes');
- assert.equal(lines.length,3,'the header, one open card (its line break kept inside quotes) and one archived card');
+ assert.equal(lines.length,4,'the header, one open card (its line break kept inside quotes), one archived card and one of an archived list');
  assert.ok(csv.includes(`c1,1,"'=HYPERLINK(""x"")",https://app.example.com/c/rs/plan/c/c1,"Line one\nline, ""two""",Ideas,"Video, red_bold","Mona, Omar",,2027-03-01T10:00:00.000Z,Yes,No,1,2,1,3,1`));
  assert.ok(csv.includes('c2,2,Gone,https://app.example.com/c/rs/plan/c/c2,,Ideas,,,,,No,Yes,0,0,0,0,0'));
+ assert.ok(csv.includes('c3,3,Shelved,https://app.example.com/c/rs/plan/c/c3,,Old,,,,,No,Yes,0,0,0,0,0'));
  const arabic=boardCsv(read,{words:wordsOf('ar'),link:card=>card});
  assert.ok(arabic.includes('اسم الكارت')&&arabic.includes('أيوه'));
  for(const column of csvColumns) for(const language of ['en','ar']) assert.ok(JSON.parse(readFileSync(`addons/plan-board/messages/${language}.json`,'utf8'))[column],`${column} in ${language}`);

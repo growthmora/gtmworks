@@ -161,11 +161,16 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'=1+1 launch, "teaser"'})).body;
   await call(request,'POST',`cards/${card.id}/members`,{person:reviewer});
   await call(request,'POST',`cards/${card.id}/comments`,{body:'Looks good'});
+  // A list archived with its card: both exports still hold the card.
+  const old=(await call(request,'POST',`boards/${board}/lists`,{name:'Old'})).body.id as string;
+  const shelved=(await call(request,'POST',`lists/${old}/cards`,{name:'Shelved'})).body.id as string;
+  await call(request,'PATCH',`lists/${old}`,{archived:true});
   const json=await call(request,'GET',`boards/${board}/export.json`);
   expect(json.status).toBe(200);
   expect(json.headers['content-disposition']).toBe(`attachment; filename*=UTF-8''Plan-June.json`);
   expect(json.body).toMatchObject({id:board,name:'Plan: June',lists:[{id:list,name:'Ideas',cards:[{id:card.id,number:1,members:[reviewer]}]}]});
-  expect(json.body.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['comment.added','card.member_added','card.created','list.created','board.created']);
+  expect(json.body.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['list.archived','card.created','list.created','comment.added','card.member_added','card.created','list.created','board.created']);
+  expect(json.body.archivedLists).toMatchObject([{id:old,name:'Old',cards:[{id:shelved,name:'Shelved'}]}]);
   expect(json.body.you).toBeUndefined();
   const csv=await request.get(`${addon}/api/boards/${board}/export.csv`);
   expect([csv.status(),csv.headers()['content-type'],csv.headers()['content-disposition']]).toEqual([200,'text/csv; charset=utf-8',`attachment; filename*=UTF-8''Plan-June.csv`]);
@@ -175,6 +180,7 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   expect(text).toContain(`${card.id},1,"'=1+1 launch, ""teaser""",${origin}${frame}/c/${card.id},,Ideas,,مراجع`);
   // Its checklist items done and in all, attachments, comments and votes.
   expect(text.split('\r\n').find(line=>line.startsWith(card.id))?.endsWith(',0,0,0,1,0')).toBe(true);
+  expect(text).toContain(`${shelved},2,Shelved,${origin}${frame}/c/${shelved},,Old,`);
   // A Viewer reads the board, so exports it; another Company gets the missing page.
   expect((await call(viewer.page.request,'GET',`boards/${board}/export.json`)).status).toBe(200);
   theirGateOn();

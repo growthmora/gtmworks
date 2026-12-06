@@ -18,7 +18,7 @@ export function csvCell(value) {
 }
 
 /**
- * A board's Plan cards as CSV (story 20): its open cards in their lists' order, then its archived ones, a row each. Each
+ * A board's Plan cards as CSV (story 20): its open cards in their lists' order, then its archived ones and those of its archived lists, a row each. Each
  * row names the card, its link at the install's address, its list, labels and members by name, its dates and whether
  * it is complete or archived, and its checklist items done and in all, attachments, comments and votes. It starts with a byte
  * order mark, so a spreadsheet reads Arabic right.
@@ -35,7 +35,8 @@ export function boardCsv(read,{words,link,comments=new Map()}) {
    (card.labels??[]).map(id=>labels.get(id)??'').filter(Boolean).join(', '),(card.members??[]).map(id=>people.get(id)??'').filter(Boolean).join(', '),
    card.start??'',card.due??'',card.complete?yes:no,archived?yes:no,items.filter(item=>item.checked).length,items.length,(card.attachments??[]).length,comments.get(card.id)??0,(card.voters??[]).length];
  };
- const rows=[csvColumns.map(name=>words(name)),...(read.lists??[]).flatMap(list=>list.cards.map(card=>row(card,false))),...(read.archivedCards??[]).map(card=>row(card,true))];
+ const rows=[csvColumns.map(name=>words(name)),...(read.lists??[]).flatMap(list=>list.cards.map(card=>row(card,false))),...(read.archivedCards??[]).map(card=>row(card,true)),
+  ...(read.archivedLists??[]).flatMap(list=>(list.cards??[]).map(card=>row(card,true)))];
  return `﻿${rows.map(cells=>cells.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 

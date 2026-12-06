@@ -140,6 +140,15 @@ export const boardsStore=({inCompany,watchers})=>({
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),
   /**
+   * The Plan cards of a board's archived lists, for whoever reads the board (its export, #1382): the board's read holds
+   * those lists without their cards. @param {Asker} by @param {string} id
+   */
+  archivedListCards:(by,id)=>inCompany(by,async db=>{
+   const access=await readBoard(db,by,id);
+   return (await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.board_id=$1 and l.archived_at is not null order by l.archived_at desc,l.id,c.position,c.created_at,c.id`,[access.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
+  },{snapshot:true}),
+  /**
    * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told
    * when one may have been missed, until the answer is called. @param {string} board @param {Watcher} watcher @returns {()=>void}
    */

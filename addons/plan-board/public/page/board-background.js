@@ -16,7 +16,7 @@ const capital = name => `${name[0].toUpperCase()}${name.slice(1)}`;
 export const groundWords = name => t(backgroundGradients.includes(name) ? `gradient${capital(name)}` : `colour${capital(name)}`);
 
 // The search of the photo library: what was asked, the photos found, whether more follow, and whether it is under way.
-const photos = { query: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
+const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
 
 /**
  * A sentence of the catalogue with its {0}, {1}… put in as elements (a link), each kept apart from the words around it.
@@ -106,8 +106,13 @@ export function drawBackgroundPanel(body, redraw) {
     el('span', { class: 'picker' }, input, el('button', { type: 'button', class: 'wide', id: 'upload-background', text: t('uploadBackground'), onclick: () => input.click() })));
   // The photo library, once the install owner set its key: a search, the photos it finds, each with its attribution.
   if (!photosOffered) return;
-  const search = el('input', { type: 'search', id: 'photo-search', value: photos.query, placeholder: t('searchPhotos'), 'aria-label': t('searchPhotos'), dir: 'auto' });
-  const form = el('form', { class: 'photo-search', role: 'search', onsubmit: event => { event.preventDefault(); photos.query = search.value; searchPhotos(); } },
+  // What is typed and not yet searched stays when the panel is drawn again (a change of the board by someone else), as
+  // does the search's focus.
+  const typing = document.activeElement?.id === 'photo-search';
+  const search = el('input', { type: 'search', id: 'photo-search', value: photos.typed, placeholder: t('searchPhotos'), 'aria-label': t('searchPhotos'), dir: 'auto',
+    oninput: () => { photos.typed = search.value; } });
+  if (typing) queueMicrotask(() => { if (search.isConnected) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); } });
+  const form = el('form', { class: 'photo-search', role: 'search', onsubmit: event => { event.preventDefault(); photos.query = photos.typed = search.value; searchPhotos(); } },
     search, el('button', { type: 'submit', id: 'photo-search-button', text: t('search') }));
   const grid = el('ul', { class: 'photos', id: 'photos', 'aria-label': t('photos') }, photos.found.map(photo => el('li', { class: 'photo' },
     el('button', { type: 'button', role: 'radio', 'aria-checked': String(Boolean(ground && 'photo' in ground && ground.photo.id === photo.id)), id: `photo-${photo.id}`,
