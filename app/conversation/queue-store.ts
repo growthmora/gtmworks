@@ -15,8 +15,10 @@ import { useCallback, useSyncExternalStore } from 'react';
 //  - `key`: the send key the message goes with once handed to the Engine; an edited message gets a new one.
 //  - `handing`: the message is on its way to the Engine. It stays kept, out of the panel, until the Engine took it, so a
 //    reload meanwhile sends it again under the same key, which the server answers with the Turn it already started.
+//  - `unsure`: its hand-off got no answer (a network that cut it off): the Engine may have taken it. It waits, paused,
+//    and leaves the queue once the session is read holding it.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
-export type Queued={id:string,key:string,text:string,at:string,handing?:true};
+export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
@@ -83,7 +85,7 @@ export const queueActs={
   return {...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],paused:queue.paused||paused,...(next?{next:entry.id}:{})};
  },
  placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
- handing:(queue:Queue,id:string,on:boolean):Queue=>({...queue,entries:queue.entries.map(each=>each.id!==id?each:on?{...each,handing:true as const}:{id:each.id,key:each.key,text:each.text,at:each.at})}),
+ handing:(queue:Queue,id:string,on:boolean,unsure=false):Queue=>({...queue,entries:queue.entries.map(each=>each.id!==id?each:on?{...each,handing:true as const}:{id:each.id,key:each.key,text:each.text,at:each.at,...(unsure?{unsure:true as const}:{})})}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{...each,text,key:crypto.randomUUID()}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); return entry?{...queue,entries:[entry,...queue.entries.filter(each=>each!==entry)],next:id}:queue; },

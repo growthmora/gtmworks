@@ -81,6 +81,8 @@ export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise
 // Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
 // retry, #1493). `person` is whose browser keeps the queue.
 export type QueueTurn={busy:boolean,held:boolean,person:string};
+// How far the browser's clock may be from the Engine's when a queued message is matched to the session's own (#1500).
+const clockSkew=5*60_000;
 const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
 // Both the box's own ref and the composer's: Edit puts a queued message in the box and leaves the box's words aside.
 function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandle>) {
@@ -132,6 +134,12 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // server sends it only while no Turn runs, whichever tab or device started that Turn (`idle`). It stays kept, marked
  // on its way, until the Engine took it (queue-store.ts, `handing`). Refused because a Turn runs, it waits first in
  // line for that Turn's end; refused otherwise, the queue pauses, so it is not sent again and again.
+ // A message left marked on its way by a page now gone may have reached the Engine with its answer lost: when the
+ // session already holds it (the person's words, written since it was queued) it is not sent again. The server's memory
+ // of send keys is short (lib/conversation-start.mjs), so this is what keeps it to one Turn after a long one or a restart.
+ const read=useRef(record); useEffect(()=>{ read.current=record; },[record]);
+ const tookIt=(entry:Queued)=>!!read.current?.messages.some(message=>message.author==='person'&&message.kind!=='sending'&&message.body.trim()===entry.text.trim()
+  &&Date.parse(message.created_at)>=Date.parse(entry.at)-clockSkew);
  const hand=useCallback(async(id:string,alone=false)=>{
   const person=queueing?.person; if(!person||handing.current) return;
   // Looked at again only after a hand-off this tab made: another tab's on its way, or a Turn running, changes nothing.
@@ -141,14 +149,24 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     const now=readQueue(person,conversation.id);
     const entry=now.entries.find(each=>each.id===id);
     if(!entry||!alone&&(now.paused||now.entries[0]?.id!==id)) return;
+    if(entry.handing||entry.unsure) {
+     if(!read.current) return;
+     if(tookIt(entry)) { again=true; change(queue=>queueActs.remove(queue,id)); return; }
+    }
     change(queue=>queueActs.handing(queue,id,true));
     const answered=await sendNow(entry.text,entry.key,[],[],true);
     if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
     else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
-    else change(queue=>queueActs.pause(queueActs.handing(queue,id,false)));
+    // No answer at all (`conversationFailed`): the Engine may have taken it, so it waits paused until a read says.
+    else change(queue=>queueActs.pause(queueActs.handing(queue,id,false,answered==='conversationFailed')));
    });
   } finally { handing.current=false; if(again) setHanded(count=>count+1); }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps -- sendNow reads this render's sending
+ // A message whose hand-off got no answer leaves the queue once a read of the session holds it.
+ useEffect(()=>{
+  const taken=queue.entries.filter(entry=>entry.unsure&&tookIt(entry));
+  if(taken.length) change(now=>taken.reduce((left,entry)=>queueActs.remove(left,entry.id),now));
+ },[record,queue]); // eslint-disable-line react-hooks/exhaustive-deps -- tookIt reads the record through its ref
  const head=queue.entries[0];
  useEffect(()=>{
   if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;

@@ -38,7 +38,9 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    reset, whichever tab or device started it (`idle`, `queueBusy`). Two never reach the Engine together, so the Engine
    never merges them. One tab hands each message (a Web Lock per Conversation), and the message stays kept until the
    Engine took it: a reload meanwhile sends it again under the same send key, which the server answers with the Turn it
-   already started.
+   already started. A message whose hand-off got no answer, or one left on its way by a page now gone, is first matched
+   against the session's own messages, so it is never sent again once the Engine holds it, whatever the server still
+   remembers of its key.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
    running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload, until their Turn
    runs or a Stop lets them go.

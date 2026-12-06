@@ -276,3 +276,30 @@ test('a queued message on its way to the Engine when the page reloads is sent ag
  await expect(replies(page)).toHaveText([/first answer/,/after the reload/],{timeout:30000});
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY after the reload']);
 });
+
+test('a queued message the Engine took whose answer was lost is not sent again after a reload: the session already holds it',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY taken once');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ // The server takes the hand-off, and its answer never reaches the page.
+ let taken=()=>{}; const reached=new Promise<void>(resolve=>{ taken=resolve; });
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()==='POST'&&route.request().postDataJSON()?.idle===true) { await route.fetch(); taken(); await route.abort(); return; }
+  await route.continue();
+ });
+ release(stored);
+ await reached;
+ await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
+ await page.unrouteAll({behavior:'ignoreErrors'});
+ // After the reload the message is the session's: the page sends nothing more, whatever the server still remembers.
+ let again=0;
+ page.on('request',request=>{ if(request.method()==='POST'&&request.url().endsWith('/api/conversations')&&request.postDataJSON()?.idle===true) again++; });
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(replies(page)).toHaveText([/first answer/,/taken once/],{timeout:30000});
+ await expect(panel(page)).toHaveCount(0);
+ expect(again).toBe(0);
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
+});
