@@ -27,6 +27,10 @@ import { storeFrame } from './store/frame.mjs';
 // to with emoji, and edit and delete when they are their own; a card's history is its comments and its other activity,
 // newest first. A person watches a card or a whole board (a list, #1380), and a card's reminders reach its watchers too.
 //
+// A person is told of what others do on the boards they read (#1377): a mention, being put on a Plan card or a checklist
+// item, a change of a card they follow, a due date coming. Each notification is made from the activity entry in the same
+// transaction, and reaches the person's open pages and the browsers they allowed once it has committed.
+//
 // This file is the store's one entry (#1701): it puts the store together from its areas under store/, one file per
 // area, each found by its `<area>Store` (areas.mjs, #1821), and says nothing else. addons/plan-board/README.md says which
 // area lives where; a change of one area edits its file alone, and a new area adds its file with no line here.

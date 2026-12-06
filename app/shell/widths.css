@@ -1,0 +1,97 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the words' direction, the reference's widths and narrow screens, and the last shared lines. */
+/* Authored text inside the English interface takes its direction from its own words. */
+/* Each line of an Agent's or a person's own words on a Card, laid out in its own main language (#1042, OwnWords). */
+.own-line { display: block; }
+[dir="ltr"] .gw :is(.head-pill__title, .thread-item .od-truncate) { unicode-bidi: plaintext; text-align: left; }
+/* A reply card sets its direction once from its title (#307), so its texts follow the card and keep the left edge. */
+[dir="ltr"] .gw :is(.reply-card .card__title, .reply-card .card__sub, .reply-card .kv__row dd) { text-align: left; }
+[dir="ltr"] .gw :is(.dp-id__name, .empty-chat h2, .new-hint__t, .born span, .ac-never span, .modal__sub, .tpl__line, .tpl__hand span) { unicode-bidi: plaintext; }
+[dir="ltr"] .gw .suggest :is(b, span) { unicode-bidi: plaintext; text-align: left; }
+
+/* ---------- the reference's widths: a narrower sidebar and details below 1280px, the details over the chat below 1024px ---------- */
+@media (max-width: 1279px) {
+  .gw { --gw-sidebar-w: 264px; --gw-details-w: 300px; }
+  .gw .head-pill { max-width: calc(100% - 320px); }
+}
+@media (max-width: 1023px) {
+  .gw { --gw-sidebar-w: 248px; }
+  .gw .convo { grid-template-columns: minmax(0, 1fr); }
+  .gw .details {
+    position: fixed; top: 0; bottom: 0; inset-inline-end: 0; z-index: 40; width: min(340px, 92vw);
+    box-shadow: var(--gw-shadow-modal); transform: translateX(-105%); transition: transform var(--gw-dur) var(--gw-ease-out); visibility: hidden;
+  }
+  [dir="ltr"] .gw .details { transform: translateX(105%); }
+  .gw .details.is-open, [dir="ltr"] .gw .details.is-open { transform: none; visibility: visible; }
+  .gw .dp-scrim { display: block; position: fixed; inset: 0; background: var(--gw-bg-scrim); z-index: 39; }
+}
+
+/* ---------- narrow screens: the sidebar slides in over the page ---------- */
+@media (max-width: 767px) {
+  .gw.app-layout { grid-template-columns: minmax(0, 1fr); }
+  .gw .suggest { grid-template-columns: minmax(0, 1fr); }
+  .gw .sidebar {
+    position: fixed; top: 0; bottom: 0; inset-inline-start: 0; z-index: 50; width: min(300px, 86vw);
+    transform: translateX(105%); transition: transform var(--gw-dur) var(--gw-ease-out); visibility: hidden; box-shadow: var(--gw-shadow-modal);
+  }
+  [dir="ltr"] .gw .sidebar { transform: translateX(-105%); }
+  .gw .sidebar.is-open, [dir="ltr"] .gw .sidebar.is-open { transform: none; visibility: visible; }
+  .gw .scrim:not([hidden]) { display: block; position: fixed; inset: 0; background: var(--gw-bg-scrim); z-index: 45; }
+  .gw.is-chat .topbar { display: flex; min-height: 56px; height: auto; padding: 0 12px; background: var(--gw-bg-chrome); border: 0; font-family: var(--gw-font); }
+  .gw.is-chat .topbar h1 { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); text-transform: none; letter-spacing: normal; color: var(--gw-text-1); }
+  /* 44px touch targets on a phone (PRODUCT.md), where the reference draws 36px rows and buttons. */
+  .gw .circle-btn { width: 44px; height: 44px; }
+  .gw .thread-more { width: 44px; height: 44px; }
+  .gw .thread-menu { top: 0; }
+  .gw .sb-item { height: 44px; }
+  .gw .menu__item { min-height: 44px; }
+  .gw .sb-add { width: 44px; height: 44px; margin: -14px 0 -6px; }
+  /* The approvals count gets its own 44px square beside Marketing board instead of sitting on top of it, and the
+     company picker is as tall as the rows below it. */
+  .gw .sb-row .sb-item { flex: 1 1 0; min-width: 0; }
+  .gw .sb-count { position: static; flex: none; width: 44px; height: 44px; }
+  .gw .ws .switch { height: 44px; }
+  /* The send arrow keeps the reference's 28px circle; an invisible 8px ring around it makes the tap area 44px,
+     inside the composer's own margin and gap so it covers no text. */
+  .gw .composer__send { position: relative; }
+  .gw .composer__send::before { content: ""; position: absolute; inset: -8px; }
+  /* The made card's Open button and a card's buttons keep the reference's 36px; an invisible band above and below makes
+     them 44px. */
+  .gw :is(.ac-actions, .reply-card .card__actions) .btn { position: relative; }
+  .gw :is(.ac-actions, .reply-card .card__actions) .btn::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .note__link { position: relative; }
+  .gw .note__link::before { content: ""; position: absolute; inset: -11px 0; }
+  /* The gallery's link, chips, search and buttons keep the reference's sizes, each with a 44px tap area. */
+  .gw :is(.new-hint__alt, .tpl-cats .chip), .gw.modal .btn { position: relative; }
+  .gw .new-hint__alt::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw .tpl-cats { padding-block: 5px; margin-block: -3px; }
+  .gw .tpl-cats .chip::before { content: ""; position: absolute; inset: -5px 0; }
+  /* The picker's chips keep the reference's 34px, each with a 44px tap area. */
+  .gw .agent-picker .chip { position: relative; }
+  .gw .agent-picker .chip::before { content: ""; position: absolute; inset: -5px 0; }
+  .gw.modal .btn::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw.modal .btn--sm::before { inset: -7px 0; }
+  .gw .tpl-search { padding-block: 4px; margin-block: -4px; }
+  .gw .transcript { padding: calc(var(--gw-head-h) + 16px) 12px 20px; }
+  .gw .composer-area { padding: 0 12px 12px; }
+  .gw .head-pill { max-width: calc(100% - 150px); }
+  .gw .corner-pill__lbl { display: none; }
+  .gw .corner-pill { position: relative; padding: 0 12px; }
+  /* The pill keeps the reference's 36px; an invisible band above and below makes its tap area 44px. */
+  .gw .corner-pill::before { content: ""; position: absolute; inset: -4px 0; }
+  .gw .empty-chat h2 { font-size: var(--gw-fs-lg); }
+  .gw .bubble { max-width: 100%; }
+}
+/* A row of overlapping Agent faces: a Card's crew on the board, a page's Agents in the settings overlay (both on the pane). */
+.gw .fstack { display: inline-flex; align-items: center; flex: none; }
+.gw .fstack .fw + .fw { margin-inline-start: -5px; }
+@media (prefers-reduced-motion: reduce) { .gw .sidebar, .gw .details { transition: none; } .gw.modal { animation: none; } }
+
+/* Update now (#443): the state of an update an Owner asked for, above the account, in the conversation's note style. */
+.gw .install-update { display: grid; gap: 8px; padding: 8px 12px; }
+.gw .install-update__line { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .install-update__ask { display: grid; gap: 8px; }
+.gw .install-update .set-err { color: var(--gw-danger-text); }
+
+/* #166: an Agent's standing permission names an entry the Engine wrote, which may be long and unbroken. */
+.sp-entry, .sp-tool { overflow-wrap: anywhere; }
+.sp-by[data-utc] { visibility: hidden; }

@@ -10,6 +10,7 @@ import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
 import { cardEmail, cardExport } from './routes/card-actions.mjs';
+import { pushKeys } from './push.mjs';
 import { id, pageOf } from './routes/requests.mjs';
 import { ownStickers } from './stickers.mjs';
 
@@ -42,7 +43,8 @@ export { boardName, cardEmail, version };
 // Every file of public/ (#1821): its script, the modules beside it (a card link's QR code, #1379; a card's kind by its name,
 // #1378; a description's Markdown, #1373), its stylesheets (pages.mjs links them), a module for each area of the page
 // under page/ (#1701), each a name of letters and hyphens (contract.mjs), and gtmworks's own stickers, drawn for it
-// (stickers.mjs, #1375). A new area's files are served as they are added, with no line here.
+// (stickers.mjs, #1375), and the service worker that shows a person's desktop notifications (#1377), served at the
+// Add-on's root so its scope is the whole Plan board. A new area's files are served as they are added, with no line here.
 const types=/** @type {Record<string,string>} */({js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'});
 const files=Object.fromEntries([
  ...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.(?:js|mjs|css)$/.test(name)).map(name=>[`/${name}`,types[name.split('.')[1]]]),
@@ -72,6 +74,8 @@ const routes=(await areaRoutes()).flatMap(area=>area.value);
  */
 export function planBoardServer({key,store,receiving}) {
  const largestForm=8*1024;
+ // The install's push key's public half, which a browser subscribes with (#1377); its private half signs every message.
+ const pushKey=pushKeys(key).publicKey;
  /** A posted form's fields, or null when it is not a form or is too large. @param {import('node:http').IncomingMessage} request */
  async function formOf(request) {
   if(!String(request.headers['content-type']??'').startsWith('application/x-www-form-urlencoded')) return null;
@@ -199,6 +203,7 @@ export function planBoardServer({key,store,receiving}) {
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
+  if(reading&&path==='/api/push'&&at.person) return json(response,200,{key:pushKey});
   if(reading&&path==='/api/boards') {
    const closed=new URL(request.url??'/','http://plan-board').searchParams.get('closed')==='1';
    // Read before the answer starts, so a refusal is still the missing page.

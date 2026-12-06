@@ -1,0 +1,372 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the Agent's details. */
+/* ---------- the Agent's details (design-reference: #details) ---------- */
+.gw .details {
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  width: var(--gw-details-w); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--gw-bg-chrome); border-inline-start: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-family: var(--gw-font); font-size: var(--gw-fs-msg); line-height: 1.6;
+}
+.gw .details[hidden] { display: none; }
+.gw .dp-top { display: flex; align-items: center; justify-content: space-between; height: var(--gw-head-h); padding: 12px; }
+.gw .dp-top .circle-btn:last-child { margin-inline-start: auto; }
+.gw .dp-scroll { overflow-y: auto; min-height: 0; padding-bottom: 32px; }
+/* The Agent's face at the top of the details glows past its box (app/face.css): the scrolling part starts under the
+   head's buttons, which stay above it, so the glow is never cut off in a straight line (#697). */
+.gw .details .dp-top { position: relative; z-index: 1; pointer-events: none; }
+.gw .details .dp-top > * { pointer-events: auto; }
+.gw .details .dp-scroll { margin-top: -28px; padding-top: 28px; }
+.gw .dp-id { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 16px 12px; text-align: center; }
+.gw .dp-id > div { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.gw .dp-id__name { display: inline-flex; align-items: center; gap: 8px; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.4; }
+.gw .dp-id__role { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 4px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .details .dp-id__role { display: block; text-align: center; }
+.gw .dp-id__state { white-space: nowrap; }
+.gw .segmented { display: flex; justify-content: center; gap: 2px; padding: 4px 16px 10px; }
+.gw .segmented button { padding: 4px 10px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 18px; color: var(--gw-text-2); }
+.gw .dp-tabs { justify-content: stretch; gap: 0; margin: 4px 16px 8px; padding: 2px; border-radius: var(--gw-r-full); }
+.gw .dp-tabs button { flex: 1 1 0; min-width: 0; padding: 5px 0; text-align: center; white-space: nowrap; }
+.gw .dp-tabs button[aria-selected="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .dp-tabs button:not([aria-disabled="true"]):hover { color: var(--gw-text-1); } }
+.gw .panel-empty { margin: 0; padding: 10px 8px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); text-wrap: pretty; }
+
+.gw .details .dp-sections { display: flex; flex-direction: column; gap: 22px; padding: 10px var(--s4) var(--s4); }
+.gw .details .dp-sec { display: flex; flex-direction: column; gap: 10px; }
+.gw .details .dp-label { display: flex; align-items: center; justify-content: space-between; min-height: 22px; padding-inline: var(--s3) 6px; margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
+.gw .details .panel-card { display: flex; flex-direction: column; padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3); list-style: none; margin: 0; }
+.gw .details .panel-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); width: 100%; text-align: start; position: relative; }
+.gw .details .panel-row + .panel-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--s2); height: 0.5px; background: var(--gw-border-2); }
+.gw .details .panel-row__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+.gw .details .panel-row__t { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); text-align: start; overflow-wrap: anywhere; }
+.gw .details .panel-row__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); overflow-wrap: anywhere; }
+.gw .details .panel-row__meta { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .details .panel-row__meta--wait { color: var(--gw-wait-text); }
+.gw .details .dp-now .panel-row__t { display: flex; align-items: center; gap: 6px; }
+.gw .details .panel-row__icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; color: var(--gw-text-2); }
+.gw .details .od-truncate { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .details .dp-file { color: var(--gw-text-1); text-decoration: none; border-radius: var(--gw-r-xs); }
+@media (hover: hover) { .gw .details .dp-file:hover { text-decoration: underline; text-underline-offset: 3px; } }
+/* The Library of an Agent (#194; design-reference: .lib-chev, .lib-hint, .lib-crumbs, .lib-file, .lib-thumb, .lib-dl,
+   .lib-empty): a folder row that opens in place, a file row with its size, its time and its download, and the empty
+   state. The download is a link to the route that serves the bytes as an attachment. */
+.gw .details .lib-chev { color: var(--gw-text-3); width: 16px; height: 16px; }
+.gw .details .lib-hint { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); text-wrap: pretty; }
+.gw .details .lib-crumbs { display: flex; align-items: center; gap: 2px; min-height: 22px; padding-inline: 6px; color: var(--gw-text-3); }
+.gw .details .lib-crumbs .gw-icon { width: 14px; height: 14px; }
+[dir="rtl"] .gw .details .lib-crumbs .gw-icon, .gw[dir="rtl"] .details .lib-crumbs .gw-icon { transform: scaleX(-1); }
+.gw .details .lib-crumbs .link-btn { margin-inline-start: -6px; }
+.gw .details .lib-crumbs__cur { margin: 0; padding: 2px 6px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .details .lib-crumbs__cur .muted { font-weight: var(--gw-fw-regular); }
+.gw .details .panel-row.lib-file { gap: 4px; padding: 0; }
+.gw .details .lib-file__main { display: flex; align-items: center; gap: 10px; flex: 1 1 0; min-width: 0; min-height: 52px; padding: 6px var(--s2); border-radius: var(--gw-r-sm); text-align: start; }
+@media (hover: hover) { .gw .details :is(button, a).lib-file__main:hover { background: var(--gw-bg-hover); } }
+.gw .details .lib-file__main .panel-row__text { display: grid; min-width: 0; flex: 1 1 0; }
+.gw .details .lib-1l { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw .details .lib-thumb { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--gw-r-xs); background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .details .lib-thumb .gw-icon { width: 18px; height: 18px; }
+.gw .lib-thumb img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; }
+.gw .details .lib-dl { width: 32px; height: 32px; margin-inline-end: 6px; }
+.gw .details .lib-dl .gw-icon { width: 16px; height: 16px; }
+/* A row of a generated folder deleted (#1260): the question drawn above the list, as the memory's reset asks (.mem-confirm). */
+.gw .details .lib-confirm { display: grid; gap: var(--s2); padding: var(--s2) var(--s1) var(--s1); }
+.gw .details .lib-confirm :is(.panel-empty, .set-err) { margin: 0; padding: 0 var(--s2); }
+.gw .details .lib-confirm .btn { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+/* The work folder's Upload and New folder (#1263), link buttons beside the Library as the reference's `add-file` is, with
+   the upload limit after them; and the new folder's name, a field of the same card as the delete's question. */
+.gw .details .lib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s1); padding: 0 var(--s2) var(--s1); }
+.gw .details .lib-tools__hint { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .details .lib-confirm__field { display: grid; gap: 6px; padding: 0 var(--s2); }
+.gw .details .lib-confirm__field .panel-empty { padding: 0; }
+.gw .details .lib-empty { display: grid; justify-items: center; gap: 6px; padding: var(--s5) var(--s3); text-align: center; color: var(--gw-text-3); }
+.gw .details .lib-empty .gw-icon { width: 22px; height: 22px; }
+.gw .details .lib-empty p { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; max-width: 32ch; text-wrap: pretty; }
+
+/* A file's read-only preview (#195; design-reference: .pv, .pv__inner, .pv-title, .pv__body, .pv-fig, .pv-img, .pv-article,
+   .modal.is-closing): a centred dialog over the page, the body scrolling between its head and its foot, and the foot's
+   Download. The leave runs 190ms, as closeDlg waits. */
+.gw dialog.pv {
+  position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
+  width: min(760px, calc(100vw - 32px)); height: min(820px, calc(100dvh - 48px)); max-width: none; max-height: none;
+  border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
+  font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased;
+}
+.gw dialog.pv::backdrop { background: var(--gw-bg-scrim); }
+.gw dialog.pv[open] { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
+.gw dialog.pv.is-closing { animation: gw-modal-out 190ms var(--gw-ease-in) forwards; }
+.gw .pv__inner { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
+.gw .pv-title { overflow-wrap: anywhere; }
+.gw .pv__body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; padding: var(--s2) var(--s6) var(--s6); display: flex; flex-direction: column; gap: var(--s4); }
+.gw .pv-text { margin: 0; font-family: inherit; font-size: var(--gw-fs-sm); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gw .pv-fig { margin: 0; display: grid; justify-items: center; gap: var(--s2); }
+.gw .pv-img { display: block; max-width: 100%; max-height: min(540px, calc(100dvh - 300px)); width: auto; height: auto; border-radius: var(--gw-r-sm); }
+.gw .pv-none { display: grid; justify-items: center; gap: var(--s2); padding: var(--s6) 0; color: var(--gw-text-3); text-align: center; }
+.gw .pv-none .gw-icon { width: 40px; height: 40px; }
+.gw .pv-none span { font-size: var(--gw-fs-sm); overflow-wrap: anywhere; }
+.gw :is(.pv-more, .pv-note) { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
+.gw .pv .table-wrap { overflow-x: auto; }
+.gw .pv .table { width: 100%; border-collapse: collapse; font-size: var(--gw-fs-sm); }
+.gw .pv .table th { text-align: start; font-weight: var(--gw-fw-regular); color: var(--gw-text-3); padding: 0 var(--s2) var(--s2); border-bottom: 0.5px solid var(--gw-border-2); white-space: nowrap; background: none; }
+.gw .pv .table td { padding: var(--s3) var(--s2); border-bottom: 0.5px solid var(--gw-border-3); white-space: nowrap; }
+.gw .pv .table tbody tr:last-child :is(td, th) { border-bottom: 0; }
+.gw .pv .lib-thumb--lg { width: 44px; height: 44px; }
+.gw .pv .lib-thumb--lg .gw-icon { width: 22px; height: 22px; }
+@media (max-width: 599px) {
+  .gw dialog.pv { width: 100vw; height: 100dvh; border-radius: 0; }
+  .gw .pv__body { padding-inline: var(--s4); }
+}
+/* The Agent's memory (#350; design-reference: .mem-intro, .mem-know, .mem-main, .mem-note, .mem-search, .mem-empty,
+   .mem-confirm). The Add form is not built (the Engine has no route that adds a note). */
+.gw .details .mem-intro { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-2); text-wrap: pretty; }
+.gw .details .mem-know, .gw .details .mem-main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); text-wrap: pretty; }
+.gw .details .mem-know > .gw-icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gw-text-3); }
+.gw .details .mem-know > span { flex: 1 1 200px; min-width: 0; }
+.gw .details .mem-know .link-btn { margin-inline-start: -6px; }
+.gw .details .mem-main { color: var(--gw-text-3); }
+.gw .details .mem-search { padding-inline: var(--s3); }
+.gw .details .mem-search input {
+  width: 100%; height: 36px; padding: 0 var(--s3); border-radius: var(--gw-r-full); border: 0.5px solid var(--gw-border-2);
+  background: var(--gw-bg-pane); color: var(--gw-text-1); font-size: var(--gw-fs-sm); outline: none;
+}
+.gw .details .mem-search input:focus { border-color: var(--gw-border-1); }
+.gw .details .mem-search input::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw .details .mem-empty { display: grid; justify-items: start; gap: var(--s1); padding: var(--s2) var(--s1); }
+.gw .details .mem-empty .panel-empty { margin: 0; padding: 0 var(--s2); }
+.gw .details .panel-row.mem-note { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px var(--s2); }
+.gw .details .mem-note__t { font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .details .mem-confirm { display: grid; gap: var(--s2); padding: var(--s2) var(--s1) var(--s1); }
+.gw .details .mem-confirm .panel-empty { padding: 0 var(--s2); }
+.gw .details .panel-form__row { display: flex; gap: var(--s2); }
+.gw .details .panel-form__row--end { justify-content: flex-end; }
+.gw .details .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+@media (hover: hover) { .gw .details .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
+.gw .details .btn:disabled { opacity: .55; }
+.gw :is(.sov, .modal.team-dlg, .details) .switch {
+  display: inline-flex; align-items: center; width: 32px; height: 20px; padding: 2px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-border-1); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw :is(.sov, .modal.team-dlg, .details) .switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; transition: transform 320ms var(--gw-ease-spring), background-color var(--gw-dur) var(--gw-ease-out); }
+.gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"] { background: var(--gw-primary); }
+.gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { transform: translateX(-12px); background: var(--gw-bg-pane); }
+[dir="ltr"] .gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { transform: translateX(12px); }
+:root[data-theme="dark"] .gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { background: var(--gw-on-primary); }
+.gw :is(.sov, .modal.team-dlg, .details) .set-input {
+  display: block; width: 100%; height: 34px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
+  background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;
+  transition: border-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw :is(.sov, .modal.team-dlg, .details) .set-input:focus { border-color: var(--gw-border-1); }
+.gw :is(.sov, .modal.team-dlg, .details) .set-input::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw :is(.sov, .modal.team-dlg, .details) .set-input[readonly] { cursor: default; }
+/* A multi-line box grows past the one-line input above, in the same places and after it, so it wins on order (#1454). */
+.gw :is(.sov, .modal.team-dlg, .details) .set-textarea { height: auto; min-height: 88px; padding: var(--s2) 10px; line-height: 1.7; resize: vertical; }
+.gw :is(.sov, .modal.team-dlg, .details) .set-textarea--tall { min-height: 136px; }
+/* Recurring tasks (#31) and an Agent's Routines in its details (#205; design-reference/index.html: "routines: next run,
+   run now, empty state", .panel-form): each Routine's row with its schedule, next run and Run now beside its switch, the
+   form that adds one or changes when it runs, the switch and the inputs they share. */
+.gw :is(.sov, .details) .panel-row.rt-row { align-items: flex-start; padding-block: 10px; }
+.gw :is(.sov, .details) .rt-row .panel-row__icon { margin-top: 1px; }
+.gw :is(.sov, .details) .rt-row .switch { margin-top: 2px; }
+.gw :is(.sov, .details) .rt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); margin-top: 6px; }
+.gw :is(.sov, .details) .rt-next { flex: 1 1 auto; min-width: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-next.is-off { color: var(--gw-text-3); }
+.gw :is(.sov, .details) .rt-run { margin-inline-start: auto; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-change { font-size: var(--gw-fs-xs); margin-inline-end: -6px; }
+/* A Routine's team chat switch and what it costs, and its last result read when asked for (#1029). */
+.gw :is(.sov, .details) .rt-last { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details) .rt-chat { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s2); }
+.gw :is(.sov, .details) .rt-chat__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details) .rt-chat__t { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-chat__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw :is(.sov, .details) .rt-result { display: grid; gap: 4px; margin: var(--s2) 0 0; padding: var(--s2) 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); }
+.gw :is(.sov, .details) .rt-result__at { color: var(--gw-text-3); }
+.gw :is(.sov, .details) .rt-result__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
+.gw :is(.sov, .details) .rt-running { margin-inline-start: auto; font-size: var(--gw-fs-xs); line-height: 22px; color: var(--gw-text-2); animation: gw-breathe 1.4s ease-in-out infinite; }
+.gw :is(.sov, .details) :is(.rt-row, .rt-new) .set-err { display: block; margin-top: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); }
+.gw :is(.sov, .details) .rt-form { display: grid; gap: var(--s2); padding: var(--s2) 0 0; }
+.gw :is(.sov, .details) .rt-new .rt-form { padding: var(--s3); }
+.gw :is(.sov, .details) .rt-when { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.gw :is(.sov, .details) .rt-when .rt-field { flex: 1 1 120px; }
+.gw :is(.sov, .details) .rt-field { display: grid; gap: 4px; min-width: 0; }
+.gw :is(.sov, .details) .rt-field__l { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details) .rt-form select.set-input { appearance: auto; padding-inline-end: 6px; }
+.gw :is(.sov, .details) .rt-form .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
+.gw :is(.sov, .details) .rt-delete { margin-inline-end: auto; }
+/* A Routine's own model and Skills under its schedule, and the form that changes them with its text (#1258). */
+.gw :is(.sov, .details) .rt-uses { display: flex; flex-wrap: wrap; gap: 2px var(--s2); margin-top: 2px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw :is(.sov, .details) .rt-uses bdi { overflow-wrap: anywhere; }
+.gw :is(.sov, .details) .rt-edit { font-size: var(--gw-fs-xs); }
+.gw :is(.sov, .details) .rt-editor .set-textarea { min-height: 72px; }
+.gw :is(.sov, .details) .rt-skills { margin: 0; padding: 0; border: 0; }
+.gw :is(.sov, .details) .rt-skill { display: flex; align-items: flex-start; gap: var(--s2); padding: 4px 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); cursor: pointer; }
+.gw :is(.sov, .details) .rt-skill input { margin-top: 3px; flex: none; }
+.gw :is(.sov, .details) .rt-skill__text { display: grid; gap: 2px; min-width: 0; }
+.gw :is(.sov, .details) .rt-skill__name { overflow-wrap: anywhere; }
+.gw :is(.sov, .details) .rt-skill__d { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+@media (prefers-reduced-motion: reduce) { .gw :is(.sov, .details) .rt-running { animation: none; } }
+.gw .details .rt-row.is-flash { animation: gw-ring-flash 1.4s var(--gw-ease-out); }
+.gw .details .rt-empty { display: grid; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
+.gw .details .rt-empty .panel-empty { padding-bottom: 0; }
+.gw .details .rt-try {
+  display: grid; gap: 2px; margin: 0 var(--s2); padding: 10px var(--s3); border-radius: var(--gw-r-sm); text-align: start;
+  background: var(--gw-bg-tertiary); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+@media (hover: hover) { .gw .details .rt-try:hover { background: var(--gw-bg-secondary-hover); } }
+.gw .details .rt-try__l { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .details .rt-try__t { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-1); }
+.gw .details .rt-add { display: grid; gap: var(--s2); padding: var(--s2); }
+.gw .details .rt-add input {
+  width: 100%; height: 34px; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2); background: var(--gw-bg-pane);
+  color: var(--gw-text-1); font-size: var(--gw-fs-sm); outline: none;
+}
+.gw .details .rt-add input:focus { border-color: var(--gw-border-1); }
+.gw .details .rt-add input::placeholder { color: var(--gw-text-4); opacity: 1; }
+.gw .details .rt-add .panel-form__err { font-size: var(--gw-fs-xs); color: var(--gw-danger-text); }
+.gw .details .rt-add .panel-form__row .btn { flex: 1 1 0; }
+.gw .details .rt-ask { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); margin: 0; }
+@media (prefers-reduced-motion: reduce) { .gw .details .rt-row.is-flash { animation: none; } }
+/* The details' own secondary button (design-reference: .btn--secondary), for the Routine's Cancel and the time question. */
+.gw .details .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
+@media (hover: hover) { .gw .details .btn--secondary:hover:not(:disabled) { background: var(--gw-btn2-hover); } }
+/* The Agent's screen (design-reference: .scr, .scr__off, .scr-card, .scr-thumb), drawn in code from tokens so it follows
+   the theme. Sizes inside are container units, as the reference's are (#21); the real Screen follows (#712). */
+.gw .details .scr {
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: 100%; aspect-ratio: 16 / 10;
+  container-type: size; overflow: hidden; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); color: var(--gw-text-2); text-align: start;
+}
+.gw .details .scr__bar { display: flex; align-items: center; gap: 2.4cqw; padding: 1.1cqw 1.8cqw; background: var(--gw-bg-tertiary); border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .details .scr.is-off .scr__bar { opacity: .6; }
+.gw .details .scr__dots { display: inline-flex; gap: 0.8cqw; flex: none; }
+.gw .details .scr__dots i { display: block; width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: var(--gw-border-1); }
+.gw .details .scr__url { flex: 1 1 0; min-width: 0; min-height: calc(1.7cqw * 1.5 + 0.8cqw); padding: 0.4cqw 1.6cqw; border-radius: var(--gw-r-full); background: var(--gw-bg-pane); }
+.gw .details .scr__body { display: grid; min-height: 0; }
+.gw .details .scr__off {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6cqw; padding-inline: 4cqw;
+  background: var(--gw-bg-subtle); color: var(--gw-text-3); line-height: 1.5; text-align: center;
+}
+.gw .details .scr__off .gw-icon { width: 7cqw; height: 7cqw; }
+.gw .details .scr-card, .gw .details .scr-thumb { display: block; border-radius: var(--gw-r-md); }
+/* The real Screen (#712; design-reference: .scr-st, .dot--waking, .scr__off--waking, .scr__wake, .scr__ln, .scr-thumb,
+   .scr-ov, .scr-ov__pill, .scr-ov__line): its state beside the heading, the Engine's own picture filling the frame while
+   it is awake, and the one action shown on pointing or keyboard focus, in the corner on a touch screen. */
+.gw .details .scr-st { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .dot--waking { animation: gw-breathe 1.4s ease-in-out infinite; }
+.gw .details .scr__off--waking > span:last-child { animation: gw-breathe 1.4s ease-in-out infinite; }
+.gw .details .scr__wake { display: grid; gap: 1.4cqw; width: 34%; justify-items: center; }
+.gw .details .scr__ln { display: block; flex: none; width: var(--w, 80%); height: 1.1cqw; border-radius: var(--gw-r-full); background: var(--gw-bg-active); }
+.gw .details .scr__shot { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; background: var(--gw-bg-subtle); }
+.gw .details .scr-thumb { position: relative; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; font: inherit; color: inherit; }
+.gw .details .scr-thumb.is-static, .gw .details .scr-thumb[aria-disabled="true"] { cursor: default; }
+.gw .details .scr-thumb:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .details .scr-ov {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: var(--s4); border-radius: var(--gw-r-md); text-align: center; pointer-events: none;
+  background: color-mix(in srgb, var(--gw-bg-pane) 80%, transparent);
+  opacity: 0; transition: opacity var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .details .scr-ov__pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s4); border-radius: var(--gw-r-full);
+  background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+  transform: translateY(4px); transition: transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .details .scr-ov__pill .gw-icon { width: 16px; height: 16px; }
+.gw .details .scr-ov__line {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%;
+  font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-1); text-wrap: pretty;
+}
+.gw .details .scr-thumb:focus-visible .scr-ov { opacity: 1; }
+.gw .details .scr-thumb:focus-visible .scr-ov__pill { transform: none; }
+@media (hover: hover) {
+  .gw .details .scr-thumb:hover .scr-ov { opacity: 1; }
+  .gw .details .scr-thumb:hover .scr-ov__pill { transform: none; }
+}
+@media (hover: none) {
+  .gw .details .scr-ov { opacity: 1; background: transparent; justify-content: flex-end; align-items: flex-end; padding: var(--s2); }
+  .gw .details .scr-ov__pill { transform: none; }
+  .gw .details .scr-ov__line { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw .details :is(.scr-ov, .scr-ov__pill) { transition: none; transform: none; }
+  .gw :is(.dot--waking, .details .scr__off--waking > span:last-child) { animation: none; }
+}
+/* A refused wake says why in one line, under the card. */
+.gw .details .scr-err { margin: var(--s2) 0 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); text-wrap: pretty; }
+/* The large view (design-reference: .viewer, .vw, .vw__head, .vw__titles, .vw__title, .vw-chip, .vw__body, .vw__stage,
+   .vw__screen, .vw-off, .vw__foot, .vw-mode, .modal.is-closing). Its step list is not built, so the stage is the whole body. */
+.gw dialog.viewer {
+  position: fixed; inset: 0; margin: auto; display: block; padding: 0; border: 0;
+  width: min(1180px, calc(100vw - 48px)); height: min(820px, calc(100dvh - 48px)); max-width: none; max-height: none;
+  border-radius: var(--gw-r-lg); background: var(--gw-bg-chrome); color: var(--gw-text-1); box-shadow: var(--gw-shadow-modal); overflow: hidden;
+  font-family: var(--gw-font); font-size: var(--gw-fs-base); line-height: 1.5; -webkit-font-smoothing: antialiased; text-align: start;
+}
+.gw dialog.viewer::backdrop { background: var(--gw-bg-scrim); }
+.gw dialog.viewer[open] { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
+.gw dialog.viewer.is-closing { animation: gw-modal-out 190ms var(--gw-ease-in) forwards; }
+.gw .vw { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-height: 0; }
+.gw .vw__head { display: flex; align-items: center; gap: var(--s3); padding: var(--s4) var(--s5); border-bottom: 0.5px solid var(--gw-border-3); }
+.gw .vw__titles { flex: 1 1 0; min-width: 0; display: grid; }
+.gw .vw__title { margin: 0; font-size: var(--gw-fs-lg); font-weight: var(--gw-fw-semibold); line-height: 1.5; overflow-wrap: anywhere; }
+.gw .vw-chip { align-self: center; height: 28px; padding: 0 var(--s3); font-size: var(--gw-fs-sm); flex: none; }
+.gw .vw-chip .gw-icon { width: 14px; height: 14px; }
+.gw .vw__body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.gw .vw__stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s5); min-height: 0; overflow-y: auto; background: var(--gw-bg-sidebar); }
+.gw .vw__screen, .gw .vw-off, .gw .vw__stage > .scr-err { width: 100%; max-width: min(100%, calc((100dvh - 380px) * 1.6)); }
+.gw .vw__screen { min-width: 280px; }
+.gw .vw-off { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.gw .vw-off p { flex: 1 1 260px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.7; color: var(--gw-text-2); }
+.gw .vw-off .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; background: var(--gw-primary); color: var(--gw-on-primary); cursor: pointer; }
+.gw .vw-off .btn .gw-icon { width: 16px; height: 16px; }
+@media (hover: hover) { .gw .vw-off .btn:hover { background: var(--gw-primary-hover); } }
+.gw .vw__stage > .scr-err { margin: 0; padding: 0; }
+.gw .vw__foot { display: flex; align-items: center; gap: var(--s4); padding: var(--s3) var(--s5); border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-chrome); flex-wrap: wrap; }
+.gw .vw-mode { flex: 1 1 320px; min-width: 0; display: grid; gap: 2px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .vw-mode b { color: var(--gw-text-1); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); }
+/* Take control (#713; design-reference: .vw-chip--ctrl, .vw-foot__acts, .vw-take__d, .btn, .scr.is-control): the chip
+   while in control, the foot's actions, and the live stream drawn by noVNC over the last picture until it shows. */
+.gw .vw-chip--ctrl { background: var(--gw-primary); color: var(--gw-on-primary); font-weight: var(--gw-fw-semibold); }
+.gw .vw-foot__acts { display: inline-flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.gw .vw-foot__acts .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 var(--s4); border-radius: var(--gw-r-full);
+  font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); white-space: nowrap; cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .vw-foot__acts .btn .gw-icon { width: 16px; height: 16px; }
+.gw .vw-foot__acts .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw .vw-foot__acts .btn--secondary { background: var(--gw-btn2-bg); color: var(--gw-text-1); }
+@media (hover: hover) {
+  .gw .vw-foot__acts .btn--primary:hover { background: var(--gw-primary-hover); }
+  .gw .vw-foot__acts .btn--secondary:hover { background: var(--gw-btn2-hover); }
+}
+.gw .vw-take__d { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; }
+.gw .vw-take__d .gw-icon { width: 14px; height: 14px; }
+.gw .details .scr__body:has(> .scr__live) { position: relative; }
+.gw .details .scr__live { position: absolute; inset: 0; z-index: 1; display: grid; background: var(--gw-bg-subtle); }
+.gw .details .scr__live.is-waiting { opacity: 0; pointer-events: none; }
+.gw .details .scr.is-control .scr__live { inset: 2px; }
+@media (prefers-reduced-motion: reduce) { .gw .vw-foot__acts .btn { transition: none; } }
+@media (max-width: 599px) {
+  .gw dialog.viewer { width: 100vw; height: 100dvh; border-radius: 0; }
+  .gw :is(.vw__head, .vw__foot) { padding-inline: var(--s4); }
+  .gw .vw__stage { padding: var(--s3); }
+  .gw .vw__screen { min-width: 0; }
+}
+.gw .details .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--gw-r-xs); font-size: var(--gw-fs-sm); color: var(--gw-text-2); }
+@media (hover: hover) {
+  .gw .details a.panel-row:hover { background: var(--gw-bg-hover); }
+  .gw .details .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+}
+/* An Agent's connected tools (#204; design-reference: activityHTML's toolsSec, .btn--sm, .btn--primary, .panel-row__meta). */
+.gw .details .dp-tools .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: 30px; padding: 0 var(--s3); border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw .details .dp-tools .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw .details .dp-tools .panel-row__meta .gw-icon { width: 14px; height: 14px; }
+.gw .details .dp-tools__err { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-danger-text); text-wrap: pretty; }
+@media (hover: hover) { .gw .details .dp-tools .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); color: var(--gw-on-primary); } }
+.gw .details .num { font-variant-numeric: tabular-nums; }
+.gw .details .muted { color: var(--gw-text-3); }
+/* 44px touch targets on a phone (PRODUCT.md): the details' links and buttons keep the reference's size with an invisible band. */
+@media (max-width: 767px) {
+  .gw .details :is(.link-btn, .btn) { position: relative; }
+  .gw .details .link-btn::before { content: ""; position: absolute; inset: -11px 0; }
+  .gw .details .btn::before { content: ""; position: absolute; inset: -7px 0; }
+}
+[dir="ltr"] .gw .details :is(.panel-row__t, .panel-row__d) { unicode-bidi: plaintext; }
+.gw .details :not(.fw) > .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: var(--gw-idle-dot); }
+.gw .details :not(.fw) > .dot--working { background: var(--gw-accent); }
+.gw .details :not(.fw) > .dot--waiting { background: var(--gw-wait); }
+.gw .dp-scrim { display: none; }

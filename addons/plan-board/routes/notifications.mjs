@@ -1,0 +1,23 @@
+import { gateHeaders } from '../contract.mjs';
+import { Refused } from '../refused.mjs';
+import { bodyOf } from './requests.mjs';
+
+// The routes of a person's notifications and the browsers they allowed to show them (#1377). Each is the person's own,
+// so a Company Viewer reads and marks theirs too (the last element, true); a visitor has none.
+/** @typedef {import('./requests.mjs').Route} Route */
+/** The query of the bell's read: a page before an id, only the unread, one filter. @param {import('node:http').IncomingMessage} request */
+const pageAsked=request=>{
+ const query=new URL(request.url??'/','http://plan-board').searchParams;
+ const before=query.get('before');
+ if(before!==null&&!/^\d{1,18}$/.test(before)) throw new Refused(400,'beforeInvalid');
+ return {before:before===null?undefined:Number(before),unread:query.get('unread')==='1',filter:query.get('filter')||null};
+};
+/** @type {Route[]} */
+export const notificationsRoutes=[
+ ['GET',/^\/api\/notifications$/,async(store,by,_,request)=>[200,await store.notifications(by,pageAsked(request))]],
+ ['PUT',/^\/api\/notifications\/(\d{1,18})$/,async(store,by,[id],request)=>[200,await store.markNote(by,id,await bodyOf(request))],true],
+ ['POST',/^\/api\/notifications\/read$/,async(store,by,_,request)=>[200,await store.markAllNotes(by,await bodyOf(request))],true],
+ // A browser allowed, in the person's language as the gate passed it, or no longer.
+ ['PUT',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.subscribe({...by,language:String(request.headers[gateHeaders.language])},await bodyOf(request))],true],
+ ['DELETE',/^\/api\/push$/,async(store,by,_,request)=>[200,await store.unsubscribe(by,await bodyOf(request))],true],
+];

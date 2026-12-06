@@ -1,0 +1,134 @@
+'use client';
+import { useMemo, type Ref } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { ShellIcon } from '@/components/shell-icon';
+import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
+import { useSidebarRefresh } from '@/app/sidebar-live';
+import type { ConversationMessage } from '@/lib/conversations';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import { localeFor } from '@/lib/i18n.mjs';
+import type { Send } from '@/lib/sending';
+import { counted } from '@/lib/i18n.mjs';
+import type { ThreadConversation } from '@/app/conversation/record';
+import { useConversationText } from '@/app/conversation/text';
+
+// What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
+// square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
+// Conversation's own page adds its usage line; a Card's sheet draws none. While the record is still on its way (#172) it
+// already takes a message, with no stop square, and keeps the usage line's place.
+// A message sent is drawn in the transcript at once (`sending`, #756), so the box lets it go as it is sent and takes it
+// back if the send is refused.
+// A Conversation whose messages are the Engine's steers its open Run through `steer` (#878): its stop square stops the
+// Run the page follows, and while the Run waits on a question the person's typed words answer it (`answer`) rather than
+// start another Run; a refused answer stays in the box.
+// "/" in a private Conversation (#1490): the list gtmworks has filtered for the person (app/api/conversation-commands),
+// and a message that begins with "/" run there first. A command's words come back as a quiet line of the thread; a
+// Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
+// words that name no command (`words`) go as a message, as they were typed.
+const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
+export type Agents=Extract<CommandSaid,{kind:'agents'}>;
+type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}
+ |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
+ // Hermes's own commands of #1502, worded here in the reader's language (lib/conversation-commands.mjs).
+ |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
+ |({state:'agents',name:string}&Omit<Agents,'kind'>);
+// The answers a line in the thread says, and what it says.
+function saidOf(answer:CommandAnswer):CommandSaid|null {
+ switch(answer.state) {
+ case 'whoami': return {kind:'whoami',role:answer.role};
+ case 'needsWords': return {kind:'needsWords'};
+ case 'background': return {kind:'background',conversation:answer.conversation};
+ case 'side': return {kind:'side',asked:answer.asked,answer:answer.answer};
+ case 'agents': return {kind:'agents',agents:answer.agents,processes:answer.processes};
+ default: return null;
+ }
+}
+function slashSource(company:string,conversation:string,agent:string|null):SlashSource {
+ return {read:async()=>{
+  try {
+   const response=await fetch(`/api/conversation-commands?${new URLSearchParams({company,conversation,...(agent?{agent}:{})})}`,{cache:'no-store'});
+   if(!response.ok) return null;
+   const read=await response.json() as {commands:SlashList['commands'],skills:SlashList['skills'],plugins:SlashList['commands']};
+   return {commands:[...read.commands,...read.plugins],skills:read.skills};
+  } catch { return null; }
+ }};
+}
+// "@" in a private Conversation (#1501): one folder of the Agent's own work folder and its tools, as gtmworks lists them
+// for the person (app/api/conversation-references); '' is the folder's top.
+function referenceSource(company:string,conversation:string,agent:string|null):ReferenceSource {
+ return {read:async folder=>{
+  try {
+   const response=await fetch(`/api/conversation-references?${new URLSearchParams({company,conversation,...(agent?{agent}:{}),...(folder?{folder}:{})})}`,{cache:'no-store'});
+   if(!response.ok) return null;
+   return await response.json() as ReferenceList;
+  } catch { return null; }
+ }};
+}
+async function runCommand(body:{company:string,conversation:string,agent?:string,text:string,sendKey:string}):Promise<{failure:string|null,answer:CommandAnswer|null}> {
+ try {
+  const response=await fetch('/api/conversation-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
+  return {failure:null,answer:await response.json() as CommandAnswer};
+ } catch { return {failure:'conversationFailed',answer:null}; }
+}
+const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
+export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
+// `anyFile`: the Company's Conversations run their Turns on the Engine's socket, so the box takes any file and links (#1494).
+export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean}) {
+ const {t,language}=useI18n(); const {c}=useConversationText();
+ // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
+ const working=record?.asking?null:record?.working; const canStop=record?.canStop;
+ const count=(value:number)=>new Intl.NumberFormat(localeFor(language)).format(value);
+ // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
+ // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
+ const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
+ const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
+ const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
+ const refreshList=useSidebarRefresh();
+ return <>
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
+   const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
+   if(!failure) asked();
+   return failure;
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
+   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
+   const typed=message.trim();
+   // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
+   if(!files.length&&!links.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
+    const after=record?.messages.at(-1)?.id??null;
+    const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
+    if(failure||!answer) return failure??'conversationFailed';
+    if(answer.state==='refused') return {blocked:t(commandRefusals[answer.who]??'commandRefusedHidden',answer.name),name:answer.name};
+    if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
+    if(answer.state==='prefill') return {fill:answer.text};
+    const said=saidOf(answer);
+    if(said&&'name' in answer) {
+     addCommandNote(conversation.id,{name:answer.name,output:'',after,said});
+     // A /bg's background session is a Conversation of the person's own: the list shows it at once.
+     if(said.kind==='background') refreshList?.();
+     return null;
+    }
+    if(answer.state==='started') {
+     // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
+     if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
+     // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
+     sending?.(sendKey,typed,[])?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
+     asked(); sent?.();
+     return null;
+    }
+   }
+   // A message on its way names its files and its links under it, as it will once sent.
+   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
+   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
+   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
+   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
+   // take back the line its end gave.
+   const over=settled?.(failure,answer)===true;
+   if(!failure) { if(!over) asked(); sent?.(); }
+   return failure??{accepted:answer};
+  }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
+  {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
+   :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
+ </>;
+}

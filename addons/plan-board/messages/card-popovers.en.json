@@ -3,7 +3,7 @@
   "repeatNever": "Never",
   "setReminder": "Set due date reminder",
   "reminderNone": "None",
-  "reminderHint": "The reminder is recorded for the card's members and watchers; it reaches them once notifications arrive.",
+  "reminderHint": "The reminder reaches the card’s members and watchers as a notification.",
   "moveCard": "Move card",
   "deleteCardTitle": "Delete card?",
   "deleteCardSure": "The card and everything on it are deleted, and it can’t be opened again. Its entries stay in the board’s activity. There is no undo.",

@@ -1,0 +1,146 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { openTurns, sendTurn, thoughtTime, turnEvents } from '../lib/engine/turns.mjs';
+import { fake, connection, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+// The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). What
+// a Turn's Steps and thinking say: Hermes's own labels (#1329), what a Step opens to (#1475) and the model's reasoning
+// as the Turn's thinking (#1487).
+
+onTheFakeEngine();
+
+test('the model\'s reasoning is the Turn\'s thinking, timed from the Turn\'s start to its last words of thought, and its time is kept with the Turn\'s end',async t=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ // The clock is the test's: the Turn begins and starts thinking at 1000, thinks on until 13000, then runs a Step and
+ // writes its reply.
+ t.mock.timers.enable({apis:['Date'],now:1000});
+ await sendTurn({conversation,text:'THINK Totals by channel\nDELAY 1\nTHINK first.\nCALL skills_list {}\nREPLY Here it is.'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='thought'&&event.text.includes('channel')),'the thinking to stream');
+ assert.equal(turnEvents(conversation,0).filter(event=>event.kind==='thought').at(-1).ms,0,'how long it has thought so far');
+ t.mock.timers.setTime(13000);
+ fake.settings.chat.release(liveOf(session).live);
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='step'),'the Step to start');
+ t.mock.timers.setTime(20000);
+ await ended(conversation);
+ const thoughts=turnEvents(conversation,0).filter(event=>event.kind==='thought');
+ assert.equal(thoughts.map(event=>event.text).join(''),'Totals by channel\nfirst.\n');
+ assert.equal(thoughts.at(-1).ms,12000,'from the Turn\'s start to its last words of thought');
+ assert.deepEqual(read(conversation).filter(line=>!line.startsWith('thought')),['turn','skills_list started','skills_list done','Here ','it ','is.','end done']);
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ // Writing the reply after the thinking is no thinking: its time is the thinking's alone.
+ assert.equal(end.thought,12000);
+ assert.equal(thoughtTime(conversation,end.row),12000,'read back by the row of the message the Turn answered');
+ assert.equal(thoughtTime(conversation,end.row+1000),null);
+ // The Engine keeps the reasoning in its session; gtmworks keeps none of it.
+ assert.equal(fake.settings.sessions.get(session).messages.find(row=>row.role==='assistant').reasoning,'Totals by channel\nfirst.');
+});
+
+test('a Turn with no reasoning has no thinking, and no time is kept for it',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY plain'});
+ await ended(conversation);
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ assert.equal(turnEvents(conversation,0).some(event=>event.kind==='thought'),false);
+ assert.equal('thought' in end,false);
+ assert.equal(thoughtTime(conversation,end.row),null);
+});
+
+test('thinking played back after the socket dropped keeps its words but no time, which this process cannot know',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nTHINK Thought while nobody listened.\nREPLY after the drop'});
+ await until(()=>turnEvents(conversation,0).some(event=>event.kind==='turn'),'the Turn to begin');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ const thoughts=turnEvents(conversation,0).filter(event=>event.kind==='thought');
+ assert.equal(thoughts.map(event=>event.text).join(''),'Thought while nobody listened.\n');
+ assert.ok(thoughts.every(event=>!('ms' in event)));
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ assert.equal('thought' in end,false);
+ assert.equal(thoughtTime(conversation,end.row),null);
+});
+
+// #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
+// app's call is its label, a built-in tool called directly has none and keeps its name, and the bridge's tool_call is one
+// Step for each call it carries, each with its own label and its own raw preview, as the session's read draws them.
+test('a Step reads Hermes\'s label from the socket, a call with none keeps its name, and a bridge call is each call it carries, each ending as its own answer',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:args=>args.text==='Hello Karim'?{error:'no such address'}:{id:'m-1'}});
+ const calls=[
+  'CALL connectors__gmail__send_email {"context":"to mona@example.com","text":"Hello Mona"}',
+  'CALL skills_list {}',
+  'CALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Karim"}},{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Hoda"}}]}'];
+ await sendTurn({conversation,text:`${calls.join('\n')}\nREPLY Sent.`});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state==='started').map(step=>[step.tool,step.label??null,step.preview]),[
+  ['connectors__gmail__send_email','Gmail · send email','to mona@example.com'],
+  ['skills_list',null,null],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Karim'],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Hoda']]);
+ // Each call the bridge carried ends with it, by its own name and with its own answer, as the session's read draws it.
+ const bridged=steps.filter(step=>step.state==='started').slice(2).map(step=>step.call);
+ assert.deepEqual(steps.filter(step=>step.state!=='started'&&bridged.includes(step.call)).map(step=>[step.call,step.state]),[[bridged[0],'failed'],[bridged[1],'done']]);
+ assert.equal(new Set(steps.map(step=>step.call)).size,4);
+});
+
+// #1329: a bridge call refused as a whole, with no answer of each call, fails every call it carried, as the merge base's
+// one bridge Step did; one the bridge refuses runs none of them.
+test('a bridge call refused as a whole fails each call it carried, and runs none of them',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ let ran=0;
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>{ ran++; return {success:true}; }});
+ fake.settings.chat.tools.set('kanban_create',{run:()=>{ ran++; return {ok:true}; }});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}},{"name":"kanban_create","arguments":{"title":"b"}}]}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state!=='started').map(step=>[step.tool,step.state]),[['cronjob_manage','failed'],['kanban_create','failed']]);
+ assert.equal(ran,0);
+ // A call that answers only success:false, with no error and no answer of each call, reads failed too.
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}}]}\nREPLY Tried again.'});
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
+});
+
+// #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a
+// bridge call each call's own; a key it holds is left out of both.
+test('a Step opens to its arguments as it starts and to its answer as it ends, a bridge call\'s each to its own',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('terminal',{run:args=>({output:`ran ${args.command}\nAPI_KEY=abcd1234efgh`,exit_code:0})});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:args=>args.text==='Hello Karim'?{error:'no such address'}:{id:'m-1'}});
+ await sendTurn({conversation,text:'CALL terminal {"command":"ls /work","token":"t0ps3cr3t"}\nCALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Karim"}},{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Hoda"}}]}\nREPLY Done.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ const [start,end]=steps.filter(step=>step.tool==='terminal');
+ assert.deepEqual(start.detail.fields,[{name:'command',text:'ls /work'}]);
+ assert.equal(start.detail.answer,null);
+ assert.deepEqual(end.detail.fields,[{name:'command',text:'ls /work'},{name:'output',text:'ran ls /work'}]);
+ assert.equal(typeof end.detail.seconds,'number');
+ assert.ok(!JSON.stringify(steps).includes('t0ps3cr3t')&&!JSON.stringify(steps).includes('abcd1234efgh'),'a key is left out');
+ const bridged=steps.filter(step=>step.tool==='connectors__gmail__send_email'&&step.state!=='started');
+ assert.deepEqual(bridged.map(step=>[step.state,step.detail.error,JSON.parse(step.detail.args).text]),[['failed','no such address','Hello Karim'],['done',null,'Hello Hoda']]);
+});
+
+test('what a live Turn\'s Steps open to is held up to its budget; past it a Step opens once the reply is in',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('read_file',{run:args=>({content:`${args.path}\n${'x'.repeat(63000)}`})});
+ const calls=Array.from({length:40},(_,index)=>`CALL read_file {"path":"/work/f${index}.md"}`).join('\n');
+ await sendTurn({conversation,text:`${calls}\nREPLY Done.`});
+ await ended(conversation);
+ const ends=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='done').map(event=>event.step);
+ assert.equal(ends.length,40);
+ assert.ok(ends[0].detail,'the first Steps open live');
+ assert.equal(ends.at(-1).detail,undefined,'the last are left to the session');
+ const held=ends.reduce((sum,step)=>sum+(step.detail?.answer?.length??0)+(step.detail?.fields.reduce((one,field)=>one+field.text.length,0)??0),0);
+ assert.ok(held<=2_000_000,`${held} letters held`);
+});

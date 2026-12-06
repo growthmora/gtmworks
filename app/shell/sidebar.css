@@ -1,0 +1,200 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the sidebar. */
+/* ---------- sidebar ---------- */
+.gw .sidebar {
+  background: var(--gw-bg-sidebar); border-inline-end: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); font-family: var(--gw-font);
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; position: relative; width: auto; height: auto; padding: 0;
+  font-size: var(--gw-fs-msg); line-height: 1.6;
+}
+/* Each part keeps its own row so the list stays in the 1fr row and scrolls; the second row is empty since the sidebar's
+   search opens the one search box (#1476). */
+.gw .sidebar > .sb-top { grid-row: 1; }
+.gw .sidebar > .sb-scroll { grid-row: 3; }
+.gw .sidebar > .sb-foot { grid-row: 4; }
+.gw .sb-top { display: flex; align-items: center; gap: 12px; height: var(--gw-head-h); padding: 12px 16px; }
+.gw .ws { display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; }
+.gw .ws__mark { width: 28px; height: 28px; flex: none; }
+.gw .ws__name { font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); line-height: 1.3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gw .ws .switch { height: 36px; min-width: 0; flex: 1 1 0; gap: 6px; font-weight: var(--gw-fw-semibold); font-size: var(--gw-fs-base); line-height: 1.3; padding-inline: 4px; color: var(--gw-text-1); font-family: var(--gw-font); transition: none; }
+/* The reference names the workspace beside its mark; the picker keeps that look: no letter tile, a quiet chevron. */
+.gw .ws .switch > span:first-child { display: none; }
+.gw .ws .switch > svg { width: 14px; height: 14px; color: var(--gw-text-3); }
+.gw .sb-icons { display: flex; align-items: center; gap: 10px; }
+.gw .circle-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none;
+  border-radius: var(--gw-r-full); background: var(--gw-bg-pane);
+  color: var(--gw-text-1);
+}
+.gw .circle-btn[aria-pressed="true"], .gw .circle-btn[aria-expanded="true"] { background: var(--gw-bg-active-solid); }
+.gw .sb-scroll { overflow-y: auto; overflow-x: hidden; min-height: 0; padding: 4px 2px 40px 12px; padding-inline: 12px 2px; scrollbar-gutter: stable; }
+.gw .sb-nav { display: grid; gap: 2px; }
+.gw .sb-row { position: relative; display: flex; align-items: center; }
+.gw .sb-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; height: 36px; padding: 0 12px;
+  border-radius: var(--gw-r-sm); color: var(--gw-text-1); font-size: var(--gw-fs-base); text-decoration: none;
+}
+.gw .sb-item .gw-icon { color: var(--gw-text-2); }
+.gw .sb-item[aria-current="page"], .gw .sb-item[aria-current="true"] { background: var(--gw-bg-active); }
+/* A link that is opening its page answers at once (lib/link.tsx, app/globals.css a:has(.link-pending)): that tint is the
+   product's own answer to a click, which the reference has no need of, and it holds the 50ms answer
+   (tests/navigation.spec.ts). The row that becomes current then fades to its fill, as every row does (#135). */
+.gw a:has(.link-pending) { transition: none; }
+.gw .sb-item .od-fill { flex: 1 1 0; min-width: 0; }
+/* All conversations (#673; design-reference-card: .sb-all): a quieter row over the recent chats, its
+   chevron pointing onward in either direction. */
+.gw .sb-all { color: var(--gw-text-2); margin-bottom: 12px; }
+.gw .sb-all .gw-icon:last-child { color: var(--gw-text-3); width: 14px; height: 14px; }
+[dir="ltr"] .gw .sb-all .gw-icon:last-child { transform: scaleX(-1); }
+/* The approvals entry: its own link to the Inbox, drawn as the reference's count pill. It stays at zero, quieter,
+   so the Inbox is always reachable. */
+.gw .sb-count {
+  position: absolute; inset-inline-end: 12px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--gw-r-full); text-decoration: none;
+}
+.gw .sb-count__n {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--gw-r-full);
+  background: var(--gw-wait-bg); color: var(--gw-wait-text); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+/* The count pops when more waits on the reader than before during a visit (#131; design-reference: .sb-count.is-pop). */
+.gw .sb-count.is-pop { animation: gw-count-pop 360ms var(--gw-ease-spring); }
+@keyframes gw-count-pop { from { transform: scale(.6); } }
+.gw .sb-count--none .sb-count__n { background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-weight: var(--gw-fw-regular); }
+.gw .sb-sec { margin-top: 24px; }
+.gw .sb-label { margin: 0; padding: 0 12px 8px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); letter-spacing: normal; text-transform: none; font-family: var(--gw-font); }
+.gw .agent-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+/* The faces' glow reaches past the grid's sides, and as they breathe it would change how far the sidebar's scroller
+   reaches across, so the scroller repainted on every frame (tests/face-frames.spec.ts, #697): the grid clips across at
+   the scroller's own edge (its 12px start padding), where nothing it draws is seen past anyway. */
+.gw .agent-grid { overflow-x: clip; overflow-clip-margin: 12px; }
+.gw .agent-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; color: var(--gw-text-1); text-decoration: none;
+  padding: 8px 4px 6px; border-radius: var(--gw-r-md);
+}
+.gw .agent-tile[aria-current="true"] { background: var(--gw-bg-active); }
+.gw .agent-tile__name { display: block; max-width: 100%; font-size: var(--gw-fs-xs); line-height: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gw .agent-tile__main { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-top: -2px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; }
+.gw .agent-tile[aria-current="true"] .agent-tile__main { background: var(--gw-bg-pane); }
+/* "New" on a tile Lead just made, for the person who asked, until they open it (design-reference: .agent-tile__new) */
+.gw .agent-tile__new { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-top: -2px; border-radius: var(--gw-r-full); background: var(--gw-primary); color: var(--gw-on-primary); font-size: var(--gw-fs-xs); line-height: 1; font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw .agent-tile--new { border: 1px dashed var(--gw-border-1); padding-block: 7px 5px; }
+/* A tile that arrives in the grid during a visit, as when Lead has just made its Agent, flashes a ring once (#134;
+   design-reference: .agent-tile.is-flash, tileFlash); app/agent-grid.tsx marks it and takes the mark away after 1500ms. */
+.gw .agent-tile.is-flash { --text-1: var(--gw-text-1); animation: gw-ring-flash 1.4s var(--gw-ease-out); }
+.gw .agent-tile--new .agent-tile__name { color: var(--gw-text-2); }
+/* The state dot on a tile's face rings in the sidebar's colour (app/face.css: .fw > .dot, --ring). */
+.gw .agent-tile { --ring: var(--gw-bg-sidebar); }
+.gw .agent-tile[aria-current="true"] { --ring: var(--gw-bg-active-solid); }
+@media (prefers-reduced-motion: reduce) {
+  .gw .app-content.view-enter > :not(.convo-page), .gw .app-content.view-enter > .convo-page .convo > :not(.details, .dp-scrim) { animation: none; }
+}
+.gw .agent-tile__plus {
+  width: 56px; height: 56px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gw-bg-pane); color: var(--gw-text-2);
+}
+.gw .thread-group + .thread-group, .gw .thread-group + .sb-empty { margin-top: 16px; }
+.gw .thread-item { height: 36px; }
+.gw .sb-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gw .sb-add {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -6px 0 2px; flex: none;
+  border-radius: var(--gw-r-full); color: var(--gw-text-2); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .sb-add .gw-icon { width: 16px; height: 16px; }
+.gw .ch-item .gw-icon { width: 16px; height: 16px; color: var(--gw-text-3); }
+.gw .sb-item[aria-disabled="true"]:hover, .gw .sb-add[aria-disabled="true"]:hover { background: none; }
+.gw .thread-group ul { margin: 0; padding: 0; list-style: none; }
+.gw .thread-item .od-truncate { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .thread-item__time { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
+/* A recent chat's own menu (#674; design-reference-card: .thread-row, .thread-more): its dots take the time's place
+   while the row is hovered or holds the keyboard, and stay on a touch screen. */
+.gw .thread-row { position: relative; display: flex; align-items: center; }
+.gw .thread-row > .thread-item { flex: 1 1 0; min-width: 0; }
+.gw .thread-menu { position: absolute; top: 4px; inset-inline-end: 4px; }
+.gw .thread-more {
+  width: 28px; height: 28px; border-radius: var(--gw-r-xs); display: inline-flex; align-items: center; justify-content: center;
+  color: var(--gw-text-2); opacity: 0;
+}
+.gw .thread-more .gw-icon { width: 16px; height: 16px; }
+.gw .thread-row:hover .thread-more, .gw .thread-row:focus-within .thread-more, .gw .thread-more[aria-expanded="true"] { opacity: 1; }
+.gw .thread-row:hover .thread-item__time, .gw .thread-row:focus-within .thread-item__time, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__time { visibility: hidden; }
+@media (hover: hover) { .gw .thread-more:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+@media (hover: none) { .gw .thread-more { opacity: 1; } .gw .thread-row .thread-item__time { visibility: hidden; } }
+.gw .thread-menu .more-menu__pop { inset-inline: auto 0; top: calc(100% + 4px); bottom: auto; min-width: 200px; }
+.gw .sb-empty { margin: 0; padding: 8px 12px; font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .sb-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; row-gap: 4px; padding: 8px 16px 16px; }
+.gw .sb-apps { flex: 1 0 100%; }
+/* The label keeps its one line; the count, which tells the apps waiting for a sign-in after the connected ones (#1362),
+   gives way first. */
+.gw .sb-apps > .od-fill { white-space: nowrap; flex: none; }
+.gw .sb-apps__n { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-inline-start: auto; }
+.gw .sb-foot::before { content: ""; position: absolute; inset-inline: 0; top: -40px; height: 40px; pointer-events: none; background: linear-gradient(180deg, transparent, var(--gw-bg-sidebar)); }
+.gw .me {
+  display: flex; align-items: center; gap: 8px; flex: 1 1 0; min-width: 0; min-height: 44px;
+  padding: 4px; margin-inline-start: -4px; border-radius: var(--gw-r-sm); color: var(--gw-text-1); text-align: start;
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .me[aria-expanded="true"] { background: var(--gw-bg-hover); }
+.gw .me__text { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; text-align: start; }
+.gw .me__chev { flex: none; color: var(--gw-text-3); display: inline-flex; }
+.gw .me__av {
+  width: 36px; height: 36px; border-radius: 50%; flex: none; background: var(--gw-bg-active);
+  color: var(--gw-text-2); display: inline-flex; align-items: center; justify-content: center; font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold);
+}
+.gw .me__name { text-align: start; font-size: var(--gw-fs-base); line-height: 1.35; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .me__role { font-size: var(--gw-fs-xs); color: var(--gw-text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .menu {
+  position: absolute; z-index: 30; inset-inline: 12px; bottom: calc(100% - 4px); max-height: min(440px, 62vh); overflow-y: auto;
+  padding: 4px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-2); box-shadow: var(--gw-shadow-popover);
+  animation: gw-rise 120ms var(--gw-ease-out);
+}
+/* A menu drawn again for the page it was kept open for has already risen (app/account-menu-view.tsx, #129). */
+.gw .menu.is-kept { animation: none; }
+.gw .me-menu__head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.gw .me-menu__head .me__av { width: 32px; height: 32px; font-size: var(--gw-fs-sm); }
+.gw .me-menu__head .me__text { gap: 2px; }
+.gw .me-menu__hint { margin: 2px 10px 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .menu__label { padding: 6px 10px 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .menu__sep { height: 0.5px; margin: 4px 6px; background: var(--gw-border-2); }
+.gw .menu__item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: var(--gw-r-xs);
+  font-size: var(--gw-fs-sm); line-height: 1.4; text-align: start; color: var(--gw-text-1); text-decoration: none;
+}
+.gw .menu__item > .gw-icon { width: 16px; height: 16px; color: var(--gw-text-2); }
+.gw .menu__item[aria-selected="true"], .gw .menu__item:focus-visible { background: var(--gw-bg-hover); outline: none; }
+.gw .menu__t { flex: 1 1 0; min-width: 0; }
+.gw .menu__d { display: block; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw .lang-native { display: block; }
+.gw .menu__check { width: 16px; height: 16px; color: var(--gw-text-1); }
+.gw .menu__item[aria-disabled="true"]:hover { background: none; }
+
+@media (hover: hover) {
+  .gw .circle-btn:hover { background: var(--gw-bg-elevated-hover); }
+  .gw .sb-item:hover, .gw .agent-tile:hover, .gw .me:hover, .gw .menu__item:hover { background: var(--gw-bg-hover); }
+  .gw .agent-tile:hover { --ring: var(--gw-bg-active-solid); }
+  .gw .sb-add:not([aria-disabled="true"]):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+}
+/* The team chat's row in the sidebar reads with the Agent's face where a chat row reads with its icon (#1027). */
+.gw .thread-item__team { display: inline-flex; flex: none; }
+/* A team chat with something new since the reader last opened it (#1028; design-reference: .thread-item.is-unread and
+   .sb-unread, drawn as a dot: the mark says something arrived, not how many). */
+.gw .thread-item.is-unread .od-truncate { font-weight: var(--gw-fw-semibold); }
+.gw .sb-unread--dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); }
+/* Pinned and unread private Conversations (#1479; design-reference-conversation/7-conversations-list.html: .lhead,
+   .lcount, .thread-group--pin, .mtop__dot). The head counts the unread ones beside "Conversations", with "Mark all as
+   read"; a row's dot hides under its ⋯ as its time does. */
+.gw #sb-recent .sb-all { margin-bottom: 8px; }
+.gw .lhead { display: flex; align-items: center; gap: 8px; min-height: 28px; padding-inline-start: 12px; padding-bottom: 14px; }
+.gw .lhead__t { margin: 0; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 1.6; color: var(--gw-text-3); }
+.gw .lcount {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding-inline: 7px 8px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-1); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-semibold); line-height: 1; white-space: nowrap;
+}
+.gw .lcount .sb-unread--dot { width: 6px; height: 6px; }
+.gw .lhead .link-btn { display: inline-flex; align-items: center; padding: 2px 6px; border: 0; border-radius: var(--gw-r-xs); background: none; font: inherit; font-size: var(--gw-fs-xs); color: var(--gw-text-2); cursor: pointer; }
+@media (hover: hover) { .gw .lhead .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .thread-group--pin .sb-label { display: flex; align-items: center; gap: 6px; }
+.gw .thread-group--pin .sb-label .gw-icon { width: 12px; height: 12px; }
+.gw .thread-item .sb-unread--dot { margin-inline-start: 8px; }
+.gw .thread-row:hover .sb-unread--dot, .gw .thread-row:focus-within .sb-unread--dot, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .sb-unread--dot { visibility: hidden; }
+.gw .mobile-menu { position: relative; }
+.gw .mobile-menu__dot { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); outline: 2px solid var(--gw-bg-chrome); pointer-events: none; }
+@media (max-width: 767px) { .gw .lhead { min-height: 44px; } .gw .lhead .link-btn { min-height: 44px; } }

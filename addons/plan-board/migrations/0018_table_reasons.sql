@@ -16,7 +16,7 @@ comment on table plan_board.card_members is 'The people on a Plan card, its owne
 comment on table plan_board.labels is 'A Plan board''s labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372).';
 comment on table plan_board.card_labels is 'Which of its board''s labels each Plan card carries (#1372).';
 comment on table plan_board.card_votes is 'Who voted on a Plan card, one vote each, on a board with Voting on (#1379).';
-comment on table plan_board.reminders is 'Each reminder of a Plan card''s due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it.';
+comment on table plan_board.reminders is 'Each reminder of a Plan card''s due date that came due, once per due date, with the people it is for (#1372); each reaches them as a notification (#1377).';
 comment on table plan_board.person_settings is 'A person''s own choices on the Plan board: colour-blind mode (#1372).';
 comment on table plan_board.files is 'The images people put on a Plan card from its description''s editor (#1373), pasted, dropped or chosen, which the description names by address; the card''s attachments (#1375) are its files too.';
 comment on table plan_board.companies is 'The Companies that have Plan boards, by id alone, so the Add-on''s reminder loop visits each in a transaction that names it (#1372).';
@@ -36,3 +36,5 @@ comment on table plan_board.focus_blocks is 'A person''s focus time on their own
 comment on table plan_board.collections is 'The Company''s board collections: a name its Members group Plan boards under, with who made it (#1383).';
 comment on table plan_board.collection_boards is 'Which Plan boards are in each board collection, and who put each there (#1383).';
 comment on table plan_board.calendar_links is 'Each person''s own calendar link to a Plan board (#1383): who and which board, its id named in the link with a mark of the install''s gate key, so the row alone opens nothing.';
+comment on table plan_board.notifications is 'What reaches a person about what someone else did on a Plan board they read, a mention, being put on a card, a change of a card they follow, a due date coming, and whether they read it (#1377): who is told what, about people (ADR 0045).';
+comment on table plan_board.push_subscriptions is 'The browsers a person allowed to show their Plan board notifications on their desktop or phone, by the browser''s own push, and the language they allowed it in (#1377).';

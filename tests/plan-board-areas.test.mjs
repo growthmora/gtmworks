@@ -13,11 +13,14 @@ import { id } from '../addons/plan-board/routes/requests.mjs';
 const root='addons/plan-board';
 const sample='0a1b2c3d-4e5f-4061-8273-8495a6b7c8d9';
 
+// A number's id, as a notification's (#1377).
+const number='(\\d{1,18})';
+
 /** The path a route's pattern answers, made of its own words and an id wherever it names one; null when it is more than that. @param {RegExp} pattern */
 function pathOf(pattern) {
  const source=pattern.source;
  if(!source.startsWith('^')||!source.endsWith('$')) return null;
- const path=source.slice(1,-1).split(id).join(sample).replace(/\\([/.-])/g,'$1');
+ const path=source.slice(1,-1).split(id).join(sample).split(number).join('1234').replace(/\\([/.-])/g,'$1');
  return /^[a-z0-9/.-]+$/i.test(path)?path:null;
 }
 

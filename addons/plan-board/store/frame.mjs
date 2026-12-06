@@ -35,12 +35,20 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * has committed and every transaction that locked the board before it is done. @typedef {{changes:Change[],done:boolean}} Turn
  */
 /**
+ * A notification as its person's bell reads it (#1377, store/notifications.mjs), with the Company and person it is for.
+ * @typedef {{id:number,kind:string,at:string,read:boolean,board:{id:string,name:string},card:{id:string,name:string|null,number:number}|null,actor:{id:string,name:string|null}|null,about:Record<string,unknown>,company:string,person:string}} Note
+ */
+/**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
- * on each board it locked, and the boards with a mirror of a card it changed (#1379).
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>}} Connection
+ * on each board it locked, the boards with a mirror of a card it changed (#1379), and the notifications it made, sent to
+ * their people once it has committed (#1377).
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>,notes:Note[]}} Connection
  */
 
-/** The store's frame: its pool of connections, who watches each board, and its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
+/**
+ * The store's frame: its pool of connections, who watches each board, who is told of each person's notifications, and
+ * its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
+ */
 export function storeFrame(url) {
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
@@ -60,6 +68,18 @@ export function storeFrame(url) {
   * @type {Map<string,Turn[]>}
   */
  const lines=new Map();
+ /**
+  * Who is told of a person's notifications once they are committed (#1377), by `<company> <person>`: each open page's
+  * bell; and, under the key `*`, whoever sends them on to the person's browsers (the push, store/notifications.mjs).
+  * @type {Map<string,Set<(note:Note)=>void>>}
+  */
+ const noticers=new Map();
+ /** A committed notification, handed to its person's bells and to the push. @param {Note} note */
+ const notice=note=>{
+  for(const noticer of [...noticers.get(`${note.company} ${note.person}`)??[],...noticers.get('*')??[]]) {
+   try { noticer(note); } catch(error) { console.error(`Telling of a notification failed: ${/** @type {Error} */(error).message}`); }
+  }
+ };
  /** @param {string} board */
  const takeTurn=board=>{
   const turn={changes:[],done:false};
@@ -93,6 +113,8 @@ export function storeFrame(url) {
   const turns=new Map();
   /** @type {Set<string>} */
   const mirrors=new Set();
+  /** @type {Note[]} */
+  const notes=[];
   let committed=false, committing=false;
   try {
    await client.query(snapshot?'begin isolation level repeatable read read only':'begin');
@@ -105,7 +127,7 @@ export function storeFrame(url) {
    }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors,notes});
    committing=true;
    await client.query('commit');
    committed=true;
@@ -120,10 +142,12 @@ export function storeFrame(url) {
    // change, and is told so (their page reads the board again).
    else if(committing) for(const board of new Set(changes.map(change=>change.entry.board))) for(const watcher of watchers.get(board)??[]) watcher.lost();
    for(const [board,turn] of turns) { turn.done=true; sendInTurn(board); }
+   // A notification reaches its person once its transaction has committed, never before (#1377).
+   if(committed) for(const note of notes) notice(note);
    if(committed) for(const board of mirrors) for(const watcher of watchers.get(board)??[]) {
     try { watcher.mirror?.(); } catch(error) { console.error(`A watcher of a board failed: ${/** @type {Error} */(error).message}`); }
    }
   }
  };
- return {pool,watchers,inCompany};
+ return {pool,watchers,noticers,inCompany};
 }

@@ -14,7 +14,8 @@ export function liveSocket(server,{key,store}) {
  // when the person's Role, membership or session ends). It says hello, then carries every change anyone makes to the
  // board, each once it is written and in the board's activity (db.mjs `watch`, #1369): its activity entry, whether it
  // came from this same page, and where the neighbours the store spread out stand now. A page that opens it reads the board after the hello, so it holds the board
- // up to a change and takes every later one from here. /live alone, with no board, says hello and nothing more.
+ // up to a change and takes every later one from here. /live alone, with no board, says hello and then carries the person's
+ // notifications (#1377), for the bell every page of theirs shows.
  // A WebSocket of the RFC 6455 shape, written here so the Add-on's image needs nothing beyond Node.
  /** @param {number} opcode @param {Buffer} payload */
  function frame(opcode,payload) {
@@ -76,11 +77,13 @@ export function liveSocket(server,{key,store}) {
     // now to whoever may see it.
     mirror:()=>send({kind:'mirror'}),
    }):()=>{};
-   const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
-   socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
+   // /live alone carries the person's notifications (#1377), each once it is committed, to their page's bell; it beats too.
+   const unnotice=!board&&store.noticed?store.noticed(by,({company:_,person:__,...notification})=>send({kind:'notification',notification})):()=>{};
+   const beat=board||store.noticed?setInterval(()=>send({kind:'beat'}),beatEvery):null;
+   socket.once('close',()=>{ unwatch(); unnotice(); if(beat) clearInterval(beat); });
    // A board's hello says how often it beats, so the page knows how long a silence means the connection is gone.
    // It says the person's role on the board too, for a page drawn for another to stop offering what they may not do.
-   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role});
+   send(board?{kind:'hello',role:at.role,boardRole:board.role,beat:beatEvery}:{kind:'hello',role:at.role,...(store.noticed?{beat:beatEvery}:{})});
    // The browser's frames (addons/plan-board/frames.mjs): a close is answered and ends the socket, a ping is answered;
    // nothing else is read. A frame larger than `largestFrame` closes the socket with 1009 (too big).
    const reader=frameReader(largestFrame);

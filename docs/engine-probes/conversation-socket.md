@@ -913,7 +913,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 # 10. References with "@" (#1501)
 
 Read in the pinned Engine's code, not run: the probe's Engine has no Work sandbox, and a reference's reach is the
-sandbox's question. `tests/fake-hermes-socket.mjs` plays what is written here, and `tests/conversation-turns.test.mjs`
+sandbox's question. `tests/fake-hermes-socket.mjs` plays what is written here, and `tests/conversation-turns-attachments.test.mjs`
 drives it through the holder.
 
 - **The grammar is the Engine's.** `agent/context_references.py` `REFERENCE_PATTERN` reads `@file:`, `@folder:`,
