@@ -898,6 +898,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   transcriptions:/** @type {{profile:string,mimeType:unknown,bytes:number}[]} */([]),transcriptionTranscript:'The words the engine heard',
   // GPT-Live sessions the Engine was asked to open (#1496), and what happens while one opens (`liveOpening`).
   liveSessions:[],liveOpening:/** @type {(()=>unknown)|null} */(null),
+  // Each profile whose config is read, in order, and what happens as a config is written (`configWriting`, given the
+  // profile; a promise it returns holds the write).
+  configReads:/** @type {string[]} */([]),configWriting:/** @type {((profile:string)=>unknown)|null} */(null),
   transcriptionStatus:200,transcriptionDetail:'No STT provider available. Configure stt.provider or install a local speech model.',
   // Sessions by id (#346): the profile each belongs to and its messages as the listener returns them
   // (hermes_cli/web_routers/sessions.py get_session_messages), oldest first: role, content, tool_calls, tool_call_id,
@@ -2272,6 +2275,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname==='/api/config'&&['GET','PUT'].includes(request.method)) {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(request.method==='GET') {
+     settings.configReads.push(scoped);
      // The n-th read of a profile's config answers 200 with a body that is no JSON, once (#1037).
      if(settings.configGarbleAt.has(scoped)) { const left=settings.configGarbleAt.get(scoped)-1; if(left>0) settings.configGarbleAt.set(scoped,left); else { settings.configGarbleAt.delete(scoped); response.writeHead(200,{'content-type':'application/json'}); return response.end('{not json'); } }
      // As get_config answers: saved values over the Engine's defaults, the managed configuration over both, per leaf
@@ -2284,18 +2288,24 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      return send(response,200,merged);
     }
     if(settings.failStep==='config'||settings.configWriteFail.has(scoped)||!body?.config||typeof body.config!=='object') return send(response,500,{detail:'Internal server error'});
-    // A stale Hermes answers the write and keeps the old config.
-    if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
-     home.config=merge(home.config,body.config);
-     // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
-     // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
-     if(settings.bundledPlugin&&home.config?.plugins&&typeof home.config.plugins==='object') {
-      const kept={...home.config.plugins}; delete kept.enabled; delete kept.disabled;
-      if(Object.keys(kept).length) home.config.plugins=kept; else delete home.config.plugins;
+    const written=()=>{
+     // A stale Hermes answers the write and keeps the old config.
+     if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
+      home.config=merge(home.config,body.config);
+      // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
+      // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
+      if(settings.bundledPlugin&&home.config?.plugins&&typeof home.config.plugins==='object') {
+       const kept={...home.config.plugins}; delete kept.enabled; delete kept.disabled;
+       if(Object.keys(kept).length) home.config.plugins=kept; else delete home.config.plugins;
+      }
      }
-    }
-    if(scoped==='default') settings.defaultConfig=home.config;
-    return send(response,200,{ok:true});
+     if(scoped==='default') settings.defaultConfig=home.config;
+     return send(response,200,{ok:true});
+    };
+    // `configWriting` may hold a write: it is made, and answered, once the promise it returns settles.
+    const writing=settings.configWriting?.(scoped);
+    if(writing instanceof Promise) { void writing.then(written); return; }
+    return written();
    }
    // Learning (hermes_cli/web_routers/status.py 746-800, agent/learning_graph.py): the graph lists a profile's skills and
  // its memory entries side by side, and one node's text is read on its own. A skill's name resolves to its SKILL.md
