@@ -150,7 +150,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (32)
+## Tables of the plan-board Add-on (33)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
@@ -185,6 +185,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `checklists` | A Plan card's checklists, named and ordered by the people who use them (#1374). |
 | `checklist_items` | The items of a Plan card's checklist, in order, each ticked or not, with its own member and due date, set by people (#1374). |
 | `item_reminders` | Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it. |
+| `focus_blocks` | A person's focus time on their own Planner: a block of their time for a Plan card, a checklist item or a title of their own, theirs alone (#1394). |
 | `collections` | The Company's board collections: a name its Members group Plan boards under, with who made it (#1383). |
 | `collection_boards` | Which Plan boards are in each board collection, and who put each there (#1383). |
 | `calendar_links` | Each person's own calendar link to a Plan board (#1383): who and which board, its id named in the link with a mark of the install's gate key, so the row alone opens nothing. |

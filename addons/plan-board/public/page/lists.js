@@ -1,7 +1,7 @@
-import { canChange, canvas, el, say, t } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, say, t } from './shared.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
-import { cardOf, chip, colourOf, initials, labelText, language, openCard, personOf, redraw, saveCard } from './card.js';
+import { cardOf, chip, initials, labelText, openCard, personOf, redraw, saveCard } from './card.js';
 import { roleOf } from '../card-role.mjs';
 import { drawBar, isSelected, selectFront } from './bulk.js';
 import { openQuick } from './quick-editor.js';
@@ -18,7 +18,8 @@ export function draw(focus) {
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
   const kept = new Map([...canvas.querySelectorAll('[data-cards]')].map(cards => [cards.dataset.cards, cards.scrollTop]));
   const lists = el('ol', { class: 'lists', 'aria-label': t('lists') }, held.board.lists.map(drawList));
-  if (canChange) lists.append(drawAddList());
+  // A Drawer keeps its one list (#1394): no list is added to it.
+  if (canChange && !held.board.drawer) lists.append(drawAddList());
   canvas.replaceChildren(lists);
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();
@@ -345,7 +346,7 @@ function badgesOf(card, mirror = null) {
   return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
 }
 /** A date as a card front says it: its day and month, and its year when it is not this one. */
-const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
+const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
 /**
  * A card's dates on its front (#1378): its start and due date, or the one it has, coloured by its state: complete,
  * overdue, due within a day, or none of those. Read out with its state.

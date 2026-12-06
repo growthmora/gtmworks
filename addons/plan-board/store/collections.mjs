@@ -65,6 +65,8 @@ export const collectionsStore=({inCompany})=>({
    changer(by);
    const found=await lockedCollection(db,by,id);
    const board=await readBoard(db,by,boardId);
+   // A person's Drawer (#1394) is theirs alone: it is in none of the Company's collections.
+   if(inIt&&board.drawer) throw new Refused(400,'boardInvalid');
    if(inIt) await db.query(`insert into plan_board.collection_boards(company_id,collection_id,board_id,added_by) values ($1,$2,$3,$4)
     on conflict do nothing`,[by.company,found.id,board.id,by.person]);
    else await db.query('delete from plan_board.collection_boards where collection_id=$1 and board_id=$2',[found.id,board.id]);

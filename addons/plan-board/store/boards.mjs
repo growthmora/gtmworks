@@ -34,7 +34,7 @@ export const boardsStore=({inCompany,watchers})=>({
    b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
-   where b.company_id=$1 and ($2 or (b.visibility<>'private' and not $5) or m.role is not null)
+   where b.company_id=$1 and b.drawer_of is null and ($2 or (b.visibility<>'private' and not $5) or m.role is not null)
    and (b.closed_at is not null)=$4
    and ($6::uuid is null or exists(select 1 from plan_board.collection_boards x where x.board_id=b.id and x.collection_id=$6::uuid))
    order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
@@ -50,8 +50,9 @@ export const boardsStore=({inCompany,watchers})=>({
     return await inCompany(by,async db=>{
      const access=await accessOf(db,by,id);
      if(access.reads) return access;
-     // A Guest is told nothing of a board they are not on: the missing page, not a page that lets them ask (#1371).
-     if(by.role===guest) return null;
+     // A Guest is told nothing of a board they are not on: the missing page, not a page that lets them ask (#1371); nobody
+     // is told anything of someone else's Drawer (#1394).
+     if(by.role===guest||access.drawer) return null;
      // Nothing of a board they do not read but whether they already asked to join it.
      const [asked]=by.person?await db.query('select 1 from plan_board.join_requests where board_id=$1 and person_id=$2',[access.id,by.person]):[];
      return {...access,name:'',description:'',asked:Boolean(asked)};
@@ -88,10 +89,13 @@ export const boardsStore=({inCompany,watchers})=>({
     where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[card.toLowerCase(),by.company]));
    return row?this.board(by,row.board):null;
   },
-  /** A person's own choices on the Plan board (#1372): colour-blind mode. @param {Asker} by */
+  /**
+   * A person's own choices on the Plan board: colour-blind mode (#1372), and the split screen they left (#1394, null when
+   * they never changed it). @param {Asker} by
+   */
   settings:by=>inCompany(by,async db=>{
-   const [row]=await db.query('select colour_blind as "colourBlind" from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
-   return row??{colourBlind:false};
+   const [row]=await db.query('select colour_blind as "colourBlind",layout from plan_board.person_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+   return row??{colourBlind:false,layout:null};
   }),
   /** Colour-blind mode turned on or off, for the person alone. @param {Asker} by @param {{colourBlind?:unknown}} body */
   changeSettings:(by,body)=>inCompany(by,async db=>{
@@ -140,7 +144,7 @@ export const boardsStore=({inCompany,watchers})=>({
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
-   return {...board,visibility,voting,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
+   return {...board,drawer:access.drawer,visibility,voting,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),

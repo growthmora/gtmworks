@@ -1,4 +1,4 @@
-import { api, boardPage, canChange, canvas, el, say, t, visitor } from './shared.js';
+import { api, boardPage, canChange, canvas, colourOf, colours, colourWords, el, locale, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
@@ -16,19 +16,13 @@ import { held } from './state.js';
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
 export const myself = boardPage.dataset.person;
-export const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
-export const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
-const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
-  blue: t('hueBlue'), sky: t('hueSky'), lime: t('hueLime'), pink: t('huePink'), black: t('hueBlack') };
-export const colourWords = name => { const colour = colourOf(name); const hue = hueWords[colour.hue];
-  return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
+export { colours, colourWords };
 export const repeatWords = { daily: t('repeatDaily'), weekly: t('repeatWeekly'), monthly: t('repeatMonthly'), yearly: t('repeatYearly') };
 export const reminderWords = { 0: t('reminderAtDue'), 5: t('reminderMinutes', '5'), 10: t('reminderMinutes', '10'), 15: t('reminderMinutes', '15'),
   60: t('reminderHour'), 120: t('reminderHours', '2'), 1440: t('reminderDay'), 2880: t('reminderDays', '2') };
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const language = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
-export const when = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-export const day = iso => new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(iso));
+export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+export const day = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 const pad = number => String(number).padStart(2, '0');
 export const localDate = at => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 export const localTime = at => `${pad(at.getHours())}:${pad(at.getMinutes())}`;

@@ -19,6 +19,9 @@ import { cardActionsStore } from './store/card-actions.mjs';
 import { bulkStore } from './store/bulk.mjs';
 import { checklistsStore } from './store/checklists.mjs';
 import { eraseStore } from './store/erase.mjs';
+import { drawerStore } from './store/drawer.mjs';
+import { plannerStore } from './store/planner.mjs';
+import { splitStore } from './store/split.mjs';
 import { templatesStore } from './store/templates.mjs';
 import { collectionsStore } from './store/collections.mjs';
 import { calendarStore } from './store/calendar.mjs';
@@ -82,6 +85,9 @@ export function boardStore(url) {
   ...cardActionsStore(frame),
   ...bulkStore(frame),
   ...checklistsStore(frame),
+  ...drawerStore(frame),
+  ...plannerStore(frame),
+  ...splitStore(frame),
   ...eraseStore(frame),
   ...templatesStore(frame),
   ...collectionsStore(frame),

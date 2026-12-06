@@ -90,7 +90,7 @@ export async function changeOne(db,by,cardId,body) {
   if(!found) throw notFound();
   if(to!==found.board) {
    for(const one of [found.board,to].sort()) {
-    try { await lockedBoard(db,by,one); }
+    try { await lockedBoard(db,by,one,{cards:one===to}); }
     catch(error) { throw one===to&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
    }
    card=await lockedCard(db,by,cardId,{board:found.board});
@@ -200,7 +200,7 @@ export const cardsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown}} body
    */
   addCard:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId);
+   const list=await lockedList(db,by,listId,undefined,{cards:true});
    if(list.archivedAt) throw notFound();
    const name=nameOf(body.name,16384);
    if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
