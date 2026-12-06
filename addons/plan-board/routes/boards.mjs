@@ -1,0 +1,26 @@
+import { guest } from '../contract.mjs';
+import { Refused } from '../refused.mjs';
+import { bodyOf, id } from './requests.mjs';
+
+// The routes of the Company's boards (#1368, #1372, #1701): making one, reading one whole, a person's own settings.
+/** @typedef {import('./requests.mjs').Route} Route */
+/** A board's name as typed: its spaces folded, 1 to 200 characters, or null. @param {unknown} value */
+export function boardName(value) {
+ const name=typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
+ return name.length>=1&&name.length<=200?name:null;
+}
+
+
+/** @type {Route[]} */
+export const boardsRoutes=[
+ ['POST',/^\/api\/boards$/,async(store,by,_,request)=>{
+  if(by.role===guest) { request.resume(); throw new Refused(403,'readOnly'); }
+  const body=await bodyOf(request);
+  const name=boardName(body.name);
+  if(!name) throw new Refused(400,'nameMissing');
+  return [201,await store.make(by,name,body.visibility)];
+ }],
+ ['GET',new RegExp(`^/api/boards/${id}$`,'i'),async(store,by,[board])=>[200,await store.contents(by,board)]],
+ // A person's own colour-blind mode: theirs alone, so a Viewer sets it too.
+ ['PUT',/^\/api\/me\/settings$/,async(store,by,_,request)=>[200,await store.changeSettings(by,await bodyOf(request))],true],
+];

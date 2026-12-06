@@ -1,0 +1,1 @@
+| `plan-board-shape.test.mjs` | The Plan board Add-on's code is a file per area (#1701): no file under `addons/plan-board/` but its migrations and its message catalogues is longer than 600 lines, so two tickets that change two areas never edit one file; the failure names each long file and its length. | 0.1 s | addons/plan-board/README.md (which area lives where) | new (#1701) |

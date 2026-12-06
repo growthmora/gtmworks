@@ -1,0 +1,285 @@
+import { api, canChange, el, failedWith, say, t } from './shared.js';
+import { write } from './board.js';
+import { fileAddress, stickerImage } from './lists.js';
+import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
+import { imageTypes } from './description.js';
+import { held } from './state.js';
+
+// A Plan card's attachments, cover and stickers (#1375, #1701).
+// The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
+Object.assign(held, { viewing: null, droppingOver: false });
+// The link being typed in the Attach popover, kept while the board is drawn again under it (a change by someone else).
+Object.assign(held, { linkDraft: { url: '', text: '' } });
+export const attaching = new Map();
+export const ownStickers = JSON.parse(document.getElementById('stickers')?.textContent || '[]');
+export const stickerWords = name => t(`sticker${name[0].toUpperCase()}${name.slice(1)}`);
+/** The person's own uploaded stickers, read when the Stickers popover first opens. */
+Object.assign(held, { myStickers: null });
+const largestFile = 10 * 1024 * 1024;
+const isImage = attachment => imageTypes.includes(attachment.type);
+const inViewer = attachment => attachment.file && (isImage(attachment) || attachment.type === 'application/pdf');
+const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
+const sizeWords = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** A file sent to the card: attached, or with `cover` made its cover. Refused at once when it is too large or, for a cover or a sticker, no image. */
+export function upload(card, file, { cover = false } = {}) {
+  if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
+  if (cover && !imageTypes.includes(file.type)) { say(t('notImage')); return; }
+  const sending = attaching.get(card.id) ?? [];
+  const one = { name: file.name || 'file' };
+  attaching.set(card.id, [...sending, one]);
+  say(t('uploading', one.name));
+  drawCard();
+  saveCard(card, `/attachments${cover ? '?cover=true' : ''}`, 'POST', file, { draw: false,
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Plan-Board-Upload': encodeURIComponent(one.name) } })
+    .then(made => {
+      attaching.set(card.id, (attaching.get(card.id) ?? []).filter(other => other !== one));
+      say(made ? '' : t('uploadFailed', one.name));
+      drawCard();
+    });
+}
+/** A file picker that sends what is chosen. */
+function picker(label, focus, chosen, accept) {
+  const input = el('input', { type: 'file', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true', accept, multiple: accept ? undefined : true,
+    onchange: () => { const files = [...input.files]; input.value = ''; chosen(files); } });
+  return el('span', { class: 'picker' }, input, el('button', { type: 'button', class: 'wide', 'data-focus': focus, text: label, onclick: () => input.click() }));
+}
+
+export function drawAttachments(card) {
+  const sending = attaching.get(card.id) ?? [];
+  if (!card.attachments.length && !sending.length) return null;
+  const rows = card.attachments.map(attachment => {
+    const thumb = attachment.url
+      ? el('span', { class: 'thumb link', 'aria-hidden': 'true', text: hostOf(attachment.url).slice(0, 1).toUpperCase() })
+      : isImage(attachment) ? el('span', { class: 'thumb' }, el('img', { src: fileAddress(attachment.file), alt: '', loading: 'lazy' }))
+        : el('span', { class: 'thumb file', 'aria-hidden': 'true', text: (attachment.name.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE' });
+    const name = attachment.url
+      ? el('a', { href: attachment.url, target: '_blank', rel: 'noopener noreferrer', dir: 'auto', class: 'attachment-name', 'aria-label': t('visitLink', attachment.name), text: attachment.name })
+      : inViewer(attachment)
+        ? el('button', { type: 'button', class: 'attachment-name', dir: 'auto', 'data-focus': `open-${attachment.id}`, 'aria-label': t('openAttachment', attachment.name), text: attachment.name,
+          onclick: () => { held.viewing = { attachment: attachment.id }; held.popover = null; drawCard(); cardWindow.querySelector('.viewer')?.focus(); } })
+        : el('a', { href: fileAddress(attachment.file, true), download: attachment.name, dir: 'auto', class: 'attachment-name', 'aria-label': t('downloadAttachment', attachment.name), text: attachment.name });
+    const isCover = card.cover?.attachment === attachment.id;
+    const meta = [attachment.url ? hostOf(attachment.url) : sizeWords(attachment.size), t('attachedOn', when(attachment.at))].join(' · ');
+    return el('li', { class: 'attachment', 'data-attachment': attachment.id }, thumb,
+      el('div', { class: 'attachment-text' }, name, el('p', { class: 'muted', text: meta }), isCover ? el('span', { class: 'badge', text: t('cover') }) : null),
+      el('div', { class: 'attachment-acts' },
+        attachment.file ? el('a', { class: 'act', href: fileAddress(attachment.file, true), download: attachment.name, 'aria-label': t('downloadAttachment', attachment.name), text: t('download') }) : null,
+        canChange && isImage(attachment) ? el('button', { type: 'button', class: 'act', 'data-focus': `cover-${attachment.id}`, text: isCover ? t('removeCover') : t('makeCover'),
+          onclick: () => isCover ? setCover(card, null) : setCover(card, { attachment: attachment.id }) }) : null,
+        canChange ? el('button', { type: 'button', class: 'act', 'data-focus': `edit-${attachment.id}`, 'aria-label': t('editAttachment', attachment.name), text: '✎',
+          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: false }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }) : null,
+        canChange ? el('button', { type: 'button', class: 'act danger', 'data-focus': `delete-${attachment.id}`, 'aria-label': t('deleteAttachment', attachment.name), text: '×',
+          onclick: () => { held.popover = 'attachment'; held.editing = { id: attachment.id, name: attachment.name, deleting: true }; drawCard(); cardWindow.querySelector('.popover .danger')?.focus(); } }) : null));
+  });
+  return el('section', { class: 'card-attachments', 'aria-labelledby': 'card-attachments' },
+    el('div', { class: 'section-head' }, el('h3', { id: 'card-attachments', text: t('attachments') }),
+      canChange ? el('button', { type: 'button', 'data-focus': 'attach', 'aria-haspopup': 'dialog', text: t('attachTitle'), onclick: () => openPopover('attach') }) : null),
+    el('ul', { class: 'attachments' }, rows, sending.map(one => el('li', { class: 'attachment sending', 'aria-busy': 'true' },
+      el('span', { class: 'thumb file', 'aria-hidden': 'true', text: '…' }), el('p', { dir: 'auto', text: t('uploading', one.name) })))));
+}
+
+/** The viewer: an image or a PDF of the card, in place, with the ones before and after it. */
+export function drawViewer(card) {
+  const shown = card.attachments.filter(inViewer);
+  const at = shown.findIndex(one => one.id === held.viewing.attachment);
+  if (at < 0) { held.viewing = null; return null; }
+  const attachment = shown[at];
+  const close = () => { held.viewing = null; drawCard(); (cardWindow.querySelector(`[data-focus="open-${attachment.id}"]`) ?? cardWindow.querySelector('.card-window')).focus(); };
+  return el('div', { class: 'viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': attachment.name, tabindex: '-1' },
+    el('div', { class: 'viewer-head' }, el('h3', { dir: 'auto', text: attachment.name }),
+      el('span', { class: 'muted', text: t('viewerOf', String(at + 1), String(shown.length)) }),
+      el('a', { class: 'act', href: fileAddress(attachment.file, true), download: attachment.name, text: t('download') }),
+      el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: close })),
+    el('div', { class: 'viewer-body' }, isImage(attachment)
+      ? el('img', { src: fileAddress(attachment.file), alt: attachment.name })
+      : el('iframe', { src: fileAddress(attachment.file), title: attachment.name })),
+    shown.length > 1 ? el('div', { class: 'viewer-steps' },
+      el('button', { type: 'button', text: t('previous'), onclick: () => stepViewer(card, -1) }),
+      el('button', { type: 'button', text: t('next'), onclick: () => stepViewer(card, 1) })) : null);
+}
+export function stepViewer(card, step) {
+  const shown = card.attachments.filter(inViewer);
+  const at = shown.findIndex(one => one.id === held.viewing?.attachment);
+  if (at < 0 || shown.length < 2) return;
+  held.viewing = { attachment: shown[(at + step + shown.length) % shown.length].id };
+  drawCard();
+  cardWindow.querySelector('.viewer')?.focus();
+}
+
+export function drawAttachPopover(card, shell) {
+  const address = el('input', { type: 'url', dir: 'ltr', placeholder: 'https://', 'aria-label': t('linkAddress'), value: held.linkDraft.url });
+  const text = el('input', { type: 'text', dir: 'auto', maxlength: '256', 'aria-label': t('linkDisplay'), value: held.linkDraft.text });
+  const preview = el('div', { class: 'link-preview', 'aria-live': 'polite' });
+  const error = el('p', { class: 'error', role: 'alert' });
+  const show = () => {
+    const typed = address.value.trim();
+    let url = null;
+    try { const read = new URL(typed); if (read.protocol === 'http:' || read.protocol === 'https:') url = read; } catch {}
+    preview.replaceChildren(...(url ? [el('span', { class: 'field-name', text: t('linkPreview') }),
+      el('div', { class: 'attachment' }, el('span', { class: 'thumb link', 'aria-hidden': 'true', text: url.hostname.replace(/^www\./, '').slice(0, 1).toUpperCase() }),
+        el('div', { class: 'attachment-text' }, el('p', { class: 'attachment-name', dir: 'auto', text: text.value.trim() || url.href }), el('p', { class: 'muted', dir: 'ltr', text: url.hostname.replace(/^www\./, '') })))] : []));
+  };
+  address.addEventListener('input', () => { held.linkDraft.url = address.value; show(); });
+  text.addEventListener('input', () => { held.linkDraft.text = text.value; show(); });
+  show();
+  const insert = () => {
+    const typed = address.value.trim();
+    try { const read = new URL(typed); if (read.protocol !== 'http:' && read.protocol !== 'https:') throw new Error(); }
+    catch { error.textContent = t('linkInvalid'); address.focus(); return; }
+    held.popover = null;
+    held.linkDraft = { url: '', text: '' };
+    saveCard(card, '/attachments', 'POST', { url: typed, name: text.value.trim() }).then(made => { if (!made) say(t('linkInvalid')); });
+    cardWindow.querySelector('[data-focus="attach-action"]')?.focus();
+  };
+  for (const field of [address, text]) field.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); insert(); } });
+  return shell(t('attachTitle'),
+    picker(t('chooseFile'), 'choose-file', files => { held.popover = null; for (const file of files) upload(card, file); }),
+    el('p', { class: 'hint', text: t('dropHint') }),
+    el('label', { class: 'field' }, t('linkAddress'), address),
+    el('label', { class: 'field' }, t('linkDisplay'), text),
+    preview, error,
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('insert'), onclick: insert })));
+}
+
+/** An attachment renamed, or deleted once the person confirms. */
+export function drawAttachmentPopover(card, shell, close) {
+  const attachment = card.attachments.find(one => one.id === held.editing.id);
+  if (!attachment) { held.editing = null; return null; }
+  if (held.editing.deleting) {
+    return shell(t('deleteAttachmentTitle'), el('p', { text: t('deleteAttachmentSaid') }),
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'danger', text: t('deleteButton'), onclick: () => {
+        card.attachments = card.attachments.filter(one => one !== attachment);
+        if (card.cover?.attachment === attachment.id) card.cover = null;
+        held.popover = null; held.editing = null;
+        saveCard(card, '', 'DELETE', undefined, { path: () => `attachments/${attachment.id}` });
+        redrawFront(card);
+        cardWindow.querySelector('.card-window')?.focus();
+      } }), el('button', { type: 'button', text: t('cancel'), onclick: close })));
+  }
+  const name = el('input', { type: 'text', value: held.editing.name, maxlength: '256', dir: 'auto', 'aria-label': t('attachmentName') });
+  name.addEventListener('input', () => { held.editing.name = name.value; });
+  const save = () => {
+    const said = name.value.replace(/\s+/g, ' ').trim();
+    if (!said) { say(t('nameMissing')); return; }
+    held.popover = null; held.editing = null;
+    if (said !== attachment.name) { attachment.name = said; saveCard(card, '', 'PATCH', { name: said }, { path: () => `attachments/${attachment.id}` }); }
+    else drawCard();
+    cardWindow.querySelector(`[data-focus="edit-${attachment.id}"]`)?.focus();
+  };
+  name.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); save(); } });
+  return shell(t('editAttachmentTitle'), el('label', { class: 'field' }, t('attachmentName'), name),
+    el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: save }), el('button', { type: 'button', text: t('cancel'), onclick: close })));
+}
+
+/** The card's cover set (an image attachment, a colour, a size) or taken off, at once on the page. */
+function setCover(card, cover) {
+  if (cover === null) { card.cover = null; saveCard(card, '/cover', 'DELETE'); }
+  else {
+    const size = cover.size ?? card.cover?.size ?? 'half';
+    card.cover = cover.size && !cover.attachment && !cover.colour ? { ...card.cover, size } : { attachment: cover.attachment ?? null, colour: cover.colour ?? null, size };
+    saveCard(card, '/cover', 'PUT', cover);
+  }
+  redrawFront(card);
+}
+const coverColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
+export function drawCoverPopover(card, shell) {
+  const images = card.attachments.filter(isImage);
+  const sizes = el('div', { class: 'cover-sizes', role: 'radiogroup', 'aria-label': t('coverSize') }, ['half', 'full'].map(size => el('button', { type: 'button', role: 'radio',
+    class: `cover-size ${size}`, 'data-focus': `size-${size}`, 'aria-checked': String(card.cover?.size === size), disabled: !card.cover,
+    title: card.cover ? undefined : t('coverNeedsOne'), text: t(size === 'half' ? 'coverHalf' : 'coverFull'),
+    onclick: () => { setCover(card, { size }); cardWindow.querySelector(`[data-focus="size-${size}"]`)?.focus(); } })));
+  const swatches = el('div', { class: 'colours cover-colours', role: 'radiogroup', 'aria-label': t('coverColours') }, coverColours.map(colour => el('button', { type: 'button', role: 'radio',
+    class: 'swatch', 'data-colour': colour, 'data-focus': `colour-${colour}`, 'aria-checked': String(card.cover?.colour === colour), 'aria-label': t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`),
+    title: t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`), onclick: () => { setCover(card, { colour }); cardWindow.querySelector(`[data-focus="colour-${colour}"]`)?.focus(); } })));
+  const pictures = images.length ? el('div', { class: 'cover-images', role: 'radiogroup', 'aria-label': t('coverAttachments') }, images.map(image => el('button', { type: 'button', role: 'radio',
+    class: 'cover-image', 'data-focus': `image-${image.id}`, 'aria-checked': String(card.cover?.attachment === image.id), 'aria-label': image.name, title: image.name,
+    onclick: () => { setCover(card, { attachment: image.id }); cardWindow.querySelector(`[data-focus="image-${image.id}"]`)?.focus(); } }, el('img', { src: fileAddress(image.file), alt: '' })))) : null;
+  return shell(t('cover'),
+    el('p', { class: 'field-name', text: t('coverSize') }), sizes,
+    card.cover ? el('button', { type: 'button', class: 'wide', 'data-focus': 'remove-cover', text: t('removeCover'), onclick: () => { setCover(card, null); cardWindow.querySelector('.popover button')?.focus(); } }) : null,
+    el('p', { class: 'field-name', text: t('coverColours') }), swatches,
+    pictures && el('p', { class: 'field-name', text: t('coverAttachments') }), pictures,
+    picker(t('uploadCover'), 'upload-cover', files => { if (files[0]) upload(card, files[0], { cover: true }); }, imageTypes.join(',')));
+}
+
+/** The person's own uploaded stickers, read once, then kept as they upload and delete. */
+export function readMyStickers() {
+  if (held.myStickers !== null || !canChange) return;
+  held.myStickers = [];
+  // An upload that finished while the list was on its way is kept: the list may have been read before it.
+  api('GET', 'me/stickers').then(read => {
+    const uploaded = (held.myStickers ?? []).filter(one => !read.some(known => known.id === one.id));
+    held.myStickers = [...uploaded, ...read];
+    if (held.popover === 'stickers') drawCard();
+  }, () => { held.myStickers = null; });
+}
+function placeSticker(card, chosen) {
+  // Placed near the middle of the front, a little to one side and turned a little, as a hand would stick it.
+  const sticker = { id: `pending-${++held.pending}`, ...chosen, x: Math.round(30 + Math.random() * 40), y: Math.round(30 + Math.random() * 40), rotate: Math.round(Math.random() * 30 - 15) };
+  if (card.stickers.length >= 30) { say(t('tooManyStickers')); return; }
+  card.stickers.push(sticker);
+  redrawFront(card);
+  saveCard(card, '/stickers', 'POST', { ...(chosen.sticker ? { sticker: chosen.sticker } : { upload: chosen.upload }), x: sticker.x, y: sticker.y, rotate: sticker.rotate });
+}
+function turnSticker(card, sticker, by) {
+  if (sticker.id.startsWith('pending-')) return;
+  const rotate = ((sticker.rotate + by + 540) % 360) - 180;
+  sticker.rotate = rotate;
+  redrawFront(card);
+  saveCard(card, '', 'PATCH', { rotate }, { path: () => `stickers/${sticker.id}` });
+}
+function nudgeSticker(card, sticker, byX, byY) {
+  if (sticker.id.startsWith('pending-')) return;
+  const x = Math.min(100, Math.max(0, sticker.x + byX)), y = Math.min(100, Math.max(0, sticker.y + byY));
+  if (x === sticker.x && y === sticker.y) return;
+  Object.assign(sticker, { x, y });
+  redrawFront(card);
+  saveCard(card, '', 'PATCH', { x, y }, { path: () => `stickers/${sticker.id}` });
+}
+export function drawStickersPopover(card, shell) {
+  const label = sticker => {
+    if (sticker.sticker) return stickerWords(sticker.sticker);
+    const mine = (held.myStickers ?? []).findIndex(one => one.file === sticker.file);
+    return mine >= 0 ? t('yourSticker', String(mine + 1)) : t('uploadedSticker');
+  };
+  const own = el('ul', { class: 'sticker-grid' }, ownStickers.map(name => el('li', {}, el('button', { type: 'button', class: 'sticker-pick', 'data-focus': `sticker-${name}`,
+    'aria-label': t('placeSticker', stickerWords(name)), title: stickerWords(name), onclick: () => placeSticker(card, { sticker: name, file: null }) }, el('img', { src: `stickers/${name}.svg`, alt: '' })))));
+  const mine = held.myStickers?.length ? el('ul', { class: 'sticker-grid' }, held.myStickers.map((upload, index) => el('li', { class: 'mine' },
+    el('button', { type: 'button', class: 'sticker-pick', 'data-focus': `mine-${upload.id}`, 'aria-label': t('placeSticker', t('yourSticker', String(index + 1))),
+      onclick: () => placeSticker(card, { upload: upload.id, sticker: null, file: upload.file }) }, el('img', { src: fileAddress(upload.file), alt: '' })),
+    el('button', { type: 'button', class: 'act danger', 'aria-label': t('deleteYourSticker', t('yourSticker', String(index + 1))), text: '×', onclick: () => {
+      held.myStickers = held.myStickers.filter(one => one !== upload);
+      for (const one of held.board.lists.flatMap(list => list.cards)) { const before = one.stickers.length; one.stickers = one.stickers.filter(placed => placed.file !== upload.file); if (one.stickers.length !== before) redrawFront(one); }
+      write('DELETE', `me/stickers/${upload.id}`);
+      drawCard();
+    } })))) : el('p', { class: 'hint', text: t('noOwnUploads') });
+  const placed = card.stickers.length ? el('ul', { class: 'placed' }, card.stickers.map(sticker => el('li', {},
+    el('img', { src: stickerImage(sticker), alt: '', style: `transform: rotate(${sticker.rotate}deg)` }), el('span', { text: label(sticker) }),
+    // Moved without dragging too: a step of 5 hundredths of the front each way.
+    ...[['moveLeft', -5, 0, '←'], ['moveRight', 5, 0, '→'], ['moveUp', 0, -5, '↑'], ['moveDown', 0, 5, '↓']].map(([words, x, y, arrow]) =>
+      el('button', { type: 'button', class: 'act', 'data-focus': `${words}-${sticker.id}`, 'aria-label': t(words, label(sticker)), text: arrow,
+        onclick: () => { nudgeSticker(card, sticker, x, y); drawCard(); cardWindow.querySelector(`[data-focus="${words}-${sticker.id}"]`)?.focus(); } })),
+    el('button', { type: 'button', class: 'act', 'data-focus': `left-${sticker.id}`, 'aria-label': t('turnLeft', label(sticker)), text: '↺', onclick: () => { turnSticker(card, sticker, -15); drawCard(); cardWindow.querySelector(`[data-focus="left-${sticker.id}"]`)?.focus(); } }),
+    el('button', { type: 'button', class: 'act', 'data-focus': `right-${sticker.id}`, 'aria-label': t('turnRight', label(sticker)), text: '↻', onclick: () => { turnSticker(card, sticker, 15); drawCard(); cardWindow.querySelector(`[data-focus="right-${sticker.id}"]`)?.focus(); } }),
+    el('button', { type: 'button', class: 'act danger', 'aria-label': t('takeOffSticker', label(sticker)), text: '×', disabled: sticker.id.startsWith('pending-'), onclick: () => {
+      // One still being placed has no id of its own yet: it is taken off once it has.
+      if (sticker.id.startsWith('pending-')) return;
+      card.stickers = card.stickers.filter(one => one !== sticker);
+      saveCard(card, '', 'DELETE', undefined, { path: () => `stickers/${sticker.id}` });
+      redrawFront(card);
+      cardWindow.querySelector('.popover button')?.focus();
+    } })))) : el('p', { class: 'hint', text: t('noStickersHere') });
+  return shell(t('stickers'),
+    el('h4', { text: t('onThisCard') }), placed, el('p', { class: 'hint', text: t('stickerHint') }),
+    el('h4', { text: t('ownStickers') }), own,
+    el('h4', { text: t('yourStickers') }), mine,
+    picker(t('uploadSticker'), 'upload-sticker', files => {
+      const file = files[0];
+      if (!file) return;
+      if (!imageTypes.includes(file.type)) { say(t('notImage')); return; }
+      if (file.size > largestFile) { say(t('fileTooLarge', file.name)); return; }
+      api('POST', 'me/stickers', file, false, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) })
+        .then(made => { held.myStickers = [made, ...(held.myStickers ?? [])]; if (held.popover === 'stickers') drawCard(); }, error => say(failedWith(error)));
+    }, imageTypes.join(',')));
+}
+

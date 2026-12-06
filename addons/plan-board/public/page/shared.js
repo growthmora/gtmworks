@@ -1,0 +1,59 @@
+// What every area of the Plan board's page uses (#1366, #1368, #1701): the words in the person's language, the Add-on's
+// API, elements, positions between two neighbours, and what a refusal says.
+const words = JSON.parse(document.getElementById('words')?.textContent || '{}');
+export const t = (name, ...values) => (words[name] ?? name).replace(/\{(\d+)\}/g, (_, index) => values[Number(index)] ?? '');
+export const canChange = document.body.dataset.canChange === 'true';
+// A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
+export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
+export const rtl = document.documentElement.dir === 'rtl';
+// Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
+const origin = 2 ** 47, step = 16384;
+const status = document.getElementById('status');
+export const say = text => { if (status) status.textContent = text; };
+// This page's own name, chosen at random as it opens and sent with each write, so it knows its own changes when they
+// come back on its socket.
+export const pageId = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+
+/** How long to wait before trying again, after `tries` tries: at once nearly, then 1 s, 2 s, 4 s… up to 15 s. */
+export const later = tries => tries === 0 ? 200 : Math.min(1000 * 2 ** (tries - 1), 15000);
+
+/** The Add-on's API, under the gate's address (the page's base). */
+/**
+ * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
+ * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
+ * A file goes as its own bytes, its type as the request's: an image put in a description (#1373), or a file attached,
+ * a cover or a sticker uploaded, its name in the `headers` given (#1375). Anything else goes as JSON.
+ */
+export async function api(method, path, body, own = false, headers = {}) {
+  const file = body instanceof Blob;
+  const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
+    method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}), ...headers },
+    body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+  });
+  const read = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
+  return read;
+}
+/** An element with its attributes and children; text is always set as text. */
+export function el(tag, attributes = {}, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name === 'text') made.textContent = value;
+    else if (name.startsWith('on')) made.addEventListener(name.slice(2), value);
+    else made.setAttribute(name, value === true ? '' : value);
+  }
+  for (const child of children.flat()) if (child) made.append(child);
+  return made;
+}
+/** The position between two neighbours' positions (either may be missing). */
+export const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
+  : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
+const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly',
+  commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment',
+  linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing' };
+export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
+
+// ---------- one board ----------
+export const boardPage = document.getElementById('board');
+export const canvas = document.getElementById('canvas');
