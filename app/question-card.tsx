@@ -76,9 +76,10 @@ export function QuestionCard({card,fresh,answer,chips=false}:{card:Question,fres
  const frame=`reply-card reply-card--question${chipCard?' reply-card--ask1':''}${fresh?' card-in':''}`;
  // The card's place in its chat, so an address can open it.
  const place={id:`question-${card.id}`,tabIndex:-1};
- if(state==='closed') return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>{chipCard
-  ?<div className="ask1__head"><OwnWords className="ask1__q" text={card.question}/><span className="qcard__hint">{t('questionClosed')}</span></div>
-  :head(t('questionClosed'))}</div>;
+ // A part of several skipped (#1484) reads as such, as a closed one reads closed.
+ if(state==='closed'||state==='skipped') { const line=t(state==='skipped'?'questionSkipped':'questionClosed'); return <div className={frame} {...place} role="group" aria-label={card.question} dir={dir}>{chipCard
+  ?<div className="ask1__head"><OwnWords className="ask1__q" text={card.question}/><span className="qcard__hint">{line}</span></div>
+  :head(line)}</div>; }
  if(said!==null) {
   if(chipCard) return <div className={`${frame} is-resolved${just?' is-just':''}`} {...place} role="group" aria-label={`${card.question}: ${t('questionAnswered')}`} dir={dir}>
    {ask1Head}

@@ -1339,6 +1339,14 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .reply-card .opt--typed { grid-template-columns: minmax(0, 1fr) auto; }
 .gw .opt--typed .opt__t { white-space: pre-line; overflow-wrap: anywhere; }
 .gw .opt__check { width: 16px; height: 16px; color: var(--gw-text-2); }
+/* A question of several parts (#1484, B21): the progress over the parts, each part its question, its rows or a line for
+   words, and its Skip; one Confirm under them all. */
+.gw .reply-card--parts .qpart { padding: 4px 0; border-top: 0.5px solid var(--gw-border-3); }
+.gw .reply-card--parts .qpart__head { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 0; }
+.gw .reply-card--parts .qpart.is-skipped .qcard__q { color: var(--gw-text-3); }
+.gw .reply-card--parts .qpart__words { padding: 8px 16px 0; }
+.gw .reply-card--parts .qpart__input { width: 100%; min-height: 96px; padding: 8px 10px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-2); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; resize: vertical; }
+.gw .reply-card--parts .qpart__skip { display: flex; justify-content: flex-end; padding: 2px 16px 8px; }
 .gw .reply-card--question.is-resolved .qcard__q { color: var(--gw-text-2); }
 .gw .reply-card.is-just { animation: gw-settle 320ms var(--gw-ease-out); }
 .gw .reply-card.is-just .opt.is-chosen .opt__key { animation: gw-ck-pop 320ms var(--gw-ease-spring); }

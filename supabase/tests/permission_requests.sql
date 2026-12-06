@@ -60,8 +60,8 @@ select set_config('request.jwt.claim.sub','e3000000-0000-0000-0000-000000000001'
 insert into offered values (6,public.permission_choices('10000000-0000-0000-0000-000000000001'));
 reset role;
 select results_eq($$select n,may from offered order by n$$,
- $$values (1,array['once','always','deny']),(2,array['once','always','deny']),(3,array['once','deny']),(4,'{}'::text[]),(5,array['once','deny']),(6,'{}'::text[])$$,
- 'the Owner and the Manager may send all three, a Contributor once and deny, the Viewer and another Company''s Manager nothing');
+ $$values (1,array['once','session','always','deny']),(2,array['once','session','always','deny']),(3,array['once','session','deny']),(4,'{}'::text[]),(5,array['once','session','deny']),(6,'{}'::text[])$$,
+ 'the Owner and the Manager may send all four, a Contributor once, for the rest of the Conversation and deny (#1484), the Viewer and another Company''s Manager nothing');
 
 -- Only the Conversation's own person decides, never a Viewer, an Agent or anyone from another Company.
 select set_config('test.card'||n,(select id::text from public.reply_cards where conversation_id=('e2000000-0000-0000-0000-00000000000'||n)::uuid and call_id='a1'),true) from generate_series(1,6) n;
