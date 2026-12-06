@@ -446,10 +446,10 @@ export function chatSocket(settings,engine) {
    return ok({output:''}),true;
   }
   // The pinned Engine lacks these (line 9.1).
-  // A session from another app (#1498, the probe's section 10): the Claude Code and Codex logs on the Engine's own disk,
+  // A session from another app (#1498, the probe's section 11): the Claude Code and Codex logs on the Engine's own disk,
   // under the dashboard's home (/opt/data), listed by a handle, sha256("<source>:<path>"), and imported by it into a
-  // profile as a stored session the socket continues and a Run refuses (10.9). One foreign session is imported once per
-  // profile (10.10, 10.11).
+  // profile as a stored session the socket continues and a Run refuses (11.9). One foreign session is imported once per
+  // profile (11.10, 11.11).
   case 'session.foreign.list': {
    const rows=foreignLogs().map(log=>{ const parsed=parseForeign(log); return parsed.turns.length?{id:log.handle,source:log.source,label:foreignLabels[log.source],
     title:parsed.title??foreignLabels[log.source],cwd:parsed.cwd,mtime:at(),turn_count:parsed.turns.length,excerpt:parsed.turns[0].content.slice(0,200)}:null; });

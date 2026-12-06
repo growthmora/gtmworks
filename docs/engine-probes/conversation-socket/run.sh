@@ -19,9 +19,7 @@ trap 'rm -f "$MANAGED"' EXIT
 sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connections, gtmworks, gtmprobe]/' \
     -e 's/^  enabled: \[gtmworks\]$/  enabled: [gtmworks, gtmprobe]/' \
     "$REPO/scripts/engine-managed.yml" > "$MANAGED"
-# Every toolset list that offers gtmworks's plugin offers the probe's beside it.
-[ "$(grep -c 'connections, gtmworks, gtmprobe\]' "$MANAGED")" = "$(grep -c 'connections, gtmworks\]' "$REPO/scripts/engine-managed.yml")" ] \
-  && [ "$(grep -c 'connections, gtmworks\]' "$REPO/scripts/engine-managed.yml")" -gt 0 ] && grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
+[ "$(grep -c 'connections, gtmworks, gtmprobe\]' "$MANAGED")" -ge 2 ] && [ "$(grep -c 'connections, gtmworks\]' "$MANAGED")" = 0 ] && grep -q '^  enabled: \[gtmworks, gtmprobe\]$' "$MANAGED" \
   || { echo "scripts/engine-managed.yml changed shape: the probe could not enable its plugin" >&2; exit 1; }
 chmod 644 "$MANAGED"
 export STACK_MOUNTS="$MANAGED:/etc/hermes/config.yaml:ro

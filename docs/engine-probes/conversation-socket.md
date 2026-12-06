@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and section 10's lines 10.1 (its keys), 10.4 to 10.6, 10.7 (its messages), 10.8 to 10.12, 10.14 and 10.15 (not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and section 11's lines 11.1 (its keys), 11.4 to 11.6, 11.7 (its messages), 11.8 to 11.12, 11.14 and 11.15 (not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -52,7 +52,7 @@ The socket's two ids: `session.create` answers a live `session_id` (eight hex ch
 uses) and a `stored_session_id` (the id of the session row, the one gtmworks's session routes use). `session.resume`
 takes the stored id and answers a live one.
 
-# 1. The nine questions, answered, and a tenth
+# 1. The nine questions, answered
 
 ## 1. A turn, start to end
 
@@ -194,7 +194,32 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   is for items 1 to 8, so a v0.23.5 Desktop could call nothing for them that the pinned Engine lacks. The pinned image's
   own Desktop (`apps/desktop`) names every method items 1 to 8 use.
 
-## 10. A session from another app (#1498)
+## 10. Voice (#1496)
+
+Run on 2026-12-05 on the same pinned image, as section 10 of the run. The Engine's container has no sound device, as an
+install's has none, and the stack has no route out.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `voice.toggle {action: "status"}` on the socket | `{enabled: false, available: false, audio_available: false, stt_available: false, record_key, tts, details}` |
+| Record | `voice.record {action: "start", session_id}` | With voice mode off, error `4015`. After `voice.toggle {action: "on"}` (which answers the stop hint `Say "stop" to end the voice chat.`), error `5025`: "Voice mode requires sounddevice and numpy." |
+| Speak | `voice.tts {text}` | `{status: "speaking"}`, and no event or sound reached the socket: it plays on the Engine's own speaker. |
+| The profile's options | `GET /api/config?profile=` | `voice.voice_chat_mode "chained"`, `silence_duration 3`, `thinking_sound true`, `barge_in true`, `stop_phrases ["stop"]`, `max_recording_seconds 120` |
+| GPT-Live's state | `GET /api/audio/voice-live/status?profile=` | `{ok, mode, available, reason, model: "gpt-live-1", voice}`, never a key. `mode` follows `voice.voice_chat_mode`; `available` is true once the profile holds `OPENAI_API_KEY` (or `VOICE_TOOLS_OPENAI_KEY`, or `voice.gpt_live.api_key`), whatever the mode. |
+| GPT-Live's session | `POST /api/audio/voice-live/session?profile= {sdp, history}` | With no key, `503` "GPT-Live needs an OpenAI API key". With a key, the Engine itself calls `<voice.gpt_live.base_url>/live/sessions` with it: the probe's base URL was the fake model's, which answered 404, and the Engine answered `502` "GPT-Live session creation failed (404)". The key never leaves the Engine. |
+| Transcribe, speak | `POST /api/audio/transcribe`, `POST /api/audio/speak` | With no provider, `400` "No STT provider available…" and "No TTS provider available…", as `lib/engine/speech.mjs` already reads them. |
+
+**What gtmworks takes from this.** The socket's voice methods hold the microphone and the speaker of the Engine's own
+host: Hermes's terminal and a Desktop on the same machine use them. In an install the Engine has neither, and nothing of
+a recording or a spoken reply reaches a client. So a live voice conversation is held as Hermes Desktop holds it for a
+remote Engine (`apps/desktop/src/app/chat/composer/hooks/use-voice-conversation.ts`, `use-voice-live-conversation.ts`):
+the page records, the Engine transcribes (`/api/audio/transcribe`), the words go as an ordinary turn of the
+Conversation, and the reply is spoken by the Engine (`/api/audio/speak`). GPT-Live is the same Desktop path: the page's
+WebRTC offer goes to the Engine, which opens the session with the Company's key; each request the voice model hands back
+is a turn of the Conversation. Nothing is called on the socket for voice, and `voice.voice_chat_mode` is the
+Administrator's switch.
+
+## 11. A session from another app (#1498)
 
 Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
 `tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
@@ -399,23 +424,39 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
---- 10. a session from another app
-10.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
-10.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
-10.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
-10.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
-10.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-10.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
-10.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-10.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
-10.9 a Run on the imported session: 409 permission_denied
-10.10 the same file imported again: already_imported true, the same session: true
-10.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
-10.12 the same file into another profile: already_imported false, another session: true
-10.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
-10.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
-10.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
-10.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+--- 10. voice
+10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
+10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
+10.3 voice.toggle {action: on} answers: enabled, record_key, stop_hint, tts; stop_hint "Say "stop" to end the voice chat."
+10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Voice mode requires sounddevice and numpy.
+10.5 voice.tts {text}, on the Engine's own speaker: {"status":"speaking"}
+10.6 voice events that reached the socket: none
+10.7 the profile's voice options as the Engine reads them: voice_chat_mode "chained", silence_duration 3, thinking_sound true, barge_in true, stop_phrases ["stop"], max_recording_seconds 120
+10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)
+10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.12 POST /api/audio/voice-live/session, the OpenAI address the fake model's: 502 GPT-Live session creation failed (404):
+10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
+10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
+--- 11. a session from another app
+11.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+11.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+11.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+11.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+11.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+11.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+11.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+11.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+11.9 a Run on the imported session: 409 permission_denied
+11.10 the same file imported again: already_imported true, the same session: true
+11.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+11.12 the same file into another profile: already_imported false, another session: true
+11.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+11.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+11.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+11.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 ```
 
 # 5. The load (#1473)
