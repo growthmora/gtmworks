@@ -523,7 +523,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    flying.current=true; setBusy(true);
    const fresh=await slash.read().catch(()=>null);
    flying.current=false; setBusy(false);
-   if(fresh) setSlashList(fresh);
+   // A list that could not be read cannot say whether the words name a command: nothing is sent, and the box stays as it is.
+   if(!fresh) { setError('conversationHermesFailed'); return; }
+   setSlashList(fresh);
    if(clashes(fresh,leading)) return;
   }
   const problem=conversationFilesProblem(carried,said);
