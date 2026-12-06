@@ -139,8 +139,12 @@ const checkProfile=async(engine,profile)=>{
  // #1120, ADR 0042: X search, video analysis and video generation are turned on for every Agent and reach this Run's
  // profile. A key or provider they may still lack is another ticket of #1126; being offered is this release's.
  for(const name of ['x_search','video','video_gen']) assert.ok(enabled.includes(name),`${profile} offers ${name}`);
- // The main Agent's profile also offers its plugin's tool (#884); no other profile does.
- const plugin=isMainAgentProfile(profile)?[mainAgentToolset]:[];
+ // The main Agent's profile also offers its plugin's tool (#884). Any other profile the plugin is loaded on offers its
+ // toolset for the three Plan card tools alone (#1384), none of the main Agent's own.
+ const ownSet=toolsets.data.find(toolset=>toolset.enabled&&toolset.name===mainAgentToolset);
+ if(ownSet&&!isMainAgentProfile(profile)&&Array.isArray(ownSet.tools))
+  assert.deepEqual(ownSet.tools.filter(tool=>!['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment'].includes(tool)),[],`${profile} is offered no tool of the main Agent's own`);
+ const plugin=isMainAgentProfile(profile)||ownSet?[mainAgentToolset]:[];
  assert.deepEqual([...enabled].sort(),[...fixedToolsets(),...plugin].sort(),`${profile} offers exactly the fixed set${plugin.length?' and the main Agent\'s tool':''}`);
  assert.equal(profileSettingsDiffer(config,profile),false,`${profile} starts in its own folder and needs no approval for code`);
 };
