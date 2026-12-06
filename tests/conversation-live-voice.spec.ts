@@ -306,7 +306,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  await expect.poll(()=>recording(page)).toEqual([]);
  const before=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.every(made=>made>=before))).toBe(true);
+ await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(made=>made>=before))).toBe(true);
  // A talk over the reply still stops it.
  await talk(page);
  await expect.poll(()=>playing(page)).toBe(0);
@@ -320,7 +320,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  expect(await recording(page)).toEqual([]);
  const again=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.every(made=>made>=again))).toBe(true);
+ await expect.poll(()=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(made=>made>=again))).toBe(true);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 
