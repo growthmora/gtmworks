@@ -50,7 +50,6 @@ export const liveOf=stored=>[...fake.settings.chat.live.values()].find(chat=>cha
 // the route gives it, its own bytes.
 export const fileOf=(name,type,text)=>({name,type,body:Buffer.from(text)});
 export const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
-export const tooLarge={name:'huge.png',type:'image/png',body:Buffer.alloc(25*1024*1024+1,1)};
 export const staging={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},
  turns:{send:sendTurn,attach:attachReference,detach:detachImage,letRetryGo}};
 export const sendWith=(conversation,{text,files=[],links=[],refs=[]})=>sendStaged(/** @type {any} */(staging),{conversation,message:text,files,links,refs});
