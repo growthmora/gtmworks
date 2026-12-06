@@ -69,6 +69,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(steersMoved.current.has(steer.id)) return;
   steersMoved.current.add(steer.id);
   if(steer.state==='next') handed(`steer:${steer.id}`,steer.text,steer.id);
+  // Refused after its Turn's end carried it on (#1837): the Turn it named never begins, so the message drawn for it goes;
+  // the words are still in the box, which the refusal left them in.
+  else if(steer.state==='refused') release(record.messages.filter(message=>message.kind==='sending'&&message.run===steer.id).map(message=>Number(message.id)));
   else if(writer) suggest(steer.text);
  };
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
