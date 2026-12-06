@@ -112,13 +112,22 @@ const dayAt=(at,days,hour)=>{ const date=new Date(at); date.setHours(hour,0,0,0)
  */
 export function movedDates({start,due},part,days) {
  if(!days) return {start,due};
- if(part==='bar') return {start:start&&movedBy(start,days),due:due&&movedBy(due,days)};
+ if(part==='bar') {
+  const moved={start:start&&movedBy(start,days),due:due&&movedBy(due,days)};
+  // A day with a change of clocks can push a start past its due date (a time that day lacks is the hour after): the
+  // start is then the due's moment, never after it.
+  return moved.start&&moved.due&&Date.parse(moved.start)>Date.parse(moved.due)?{start:moved.due,due:moved.due}:moved;
+ }
  if(part==='start') {
   if(!start) return due?{start:dayAt(due,Math.min(days,0),0),due}:{start,due};
   const moved=movedBy(start,days);
   return {start:due&&Date.parse(moved)>Date.parse(due)?onDayOf(due,start,'before'):moved,due};
  }
- if(!due) return start?{start,due:dayAt(start,Math.max(days,0),12)}:{start,due};
+ if(!due) {
+  if(!start) return {start,due};
+  const given=dayAt(start,Math.max(days,0),12);
+  return {start,due:Date.parse(given)<Date.parse(start)?new Date(start).toISOString():given};
+ }
  const moved=movedBy(due,days);
  return {start,due:start&&Date.parse(moved)<Date.parse(start)?onDayOf(start,due,'after'):moved};
 }

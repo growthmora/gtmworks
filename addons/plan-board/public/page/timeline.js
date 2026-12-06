@@ -121,11 +121,13 @@ function completeBox(card) {
     if (card.id.startsWith('pending-')) return;
     card.complete = !card.complete;
     draw();
-    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete }, { draw: false }).then(() => draw());
+    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete }, { draw: false }).then(redrawn);
   });
   return box;
 }
 
+/** The Timeline drawn once a save is answered, unless a bar is being dragged: its end draws it (CodeRabbit on #1871). */
+const redrawn = () => { if (!held.dragging) draw(); };
 /** Dragging a bar, or one of its ends, by whole days: drawn as it goes, saved once it is let go. */
 function dragBar(event, look, card, width) {
   if (event.button !== 0) return;
@@ -144,24 +146,27 @@ function dragBar(event, look, card, width) {
     else if (part === 'start') { look.style.insetInlineStart = `${left + days * width}px`; look.style.width = `${Math.max(wide - days * width, width)}px`; }
     else look.style.width = `${Math.max(wide + days * width, width)}px`;
   };
-  const end = () => {
+  // Let go, the drag is saved; cancelled by the browser, it is drawn back as it was.
+  const end = released => {
     look.removeEventListener('pointermove', move);
     look.removeEventListener('pointerup', end);
-    look.removeEventListener('pointercancel', end);
+    look.removeEventListener('pointercancel', cancel);
     look.classList.remove('dragging');
     held.dragging = false;
     // Others' changes that came during the drag go on the board now.
     queueMicrotask(idle);
+    if (!released) { draw(); return; }
     if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
     const dates = movedDates({ start: card.start, due: card.due }, part, days);
     if (dates.start === card.start && dates.due === card.due) { draw(); return; }
     card.start = dates.start; card.due = dates.due;
     draw();
-    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone } }, { draw: false }).then(() => draw());
+    saveCard(card, '', 'PATCH', { dates: { start: dates.start, due: dates.due, repeat: card.repeat, reminder: card.reminder, zone } }, { draw: false }).then(redrawn);
   };
+  const cancel = () => end(false);
   look.addEventListener('pointermove', move);
   look.addEventListener('pointerup', end);
-  look.addEventListener('pointercancel', end);
+  look.addEventListener('pointercancel', cancel);
 }
 
 /** The Add form: a card's name, its list and its dates, from today to a week on. */
@@ -175,6 +180,8 @@ function openAdding(list) {
 }
 function drawAdding() {
   const adding = held.timeline.adding;
+  // A list archived meanwhile by someone else is not where the card goes: the one the form then shows is.
+  if (!held.board.lists.some(list => list.id === adding.list)) adding.list = held.board.lists[0]?.id ?? null;
   const close = () => { held.timeline.adding = null; held.timeline.focus = '[data-focus="timeline-add"]'; draw(); };
   const form = el('form', { class: 'timeline-adding', 'aria-label': t('timelineAddCard') },
     el('label', {}, el('span', { text: t('cardName') }), el('input', { type: 'text', name: 'name', 'aria-label': t('cardName'), 'data-focus': 'adding-name', required: true, maxlength: '16384', dir: 'auto', value: adding.name, oninput: event => { adding.name = event.target.value; } })),
@@ -203,7 +210,7 @@ function drawAdding() {
       if (!made) { list.cards.splice(list.cards.indexOf(card), 1); draw(); return; }
       saved(card, made, 'card');
       card.number = made.number;
-      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone } }, { draw: false }).then(() => draw());
+      if (start || due) saveCard(card, '', 'PATCH', { dates: { start, due, repeat: null, reminder: null, zone } }, { draw: false }).then(redrawn);
       else draw();
     });
   });

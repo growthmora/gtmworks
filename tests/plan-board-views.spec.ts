@@ -135,6 +135,11 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    const views=inner.getByRole('dialog',{name:t.views});
    await expect(views.locator('.view-button')).toHaveText([t.viewBoard,t.viewDashboard,t.viewTimeline]);
    await expect(views.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-current','page');
+   // The view shown, chosen again, closes the switcher and leaves the board as it is, the focus back on Views.
+   await views.getByRole('button',{name:t.viewBoard,exact:true}).click();
+   await expect(views).toBeHidden();
+   await expect(inner.getByRole('button',{name:t.views,exact:true})).toBeFocused();
+   await inner.getByRole('button',{name:t.views,exact:true}).click();
    await views.getByRole('button',{name:t.viewTimeline,exact:true}).click();
 
    // The Timeline, by week and grouped by list: a bar per scheduled card, and the cards not scheduled behind a count.

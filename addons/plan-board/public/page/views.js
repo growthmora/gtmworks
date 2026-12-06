@@ -1,4 +1,4 @@
-import { boardPage, canvas, el, t } from './shared.js';
+import { canvas, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { draw } from './lists.js';
 import { heads } from './board-menu.js';
@@ -42,9 +42,9 @@ function drawSwitcher() {
     onclick: () => { switcherOpen = !switcherOpen; drawSwitcher(); if (switcherOpen) switcher.querySelector('[aria-current="page"]')?.focus(); } },
   el('span', { text: t('views') }), showing === 'board' ? null : el('span', { class: 'views-current', text: t(current().word) }));
   switcher.replaceChildren(...[button, switcherOpen ? el('div', { class: 'views-popover', id: 'views-popover', role: 'dialog', 'aria-label': t('views') },
-    el('div', { class: 'views-popover-head' }, el('h2', { text: t('views') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => { closeSwitcher(); button.focus(); } })),
+    el('div', { class: 'views-popover-head' }, el('h2', { text: t('views') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => { closeSwitcher(); switcher.querySelector('.views-button')?.focus(); } })),
     el('ul', {}, views.map(view => el('li', {}, el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-current': view.name === showing ? 'page' : undefined,
-      text: t(view.word), onclick: () => { switcherOpen = false; showView(view.name); switcher.querySelector('.views-button')?.focus(); } }))))) : null].filter(Boolean));
+      text: t(view.word), onclick: () => { closeSwitcher(); showView(view.name); switcher.querySelector('.views-button')?.focus(); } }))))) : null].filter(Boolean));
   switcher.onkeydown = event => { if (event.key === 'Escape' && switcherOpen) { event.preventDefault(); closeSwitcher(); switcher.querySelector('.views-button')?.focus(); } };
 }
 document.addEventListener('pointerdown', event => { if (switcherOpen && !switcher.contains(event.target)) closeSwitcher(); });

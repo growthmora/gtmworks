@@ -142,6 +142,8 @@ function keepPositions(card, made) {
 export function redrawFront(card) {
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (!was || held.dragging) return;
+  // Another view of the board (views.js, #1388) draws its own card, a Timeline's bar: it is drawn again whole.
+  if (canvas.dataset.view && canvas.dataset.view !== 'board') { draw(); return; }
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));

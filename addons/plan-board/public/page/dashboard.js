@@ -12,7 +12,7 @@ import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 // each; its Members and Admins change a tile's data or chart, remove it and add tiles (store/dashboard.mjs). The tiles
 // are read as the view opens; their counts are worked out from the board as the page holds it (../tiles.mjs), so they
 // follow every change of the board as it happens.
-Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, focus: null, chosen: null } });
+Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, focus: null, chosen: null, opened: 0, changing: false } });
 const ns = 'http://www.w3.org/2000/svg';
 const svg = (tag, attributes) => { const made = document.createElementNS(ns, tag); for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value); return made; };
 // The colours a tile draws with (tokens.css): a due date's states as its card front colours them, then one hue per part
@@ -24,12 +24,25 @@ const partColours = ['blue', 'teal', 'violet', 'amber', 'rose', 'indigo', 'sky',
 const cardsText = count => count === 1 ? t('tileCard', '1') : t('tileCards', String(count));
 const dueWords = { complete: 'tileDueComplete', soon: 'tileDueSoon', later: 'tileDueLater', overdue: 'tileDueOverdue', none: 'tileDueNone' };
 
+// Each opening of the view is counted (`opened`): an answer that comes once it is left, or opened again, is not this
+// opening's, and is dropped, so the next opening reads the tiles afresh (CodeRabbit on #1871).
 function readTiles() {
-  const dashboard = held.dashboard;
+  const dashboard = held.dashboard, opened = dashboard.opened;
   if (dashboard.reading) return;
   dashboard.reading = true;
-  api('GET', `boards/${boardId}/dashboard`).then(read => { dashboard.tiles = read.tiles; dashboard.failed = false; }, () => { dashboard.failed = true; })
-    .finally(() => { dashboard.reading = false; if (held.view === 'dashboard') draw(); });
+  api('GET', `boards/${boardId}/dashboard`).then(read => { if (opened === dashboard.opened) { dashboard.tiles = read.tiles; dashboard.failed = false; } }, () => { if (opened === dashboard.opened) dashboard.failed = true; })
+    .finally(() => { if (opened !== dashboard.opened) return; dashboard.reading = false; if (held.view === 'dashboard') draw(); });
+}
+/**
+ * A change of the tiles, one at a time: its controls wait while one is sent. The answer is the board's tiles; a change
+ * refused, or whose answer is lost, reads them again rather than putting back what the page had.
+ */
+function changeTiles(request) {
+  const dashboard = held.dashboard, opened = dashboard.opened;
+  dashboard.changing = true;
+  draw();
+  request.then(read => { if (opened === dashboard.opened) dashboard.tiles = read.tiles; }, error => { if (opened === dashboard.opened) { dashboard.tiles = null; say(failedWith(error)); } })
+    .finally(() => { if (opened !== dashboard.opened) return; dashboard.changing = false; draw(); });
 }
 /** Each part of a tile's counts with its name and colour, in its order; a pie's parts past eight fold into Other. */
 function partsOf(tile) {
@@ -106,29 +119,27 @@ function tileForm(tile) {
       el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-focus': 'tile-next', text: t('tileNext'), onclick: () => step('data') }), el('button', { type: 'button', text: t('cancel'), onclick: close }))]
     : [el('label', {}, el('span', { text: t('tileData') }), el('select', { name: 'data', 'aria-label': t('tileData'), 'data-focus': 'tile-data', onchange: event => { chosen.data = event.target.value; } },
         tileData.map(data => el('option', { value: data, selected: data === chosen.data, text: t(`tileTitle_${data}`) })))),
-      el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', text: t(`tile${tile ? 'Edit' : 'Add'}_${chosen.chart}`) }),
+      el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', disabled: dashboard.changing, text: t(`tile${tile ? 'Edit' : 'Add'}_${chosen.chart}`) }),
         el('button', { type: 'button', text: t('tileBack'), onclick: () => step('type') }), el('button', { type: 'button', text: t('cancel'), onclick: close }))];
   const form = el('form', { class: 'tile-form', 'aria-label': t(tile ? 'tileEditTile' : 'tileAdd') }, body);
   form.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
   form.addEventListener('submit', event => {
     event.preventDefault();
-    const was = dashboard.tiles, asked = { data: chosen.data, chart: chosen.chart };
-    dashboard.tiles = tile ? was.map(one => one.id === tile.id ? { ...one, ...asked } : one) : [...was, { id: 'pending', ...asked }];
+    if (dashboard.changing) return;
+    const asked = { data: chosen.data, chart: chosen.chart };
+    dashboard.tiles = tile ? dashboard.tiles.map(one => one.id === tile.id ? { ...one, ...asked } : one) : [...dashboard.tiles, { id: 'pending', ...asked }];
     dashboard.editing = null;
     dashboard.chosen = null;
-    draw();
-    (tile ? api('PATCH', `boards/${boardId}/dashboard/tiles/${tile.id}`, asked) : api('POST', `boards/${boardId}/dashboard/tiles`, asked))
-      .then(read => { dashboard.tiles = read.tiles; }, error => { dashboard.tiles = was; say(failedWith(error)); })
-      .finally(() => { draw(); });
+    changeTiles(tile ? api('PATCH', `boards/${boardId}/dashboard/tiles/${tile.id}`, asked) : api('POST', `boards/${boardId}/dashboard/tiles`, asked));
   });
   return form;
 }
 function removeTile(tile) {
-  const dashboard = held.dashboard, was = dashboard.tiles;
-  dashboard.tiles = was.filter(one => one.id !== tile.id);
+  const dashboard = held.dashboard;
+  if (dashboard.changing) return;
+  dashboard.tiles = dashboard.tiles.filter(one => one.id !== tile.id);
   dashboard.menu = null;
-  draw();
-  api('DELETE', `boards/${boardId}/dashboard/tiles/${tile.id}`).then(read => { dashboard.tiles = read.tiles; }, error => { dashboard.tiles = was; say(failedWith(error)); }).finally(() => draw());
+  changeTiles(api('DELETE', `boards/${boardId}/dashboard/tiles/${tile.id}`));
 }
 
 function drawTile(tile) {
@@ -137,7 +148,7 @@ function drawTile(tile) {
   if (dashboard.editing === tile.id) return el('article', { class: 'tile editing', 'aria-label': title }, el('h2', { text: t('tileEditTile') }), tileForm(tile));
   const menuOpen = dashboard.menu === tile.id;
   const head = el('div', { class: 'tile-head' }, el('h2', { text: title }),
-    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), text: '⋯', 'data-focus': `tile-menu-${tile.id}`,
+    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', disabled: dashboard.changing, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), text: '⋯', 'data-focus': `tile-menu-${tile.id}`,
       onclick: () => { dashboard.menu = menuOpen ? null : tile.id; if (!menuOpen) dashboard.focus = `[data-focus="tile-edit-${tile.id}"]`; draw(); } }) : null);
   const parts = partsOf(tile);
   return el('article', { class: 'tile', 'aria-label': title, 'data-tile': tile.id, 'data-data': tile.data, 'data-chart': tile.chart }, head,
@@ -161,9 +172,9 @@ function drawDashboard() {
       adding ? el('article', { class: 'tile editing', 'aria-label': t('tileAdd') }, el('h2', { text: t('tileAdd') }), tileForm(null)) : null),
     dashboard.tiles.length ? null : el('p', { class: 'empty', text: t('tileNone') }),
     canChange && !adding && dashboard.tiles.length < mostTiles
-      ? el('button', { type: 'button', class: 'tile-add', 'data-focus': 'tile-add', text: `+ ${t('tileAdd')}`, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; dashboard.focus = '[data-focus="tile-chart-bar"]'; draw(); } }) : null));
+      ? el('button', { type: 'button', class: 'tile-add', 'data-focus': 'tile-add', disabled: dashboard.changing, text: `+ ${t('tileAdd')}`, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; dashboard.focus = '[data-focus="tile-chart-bar"]'; draw(); } }) : null));
   if (dashboard.focus) { canvas.querySelector(dashboard.focus)?.focus(); dashboard.focus = null; }
 }
 
 // The tiles are read again each time the view opens, so another person's change of them is there then.
-views.push({ name: 'dashboard', word: 'viewDashboard', draw: drawDashboard, leave: () => { Object.assign(held.dashboard, { tiles: null, editing: null, chosen: null, menu: null, failed: false }); } });
+views.push({ name: 'dashboard', word: 'viewDashboard', draw: drawDashboard, leave: () => { Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false, opened: held.dashboard.opened + 1 }); } });

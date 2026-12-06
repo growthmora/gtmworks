@@ -98,6 +98,17 @@ test('dragging a bar moves both its dates by whole days, and dragging an end mov
  assert.deepEqual(movedDates({start:null,due:'2027-03-04T17:00:00'},'bar',-1),{start:null,due:local('2027-03-03T17:00:00')});
  assert.deepEqual(movedDates({start:null,due:'2027-03-04T17:00:00'},'start',-2),{start:local('2027-03-02T00:00:00'),due:'2027-03-04T17:00:00'});
  assert.deepEqual(movedDates({start:'2027-03-04T08:00:00',due:null},'due',2),{start:'2027-03-04T08:00:00',due:local('2027-03-06T12:00:00')});
+ // A due date given on the start's own day is never before the start: noon, or the start's time when it is later.
+ assert.deepEqual(movedDates({start:'2027-03-04T13:00:00',due:null},'due',-1),{start:'2027-03-04T13:00:00',due:local('2027-03-04T13:00:00')});
+ // Moved across a change of clocks, a bar's start is never after its due date (CodeRabbit on #1871): in New York the
+ // night of 14 March 2027 has no 02:30, which the day moved to makes 03:30.
+ const zone=process.env.TZ;
+ process.env.TZ='America/New_York';
+ try {
+  const moved=movedDates({start:'2027-03-15T02:30:00',due:'2027-03-15T03:10:00'},'bar',-1);
+  assert.equal(moved.due,new Date('2027-03-14T03:10:00').toISOString());
+  assert.ok(Date.parse(moved.start)<=Date.parse(moved.due),JSON.stringify(moved));
+ } finally { if(zone===undefined) delete process.env.TZ; else process.env.TZ=zone; }
  assert.deepEqual(movedDates(both,'bar',0),both);
 });
 
