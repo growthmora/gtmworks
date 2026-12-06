@@ -172,6 +172,12 @@ for(const [language,t] of [['en',catalogues.en],['ar',catalogues.ar]] as const) 
    expect(entries.map(entry=>[entry.kind,entry.person.id])).toEqual([['card.due_changed',people.reviewer],['card.due_changed',people.reviewer],['card.start_changed',people.reviewer],
     ['card.due_changed',people.reviewer],['card.start_changed',people.reviewer]]);
 
+   // A press on a bar's name, with no drag, opens its card.
+   await inner.locator('.timeline-bar',{hasText:'Reel'}).locator('.timeline-bar-name').click();
+   await expect(inner.locator('.card-window')).toBeVisible();
+   await admin.page.keyboard.press('Escape');
+   await expect(inner.locator('.card-window')).toBeHidden();
+
    // Next week steps the window on, and Today brings it back.
    const span=inner.locator('.timeline-span'), shown=await span.innerText();
    await inner.getByRole('button',{name:t.timelineNext_week}).click();

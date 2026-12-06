@@ -104,7 +104,8 @@ function drawBar(bar, window, width) {
   canChange ? el('span', { class: 'timeline-end start', 'data-part': 'start', 'aria-hidden': 'true' }) : null,
   completeBox(card),
   el('button', { type: 'button', class: 'timeline-bar-name', dir: 'auto', 'data-focus': `bar-${card.id}`, 'aria-label': t('timelineBar', card.name, said), text: card.name,
-    onclick: () => { if (!look.dataset.dragged) openCard(card.id); delete look.dataset.dragged; } }),
+    // A key opens the card here; a press, which the bar holds to drag it, opens it once let go unmoved (dragBar).
+    onclick: event => { if (!canChange || event.detail === 0) openCard(card.id); } }),
   card.members.length ? el('span', { class: 'timeline-faces', 'aria-hidden': 'true' }, card.members.slice(0, 3).map(id => el('span', { class: 'face small', 'data-initials': initials(personOf(id).name) }))) : null,
   canChange ? el('span', { class: 'timeline-end due', 'data-part': 'due', 'aria-hidden': 'true' }) : null);
   if (canChange && !card.id.startsWith('pending-')) look.addEventListener('pointerdown', event => { if (!event.target.closest('.timeline-complete')) dragBar(event, look, card, width); });
@@ -129,15 +130,16 @@ function completeBox(card) {
 function dragBar(event, look, card, width) {
   if (event.button !== 0) return;
   const part = event.target.closest('[data-part]')?.dataset.part ?? 'bar';
+  const onName = Boolean(event.target.closest('.timeline-bar-name'));
   const startX = event.clientX;
   const left = parseFloat(look.style.insetInlineStart), wide = parseFloat(look.style.width);
-  let days = 0;
+  let days = 0, dragged = false;
   held.dragging = true;
   look.setPointerCapture?.(event.pointerId);
   const move = moved => {
     const dx = (moved.clientX - startX) * (rtl ? -1 : 1);
     days = Math.round(dx / width);
-    if (Math.abs(dx) > 3) { look.dataset.dragged = 'true'; look.classList.add('dragging'); }
+    if (Math.abs(dx) > 3) { dragged = true; look.classList.add('dragging'); }
     if (part === 'bar') look.style.insetInlineStart = `${left + days * width}px`;
     else if (part === 'start') { look.style.insetInlineStart = `${left + days * width}px`; look.style.width = `${Math.max(wide - days * width, width)}px`; }
     else look.style.width = `${Math.max(wide + days * width, width)}px`;
@@ -150,6 +152,7 @@ function dragBar(event, look, card, width) {
     held.dragging = false;
     // Others' changes that came during the drag go on the board now.
     queueMicrotask(idle);
+    if (!dragged) { if (onName) openCard(card.id); else draw(); return; }
     const dates = movedDates({ start: card.start, due: card.due }, part, days);
     if (dates.start === card.start && dates.due === card.due) { draw(); return; }
     card.start = dates.start; card.due = dates.due;
