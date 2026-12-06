@@ -136,3 +136,39 @@ test('with reduced motion the drawn message keeps the rule every message has: no
  // globals.css: under reduced motion every animation lasts no time.
  expect(getComputedStyle(turnOf('Plan the December campaign')[0]).animationDuration).toBe('0s');
 });
+
+// #1101, a race the merge queue met: the page still follows the Conversation after a reply, so the Run a send starts can
+// fail and its end reach the page before the send is answered with that Run's id. The end is that send's all the same:
+// once the answer names the Run, the message is kept as the person's and the line says why the Agent could not reply.
+test('a Run that fails before its send is answered still ends its message, and the line says why', async () => {
+ let write!: (line: object) => void; let close!: () => void;
+ const held = new ReadableStream<Uint8Array>({ start(controller) {
+  write = line => controller.enqueue(new TextEncoder().encode(`${JSON.stringify(line)}\n`));
+  close = () => controller.close();
+ } });
+ // The page opens on a Run that ended well, then follows the next one the Conversation holds (`held`), then finds none.
+ const reads: (string | ReadableStream<Uint8Array>)[] = [`${JSON.stringify({ end: 'ended', run: 'run_1' })}\n`, held];
+ let answer: (response: Response) => void = () => {};
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) return Promise.resolve(new Response(reads.shift() ?? `${JSON.stringify({ end: 'none' })}\n`));
+  if (init?.method === 'POST') return new Promise<Response>(resolve => { answer = resolve; });
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return Promise.resolve(found([before, hello]));
+ });
+ const initial = talk([before, hello]);
+ const screen = await render(<div className="gw"><LanguageProvider language="en">
+  <ConversationView slug="rs-learning" agent={null} details={null} company="co-1" conversation={initial.conversation} title="" writer><EngineLoaded initial={{ ...initial, messages: [] }} team={false} open/></ConversationView></LanguageProvider></div>);
+ await expect.element(screen.getByText('Hi, Omar.')).toBeVisible();
+ // The page follows the next Run.
+ await expect.poll(() => reads.length).toBe(0);
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Hello');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => turnOf('Hello').length).toBe(2);
+ // The Run fails for want of a model, and its end comes first.
+ write({ end: 'ended', run: 'run_2', outcome: 'failed', cause: 'noModel' }); close();
+ await new Promise(resolve => setTimeout(resolve, 300));
+ answer(Response.json({ run: 'run_2' }));
+ await expect.poll(() => document.querySelector('[data-outcome="no-model"]')?.textContent).toContain('This company has no AI subscription or model key connected yet');
+ expect(turnOf('Hello'), 'the message sent is kept beside the older one of the same words').toHaveLength(2);
+ expect(document.querySelector('[role="status"] .thinking, .thinking'), 'the Agent is not drawn working').toBeNull();
+});
