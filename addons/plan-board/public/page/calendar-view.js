@@ -134,7 +134,8 @@ function addOnDay(key, name) {
   warnPast(list);
   held.calendar.draft = '';
   draw();
-  write('POST', () => `lists/${list.id}/cards`, { name, at: 'end', due }).then(made => { if (made) saved(card, made, 'card'); });
+  // Saved, it is drawn again with its id: its box marking it complete is offered, the keyboard staying in the composer.
+  write('POST', () => `lists/${list.id}/cards`, { name, at: 'end', due }).then(made => { if (made) { saved(card, made, 'card'); draw(); } });
 }
 function drawComposer(key) {
   const name = el('input', { type: 'text', class: 'day-name', 'data-key': `add-name-${key}`, dir: 'auto', maxlength: '16384', 'aria-label': t('cardName'), value: held.calendar.draft,

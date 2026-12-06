@@ -82,7 +82,7 @@ function dragRow(event, card, row) {
   if (event.button !== 0) return;
   event.preventDefault();
   const body = row.parentElement;
-  const startY = event.clientY;
+  const startY = event.clientY, from = [...body.children].indexOf(row);
   let moving = false;
   const follow = moved => {
     if (!moving && Math.abs(moved.clientY - startY) < 4) return;
@@ -102,8 +102,10 @@ function dragRow(event, card, row) {
     queueMicrotask(idle);
     held.dragged = true;
     setTimeout(() => { held.dragged = false; });
-    if (ended.type === 'pointercancel') { draw(); return; }
-    moveRow(card, [...body.children].indexOf(row));
+    // Let go where it was taken from, it stays in its list.
+    const to = [...body.children].indexOf(row);
+    if (ended.type === 'pointercancel' || to === from) { draw(); return; }
+    moveRow(card, to);
   };
   window.addEventListener('pointermove', follow);
   window.addEventListener('pointerup', end);
@@ -136,12 +138,13 @@ export function drawTable() {
 
 function drawRow(card, list, fields, movable) {
   const name = nameOf(card);
-  const mine = !card.mirrorOf && !card.id.startsWith('pending-');
+  // A saved card is moved, a mirror too, as on the board; only a card of its own is marked complete.
+  const saved = !card.id.startsWith('pending-'), mine = !card.mirrorOf && saved;
   const shown = mirrorOf(card);
   const complete = !shown && card.complete;
   const labels = shown ? shown.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id));
   const row = el('tr', { class: complete ? 'complete' : undefined, 'data-row': card.id },
-    movable && el('td', { class: 'row-handle-cell' }, mine && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
+    movable && el('td', { class: 'row-handle-cell' }, saved && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
       'aria-label': t('moveRow', name), title: t('moveRowHint'), text: '⋮⋮',
       onpointerdown: event => dragRow(event, card, row),
       onkeydown: event => {

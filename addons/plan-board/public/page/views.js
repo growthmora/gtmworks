@@ -42,8 +42,11 @@ function choose(name) {
 function drawSwitcher() {
   switcher.hidden = !held.board || held.board.drawer;
   const shown = shownView().name;
+  // The keyboard on a view's button stays on it when the board is drawn again.
+  const focused = switcher.contains(document.activeElement) ? document.activeElement.dataset.view : null;
   switcher.replaceChildren(...views.map(view => el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-pressed': String(view.name === shown),
     text: t(view.word), onclick: () => choose(view.name) })));
+  if (focused) switcher.querySelector(`[data-view="${focused}"]`)?.focus();
 }
 
 /**

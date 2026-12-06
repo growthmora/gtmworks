@@ -409,7 +409,7 @@ a.button { display: inline-block; text-decoration: none; padding: 4px var(--pb-s
 button.danger { background: var(--pb-danger); color: var(--pb-on-primary); border-color: transparent; font-weight: var(--pb-fw-semibold); }
 .closed-boards { margin-block-start: var(--pb-space-lg); }
 .closed-boards summary { cursor: pointer; color: var(--pb-text-2); margin-block-end: var(--pb-space-sm); }
-.board-menu { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 7; width: min(360px, 100vw); overflow-y: auto; padding: var(--pb-space-md); background: var(--pb-surface); box-shadow: var(--pb-shadow-modal); }
+.board-menu { position: fixed; inset-block: 0; inset-inline-end: 0; z-index: 9; width: min(360px, 100vw); overflow-y: auto; padding: var(--pb-space-md); background: var(--pb-surface); box-shadow: var(--pb-shadow-modal); }
 .board-menu[hidden] { display: none; }
 .board-menu .panel-head { justify-content: space-between; margin-block-end: var(--pb-space-sm); }
 .board-menu .panel-head h2 { flex: 1 1 auto; margin: 0; font-size: var(--pb-fs-base); text-align: center; }

@@ -53,8 +53,12 @@
 .day-head { display: flex; align-items: center; justify-content: space-between; }
 .day-number { font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); }
 .day.today .day-number { padding: 0 6px; border-radius: var(--pb-radius-full); background: var(--pb-primary); color: var(--pb-on-primary); }
-.day-add { margin: 0; padding: 0 6px; background: none; color: var(--pb-text-2); opacity: 0; }
-.day:hover .day-add, .day-add:focus-visible { opacity: 1; }
+.day-add { margin: 0; padding: 0 6px; background: none; color: var(--pb-text-2); }
+/* Where a pointer hovers, a day's Add shows on the day under it or with the keyboard on it; on touch it is always shown. */
+@media (hover: hover) {
+  .day-add { opacity: 0; }
+  .day:hover .day-add, .day-add:focus-visible { opacity: 1; }
+}
 .day-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .cal-card, .cal-item { display: grid; gap: 2px; min-width: 0; padding: 2px var(--pb-space-xs); border-radius: var(--pb-radius-sm); font-size: var(--pb-fs-xs); color: var(--pb-text-1); }
 .cal-card { background: var(--pb-pane); box-shadow: var(--pb-shadow-card); cursor: grab; }

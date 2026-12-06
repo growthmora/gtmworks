@@ -19,8 +19,11 @@ const ar=catalogues.ar;
 const zone='Africa/Cairo';
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
-/** A day in Cairo, as YYYY-MM-DD, `days` from today. */
-const dayIn=(days:number)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+days*86400000));
+/** A day in Cairo, as YYYY-MM-DD, `days` calendar days from today there (a day is not always 24 hours there). */
+const dayIn=(days:number)=>{
+ const [year,month,date]=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).split('-').map(Number);
+ return new Date(Date.UTC(year,month-1,date+days)).toISOString().slice(0,10);
+};
 /** The day a due date falls on in Cairo, and its time there. */
 const cairo=(card:string)=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD HH24:MI') from plan_board.cards where id='${card}'`);
 
@@ -228,18 +231,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(reelEntry.getByRole('img',{name:'مراجع'})).toBeVisible();
    await expect(reelEntry.getByRole('checkbox',{name:fill(t.markComplete,'Reel')})).not.toBeChecked();
    // Moved a week on with Alt and the down arrow, at the same time of day: the Calendar follows it, the keyboard on it.
+   // Its time of day in Cairo, which Cairo's summer time moves an hour from winter's.
+   const reelTime=cairo(reel).slice(11);
    const reelChip=dayCell(today).getByRole('button',{name:fill(t.openCard,'Reel')});
    await reelChip.focus();
    await reelChip.press('Alt+ArrowDown');
    await expect(dayCell(dayIn(7)).locator('.cal-card')).toHaveText(['Reel']);
    await expect(dayCell(dayIn(7)).getByRole('button',{name:fill(t.openCard,'Reel')})).toBeFocused();
-   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(7)} 10:00`);
+   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(7)} ${reelTime}`);
    // Dragged to another day of that week, its due date with it.
    const target=calendar.locator('.calendar-days > li').filter({hasNot:inner.locator('.cal-card')}).first();
    const targetDay=(await target.getAttribute('data-day'))!;
    await drag(page,dayCell(dayIn(7)).locator('.cal-card').first(),target);
    await expect(dayCell(targetDay).locator('.cal-card')).toHaveText(['Reel']);
-   await expect.poll(()=>cairo(reel)).toBe(`${targetDay} 10:00`);
+   await expect.poll(()=>cairo(reel)).toBe(`${targetDay} ${reelTime}`);
    // Added on a day: named, in the list chosen, due that day at noon.
    await calendar.getByRole('button',{name:t.plannerToday}).click();
    await dayCell(today).getByRole('button',{name:new RegExp(fill(t.addOnDay,'').trim())}).click();
