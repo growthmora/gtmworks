@@ -16,6 +16,9 @@ import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
 export const myself = boardPage.dataset.person;

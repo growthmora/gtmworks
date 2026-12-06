@@ -5,6 +5,9 @@ import { visibilityWord } from './activity-words.js';
 import { isAdmin, visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area is read and starts: its panel is in the board menu as it is read, first of those read; its banner goes under the board's head, above the filter's (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['filter'] };
+
 // Board templates (#1383, spec #1365 story 13): a template board says so under its head, with Create board from
 // template for a Member of the Company who makes boards; its Admins make a board a template, and turn it back, from
 // the board menu. The Company's gallery of templates is on its boards page (../../pages.mjs).

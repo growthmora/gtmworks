@@ -6,6 +6,9 @@ import { openQuick } from './quick-editor.js';
 import { held } from './state.js';
 import { shown } from './filter.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // The open card's keys (#1372, #1701): focus kept in it, and the keys that act on the card under the pointer or open.
 export function keepFocusIn(event) {
   // With an attachment open in the viewer, the focus stays in the viewer.

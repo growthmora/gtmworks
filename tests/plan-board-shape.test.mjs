@@ -24,5 +24,7 @@ test('the page\'s modules, one per area under public/page/, are the Add-on\'s ow
  const modules=readdirSync(`${root}/public/page`);
  assert.ok(modules.length>10,`${modules.length} modules`);
  for(const name of modules) { assert.match(name,/^[a-z-]+\.js$/); assert.ok(visitorPath.test(`/page/${name}`),name); }
- for(const path of ['/page/start.mjs','/page/a/b.js','/page/../app.mjs','/page/.js','/pages.mjs','/store/frame.mjs','/routes/boards.mjs']) assert.ok(!visitorPath.test(path),path);
+ // The Add-on's server code is not under public/: a top-level name of the page's files' shape (pages.mjs) is the missing
+ // page (tests/plan-board-addon.test.mjs), and anything deeper the gate refuses.
+ for(const path of ['/page/start.mjs','/page/a/b.js','/page/../app.mjs','/page/.js','/store/frame.mjs','/routes/boards.mjs']) assert.ok(!visitorPath.test(path),path);
 });

@@ -7,6 +7,9 @@ import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // A Plan card's comments, its history and watching it (#1376, #1701), and the Agents mentioned in them (#1384): offered
 // in the @ list beside the board's people, each mention's Run shown working until it ends, then the Agent's comment under
 // its name and face, which opens the Run, or a plain line when it could not answer.

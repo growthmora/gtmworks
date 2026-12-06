@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageAreas } from './areas.mjs';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
@@ -28,6 +29,11 @@ export const wordsOf=language=>(/** @type {string} */ name,/** @type {string[]} 
  * linked only on a page drawn in it, and the bell's (#1377) only on a person's page, beside its script.
  */
 const stylesheets=['tokens.css','app.css',...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.css$/.test(name)&&!['tokens.css','app.css','bell.css'].includes(name)).sort()];
+/**
+ * A board's page areas, each a module of public/page/ that says when it starts, in the order they start (areas.mjs
+ * pageAreas, #1829): the board's page lists them for page/start.js, which reads and starts each in this order.
+ */
+export const boardAreas=pageAreas().map(area=>area.name);
 const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${mark.charCodeAt(0)};`);
 
 const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',observer:'roleObserver'});
@@ -77,6 +83,8 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
+  // A board's areas are fetched at once, while page/start.js reads them one by one in their order (#1829).
+  +`${script==='start'?boardAreas.map(name=>`<link rel="modulepreload" href="page/${name}.js">`).join(''):''}`
   +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${script?`<script type="module" src="page/${script}.js"></script>`:''}`
   +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
@@ -84,6 +92,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script><script type="module" src="page/search.js"></script>'}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
+  +(script==='start'?`<script type="application/json" id="areas">${JSON.stringify(boardAreas)}</script>`:'')
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`

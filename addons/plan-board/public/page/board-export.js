@@ -3,6 +3,9 @@ import { boardId } from './board.js';
 import { held } from './state.js';
 import { closeBoardMenu, morePanels, showPanel } from './board-menu.js';
 
+/** When this area starts: its panel is in the board menu before the menu is first drawn (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels' };
+
 // The board menu's Print and export panel (#1382, spec #1365 story 20): the board printed as it is, saved as JSON or as
 // CSV (the Add-on makes both, routes/board-export.mjs), and its link with a QR code of it. Anyone who reads the board
 // has it: a board's Observer and a Company Viewer too.
