@@ -1,6 +1,6 @@
 import { api, boardPage, canChange, canvas, colourOf, colours, colourWords, el, locale, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
-import { coverOf, draw, drawFront, progressOf, votesSaid } from './lists.js';
+import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
@@ -9,6 +9,8 @@ import { cardKeys } from './card-keys.js';
 import { historyBox, startHistory, watchCard } from './comments.js';
 import { startDrag } from './drag.js';
 import { visiting } from './who.js';
+import { roleOf } from '../card-role.mjs';
+import { drawQuick } from './quick-editor.js';
 import { held } from './state.js';
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
@@ -48,8 +50,10 @@ const address = (path, replace = false) => {
 export function openCard(id, { push = true, replace = false } = {}) {
   if (!foundOf(id) || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
-  const another = held.opened !== id;
-  held.opened = id; held.popover = null; held.editing = null; held.search = ''; held.viewing = null;
+  // A card opened whole from its own quick editor (Back) starts its history as one opened anew does.
+  const another = held.opened !== id || held.quick;
+  // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
+  held.opened = id; held.popover = null; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
   forgetChecklists();
   if (push) address(`c/${id}`, replace);
@@ -59,6 +63,8 @@ export function openCard(id, { push = true, replace = false } = {}) {
 export function closeCard(push = true) {
   if (!held.opened) return;
   const was = held.opened;
+  // The quick editor has no address of its own (#1378): closing it leaves the address as it is.
+  if (held.quick) { push = false; held.quick = false; held.quickDraft = null; }
   held.opened = null; held.popover = null; held.editing = null; held.viewing = null; held.describing = null;
   startHistory(null);
   forgetChecklists();
@@ -103,7 +109,12 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     if (made) { saved?.(made); keepPositions(card, made); }
     if (!made || left) { if (!made) redrawFront(card); return made; }
     const badge = progressOf(card);
-    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters']) card[field] = made[field];
+    // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
+    const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
+    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments']) card[field] = made[field];
+    // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
+    // one not the Company's, drops the board it linked before; any other change leaves it as it is.
+    if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;
     const answered = progressOf(card);
     if (answered.done !== badge.done || answered.total !== badge.total) draw(); else { redrawFront(card); redraw(); }
     return made;
@@ -121,9 +132,11 @@ function keepPositions(card, made) {
 export function redrawFront(card) {
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (!was || held.dragging) return;
+  const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
   was.replaceWith(front);
+  onFront?.();
 }
 export function toggleMember(card, person) {
   const on = card.members.includes(person);
@@ -161,6 +174,7 @@ export function drawCard() {
   // `typingIn`, what was being typed in the card's comments and activity (#1376), keeps its caret.
   const put = (box, typingIn = null, typedAt = null) => {
     cardWindow.replaceChildren(box);
+    cardWindow.classList.toggle('quick', Boolean(held.quick));
     cardWindow.hidden = false;
     boardInert(true);
     // A popover about one checklist or item opens below what opened it.
@@ -176,6 +190,8 @@ export function drawCard() {
     if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
     if (writing && held.describing?.area.isConnected) { held.describing.area.focus(); held.describing.area.setSelectionRange(writing[0], writing[1]); held.describing.area.scrollTop = writing[2]; }
   };
+  // The quick editor (#1378) is drawn in the card's place, over its front.
+  if (held.quick) return put(drawQuick(card, list));
   if (card.mirrorOf) return put(drawMirror(card, list, found.archived));
   // An archived card is changed by nothing but being sent back to its board or deleted (#1379).
   const live = canChange && !found.archived;
@@ -314,7 +330,7 @@ export function placeByPosition(list, card) {
   list.cards.splice(index === -1 ? list.cards.length : index, 0, card);
 }
 /** The open card archived (#1379): off its list, among the board's archived cards, and still open, saying so. */
-function archiveCard(card) {
+export function archiveCard(card) {
   const found = cardOf(card.id);
   if (!found) return;
   found.list.cards.splice(found.list.cards.indexOf(found.card), 1);
@@ -352,10 +368,10 @@ function vote(card) {
 }
 
 /**
- * Where a card goes (#1379): a board the person may change (this one first), one of its open lists and a position
- * in it. Another board's lists are read when it is chosen; until then there is nowhere to go.
+ * Where a card goes (#1379), or the cards selected together (#1378, `moving`): a board the person may change (this one
+ * first), one of its open lists and a position in it. Another board's lists are read when it is chosen; until then there is nowhere to go.
  */
-export function drawPlace(card, list, mode) {
+export function drawPlace(card, list, mode, moving = [card.id]) {
   const boardSelect = el('select', { 'data-focus': `${mode}-board`, 'aria-label': t('boardLabel') }, el('option', { value: held.board.id, text: t('currentBoard', held.board.name) }));
   const listSelect = el('select', { 'data-focus': `${mode}-list`, 'aria-label': t('list') });
   const placeSelect = el('select', { 'data-focus': `${mode}-position`, 'aria-label': t('position') });
@@ -364,12 +380,15 @@ export function drawPlace(card, list, mode) {
   const now = () => cardOf(card.id) ?? { card, list };
   // This board's lists are read from the board as it is now: a reconnect reads it again while the form stays open.
   const into = () => (target?.id === held.board.id ? held.board.lists : target?.lists)?.find(one => one.id === listSelect.value);
-  const others = chosen => mode === 'move' ? chosen.cards.filter(one => one.id !== card.id) : chosen.cards;
+  // The cards moving are not among those it goes between: the card, or the cards selected together (#1378).
+  const others = chosen => mode === 'move' ? chosen.cards.filter(one => !moving.includes(one.id)) : chosen.cards;
   const fillPlaces = () => {
     const chosen = into();
     if (!chosen) { placeSelect.replaceChildren(); return; }
     const here = now(), count = others(chosen).length + 1;
-    const at = target.id === held.board.id && chosen.id === here.list.id ? here.list.cards.indexOf(here.card) + (mode === 'move' ? 0 : 1) : count - 1;
+    // Where it stands now, counting only the cards it is put among (several moved together stand where the first is).
+    const before = here.list.cards.slice(0, here.list.cards.indexOf(here.card)).filter(one => mode !== 'move' || !moving.includes(one.id)).length;
+    const at = target.id === held.board.id && chosen.id === here.list.id ? before + (mode === 'move' ? 0 : 1) : count - 1;
     placeSelect.replaceChildren(...Array.from({ length: count }, (_, index) => el('option', { value: String(index), selected: index === at,
       text: mode === 'move' && target.id === held.board.id && chosen.id === here.list.id && index === at ? t('currentPosition', String(index + 1)) : String(index + 1) })));
   };
@@ -443,8 +462,8 @@ function drawTitle(card) {
     const name = text.value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
     if (keep && name && name !== card.name) {
       card.name = name;
-      const front = canvas.querySelector(`[data-card="${card.id}"]`);
-      if (front) { front.querySelector('.card-name').textContent = name; front.setAttribute('aria-label', t('openCard', name)); }
+      // Its front drawn again: a new name may make it a separator or a link card (#1378).
+      redrawFront(card);
       // Saved without drawing the card again now: the control the person pressed to leave the title still gets the press.
       saveCard(card, '', 'PATCH', { name }, { draw: false });
     } else text.value = card.name;

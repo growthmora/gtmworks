@@ -11,7 +11,10 @@ a line here.
 | Area | The store (`store/`) | The API (`routes/`) | The page (`public/page/`) |
 | --- | --- | --- | --- |
 | The Company's boards, opening and making one, a person's own settings | `boards.mjs` | `boards.mjs` | `board.js` (the board read and written) |
-| A board drawn: its lists, their heads and each Plan card's front | | | `lists.js` |
+| A board drawn: its lists, their heads and each Plan card's front (its labels, complete box, badges and faces) | | | `lists.js`, `../fronts.css` |
+| Separator and link cards, by their name | `rows.mjs` (`linked`, a linked board's name) | | `../card-role.mjs` (read by the store too), `lists.js` |
+| The quick editor over a card's front | | | `quick-editor.js` |
+| Plan cards selected and changed together | `bulk.mjs` | `bulk.mjs` | `bulk.js` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js` |
 | A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
 | A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js` |

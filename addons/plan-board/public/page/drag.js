@@ -8,6 +8,8 @@ import { held } from './state.js';
 export function startDrag(event, source, kind) {
   if (event.button !== 0 || event.pointerType === 'touch') return;
   if (kind === 'list' && event.target.closest('input, .list-menu-button')) return;
+  // A card front's own controls (its complete box, edit button and links) and a press with Shift, which selects it, drag nothing (#1378).
+  if (kind === 'card' && (event.shiftKey || event.target.closest('.front-act'))) return;
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, offsetX = 0, offsetY = 0;
   const begin = () => {

@@ -2,6 +2,8 @@
 
 ## Cases
 | `plan-board-drawer-planner.spec.ts` "through the gate, a Member's Drawer is theirs alone: a card is added at its top and moved to a board and a list, and nobody else reaches it (#1394)" | stays | Who reads a Drawer is the board's row-level security and the Role in the real database, reached through the gate. |
+| `plan-board-drawer-planner.spec.ts` "through the gate, a Drawer's cards are sorted and archived as on any board, and its one list stays as it is (#1808)" | stays | Which change a Drawer's one list refuses is the store's lock of its board in the real database, reached through the gate. |
+| `plan-board-drawer-planner.spec.ts` "a Drawer card's page offers only its cards' acts on the list menu, and they sort and archive them (#1808)" | stays | The list menu drawn on a Drawer card's page and its acts saved through the gate are the browser's. |
 | `plan-board-drawer-planner.spec.ts` "through the gate, the Planner shows a person's dated cards and items of a day, its focus time is theirs alone, and Plan my day lays half an hour for each thing due (#1394)" | stays | The Planner reads cards, items and focus time across boards in the real database under the Company's row-level security. |
 | `plan-board-drawer-planner.spec.ts` "through the gate, the split screen's layout is the person's own, kept and drawn with every page (#1394)" | stays | The layout is kept in the real database and drawn into the page the gate serves. |
 | `plan-board-drawer-planner.spec.ts` "a Member adds to their Drawer, filters it, moves a card to a board from it, plans their day and keeps the split screen they left, in English (#1394)" | stays | Panels opened, an edge dragged with the pointer and a layout drawn again on another page are the browser's. |

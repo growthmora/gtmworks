@@ -1,7 +1,7 @@
 import { api, el, say, t } from './shared.js';
 import { write } from './board.js';
 import { draw } from './lists.js';
-import { cardOf, colourWords, day, initials, myself, personOf, reminderWords, repeatWords, when } from './card.js';
+import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { drawMarkdown } from './description.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
@@ -259,6 +259,13 @@ function commentEditor({ body = '', label, save, saved, cancel }) {
     } };
 }
 
+/** A card front's count of comments, one more or one fewer, drawn again (#1378). */
+function countComments(id, by) {
+  const found = cardOf(id);
+  if (!found) return;
+  found.card.comments = Math.max(0, (found.card.comments ?? 0) + by);
+  redrawFront(found.card);
+}
 /** A new comment: on the card's history at once once saved. */
 async function postComment(id, text) {
   const made = await write('POST', `cards/${id}/comments`, { body: text });
@@ -266,6 +273,8 @@ async function postComment(id, text) {
   // A read of the history begun before this write may not hold it: it is let go when it comes.
   historyTurn++;
   if (cardHistory?.card === id && !cardHistory.comments.some(one => one.id === made.id)) { cardHistory.comments.unshift(made); drawHistory(); }
+  // Its card's front counts it (#1378).
+  countComments(id, 1);
   return true;
 }
 function editComment(comment) {
@@ -289,9 +298,12 @@ function editComment(comment) {
 }
 async function deleteComment(comment) {
   deletingComment = null;
+  // The card whose comment it was, as it is now: another may be open by the time the answer comes.
+  const owner = cardHistory?.card;
   const gone = await write('DELETE', `comments/${comment.id}`);
   if (gone) historyTurn++;
-  if (gone && cardHistory) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
+  if (gone && owner) countComments(owner, -1);
+  if (gone && cardHistory?.card === owner) cardHistory.comments = cardHistory.comments.filter(one => one.id !== comment.id);
   drawHistory();
   historyBox.querySelector('.comment-input, .details')?.focus();
 }

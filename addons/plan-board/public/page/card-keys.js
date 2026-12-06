@@ -1,10 +1,12 @@
 import { canChange, canvas, rtl } from './shared.js';
 import { cardOf, cardWindow, closeCard, drawCard, hovered, myself, openCard, toggleMember } from './card.js';
 import { stepViewer } from './attachments.js';
+import { toggleLabelNames } from './lists.js';
+import { openQuick } from './quick-editor.js';
 import { held } from './state.js';
 
 // The open card's keys (#1372, #1701): focus kept in it, and the keys that act on the card under the pointer or open.
-function keepFocusIn(event) {
+export function keepFocusIn(event) {
   // With an attachment open in the viewer, the focus stays in the viewer.
   const box = cardWindow.querySelector(held.viewing ? '.viewer' : '.card-window') ?? cardWindow.querySelector('.card-window');
   const stops = [...box.querySelectorAll('button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')]
@@ -49,12 +51,24 @@ export function cardKeys(event, card, list, archived = false) {
 /** What this area sets going once every area of the page is read: its listeners and its first drawing. */
 export function start() {
 
-  // On the board: Space on a card front (with focus or under the pointer) joins or leaves it; the arrows go from a card
+  // On the board: Space on a card front (with focus or under the pointer) joins or leaves it, and E opens its quick
+  // editor; `;` shows or hides the labels' names on the fronts (#1378); the arrows go from a card
   // front with focus to the next or previous card of its list, and to the card at the same place in the list beside it.
   document.addEventListener('keydown', event => {
     if (held.opened || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], button')) return;
     const front = event.target.closest?.('[data-card]');
+    // `;` shows the labels' names on every card front, or bars alone (#1378). The key's place is read too, so an Arabic
+    // keyboard, which writes another letter there, works the same.
+    if (event.key === ';' || (event.code === 'Semicolon' && !event.shiftKey)) { event.preventDefault(); toggleLabelNames(); return; }
+    // E opens the quick editor of the card front with focus or under the pointer (#1378).
+    if ((event.key === 'e' || event.key === 'E' || event.code === 'KeyE') && !event.shiftKey && canChange) {
+      const found = cardOf(front?.dataset.card ?? hovered);
+      if (!found || found.card.id.startsWith('pending-')) return;
+      event.preventDefault();
+      openQuick(found.card.id);
+      return;
+    }
     if (event.key === ' ' && canChange) {
       const found = cardOf(front?.dataset.card ?? hovered);
       if (!found || found.card.id.startsWith('pending-') || found.card.mirrorOf) return;

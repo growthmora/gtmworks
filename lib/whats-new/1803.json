@@ -1,0 +1,12 @@
+{
+ "issue": 1803,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Updates that back up first go through again",
+  "body": "An update that backs up your install first no longer stops at its backup's check once your agents have installed tools: the backup leaves out the tools, which your agents install again the next time they use them."
+ },
+ "ar": {
+  "title": "التحديثات اللي بتاخد نسخة احتياطية الأول بقت بتعدّي تاني",
+  "body": "التحديث اللي بياخد نسخة احتياطية من السيرفر الأول مبقاش بيقف عند فحص النسخة لما وكلاءك يكونوا نزّلوا أدوات: النسخة بتسيب الأدوات برّه، ووكلاءك بينزّلوها تاني أول ما يستخدموها."
+ }
+}

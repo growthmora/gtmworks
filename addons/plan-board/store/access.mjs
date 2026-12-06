@@ -176,15 +176,18 @@ export const lockedBoard=async(db,by,id,{lists=false,cards=false}={})=>{
  return access.id;
 };
 /**
- * A list of a board of the Company, its board locked for the change. With `cards`, the change is a Plan card added to it;
- * any other change of a Drawer's one list is refused (#1394).
+ * A list of a board of the Company, its board locked for the change, which is of one of three things. By default it is
+ * of the list itself, and a Drawer's one list is not renamed, archived, moved, copied, coloured, limited, pinned,
+ * collapsed or watched, nor are all its cards moved to another list it does not have (#1394). With `cards` 'added', a
+ * Plan card is added to it (lockedBoard); with `cards` 'changed', its own cards are sorted or archived, as on any
+ * board (#1808).
  * @param {Connection} db @param {Asker} by @param {string} id @param {unknown} [onBoard] the board the page asked from
- * @param {{cards?:boolean}} [options]
+ * @param {{cards?:'added'|'changed'}} [options]
  */
-export const lockedList=async(db,by,id,onBoard,{cards=false}={})=>{
+export const lockedList=async(db,by,id,onBoard,{cards}={})=>{
  const [found]=await db.query('select l.board_id as board from plan_board.lists l where l.id=$1 and l.company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
- await lockedBoard(db,by,found.board,{lists:!cards,cards});
+ await lockedBoard(db,by,found.board,{lists:!cards,cards:cards==='added'});
  // Read once the board is locked, so a change that waited for another starts from what that one left.
  const [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(id)]);
  // Moved to another board before the lock was taken: the lock held is not its board's, and the page reads it again.
