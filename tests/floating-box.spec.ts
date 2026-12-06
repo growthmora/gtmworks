@@ -63,6 +63,9 @@ test('pressed, the box floats over the thread; its grip moves it by hand and by 
  await expect(page.getByText('Floating over the thread')).toBeVisible();
  const grip=page.getByRole('button',{name:'Move the box'});
  await expect(grip).toBeFocused();
+ // At the Conversation's end side, 32 clear of it at the floating box's own width, 480.
+ const room=(await page.locator('.chat').boundingBox())!;
+ await expect.poll(async()=>(await inChat(page)).x).toBe(Math.round(room.width-480-32));
  await expect(box(page)).toHaveValue('Kept while it floats');
  await expect(page.getByRole('status').filter({hasText:'The box floats over the thread.'})).toBeAttached();
  // Its grip drags it, by 100 to the start and 150 up.
@@ -123,6 +126,18 @@ test('dragged from its dock, the place it left is a dashed target: dropped away 
  await page.getByRole('button',{name:'Float the box'}).click();
  await page.getByRole('button',{name:'Dock',exact:true}).click();
  await expect(area(page)).toHaveAttribute('data-box','docked');
+ // Esc in the middle of a drag docks it and ends the drag: letting go after does not float it again.
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
+ await dragBy(page,'Move the box',-80,-80);
+ await expect(area(page)).toHaveAttribute('data-box','dragging');
+ await page.keyboard.press('Escape');
+ await expect(area(page)).toHaveAttribute('data-box','docked');
+ await page.mouse.move(400,300,{steps:4});
+ await page.mouse.up();
+ await expect(area(page)).toHaveAttribute('data-box','docked');
+ await expect(page.locator('html')).not.toHaveClass(/is-grabbing/);
+ expect(await kept(page)).toBeNull();
 });
 
 test('floating at the Conversation\'s foot, the box grown by a longer message stays inside it',async({page})=>{
@@ -211,4 +226,10 @@ test('"Copy session ID" copies the Conversation\'s Engine session id, and says w
  await page.getByRole('button',{name:'More: this conversation'}).click();
  await page.getByRole('menuitem',{name:'Copy session ID'}).click();
  await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(made);
+ // A session the Engine would not resume is replaced by a new one: the same page copies the new one.
+ const replaced=`20261206_101700_${randomUUID().slice(0,6)}`;
+ query(`update public.conversations set hermes_session_id='${replaced}' where id='${none}'`);
+ await page.getByRole('button',{name:'More: this conversation'}).click();
+ await page.getByRole('menuitem',{name:'Copy session ID'}).click();
+ await expect.poll(()=>page.evaluate(()=>navigator.clipboard.readText())).toBe(replaced);
 });

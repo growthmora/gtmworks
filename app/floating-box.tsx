@@ -31,8 +31,8 @@ function keep(key:string,place:BoxPlace|null) {
  listeners.forEach(listener=>listener());
 }
 
-/** What the box draws inside itself: its class while it floats or is dragged, and its grip or its bar. */
-export type BoxFloat={className:string,head:ReactNode};
+/** What the box draws inside itself: its class while it floats or is dragged, and its grip or its bar; `attach` takes the box's own element. */
+export type BoxFloat={className:string,head:ReactNode,attach:(node:HTMLElement|null)=>void};
 const BoxFloatContext=createContext<BoxFloat|null>(null);
 export const useBoxFloat=()=>use(BoxFloatContext);
 
@@ -49,11 +49,13 @@ export function FloatingBox({person,className,children}:{person:string,className
  const place=useMemo(()=>keptPlace(raw),[raw]);
  const [dragging,setDragging]=useState<{height:number,near:boolean}|null>(null);
  const [said,setSaid]=useState(''); const tip=useId();
+ // The box's own element, handed over by MessageBox: live voice replaces it with its panel and draws a new one after.
+ const [node,attach]=useState<HTMLElement|null>(null);
  const floating=!!place&&!phone;
  const mode=dragging?'drag':floating?'float':'dock';
  const put=(next:BoxPlace|null)=>keep(key,next);
  const chatOf=()=>area.current?.closest<HTMLElement>('.chat')??null;
- const boxOf=()=>area.current?.querySelector<HTMLElement>('.composer')??null;
+ const boxOf=()=>node;
  const rtl=()=>{ const chat=chatOf(); return !!chat&&getComputedStyle(chat).direction==='rtl'; };
  const sizeOf=(element:HTMLElement|null)=>({width:element?.clientWidth??0,height:element?.clientHeight??0});
  const inChat=(next:BoxPlace)=>{ const box=boxOf(); return placeWithin(next,sizeOf(chatOf()),{width:box?.offsetWidth??0,height:box?.offsetHeight??0}); };
@@ -77,18 +79,22 @@ export function FloatingBox({person,className,children}:{person:string,className
  useLayoutEffect(()=>{ drawNow.current=draw; });
  // The Conversation made smaller, or the box made taller (a longer message, an attachment), draws it again inside.
  useEffect(()=>{
-  const chat=chatOf(), box=boxOf(); if(!floating||!chat) return;
-  const watch=new ResizeObserver(()=>drawNow.current()); watch.observe(chat); if(box) watch.observe(box);
+  const chat=chatOf(); if(!floating||!chat) return;
+  const watch=new ResizeObserver(()=>drawNow.current()); watch.observe(chat); if(node) watch.observe(node);
   return ()=>watch.disconnect();
- },[floating]);
+ },[floating,node]);
  const focusLater=(grip:{current:HTMLButtonElement|null})=>requestAnimationFrame(()=>grip.current?.focus());
- const float=()=>{ put(inChat(liftedPlace(sizeOf(chatOf())))); setSaid(t('boxFloatsSaid')); focusLater(moveGrip); };
- const dock=()=>{ put(null); setSaid(t('boxDockedSaid')); focusLater(dockGrip); };
+ // Pressed, it floats at the floating box's own width (the docked box is wider), so the place kept is the one drawn.
+ const float=()=>{ const chat=sizeOf(chatOf()); put(placeWithin(liftedPlace(chat),chat,{width:floatWidth(chat),height:node?.offsetHeight??0})); setSaid(t('boxFloatsSaid')); focusLater(moveGrip); };
  // A drag starts once the hand has moved 5 pixels from where it pressed, so a press alone floats the box (or does
- // nothing on the floating grip); the click that follows a drag is not a press.
- const drag=useRef<Drag|null>(null); const skipClick=useRef(false);
+ // nothing on the floating grip); the click that follows a drag is not a press. One pointer owns a drag; docking, the
+ // box going away, or a lost pointer ends it and lets go of what it set on the page.
+ const drag=useRef<Drag|null>(null); const skipClick=useRef(false); const release=useRef<(()=>void)|null>(null);
+ const letGo=()=>{ release.current?.(); };
+ useEffect(()=>letGo,[]);
+ const dock=()=>{ letGo(); put(null); setSaid(t('boxDockedSaid')); focusLater(dockGrip); };
  const down=(event:ReactPointerEvent<HTMLButtonElement>,from:'dock'|'float')=>{
-  const box=boxOf(); if(event.button>0||phone||!box) return;
+  const box=boxOf(); if(event.button>0||phone||!box||drag.current) return;
   const at=box.getBoundingClientRect();
   drag.current={id:event.pointerId,sx:event.clientX,sy:event.clientY,from,on:false,ox:event.clientX-at.left,oy:event.clientY-at.top,w:at.width,h:at.height};
   event.preventDefault();
@@ -108,16 +114,19 @@ export function FloatingBox({person,className,children}:{person:string,className
    const near=!!dashed&&nearDock({x:each.clientX,y:each.clientY},dashed);
    setDragging(was=>was&&was.near!==near?{...was,near}:was);
   };
-  const ended=(each:PointerEvent)=>{
-   const held=drag.current; if(!held||each.pointerId!==held.id) return;
-   drag.current=null;
+  const stop=()=>{
+   drag.current=null; release.current=null;
    document.removeEventListener('pointermove',moved); document.removeEventListener('pointerup',ended); document.removeEventListener('pointercancel',ended);
    document.documentElement.classList.remove('is-grabbing');
+   setDragging(null);
+  };
+  const ended=(each:PointerEvent)=>{
+   const held=drag.current; if(!held||each.pointerId!==held.id) return;
+   stop();
    if(!held.on) return;
    skipClick.current=true; setTimeout(()=>{ skipClick.current=false; },0);
    const dashed=target.current?.getBoundingClientRect();
    const near=each.type!=='pointercancel'&&!!dashed&&nearDock({x:each.clientX,y:each.clientY},dashed);
-   setDragging(null);
    if(near) { dock(); return; }
    // Where the hand let go, as the drag drew it: the box itself is still scaled up for the drag here.
    const box_=boxOf(), chat=chatOf();
@@ -127,6 +136,7 @@ export function FloatingBox({person,className,children}:{person:string,className
    }
    setSaid(t('boxFloatsHereSaid')); focusLater(moveGrip);
   };
+  release.current=stop;
   document.addEventListener('pointermove',moved); document.addEventListener('pointerup',ended); document.addEventListener('pointercancel',ended);
  };
  const nudge=(event:KeyboardEvent<HTMLButtonElement>)=>{
@@ -151,7 +161,7 @@ export function FloatingBox({person,className,children}:{person:string,className
     <span className="fbar__t">{mode==='drag'?t(near?'boxReleaseToDock':'boxMoving'):t('boxFloating')}</span>
     <button type="button" className="link-btn fbar__dock" onClick={dock}><ShellIcon name="dock"/>{t('boxDock')}</button>
    </div>;
- const value:BoxFloat={className:mode==='dock'?'':` is-float${mode==='drag'?' is-drag':''}${near?' is-near':''}`,head};
+ const value:BoxFloat={className:mode==='dock'?'':` is-float${mode==='drag'?' is-drag':''}${near?' is-near':''}`,head,attach};
  return <div ref={area} className={`${className}${mode!=='dock'?' is-float':''}`} data-box={mode==='dock'?'docked':mode==='drag'?'dragging':'floating'} onKeyDown={escape}>
   {dragging&&<div ref={target} className={`dock-target${near?' is-near':''}`} style={{'--dh':`${dragging.height}px`} as CSSProperties} aria-hidden="true"><ShellIcon name="dock"/><span>{t(near?'boxReleaseToDock':'boxDropToDock')}</span></div>}
   <BoxFloatContext value={value}>{children}</BoxFloatContext>

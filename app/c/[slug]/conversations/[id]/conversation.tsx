@@ -65,7 +65,7 @@ function newLive():LiveStore {
 // the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228).
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',session=null,first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,session?:string|null,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -83,7 +83,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:conversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,conversation.id,person,slug]);
  return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
-  <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} session={session} archived={isArchived} changed={setArchived}/>
+  <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
@@ -116,23 +116,19 @@ function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:D
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
 // archive it, or restore it while it is archived, export it and delete it (#1261). Its person tidies their own, whatever
 // their Role. A deleted Conversation leaves for All conversations. "Copy session ID" (#1507, B93) copies its Engine
-// session's stored id, as Desktop's session menu does; `session` is the id the page read, and one it did not hold is read
-// again at the press, as the Conversation's first Turn may have made it since.
-function ChatMore({slug,company,conversation,title,unnamed,session,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,session:string|null,archived:boolean,changed:(archived:boolean)=>void}) {
+// session's stored id, as Desktop's session menu does, read at each press: a first Turn may have made it since the page
+// opened, and a session the Engine would not resume is replaced by a new one.
+function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
  const {t}=useI18n(); const router=useRouter();
  const chat={id:conversation.id,title:useShownTitle(conversation.id,title,unnamed)};
  const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
  const {rename,dialog}=useConversationRename(company);
  const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
- const known=useRef(session);
  const copySession=async()=>{
-  if(!known.current) {
-   const read=await conversationSessionId(company,conversation.id).catch(()=>null);
-   if(read?.state==='none') { toast(t('conversationSessionNone'),{icon:'x'}); return; }
-   if(read?.state!=='done') { toast(t('conversationSessionNotCopied'),{icon:'x'}); return; }
-   known.current=read.session;
-  }
-  if(await writeClipboard(known.current)) toast(t('conversationSessionCopied'),{icon:'check'});
+  const read=await conversationSessionId(company,conversation.id).catch(()=>null);
+  if(read?.state==='none') { toast(t('conversationSessionNone'),{icon:'x'}); return; }
+  if(read?.state!=='done') { toast(t('conversationSessionNotCopied'),{icon:'x'}); return; }
+  if(await writeClipboard(read.session)) toast(t('conversationSessionCopied'),{icon:'check'});
   else toast(t('conversationSessionNotCopied'),{icon:'x'});
  };
  return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
