@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from '../lib/turn-cards.mjs';
 
 // The cards a Turn leaves (#1488), read from the Engine's session rows as the probe recorded them
-// (docs/engine-probes/conversation-socket.md, section 6): a sub-agent a Turn handed work to, the files it changed, and a
+// (docs/engine-probes/conversation-socket.md, section 7): a sub-agent a Turn handed work to, the files it changed, and a
 // message the Engine archived with no words left.
 
 const colour=(code,text)=>`\u001b[${code}m${text}\u001b[0m`;

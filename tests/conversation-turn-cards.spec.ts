@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #1488: the cards a Turn leaves in a private Conversation whose Turns run on the Engine's socket (ADR 0046): a sub-agent
 // the Turn handed work to, which fills live and shows the same after a reload; the files the Turn changed, each opening as
 // a file the Agent's reply names does; and the line where the Engine compacted a message it can no longer show. The fake
-// Engine plays them as the probe recorded the pinned Engine (docs/engine-probes/conversation-socket.md, section 6): a
+// Engine plays them as the probe recorded the pinned Engine (docs/engine-probes/conversation-socket.md, section 7): a
 // sub-agent's goal is played line by line after its Turn ended, and a DELAY line holds it there until the test releases
 // it, so no step here waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
@@ -155,8 +155,8 @@ test('where the Engine compacted messages it can no longer show, one plain line 
  test.setTimeout(120000);
  const now=new Date(); const pad=(n:number)=>String(n).padStart(2,'0');
  const session=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_000000_${randomUUID().slice(0,6)}`;
- // The rows a compaction archived (`compacted`, as the read with include_compacted gives them, line 10.9), here with no
- // words left; the Engine's summary carried by a hidden assistant row with a call (10.10); then the session goes on.
+ // The rows a compaction archived (`compacted`, as the read with include_compacted gives them, line 11.9), here with no
+ // words left; the Engine's summary carried by a hidden assistant row with a call (11.10); then the session goes on.
  fake.settings.sessions.set(session,{profile,started_at:1,messages:[
   {id:901,role:'user',content:'',active:0,compacted:1,timestamp:1},
   {id:902,role:'assistant',content:'',active:0,compacted:1,timestamp:2},

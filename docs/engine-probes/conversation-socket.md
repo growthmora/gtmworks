@@ -389,7 +389,49 @@ idle, before any Conversation: memory 204 MiB
 The first Turn costs the most: the dashboard loads the agent's code once (about 105 MiB, kept after). Each further
 Conversation adds about 1 to 2 MiB, and 8 Turns at once use under a quarter of one core.
 
-# 6. The cards a Turn leaves (#1488)
+# 6. What a Turn feeds (#1485)
+
+`sh docs/engine-probes/conversation-socket/feeds.sh` drives a profile's chat on the socket, as `probe.mjs` does, against
+the pinned Engine. It reads what a Conversation's Turn feeds besides its reply. The fake model answers `429
+insufficient_quota` for a model a turn's words name (`REFUSE <model>`, `engine-stack/fake-model.mjs`), as a provider
+whose accounts ran out, and the profile's fallback chain is written as gtmworks writes it (`lib/engine/models.mjs`:
+provider and model only). Two runs on 2026-12-05 printed the same answers and left no container, volume or network
+behind:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 10.1 the model that served a Turn
+10.1 after a Turn on the chosen model, the session.info after message.complete: running false, custom/fake-model
+10.2 a Turn whose chosen model answers 429 insufficient_quota: the model calls: fake-model (refused), fake-model-b
+10.3 its message.complete: status complete, text "moved"
+10.4 its session.info events, in order (running, provider/model; the last after message.complete): true custom/fake-model; false custom/fake-model-b
+10.5 the session's next Turn, nothing refused: its model calls, and the settled session.info: fake-model-b; custom/fake-model-b
+--- 10.6 a delete while a Turn runs
+10.6 DELETE /p/<profile>/api/sessions/<stored id> while the socket's Turn runs: 409 session_active_turn
+10.7 the same DELETE once the Turn ended: 200 hermes.session.deleted
+--- 10.8 the stored row's usage
+10.8 the stored row of a socket session after a Turn of two model calls, its token fields: cache_read_tokens, cache_write_tokens, input_tokens, output_tokens, reasoning_tokens
+10.9 input_tokens and output_tokens are counted (above 0): true, true
+10.10 message.complete's usage input and output equal the stored row's: true, true
+```
+
+- **The model that served a Turn** is named by the `session.info` the Engine sends once the Turn settles, after
+  `message.complete` (10.1, 10.4). A Turn the fallback chain moved ends `complete`, with the reply of the fallback
+  model. Its settled `session.info` names that model, and the one sent as the Turn began names the chosen model.
+  gtmworks's socket holder reads the settled one (`lib/engine/turns.mjs`, the `served` event) to log a Fallback move
+  once, under the Turn's name, as it logs a Run's.
+- **The session's next Turn stays on the fallback model** (10.5). It goes back to the chosen model only when the chosen
+  model's cooldown ends. Read in code: `agent/agent_runtime_helpers.py`, `restore_primary_runtime` returns early while
+  `_rate_limited_until` is ahead. So each Turn the fallback model serves logs its own one line.
+- **A delete while a Turn runs** is refused, as for a Run (10.6; `session-delete.md`), and the session is deleted once
+  the Turn ends (10.7).
+- **Usage**: the stored row of a socket session counts its tokens as a Run's does (10.8 to 10.10). The usage under a
+  reply reads that row.
+
+`tests/fake-hermes-socket.mjs` speaks these lines: `fallbackFor` stands for the fallback chain's move, the stored row
+counts each turn's tokens, and `tests/fake-hermes.mjs` refuses a delete under a socket Turn.
+
+# 7. The cards a Turn leaves (#1488)
 
 `sh docs/engine-probes/conversation-socket/cards.sh` (about a minute) runs `conversation-socket/cards.mjs` on a
 throwaway Engine of the pinned image with the fake model, this release's managed configuration and gtmworks's plugin.
@@ -412,35 +454,35 @@ under `/work` as in production. It drives three sessions on the socket as sectio
   can still be shown; the line "can no longer be shown" is for a row read back with no words.
 
 The fake Engine speaks these lines too (`tests/fake-hermes-socket.mjs`): `tests/engine-chat-socket.test.mjs` compares its
-answers with lines 10.1 to 10.3, 10.5 (not the session's order: the fake's own Turn that answers the result makes no Step)
-and 10.6 to 10.7. Lines 10.4 and 10.8 to 10.10 are checked by hand at a pin bump.
+answers with lines 11.1 to 11.3, 11.5 (not the session's order: the fake's own Turn that answers the result makes no Step)
+and 11.6 to 11.7. Lines 11.4 and 11.8 to 11.10 are checked by hand at a pin bump.
 
 ```
---- 10. the cards a Turn leaves
-10.1 delegate_task on the socket answers at once: status dispatched, mode background; result holds control_hint, count, delegation_id, goals, live_transcripts, live_transcripts_hint, mode, note, status, subagent_ids
-10.2 the sub-agent's events on the parent's session, by name: subagent.complete, subagent.progress, subagent.spawn_requested, subagent.start, subagent.thinking, subagent.tool
-10.2 those after the dispatching Turn's message.complete: subagent.complete, subagent.progress, subagent.thinking, subagent.tool
-10.2 every one carries subagent_id, goal and a seq: true
-10.2 every one from subagent.start on carries the delegation_id the tool answered: true
-10.2 the subagent_ids the tool answered name them: true
-10.3 subagent.tool carries: tool_name skills_list, tool_preview "none"
-10.3 subagent.progress carries text: "🔀 [set 1] skills_list"
-10.3 subagent.complete carries: status completed, summary "child done", duration_seconds number, output_tail of 1 (is_error, preview, tool)
-10.4 then the Engine begins a Turn of its own, which ends with: "child done (status=completed, api_calls=2, 0.25s) ---"
-10.5 the stored delegate_task row holds: status dispatched, subagent_ids, delegation_id
-10.5 the result is stored as: role user, display_kind async_delegation_complete, display_metadata completed_count, delegation_id, display_text, duration_seconds, failed_count, task_count; delegation_id the tool's: true; content starts "[ASYNC DELEGATION BATCH COMPLETE —"
-10.5 its display_metadata counts: task_count 1, completed_count 1, failed_count 0, duration_seconds number
-10.5 the session holds, in order: user, assistant, tool delegate_task, assistant, user(async_delegation_complete), assistant, tool skills_list, assistant
-10.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
-10.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
-10.6 tool.complete of patch: inline_diff string, its hunk "@@ -1,3 +1,3 @@"; result holds diff, files_modified, lint, resolved_path, success
-10.6 inline_diff's lines once its colours are taken out: "┊ review diff | a//work/probe-cards/plan.md → b//work/probe-cards/plan.md"
-10.7 the stored tool rows carry display_metadata.tool_result_metadata.inline_diff: write_file the same, write_file the same, patch the same
-10.7 their content (the tool's answer) names the file: write_file resolved_path /work/probe-cards/plan.md, write_file resolved_path /work/probe-cards/notes.txt, patch resolved_path /work/probe-cards/plan.md
-10.8 session.compress {session_id} answers: status compressed, 16 → 14 messages, removed 2
-10.9 the read with include_compacted=true gives the archived rows: assistant active 0 "answer 0", user active 0 "<marker> turn 1 <filler> CALL skills_lis"
-10.9 each archived row keeps its words: true
-10.9 the read without it leaves them out: true
-10.10 the Engine's summary is stored as: role assistant, display_kind hidden, tool_calls 1, content starts "[PRIOR CONTEXT — for reference only; not"
-10.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
+--- 11. the cards a Turn leaves
+11.1 delegate_task on the socket answers at once: status dispatched, mode background; result holds control_hint, count, delegation_id, goals, live_transcripts, live_transcripts_hint, mode, note, status, subagent_ids
+11.2 the sub-agent's events on the parent's session, by name: subagent.complete, subagent.progress, subagent.spawn_requested, subagent.start, subagent.thinking, subagent.tool
+11.2 those after the dispatching Turn's message.complete: subagent.complete, subagent.progress, subagent.thinking, subagent.tool
+11.2 every one carries subagent_id, goal and a seq: true
+11.2 every one from subagent.start on carries the delegation_id the tool answered: true
+11.2 the subagent_ids the tool answered name them: true
+11.3 subagent.tool carries: tool_name skills_list, tool_preview "none"
+11.3 subagent.progress carries text: "🔀 [set 1] skills_list"
+11.3 subagent.complete carries: status completed, summary "child done", duration_seconds number, output_tail of 1 (is_error, preview, tool)
+11.4 then the Engine begins a Turn of its own, which ends with: "child done (status=completed, api_calls=2, 0.25s) ---"
+11.5 the stored delegate_task row holds: status dispatched, subagent_ids, delegation_id
+11.5 the result is stored as: role user, display_kind async_delegation_complete, display_metadata completed_count, delegation_id, display_text, duration_seconds, failed_count, task_count; delegation_id the tool's: true; content starts "[ASYNC DELEGATION BATCH COMPLETE —"
+11.5 its display_metadata counts: task_count 1, completed_count 1, failed_count 0, duration_seconds number
+11.5 the session holds, in order: user, assistant, tool delegate_task, assistant, user(async_delegation_complete), assistant, tool skills_list, assistant
+11.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+11.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+11.6 tool.complete of patch: inline_diff string, its hunk "@@ -1,3 +1,3 @@"; result holds diff, files_modified, lint, resolved_path, success
+11.6 inline_diff's lines once its colours are taken out: "┊ review diff | a//work/probe-cards/plan.md → b//work/probe-cards/plan.md"
+11.7 the stored tool rows carry display_metadata.tool_result_metadata.inline_diff: write_file the same, write_file the same, patch the same
+11.7 their content (the tool's answer) names the file: write_file resolved_path /work/probe-cards/plan.md, write_file resolved_path /work/probe-cards/notes.txt, patch resolved_path /work/probe-cards/plan.md
+11.8 session.compress {session_id} answers: status compressed, 16 → 14 messages, removed 2
+11.9 the read with include_compacted=true gives the archived rows: assistant active 0 "answer 0", user active 0 "<marker> turn 1 <filler> CALL skills_lis"
+11.9 each archived row keeps its words: true
+11.9 the read without it leaves them out: true
+11.10 the Engine's summary is stored as: role assistant, display_kind hidden, tool_calls 1, content starts "[PRIOR CONTEXT — for reference only; not"
+11.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
 ```

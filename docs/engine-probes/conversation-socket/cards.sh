@@ -1,6 +1,6 @@
 #!/bin/sh
 # Probe of #1488: the cards a Turn leaves on the Engine's socket (a sub-agent's work, the files a Turn changed, a message
-# compaction archived), printed as docs/engine-probes/conversation-socket.md's section 10, on a throwaway Engine of the
+# compaction archived), printed as docs/engine-probes/conversation-socket.md's section 7, on a throwaway Engine of the
 # pinned image; then every container, volume and network it made is removed. The Engine runs with this release's managed
 # configuration (scripts/engine-managed.yml, its .env and the file-sync hook) and gtmworks's plugin, mounted where
 # scripts/engine-template.yml mounts them, with one change: no Work sandbox is started, so the probe's file tools run on
