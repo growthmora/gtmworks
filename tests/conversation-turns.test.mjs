@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
+import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
+import { prepareReferences } from '../lib/conversation-references.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { answerTurn, askedTurn, backgroundOf, branchTurns, chooseTurn, followSubagents, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, recoverTurns, runCommand, runningSessions, runSide, scheduledRetry, sendTurn, stoppableTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurn, askedTurn, attachReference, backgroundOf, branchTurns, chooseTurn, detachImage, followSubagents, followTurns, forgetTurns, heldSession, importSession, letRetryGo, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, runSide, scheduledRetry, sendTurn, stoppableTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -773,6 +775,19 @@ test('a rate-limited first message is retried too, the session cut to nothing be
  await ended(conversation,2);
  assert.deepEqual(read(conversation),['turn','end failed','turn','first ','try','end done']);
  assert.deepEqual(rows(session),['user REPLY first try','assistant first try']);
+});
+
+test('a message staging an image lets the scheduled retry go first, so the retry never carries its image (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
+ await ended(conversation);
+ const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ assert.equal(letRetryGo({conversation}),true);
+ const let_=turnEvents(conversation,0).at(-1);
+ assert.deepEqual([let_.turn,let_.outcome,let_.cause],[retry,'stopped','rateLimit']);
+ assert.equal(scheduledRetry(conversation),null);
+ assert.equal(letRetryGo({conversation}),false);
 });
 
 test('Cancel stops the retry before it is sent, and leaves the person\'s message to send again',async()=>{
@@ -1592,6 +1607,128 @@ test('a Turn that ended while the socket was away, past what the Engine plays ba
   liveOf(session).ring.length=0;
   assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
  } finally { fake.settings.chat.fallbackFor=null; }
+});
+
+test('a file, a folder and an image referenced with "@" are read in the sandbox and staged for the Turn; a link the Engine fetches; the reply reads them',async()=>{
+ const conversation=randomUUID();
+ const work=`/opt/data/work/${PROFILE}`;
+ fake.settings.files.set(work,[{name:'plans',isFolder:true}]);
+ fake.settings.files.set(`${work}/plans`,[{name:'brief.md',size:40,mtime:1},{name:'shot.png',size:8,mtime:1}]);
+ fake.settings.fileBytes.set(`${work}/plans/brief.md`,{body:'The brief.\nREPLY The brief asks for spring.',type:'text/markdown'});
+ fake.settings.fileBytes.set(`${work}/plans/shot.png`,{body:new Uint8Array([137,80,78,71,13,10,26,10]),type:'image/png'});
+ fake.settings.chat.pages.set('https://example.com/launch','The launch page.');
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.equal(opened.state,'open');
+ const engine={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},attach:staged=>attachReference({conversation,...staged}),detach:path=>detachImage({conversation,path})};
+ const ready=await prepareReferences(engine,'@file:plans/brief.md @folder:plans @image:plans/shot.png @url:https://example.com/launch what is asked?');
+ assert.equal(ready.state,'ready');
+ const text=ready.state==='ready'?ready.text:'';
+ assert.equal(text,`@file:/opt/data/profiles/${PROFILE}/attachments/brief.md @file:/opt/data/profiles/${PROFILE}/attachments/plans-folder.txt @image:plans/shot.png @url:https://example.com/launch what is asked?`);
+ assert.deepEqual(fake.settings.chat.attachedImages.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
+ const shot=fake.settings.chat.attachedImages[0].path;
+ assert.deepEqual(ready.state==='ready'&&ready.images,[shot]);
+ await sendTurn({conversation,text});
+ await ended(conversation);
+ // The model read the file's words, the folder's list and the page, and its reply comes from the file.
+ const prompt=fake.settings.chat.prompts.at(-1);
+ assert.match(prompt,/--- Attached Context ---/);
+ assert.match(prompt,/The brief\./);
+ assert.match(prompt,/The folder plans\/ of your work folder holds:\n- brief\.md \(40 B\)\n- shot\.png \(8 B\)/);
+ assert.match(prompt,/🌐 @url:https:\/\/example\.com\/launch .*\nThe launch page\./);
+ assert.deepEqual(fake.settings.chat.fetched.slice(-1),['https://example.com/launch']);
+ // The image went with this Turn.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
+ assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
+ // The session keeps the message as it was sent, the references in it.
+ assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,text);
+ // The toolsets "@" offers are the session's own.
+ const toolsets=await readToolsets({conversation});
+ assert.equal(toolsets.state,'read');
+ assert.deepEqual(toolsets.state==='read'&&toolsets.rows.map(row=>row.name),['web','memory','image_gen','browser','tts']);
+ // An image staged for a message that did not go is let go, and the next Turn goes without it.
+ const again=await prepareReferences(engine,'@image:plans/shot.png look');
+ assert.equal(again.state,'ready');
+ for(const path of again.state==='ready'?again.images:[]) assert.equal((await detachImage({conversation,path})).state,'detached');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Nothing to see.'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ // An image whose answer comes late on an open socket is staged all the same: it is waited for and let go, so the next
+ // Turn does not take it.
+ fake.settings.chat.attachLate=300;
+ const slow=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true,wait:50});
+ assert.equal(slow.state,'unreachable');
+ const next=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY Still nothing.'});
+ await until(()=>fake.settings.chat.turnImages.length===next+1,'the Turn after it to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('a rate-limited Turn that carried an image is retried with the same image staged again (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const shot=staged.state==='attached'?staged.ref:'';
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY seen'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','end failed','turn','seen','end done']);
+ // The first try and its retry each went with the image.
+ assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
+});
+
+test('a retry whose submit is refused after it staged its images again lets them go, so the next message goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ // The person's row leaves the session between the retry's read and its submit: the Engine refuses the cut.
+ fake.settings.chat.onImageAttach=()=>{ const rows=fake.settings.sessions.get(session).messages; rows.splice(rows.findIndex(row=>row.role==='user')); };
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY refused retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn),'the retry to end');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY plain'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('a message sent while the retry stages its images again lets the retry go and waits for it to let them go, so it goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY raced retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ // The person sends a new message the moment the Engine stages the retry's image again, before it answers.
+ /** @type {Promise<any>|null} */
+ let racing=null;
+ fake.settings.chat.onImageAttach=()=>{ racing=sendTurn({conversation,text:'REPLY the new one'}); };
+ await until(()=>racing,'the new message to be sent');
+ const raced=await racing;
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===raced.turn),'the new message to reply');
+ // The retry was let go, and the new message went without its image.
+ const letGo=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn);
+ assert.equal(letGo?.outcome,'stopped');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
+test('images staged while a queued Turn begins stay the later message\'s, and its retry goes with them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const queued=await sendTurn({conversation,text:'REPLY second'});
+ assert.equal(queued.state,'queued');
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ const shot=staged.state==='attached'?staged.ref:'';
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY third'});
+ await until(()=>read(conversation).join(' ').endsWith('third end done'),'the retry to reply');
+ // The retry of the message the image was staged for stages it again.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
 });
 
 // A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into

@@ -1,4 +1,5 @@
 import 'server-only';
+import { referenceWords } from './reference-text.mjs';
 import type { supabase } from './supabase';
 import type { SessionMessage } from './engine.mjs';
 import { agentEngine, heldSession, type ProfileEngine } from './engine/handle.mjs';
@@ -84,7 +85,7 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  // Named after the original as the lists name it, in its person's language; with no name free, the Engine names it.
  const {language}=await getI18n();
  const listed=(await listedSessions(db,company,found.agent_id,[found.hermes_session_id]).catch(()=>null))?.get(found.hermes_session_id);
- const title=(listed?.title||listed?.preview||conversationTitle({agent:found.agent_name})).slice(0,titleMost-24);
+ const title=(listed?.title||(listed?.preview&&referenceWords(listed.preview))||conversationTitle({agent:found.agent_name})).slice(0,titleMost-24);
  const name=await freeName(engine,(language==='ar'?conversationAr:conversationEn).conversationBranchName.replace('{0}',title)).catch(()=>null);
  const opened=await engine.turns.open({conversation:found.id,session});
  if(opened.state==='missing') return refused('conversationAgentMissing',409);
@@ -149,7 +150,7 @@ export async function conversationBranches(db:Database,{company,person,conversat
  const original=own?.parent?rows.find(row=>row.hermes_session_id===own.parent&&row.id!==found.id):undefined;
  const parted=original?await partedAt(target.engine,found.hermes_session_id,own?.started).catch(()=>null):null;
  const parent=original?listed.get(original.hermes_session_id!):undefined;
- const from=original&&parted?{conversation:original.id,title:parent?.title||parent?.preview||conversationTitle({agent:original.agent_name}),...parted}:null;
+ const from=original&&parted?{conversation:original.id,title:parent?.title||(parent?.preview&&referenceWords(parent.preview))||conversationTitle({agent:original.agent_name}),...parted}:null;
  const children=rows.filter(row=>row.id!==found.id&&listed.get(row.hermes_session_id!)?.parent===found.hermes_session_id).slice(0,branchesMost);
  const parts=await Promise.all(children.map(async row=>({conversation:row.id,at:await partedAt(target.engine,row.hermes_session_id!,listed.get(row.hermes_session_id!)?.started).catch(()=>null)})));
  const branches=parts.flatMap(({conversation,at})=>at?[{conversation,reply:at.reply}]:[]);
