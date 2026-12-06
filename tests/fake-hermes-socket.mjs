@@ -145,7 +145,7 @@ export function chatSocket(settings,engine) {
   // default, line 12.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
   // processes /agents reads (12.13, 12.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
   // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
-  btwAnswer:'fake reply',holdBtw:false,holdBackground:false,
+  btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
   subagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
@@ -547,7 +547,8 @@ export function chatSocket(settings,engine) {
    const background=method==='prompt.background';
    const task=`${background?'bg':'btw'}_${hex(6)}`;
    state.sides.push({method,text,task});
-   ok({task_id:task});
+   // `backgroundFirst`: the task's end is sent before its id is answered, as two frames read together may be taken.
+   if(!(background&&state.backgroundFirst)) ok({task_id:task});
    if(background) {
     settings.sessions.set(task,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model});
     const side={stored:task};
@@ -555,7 +556,8 @@ export function chatSocket(settings,engine) {
     const reply=planOf(text).reply;
     // Held while `holdBackground` (a side agent still working), until released by the name 'bg'.
     const finish=()=>{ push(side,{role:'assistant',content:reply,finish_reason:'stop'}); emit(chat,'background.complete',{task_id:task,text:reply}); };
-    if(state.holdBackground) state.held.set('bg',finish); else setImmediate(finish);
+    if(state.backgroundFirst) { finish(); ok({task_id:task}); }
+    else if(state.holdBackground) state.held.set('bg',finish); else setImmediate(finish);
    } else {
     const answer=()=>emit(chat,'btw.complete',{task_id:task,question:text,text:state.btwAnswer});
     if(state.holdBtw) state.held.set('btw',answer); else setImmediate(answer);

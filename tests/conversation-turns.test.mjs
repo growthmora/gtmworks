@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
+import { turnLines } from '../lib/conversation-live.mjs';
 import { backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
@@ -518,6 +519,40 @@ test('a /bg\'s own Conversation has its Turn open until the Engine says the task
  await until(()=>!backgroundOf(second),'the task\'s end');
  assert.equal(openTurn(second),null);
  assert.deepEqual(turnEvents(second,0).filter(event=>event.turn===again.session).map(event=>`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`),['turn','end done']);
+ } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
+});
+
+test('a /bg\'s end that comes before its task is named still ends its Turn, and a Turn its person sends meanwhile is read before the task again',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ // The Engine's end of the task read before its answer naming it.
+ fake.settings.chat.backgroundFirst=true;
+ const early=randomUUID();
+ try {
+  const ran=await runSide({conversation,kind:'background',text:'REPLY quick',follow:early});
+  assert.equal(ran.state,'background');
+  assert.equal(openTurn(early),null,'not left working');
+  assert.deepEqual(turnEvents(early,0).map(event=>`${event.kind}${event.kind==='end'?` ${event.outcome}`:''}`),['turn','end done']);
+ } finally { fake.settings.chat.backgroundFirst=false; }
+ // Read while the task runs: the task's view, marked as one nothing here stops. A message its person sends there is read
+ // in the same read, to its end; the next read is the task's again, to its end.
+ fake.settings.chat.holdBackground=true;
+ try {
+  const made=randomUUID();
+  const task=(await runSide({conversation,kind:'background',text:'REPLY the task\'s reply',follow:made})).session;
+  await openTurns(connection,{conversation:made,session:task});
+  const read=async(stop)=>{ const lines=[]; const done=new AbortController(); for await(const line of turnLines(made,done.signal)) { lines.push(line); if(stop?.(line,lines)) break; if('end' in line) break; } done.abort(); return lines; };
+  const first=read((line,lines)=>{ if(lines.length===1) void sendTurn({conversation:made,text:'REPLY mine'}); return false; });
+  const lines=await first;
+  assert.deepEqual(lines[0],{run:task,steps:[],now:null,background:true});
+  const mine=lines.find(line=>line.run&&line.run!==task&&!('end' in line));
+  assert.ok(mine,'the person\'s Turn is followed');
+  assert.equal(mine.background,undefined,'its Stop is offered');
+  assert.equal(lines.filter(line=>'delta' in line).map(line=>line.delta).join(''),'mine');
+  assert.deepEqual(lines.at(-1),{end:'ended',run:mine.run});
+  const next=read();
+  assert.ok(fake.settings.chat.release('bg'));
+  assert.deepEqual(await next,[{run:task,steps:[],now:null,background:true},{end:'ended',run:task}]);
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 

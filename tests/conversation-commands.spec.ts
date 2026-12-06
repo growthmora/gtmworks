@@ -242,8 +242,13 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
   await run(page,'/agents');
   await expect(noteOf(page,'/agents')).toContainText('Nothing runs beside this Conversation',{timeout:20000});
   await expect(page.locator('li[data-live]')).toBeVisible();
+  // A message sent there meanwhile is answered and drawn at once; the task is followed again after it.
+  await box(page).fill('REPLY Mine came first.');
+  await box(page).press('Enter');
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveText([/Mine came first\./],{timeout:20000});
+  await expect(page.locator('li[data-live]')).toBeVisible({timeout:20000});
   expect(fake.settings.chat.release('bg')).toBe(true);
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Finished while you watched.',{timeout:20000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'Finished while you watched.'})).toHaveCount(1,{timeout:20000});
  } finally { fake.settings.chat.holdBackground=false; fake.settings.chat.release('bg'); }
 });
 
