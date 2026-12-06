@@ -1,9 +1,9 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 // #1386: board features and Custom Fields. A board's Admin turns each feature (Custom Fields, Voting, Card aging,
 // Calendar sync, Map) on or off in the board features panel, and one that is off is offered nowhere on the board. With
@@ -12,8 +12,9 @@ import { signIn } from './sign-in';
 // activity entry. Through gtmworks's gate, in English and in Arabic right to left.
 const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const catalogues=cataloguesOf('addons/plan-board/messages');
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 type Field={id:string,name:string,kind:string,position:number,onFront:boolean,options:{id:string,name:string,colour:string|null,position:number}[]};

@@ -1,0 +1,20 @@
+{
+  "selectionFull": "You can select up to {0} cards.",
+  "selectedCount": "Cards selected: {0}",
+  "selectionCleared": "No cards selected.",
+  "bulkActions": "Actions on the selected cards",
+  "clearSelection": "Clear selection",
+  "bulkLabelOn": "Add {0} to the selected cards",
+  "bulkLabelOff": "Remove {0} from the selected cards",
+  "bulkMoveTitle": "Move the selected cards",
+  "bulkCopyTitle": "Copy the selected cards",
+  "bulkMoved": "Cards moved: {0}",
+  "bulkMovedAway": "Cards moved to another board: {0}",
+  "bulkCopied": "Cards copied: {0}",
+  "bulkCopiedAway": "Cards copied to another board: {0}",
+  "bulkLabelled": "Label added to cards: {0}",
+  "bulkUnlabelled": "Label removed from cards: {0}",
+  "bulkCompleted": "Cards marked complete: {0}",
+  "bulkIncomplete": "Cards marked incomplete: {0}",
+  "bulkArchived": "Cards archived: {0}"
+}

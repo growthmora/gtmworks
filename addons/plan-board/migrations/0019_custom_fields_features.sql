@@ -104,3 +104,8 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
  'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
  'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared'));
+
+-- Each table's reason, beside the tables it made (#1821).
+comment on table plan_board.custom_fields is 'A Plan board''s Custom Fields, each of one of five kinds, in the order people put them and shown on card fronts or not (#1386): how people track their own facts on their cards.';
+comment on table plan_board.custom_field_options is 'The options of a Plan board''s dropdown Custom Field, each with its colour or none, in their order (#1386).';
+comment on table plan_board.card_field_values is 'A Plan card''s value of each of its board''s Custom Fields, with who set it and when (#1386).';
