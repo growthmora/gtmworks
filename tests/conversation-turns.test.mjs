@@ -1225,6 +1225,22 @@ test('a rate-limited Turn that carried an image is retried with the same image s
  assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
 });
 
+test('a retry whose submit is refused after it staged its images again lets them go, so the next message goes without them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ // The person's row leaves the session between the retry's read and its submit: the Engine refuses the cut.
+ fake.settings.chat.onImageAttach=()=>{ const rows=fake.settings.sessions.get(session).messages; rows.splice(rows.findIndex(row=>row.role==='user')); };
+ const sent=await sendTurn({conversation,text:'LIMIT 1\nREPLY refused retry'});
+ const failed=await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===sent.turn),'the first try to end');
+ await until(()=>turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===failed.retry.turn),'the retry to end');
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'REPLY plain'});
+ await until(()=>fake.settings.chat.turnImages.length===turns+1,'the next Turn to begin');
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+});
+
 test('images staged while a queued Turn begins stay the later message\'s, and its retry goes with them (#1501, Codex)',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});

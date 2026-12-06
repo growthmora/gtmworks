@@ -214,7 +214,7 @@ export function chatSocket(settings,engine) {
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
   staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
   // The images each turn was handed, in the order the turns began.
-  turnImages:/** @type {string[][]} */([]),attachLate:0,
+  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
@@ -737,6 +737,8 @@ export function chatSocket(settings,engine) {
    const path=String(params.path??''); if(!path) return fail(4015,'path required'),true;
    if(!state.attachedImages.some(image=>image.path===path)) return fail(4016,`image not found: ${path}`),true;
    (chat.images??=[]).push(path);
+   // `onImageAttach`: run once as the image is staged again (a test changes the session between a retry's read and its submit).
+   const hook=state.onImageAttach; state.onImageAttach=null; hook?.();
    return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${path.split('/').at(-1)}]`}),true;
   }
   // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error.
