@@ -151,11 +151,11 @@ export const roleOf=(value,allowed=boardRoles)=>{
  */
 export async function guestLock(db,person) { await db.query("select pg_advisory_xact_lock(hashtext('plan_board.guest'),hashtext($1))",[person]); }
 /**
- * Whether the board is one an Administrator asked to delete the Company's Plan board data before (#1367): made before a
- * request the Add-on has yet to carry out, so about to go. @param {Connection} db @param {string} board
+ * How many of the boards are ones an Administrator asked to delete the Company's Plan board data after (#1367): made
+ * before a request the Add-on has yet to carry out, so about to go. @param {Connection} db @param {...string} boards
  */
-export const erasing=async(db,board)=>(await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
- and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board])).length>0;
+export const erasing=async(db,...boards)=>(await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+ and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=any($1::uuid[])`,[boards])).length;
 /**
  * The board, locked for a change of its lists or Plan cards, when the person is its Member or Admin. With `lists`, the
  * change is of its lists themselves: a Drawer's one list is not added to, moved or copied (#1394). A Drawer about to be

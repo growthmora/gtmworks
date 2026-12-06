@@ -1,5 +1,5 @@
 import { Refused } from '../refused.mjs';
-import { readsBoard } from './access.mjs';
+import { erasing, readsBoard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 
 // A Plan card's parts as they are copied, moved or mirrored with it (#1375, #1379, #1380, #1701): its files, its labels
@@ -73,9 +73,7 @@ export async function labelsThere(db,by,to,labelled) {
  * @param {Connection} db @param {string} from @param {string} to
  */
 export async function notErasing(db,from,to) {
- const erasing=await db.query(`select b.id from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
-  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=any($1::uuid[])`,[[from,to]]);
- if(erasing.length===1) throw new Refused(409,'erasing');
+ if(await erasing(db,from,to)===1) throw new Refused(409,'erasing');
 }
 /**
  * A card's checklists copied onto another card, in their order, each item as it is: its name, whether it is ticked, its
