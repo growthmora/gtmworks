@@ -136,6 +136,18 @@ export function chatSocket(settings,engine) {
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // "@" (#1501). The files staged with file.attach, by the path the Engine answered (the profile's own `attachments`);
+  // the images staged with image.attach_bytes for each live session's next turn (`images`, by live id) and every one ever
+  // staged (`attachedImages`); the pages the Engine's web_extract finds, by address, and every address it was asked to
+  // fetch; and the toolsets toolsets.list reports for a profile. Read in the pinned Engine's code, not run by the probe
+  // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
+  staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number}[]} */([]),
+  pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
+  toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
+   {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
+  // What the model of each turn read, after the Engine expanded its references (the prompt preprocess_context_references
+  // returns), in order.
+  prompts:/** @type {string[]} */([]),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
  };
@@ -240,9 +252,33 @@ export function chatSocket(settings,engine) {
  // answer as a row of its own and the turn ends answering it (2.1–2.3); one with no tool left to follow is the next turn
  // (2.4); a send while the turn runs waits for it (read in code: the busy queue). A stop ends it with an empty
  // message.complete (2.5) and the row a stopped turn leaves (2.6).
+ // The Engine's own expansion of a turn's references before the model reads it (agent/context_references.py
+ // preprocess_context_references, run from tui_gateway/prompt_turn.py with the session's working folder as its root): a
+ // `@file:` it staged is inlined under "--- Attached Context ---" (`_agent_staged_path` lets it through outside that
+ // folder); a `@url:` page is fetched (web_extract); anything else of the session's own folder is on the Engine's disk,
+ // which in an install holds no /work, so it is not found. The tokens stay where they were typed.
+ function expanded(text) {
+  const pattern=/(?<![\w/])@(file|folder|url):(`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|\S+)/g;
+  const blocks=[]; const warnings=[];
+  for(const [raw,kind,value] of String(text).matchAll(pattern)) {
+   const target=/^[`"']/.test(value)?value.slice(1,-1):value.replace(/[,.;!?]+$/,'');
+   if(kind==='url') { state.fetched.push(target); const page=state.pages.get(target); if(page) blocks.push(`🌐 ${raw} (${Math.ceil(page.length/4)} tokens)\n${page}`); else warnings.push(`${raw}: no content extracted`); continue; }
+   const held=kind==='file'?state.staged.get(target):undefined;
+   if(held===undefined) { warnings.push(`${raw}: ${kind} not found`); continue; }
+   blocks.push(`📄 ${raw} (${Math.ceil(held.length/4)} tokens)\n\`\`\`\n${held}\n\`\`\``);
+  }
+  let final=text;
+  if(warnings.length) final=`${final}\n\n--- Context Warnings ---\n${warnings.map(each=>`- ${each}`).join('\n')}`;
+  if(blocks.length) final=`${final}\n\n--- Attached Context ---\n\n${blocks.join('\n\n')}`;
+  return final;
+ }
+
  async function play(chat,text) {
   chat.running=true; chat.interrupted=false;
-  const plan=planOf(text);
+  const prompt=expanded(text); state.prompts.push(prompt);
+  // The images staged for this session go with this turn, and are let go then.
+  chat.images=[];
+  const plan=planOf(prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -498,6 +534,34 @@ export function chatSocket(settings,engine) {
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
    return ok({output:state.outputs.get(name)??''}),true;
+  }
+  // A file staged for the next turn: its bytes, given as a data URL, written under the profile's own attachments with a
+  // name not taken yet, answering the `@file:` reference the Engine expands (#1501, file.attach). A path is never read.
+  case 'file.attach': {
+   const chat=chatOf(); if(!chat) return true;
+   const data=/^data:[^;,]*(?:;[^;,=]+=[^;,]+)*;base64,(.*)$/is.exec(String(params.data_url??''));
+   if(!data) return fail(4015,'path or data_url required'),true;
+   const name=String(params.name??'').replace(/[\x00-\x1f]+/g,'_').split('/').at(-1)?.trim().replace(/^\.+|\.+$/g,'')||'attachment';
+   const root=`/opt/data/profiles/${chat.profile}/attachments`;
+   const dot=name.lastIndexOf('.'); const stem=dot>0?name.slice(0,dot):name; const suffix=dot>0?name.slice(dot):'';
+   let path=`${root}/${name}`; for(let counter=2;state.staged.has(path);counter++) path=`${root}/${stem}-${counter}${suffix}`;
+   state.staged.set(path,Buffer.from(data[1],'base64').toString('utf8'));
+   const ref=/[\s()[\]{}<>"'`]/.test(path)?`\`${path}\``:path;
+   return ok({attached:true,name:path.split('/').at(-1),path,ref_path:path,ref_text:`@file:${ref}`,uploaded:true}),true;
+  }
+  // An image staged for the session's next turn (image.attach_bytes), as a remote client attaches one.
+  case 'image.attach_bytes': {
+   const chat=chatOf(); if(!chat) return true;
+   const bytes=Buffer.from(String(params.content_base64??''),'base64');
+   if(!bytes.length) return fail(4015,'content_base64 required'),true;
+   const filename=String(params.filename??'image.png');
+   (chat.images??=[]).push(filename); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length});
+   return ok({attached:true,path:`/opt/data/profiles/${chat.profile}/images/${filename}`,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
+  }
+  // The toolsets of a session (methods_tools.py _toolset_rows): each with whether the session has it on.
+  case 'toolsets.list': {
+   const chat=chatOf(); if(!chat) return true;
+   return ok({toolsets:state.toolsets.map(row=>({...row}))}),true;
   }
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).
   case 'command.dispatch': {

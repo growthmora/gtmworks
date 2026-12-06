@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, runCommand, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
+import { prepareReferences } from '../lib/conversation-references.mjs';
+import { attachReference, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, readToolsets, runCommand, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -668,4 +670,38 @@ test('a Turn that ended while the socket was away, past what the Engine plays ba
   liveOf(session).ring.length=0;
   assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
  } finally { fake.settings.chat.fallbackFor=null; }
+});
+
+test('a file, a folder and an image referenced with "@" are read in the sandbox and staged for the Turn; a link the Engine fetches; the reply reads them',async()=>{
+ const conversation=randomUUID();
+ const work=`/opt/data/work/${PROFILE}`;
+ fake.settings.files.set(work,[{name:'plans',isFolder:true}]);
+ fake.settings.files.set(`${work}/plans`,[{name:'brief.md',size:40,mtime:1},{name:'shot.png',size:8,mtime:1}]);
+ fake.settings.fileBytes.set(`${work}/plans/brief.md`,{body:'The brief.\nREPLY The brief asks for spring.',type:'text/markdown'});
+ fake.settings.fileBytes.set(`${work}/plans/shot.png`,{body:new Uint8Array([137,80,78,71,13,10,26,10]),type:'image/png'});
+ fake.settings.chat.pages.set('https://example.com/launch','The launch page.');
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.equal(opened.state,'open');
+ const engine={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},attach:staged=>attachReference({conversation,...staged})};
+ const ready=await prepareReferences(engine,'@file:plans/brief.md @folder:plans @image:plans/shot.png @url:https://example.com/launch what is asked?');
+ assert.equal(ready.state,'ready');
+ const text=ready.state==='ready'?ready.text:'';
+ assert.equal(text,`@file:/opt/data/profiles/${PROFILE}/attachments/brief.md @file:/opt/data/profiles/${PROFILE}/attachments/plans-folder.txt @image:plans/shot.png @url:https://example.com/launch what is asked?`);
+ assert.deepEqual(fake.settings.chat.attachedImages.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
+ await sendTurn({conversation,text});
+ await ended(conversation);
+ // The model read the file's words, the folder's list and the page, and its reply comes from the file.
+ const prompt=fake.settings.chat.prompts.at(-1);
+ assert.match(prompt,/--- Attached Context ---/);
+ assert.match(prompt,/The brief\./);
+ assert.match(prompt,/The folder plans\/ of your work folder holds:\n- brief\.md \(40 B\)\n- shot\.png \(8 B\)/);
+ assert.match(prompt,/🌐 @url:https:\/\/example\.com\/launch .*\nThe launch page\./);
+ assert.deepEqual(fake.settings.chat.fetched.slice(-1),['https://example.com/launch']);
+ assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
+ // The session keeps the message as it was sent, the references in it.
+ assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,text);
+ // The toolsets "@" offers are the session's own.
+ const toolsets=await readToolsets({conversation});
+ assert.equal(toolsets.state,'read');
+ assert.deepEqual(toolsets.state==='read'&&toolsets.rows.map(row=>row.name),['web','memory','image_gen','browser','tts']);
 });

@@ -11,6 +11,7 @@ import type { DetailsTab } from '@/lib/agent-details.mjs';
 import { LeadWelcome } from '@/app/lead-welcome';
 import { PrivateLine } from '@/app/private-line';
 import { conversationTitle } from '@/lib/conversation-title.mjs';
+import { sameSentWords } from '@/lib/reference-text.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { sentHere, takeSent, type Send } from '@/lib/sending';
 import { useReplyWait } from '@/lib/waits';
@@ -596,7 +597,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); words
    // stand for a send only where the row has no Run of its own, so an older message of the same words never stands in
    // for a kept one (#1101).
-   const words=people.find(drawn=>(!message.run||!drawn.run)&&drawn.body===message.body&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
+   const words=people.find(drawn=>(!message.run||!drawn.run)&&sameSentWords(drawn.body,message.body)&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
    const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.

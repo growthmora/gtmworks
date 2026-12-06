@@ -579,3 +579,28 @@ What it says for gtmworks:
   session. Writing IDEA.md is not a socket method: the Desktop writes it with its own file routes, which on an install
   reach the Engine's disk, where the work folder is read-only. gtmworks writes it as the Library writes any file of the
   work folder, through its plugin in the Work sandbox (#1263).
+
+# 8. References with "@" (#1501)
+
+Read in the pinned Engine's code, not run: the probe's Engine has no Work sandbox, and a reference's reach is the
+sandbox's question. `tests/fake-hermes-socket.mjs` plays what is written here, and `tests/conversation-turns.test.mjs`
+drives it through the holder.
+
+- **The grammar is the Engine's.** `agent/context_references.py` `REFERENCE_PATTERN` reads `@file:`, `@folder:`,
+  `@url:` and `@git:` with a value, and `@diff` and `@staged` alone; a value with a space or a bracket is quoted with a
+  backtick, a double or a single quote (`format_reference_value`). Hermes Desktop's composer adds `@image:` and `@tool:`
+  (`apps/desktop/src/app/chat/composer/hooks/use-at-completions.ts`). gtmworks writes and reads the same tokens
+  (`lib/reference-text.mjs`), and sends `@git:`, `@diff` and `@staged` never (group 21's lock, vault decision 0129).
+- **The Engine expands `@file:` and `@folder:` on its own disk** (`tui_gateway/prompt_turn.py`,
+  `preprocess_context_references(prompt, cwd=_session_cwd(session), allowed_root=cwd)`). An install's Agents work in the
+  Work sandbox over ssh (ADR 0018); the Engine's disk holds no `/work`, so a work-folder path expands to "not found".
+- **Hermes's own answer for a file it cannot reach by path is to stage it**: `file.attach {session_id, data_url, name}`
+  writes the bytes under `<profile home>/attachments/` and answers `{ref_text: "@file:<that path>"}`, which the expansion
+  allows (`_agent_staged_path`); `image.attach_bytes {session_id, content_base64, filename}` answers `{attached: true}`
+  and the image goes with the next `prompt.submit` (`tui_gateway/methods_prompt.py`). gtmworks reads the file in the
+  sandbox, as the Library does, stages it, and sends the reference the Engine answered; a folder is staged as the list of
+  what it holds (`lib/conversation-references.mjs`).
+- **`@url:` the Engine fetches itself** (`web_extract`), its page inlined under "Attached Context", a page with nothing
+  in it a line under "Context Warnings".
+- **`toolsets.list {session_id}`** answers `{toolsets: [{name, description, tool_count, enabled}]}` for a held session;
+  "@" offers the ones on, without a toolset no Agent gets (`lib/agent-toolsets.mjs`).
