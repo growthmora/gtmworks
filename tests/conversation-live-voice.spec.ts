@@ -75,9 +75,9 @@ const endSound=(page:Page)=>page.evaluate(()=>(window as unknown as {sounds:{sta
 const recording=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.flatMap((made,at)=>made.state==='recording'?[at]:[]));
 // When the recorder recording now was made, on the page's clock, and the page's clock now.
 const keptSince=(page:Page)=>page.evaluate(()=>{ const kept=(window as unknown as {recorders:(MediaRecorder&{at:number})[]}).recorders.filter(made=>made.state==='recording'); return kept.length===1?performance.now()-kept[0].at:null; });
-// Something records now, and only recorders made from `from` on, so nothing heard before it is kept. The recordings roll
-// (two at most), so how many there are depends on when the test looks.
-const recordingSince=(page:Page,from:number)=>recording(page).then(list=>list.length>0&&list.every(at=>at>=from));
+// Whether one or two recorders record now (they roll and the page keeps the two newest, so how many depends on when the
+// test looks, #1722), all made at or after the recorder numbered `first`: nothing heard before it is kept.
+const recordsOnlyFrom=(page:Page,first:number)=>recording(page).then(list=>list.length>=1&&list.length<=2&&list.every(at=>at>=first));
 const made=(page:Page)=>page.evaluate(()=>(window as unknown as {recorders:MediaRecorder[]}).recorders.length);
 const transcribed=()=>fake.settings.transcriptions.length;
 const voiceOf=(voice:Record<string,unknown>)=>{ fake.settings.profiles.get(profile)!.config={voice}; };
@@ -290,14 +290,15 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  expect(turn).toHaveLength(1);
  await quiet(page);
  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
- // While the reply plays, recordings made since it started wait for a talk over it (they roll every second, so one or
- // two by when the test looks, #1722), and none from before it.
- await expect.poll(()=>recordingSince(page,turn[0]+1)).toBe(true);
+ // While the reply plays, recorders made after the turn's own wait for a talk over it, and the turn's own is gone.
+ await expect.poll(()=>recordsOnlyFrom(page,turn[0]+1)).toBe(true);
  await panel(page).getByRole('button',{name:'Mute'}).click();
+ // The reply plays on (only the test ends it).
+ expect(await playing(page)).toBe(1);
  await expect.poll(()=>recording(page)).toEqual([]);
  const before=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recordingSince(page,before)).toBe(true);
+ await expect.poll(()=>recordsOnlyFrom(page,before)).toBe(true);
  // A talk over the reply still stops it.
  await talk(page);
  await expect.poll(()=>playing(page)).toBe(0);
@@ -311,7 +312,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  expect(await recording(page)).toEqual([]);
  const again=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recordingSince(page,again)).toBe(true);
+ await expect.poll(()=>recordsOnlyFrom(page,again)).toBe(true);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 
