@@ -165,6 +165,12 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect((await call(guest,'POST',`boards/${board}/lists`,{name:'From Sara'})).status).toBe(201);
   const draft=await call(guest,'POST',`lists/${list}/cards`,{name:'First draft'});
   expect(draft.status).toBe(201);
+  // A Plan card of their board takes their files as a Member's (#1375): the gate stores what they send, and serves it.
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+  const sent=await guest.fetch(`${addon}/api/cards/${draft.body.id}/attachments`,{method:'POST',headers:{'content-type':'image/png','x-plan-board-upload':'brief.png'},data:png});
+  expect(sent.status()).toBe(201);
+  const brief=(await sent.json()).attachments.find((one:{name:string})=>one.name==='brief.png');
+  expect((await guest.get(`${addon}/api/files/${brief.file}`)).status()).toBe(200);
   // What a Member of the board may not do, a Guest may not either; and they make no board of the Company.
   expect(await call(guest,'PATCH',`boards/${board}`,{visibility:'company'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(guest,'POST','boards',{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
