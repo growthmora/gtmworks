@@ -413,6 +413,12 @@ for(const when of ['before the change was sent','while the change was on its way
    if(when==='before the change was sent') {
     await board.getByRole('button',{name:en.share}).click();
     await readPrivate();
+    // The visibility control is on top of the open Share dialog wherever the two overlap, however wide the words before
+    // it are, so it can be pressed from any point of it.
+    expect(await board.locator('#visibility-button').evaluate(button=>{
+     const box=button.getBoundingClientRect();
+     return [[4,4],[box.width-4,4],[4,box.height-4],[box.width-4,box.height-4]].map(([x,y])=>button.contains(document.elementFromPoint(box.left+x,box.top+y)));
+    })).toEqual([true,true,true,true]);
     // Opened over the Share dialog, every choice of the menu is on top where the two overlap, so it can be picked.
     await board.getByRole('button',{name:fill(en.visibilityIs,en.visibilityPrivate)}).click();
     expect(await board.locator('.visibility-menu').evaluate(menu=>[...menu.querySelectorAll('button')].map(choice=>{
