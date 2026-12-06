@@ -13,7 +13,8 @@ import { ReplyFiles } from '@/app/reply-files';
 import { Bubble } from '@/app/reply-markdown';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
+import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { addCommandNote, useCommandNotes, type CommandNote } from '@/lib/command-notes';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
@@ -195,13 +196,26 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // is one more keyed item of the list, so no message or the turn itself is drawn again as the queue moves on.
  let liveAt=messages.length;
  while(liveAt>0&&messages[liveAt-1].author==='person'&&queuedBehind(messages[liveAt-1])) liveAt--;
- // The line over a live voice conversation's exchanges (#1496), after the message that was the newest as it started.
+ // A command run from the box (#1490) is one quiet line after the message that was last when it ran, and a live voice
+ // conversation's line (#1496) is over its exchanges, after the message that was the newest as it started; the live turn
+ // keeps its place among the messages, after every line placed at or before it.
+ const notes=useCommandNotes(conversation.id);
  const voiceLines=useVoiceLines(conversation.id,messages.at(-1)?.id??null);
- const placed=voiceLines.map((line,index)=>({...line,index,at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1})).filter(line=>line.after===null||line.at>0).sort((one,two)=>two.at-one.at||two.index-one.index);
- const withVoiceLines=(turns:ReactNode[])=>{ const out=[...turns]; for(const line of placed) out.splice(line.at,0,<VoiceLine key={`voice${line.index}`} length={line.length}/>); return out; };
- // The live turn comes after every line placed at or before it.
- const voiceShift=placed.filter(line=>line.at<=liveAt).length;
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveAt+voiceShift),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveAt+voiceShift)];
+ const noteAt=(note:CommandNote)=>{ if(note.after===null) return 0; const index=messages.findIndex(message=>message.id===note.after); return index<0?messages.length:index+1; };
+ const lines=[
+  ...voiceLines.map((line,index)=>({at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1,after:line.after,node:<VoiceLine key={`voice${index}`} length={line.length}/>}))
+   .filter(line=>line.after===null||line.at>0),
+  ...notes.map(note=>({at:noteAt(note),after:note.after,node:<CommandLine key={note.key} note={note}/>})),
+ ];
+ const liveShown=liveAt+lines.filter(line=>line.at<=liveAt).length;
+ const withLines=(turns:ReactNode[])=>{
+  if(!lines.length) return turns;
+  const out:ReactNode[]=[];
+  turns.forEach((turn,index)=>{ for(const line of lines) if(line.at===index) out.push(line.node); out.push(turn); });
+  for(const line of lines) if(line.at>=turns.length) out.push(line.node);
+  return out;
+ };
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -215,7 +229,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const from=branching?.lines?.from??null;
  const branchedAt=(message:ConversationMessage)=>message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
  return <>
-  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withVoiceLines(messages.map((message,index)=>
+  <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withLines(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
    // line of the chat, never hidden.
    message.kind==='plain'?<li key={`plain${message.id}`} className={`note${rise(index)}`} data-author="engine" data-kind="plain"><span dir="auto">{message.body}</span></li>
@@ -375,6 +389,29 @@ function CutNote({agent,restarted=false,again}:{agent:string,restarted?:boolean,
 // A Conversation whose messages are the Engine's steers its open Run through `steer` (#878): its stop square stops the
 // Run the page follows, and while the Run waits on a question the person's typed words answer it (`answer`) rather than
 // start another Run; a refused answer stays in the box.
+// "/" in a private Conversation (#1490): the list gtmworks has filtered for the person (app/api/conversation-commands),
+// and a message that begins with "/" run there first. A command's words come back as a quiet line of the thread; a
+// Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
+// words that name no command (`words`) go as a message, as they were typed.
+const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
+type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}|{state:'started',name:string,run?:string,queued?:boolean,row?:number};
+function slashSource(company:string,conversation:string,agent:string|null):SlashSource {
+ return {read:async()=>{
+  try {
+   const response=await fetch(`/api/conversation-commands?${new URLSearchParams({company,conversation,...(agent?{agent}:{})})}`,{cache:'no-store'});
+   if(!response.ok) return null;
+   const read=await response.json() as {commands:SlashList['commands'],skills:SlashList['skills'],plugins:SlashList['commands']};
+   return {commands:[...read.commands,...read.plugins],skills:read.skills};
+  } catch { return null; }
+ }};
+}
+async function runCommand(body:{company:string,conversation:string,agent?:string,text:string,sendKey:string}):Promise<{failure:string|null,answer:CommandAnswer|null}> {
+ try {
+  const response=await fetch('/api/conversation-commands',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!response.ok) return {failure:((await response.json()).error as string)||'conversationFailed',answer:null};
+  return {failure:null,answer:await response.json() as CommandAnswer};
+ } catch { return {failure:'conversationFailed',answer:null}; }
+}
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
 export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
 export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer}) {
@@ -385,13 +422,30 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // What the person sent in this Conversation, the newest first, for Up in the empty box (#1468, A10): Hermes Desktop
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
+ const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  return <>
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} send={async(message,sendKey,files)=>{
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} send={async(message,sendKey,files):Promise<Sent>=>{
    if(steer?.answer&&!files.length) return await steer.answer(message);
+   const typed=message.trim();
+   // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
+   if(!files.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
+    const after=record?.messages.at(-1)?.id??null;
+    const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
+    if(failure||!answer) return failure??'conversationFailed';
+    if(answer.state==='refused') return {blocked:t(commandRefusals[answer.who]??'commandRefusedHidden',answer.name),name:answer.name};
+    if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
+    if(answer.state==='prefill') return {fill:answer.text};
+    if(answer.state==='started') {
+     // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
+     sending?.(sendKey,typed,[])?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
+     asked(); sent?.();
+     return null;
+    }
+   }
    const settled=sending?.(sendKey,message,files);
    const {failure,answer}=files.length?await postMessageWithFilesAnswer({company,conversation:conversation.id,message,sendKey},files):await postMessageAnswer({company,conversation:conversation.id,message,sendKey});
    settled?.(failure,answer);
@@ -401,6 +455,14 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}
  </>;
+}
+
+// A command run from the box (#1490; design-reference-conversation: 2-commands-skills-search, .turn--note): one quiet
+// centred line in the thread, its name and the words the Engine answered, never the person's message.
+function CommandLine({note}:{note:CommandNote}) {
+ const {t}=useI18n();
+ return <li className="turn turn--note" data-kind="command" data-command={note.name}><p className="turn-note" role="status"><ShellIcon name="slash"/>
+  <span><span className="menu__code" dir="ltr">{note.name}</span>{note.output.trim()?<> · <span className="turn-note__out" dir="auto">{note.output.trim()}</span></>:<> · {t('commandRan')}</>}</span></p></li>;
 }
 
 // Under a reply in which the Agent made a Routine (#205; design-reference: routineFromChat's note): its name and when it

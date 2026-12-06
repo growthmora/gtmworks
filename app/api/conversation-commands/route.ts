@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import { supabaseConfig } from '@/lib/supabase-config';
+import { crossSiteWrite } from '@/lib/app-origin.mjs';
+import { routePermission } from '@/lib/route-permissions.mjs';
+import { conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
+import { isUuid } from '@/lib/uuid.mjs';
+
+// "/" in a private Conversation (#1490, ADR 0046 items 5 and 6). GET: the commands and Skills this person may run there,
+// already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue. POST:
+// a message that begins with "/", run as a command or a Skill when it is one this person may run, refused with who can
+// run it when it is not, or answered `words` when it names no command, which the page then sends as a message. The page
+// names the Conversation and what was typed, never a method or a frame. Only the Conversation's own person: its row is
+// read with their session, and a Conversation not sent to yet names its Agent (`agent`).
+const file='app/api/conversation-commands/route.ts';
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404],'42501':['conversationNotAllowed',403]};
+
+export async function GET(request:NextRequest) {
+ try {
+  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+  if(!user) return reply({error:'conversationNotAllowed'},401);
+  const params=request.nextUrl.searchParams;
+  const company=params.get('company'); const conversation=params.get('conversation'); const agent=params.get('agent');
+  if(!isUuid(company)||!isUuid(conversation)||agent!==null&&!isUuid(agent)) return reply({error:'conversationFailed'},400);
+  const allowed=await routePermission(db,file,'GET',company,user.id);
+  if(allowed==='failed') return reply({error:'conversationFailed'},503);
+  if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
+  const listed=await conversationCommands(db,{company,conversation,person:user.id,...(agent?{agent}:{})});
+  if(listed.state!=='listed') return reply({error:listed.error},listed.status);
+  return reply({commands:listed.commands,skills:listed.skills,plugins:listed.plugins});
+ } catch { return reply({error:'conversationFailed'},500); }
+}
+
+export async function POST(request:NextRequest) {
+ try {
+  const db=await supabase(); const {data:{user}}=await db.auth.getUser();
+  if(!user) return reply({error:'conversationNotAllowed'},401);
+  if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
+  const raw=await request.text(); if(raw.length>25000) return reply({error:'conversationFailed'},400);
+  const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,agent?:unknown,text?:unknown,sendKey?:unknown}|null;
+  if(!isUuid(body?.company)||!isUuid(body.conversation)||!isUuid(body.sendKey)||body.agent!==undefined&&!isUuid(body.agent)) return reply({error:'conversationFailed'},400);
+  if(typeof body.text!=='string'||!body.text.trim()||body.text.length>20000) return reply({error:'conversationFailed'},400);
+  const allowed=await routePermission(db,file,'POST',body.company,user.id);
+  if(allowed==='failed') return reply({error:'conversationFailed'},503);
+  if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);
+  const ran=await runConversationCommand(db,service(),{company:body.company,person:user.id,conversation:body.conversation,
+   ...(typeof body.agent==='string'?{agent:body.agent}:{}),text:body.text,sendKey:body.sendKey as string});
+  if(ran.state==='failed') {
+   const [error,status]=ran.code?refusals[ran.code]??['conversationFailed',500]:[ran.error??'conversationFailed',ran.status??500];
+   return reply({error},status);
+  }
+  if(ran.state==='started') return reply({...ran,engine:true});
+  return reply(ran);
+ } catch { return reply({error:'conversationFailed'},400); }
+}
