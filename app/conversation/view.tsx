@@ -4,7 +4,7 @@ import { AgentDetails, useDetailsPanel, type DetailsAgent } from '@/app/agent-de
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
 import type { MessageBoxHandle } from '@/app/conversation-composer';
-import { ChatPlaceholder } from '@/app/conversation-thread';
+import { ChatPlaceholder } from '@/app/conversation/placeholder';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { ReadAloudPlace } from '@/app/read-aloud';
 import { FirstRunToast } from '@/app/first-run-toast';
