@@ -33,7 +33,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-test.afterEach(()=>{ Object.assign(fake.settings,{liveHold:false,livePace:10,liveSteps:()=>[],ending:'completed',failure:undefined,loseStarts:0}); });
+test.afterEach(()=>{ Object.assign(fake.settings,{liveHold:false,writingHold:false,livePace:10,liveSteps:()=>[],ending:'completed',failure:undefined,loseStarts:0}); });
 
 // A Conversation already on the Engine, with one exchange in its session.
 const conversationOnEngine=()=>{
@@ -84,13 +84,16 @@ test('closing the page mid-reply and coming back after the Run ended shows the w
 test('coming back while the Run still works shows the Agent working, and the reply goes on live with no part drawn twice',async({browser})=>{
  test.setTimeout(180000);
  const {conversation}=conversationOnEngine();
- fake.settings.liveHold=true; fake.settings.livePace=700;
+ // The reply holds after its first word until the page has come back, so the Run surely still works then: at a pace
+ // alone it could end while a loaded runner signs in again (#1284).
+ fake.settings.liveHold=true; fake.settings.writingHold=true; fake.settings.livePace=700;
  fake.settings.liveSteps=()=>[{tool:'web_search',preview:'accounting courses Cairo'}];
  const first=await browser.newContext(); const page=await first.newPage();
  await open(page,conversation);
  const run=await sent(page,'Plan the launch');
  fake.settings.release(run.id);
  await expect(page.locator('[data-live] .activity__t')).toHaveText('web_search · accounting courses Cairo…',{timeout:20000});
+ await expect(page.locator('li[data-live] [data-writing]')).toHaveText('Reply',{timeout:20000});
  await first.close();
  const back=await browser.newContext(); const again=await back.newPage();
  await open(again,conversation);
@@ -104,6 +107,9 @@ test('coming back while the Run still works shows the Agent working, and the rep
  // once, then looked at again while it is written. Each later look reads what is drawn now and waits for nothing: once
  // the reply ends its writing line is gone, and a read that waited for it would wait until the test's own time ran out
  // (#1109).
+ // Back, the first word is drawn once; then the rest is written while the page watches.
+ await expect(writing).toHaveText('Reply',{timeout:20000});
+ fake.settings.releaseWriting(run.id);
  await expect(writing).toHaveText(/^Reply to:(?![\s\S]*Reply to:)/,{timeout:20000});
  for(let look=0;look<6;look++) {
   const text=(await writing.allTextContents()).join('');
