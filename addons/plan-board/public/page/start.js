@@ -13,6 +13,7 @@ import { start as features } from './features.js';
 import { start as customFields } from './custom-fields.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
+import { start as filter } from './filter.js';
 // A board's views (#1388): the switcher, then the Dashboard and the Timeline adding themselves to it, in that order.
 import './views.js';
 import './dashboard.js';
@@ -54,6 +55,8 @@ boardExport();
 features();
 customFields();
 boardMenu();
+// The board's filter (#1390): its button first in the board's tools, its banner under the board's head.
+filter();
 bulk();
 // Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.
 templates();

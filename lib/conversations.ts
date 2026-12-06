@@ -35,7 +35,10 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // opened (lib/conversation-messages.ts readConversationFile), and its `id` is its place under its message; a person's
 // image there has no name of its own, and an Agent's file whose work sandbox is stopped is `notNow`, listed and not opened.
 // A Turn's file and link (#1494) are named, never opened: `link` the address a person attached, `pasted` a large paste.
-export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string};
+// `linked`: a Conversation the message links (#1505), by its Engine session; `chat` the reader's own Conversation that
+// session is, when it is one they see (lib/conversation-links.mjs linkedChatsOf), which the chip opens. The page is given
+// `linked` as true alone; the line Try again sends again is `ref`, as a file's and a link's are.
+export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string,linked?:string|true,chat?:string};
 // The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
 // it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
 // and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and

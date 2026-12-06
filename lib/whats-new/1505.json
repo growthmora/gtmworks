@@ -1,0 +1,6 @@
+{
+ "issue": 1505,
+ "date": "2026-12-06",
+ "en": { "title": "Link one of your chats in a message", "body": "In a chat that runs on your company’s Engine, drag another of your chats from the list onto the message box, or choose “Link in the message” from its menu, and the agent reads that chat when you send; it stays private to you." },
+ "ar": { "title": "اربط شات من شاتاتك في رسالة", "body": "في الشات اللي شغال على المحرك بتاع شركتك، اسحب شات تاني من شاتاتك من القايمة على مربع الرسالة، أو اختار «اربطها في الرسالة» من القايمة بتاعته، والوكيل هيقرا الشات ده لما تبعت؛ وهيفضل خاص بيك." }
+}

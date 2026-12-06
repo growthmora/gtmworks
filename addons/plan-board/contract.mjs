@@ -116,7 +116,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs). And a public
  * board's views (#1388): its Dashboard's tiles, and the Timeline's and the tiles' modules and the views' look.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|timeline\\.mjs|tiles\\.mjs|views\\.css|app\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\.ics|app\.js|page/[a-z-]+\.js|markdown\.js|card-role\.mjs|card-filter\.mjs|folded\.mjs|timeline\.mjs|tiles\.mjs|views\.css|app\.css|filter\.css|fronts\.css|fields\.css|backgrounds\.css|tokens\.css|stickers/[a-z-]+\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

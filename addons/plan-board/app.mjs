@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { areaRoutes } from './areas.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
@@ -178,6 +178,8 @@ export function planBoardServer({key,store,receiving}) {
   // A person's own pages (#1395): their cards, their activity and their settings, for anyone with a standing in the Company.
   const mine=reading&&/^\/(cards|activity|settings)$/.exec(path);
   if(mine&&at.person&&store.myCards) return send(mePage(at,/** @type {import('./pages.mjs').MePage} */(mine[1]),await settingsOf(at)));
+  // The search page (#1390): page/search.js reads what it finds from the API.
+  if(reading&&path==='/search'&&at.person&&store.search) return send(searchPage(at,(new URL(request.url??'/','http://plan-board').searchParams.get('q')??'').slice(0,500),await settingsOf(at)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);

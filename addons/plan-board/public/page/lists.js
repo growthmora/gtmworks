@@ -11,6 +11,7 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
+import { listMatches, shown } from './filter.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -97,14 +98,16 @@ function drawList(list) {
   } else head.append(...headOf(list));
   const item = el('li', look, head);
   if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
+  const matches = listMatches(list);
+  if (matches) item.append(matches);
   if (held.menu === list.id) item.append(drawMenu(list));
   // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
   const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
   if (held.composer?.list === list.id && held.composer.after === null) cards.append(drawComposer(list));
   for (const card of list.cards) {
     // A card front opens the card at its own address on a press, or Enter once it has focus (#1372); a mirror's front
-    // opens the card it shows (#1379).
-    cards.append(drawFront(card));
+    // opens the card it shows (#1379). A card the board's filter hides is not drawn (#1390).
+    if (shown(card)) cards.append(drawFront(card));
     if (held.composer?.list === list.id && held.composer.after === card.id) cards.append(drawComposer(list));
   }
   item.append(cards);
