@@ -1,0 +1,6 @@
+{
+ "issue": 1490,
+ "date": "2026-12-05",
+ "en": { "title": "Commands and Skills from \"/\"", "body": "Typing \"/\" in a private conversation lists the commands your role allows and your agent's Skills, most used first; a Skill runs on its own or with your words, and a command's answer shows as a short line in the conversation." },
+ "ar": { "title": "الأوامر والمهارات من «/»", "body": "لما تكتب «/» في محادثة خاصة بتظهرلك الأوامر اللي دورك يسمح بيها ومهارات وكيلك، والأكتر استخدامًا الأول؛ المهارة بتشتغل لوحدها أو مع كلامك، ورد الأمر بيظهر سطر قصير في المحادثة." }
+}
