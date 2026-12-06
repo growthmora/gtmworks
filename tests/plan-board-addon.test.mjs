@@ -9,6 +9,8 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
 import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
+import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
+import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
@@ -213,7 +215,7 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1379)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376, #1379)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
@@ -225,7 +227,9 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
   ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`],
   // A card's checklists and their items (#1374).
   ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
-  ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`]]) {
+  ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`],
+  // Comments (#1376): watching is the Viewer's own, and is not refused here.
+  ['POST',`/api/cards/${plan.id}/comments`],['PATCH',`/api/comments/${plan.id}`],['DELETE',`/api/comments/${plan.id}`],['PUT',`/api/comments/${plan.id}/reactions`]]) {
   const refused=await write(method,path);
   assert.deepEqual([refused.status,await refused.json()],[403,{error:'readOnly'}],`${method} ${path} as a Viewer`);
  }
@@ -545,6 +549,34 @@ test('a board\'s socket tells its page when a card a mirror on the board shows w
  assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
 });
 
+test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
+ const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
+ const at=(/** @type {string} */ id,name='Sara')=>`[@${name}](mention:${id})`;
+ assert.deepEqual(mentionsIn(`${at(two)} and ${at(one.toUpperCase())} and ${at(two,'S')} [@x](mention:nobody) <@${one}>`),[two,one]);
+ // The page reads a comment's mention as a description's (public/markdown.js).
+ assert.deepEqual(globalThis.planBoardMarkdown.read(`Hi ${at(one)}`),[{kind:'paragraph',inline:[{kind:'text',text:'Hi '},{kind:'mention',person:one,name:'Sara'}]}]);
+ assert.equal(longestComment,16384);
+ const migration=readFileSync('addons/plan-board/migrations/0012_comments_watching.sql','utf8');
+ for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
+ assert.ok(Object.isFrozen(reactions));
+});
+
+test('a comment box writes each mention as the person\'s name and keeps it as a mention of them, two people of one name each their own (#1376)',()=>{
+ const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002', three='20000000-0000-0000-0000-000000000003';
+ const names={[one]:'Sara',[two]:'Sara',[three]:'Sara Ali'};
+ const box=globalThis.planBoardMarkdown.mentions(id=>names[id]);
+ const body=`[@Sara](mention:${one}) and [@Sara](mention:${two}), again [@Sara](mention:${one})`;
+ const written=box.written(body);
+ assert.equal(written,'@Sara and @Sara (2), again @Sara');
+ // Saved unchanged, each mention is the person it was; a third person whose name starts with theirs is their own too.
+ assert.equal(box.kept(written),body);
+ assert.equal(box.kept(`${written} @${box.handle({id:three,name:'Sara Ali'})}`),`${body} [@Sara Ali](mention:${three})`);
+ // A name no longer after an @ is text.
+ assert.equal(box.kept('Sara (2) was here'),'Sara (2) was here');
+ // An address with the name after its @ is not a mention.
+ assert.equal(box.kept('write to team@Sara.example or @Sara'),`write to team@Sara.example or [@Sara](mention:${one})`);
+});
+
 test('a Guest, passed by the gate with the standing guest, lands on their boards before anything is answered, makes none, and a Company Administrator alone has the Guests page (#1371)',async()=>{
  const asked=[];
  const guests=[{id:person,name:'Sara <Guest>',boards:[{id:plan.id,name:'Content plan',role:'member'}]}];
@@ -629,8 +661,8 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
  } finally { store.boards=boards; }
 });
 
-test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
- // The list the database ends with: the last migration, in the order they are applied, that sets it.
+test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381, #1376)',()=>{
+ // The list the last migration to set it checks.
  const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);

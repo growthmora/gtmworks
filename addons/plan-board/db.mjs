@@ -7,6 +7,7 @@ import { adminsAlone, boardSettings, guest, uuid } from './contract.mjs';
 import { Refused } from './refused.mjs';
 import { firstLabels, isColour } from './labels.mjs';
 import { isZone, nextDue, reminders, repeats } from './dates.mjs';
+import { longestComment, mentionsIn, reactions } from './comments.mjs';
 import { isOwnSticker } from './stickers.mjs';
 import { imageType, imageTypes, largestFile } from './files.mjs';
 
@@ -31,6 +32,10 @@ import { imageType, imageTypes, largestFile } from './files.mjs';
 // A list's menu (#1380) acts on the whole list: copies it, moves it on its board or to another board of the Company with
 // its Plan cards, moves, sorts or archives all its cards, and sets its colour, collapse, pin, card limit and who watches
 // it; each act is an activity entry, and an act that changes each card is an entry for each card.
+//
+// A Plan card's comments (#1376) are Markdown its board's Members and Admins write, mention the board's members in, react
+// to with emoji, and edit and delete when they are their own; a card's history is its comments and its other activity,
+// newest first. A person watches a card or a whole board (a list, #1380), and a card's reminders reach its watchers too.
 const here=dirname(fileURLToPath(import.meta.url));
 /**
  * A Company's lock, which a person's transaction takes shared and erase takes alone (#1628): the key of the advisory lock
@@ -171,6 +176,20 @@ const readsBoardOf=board=>`(p.role='owner' or (p.role<>'guest' and exists(select
 const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */
 const personReads=async(db,company,board,person)=>(await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[company,board,person])).length>0;
+/** A person as a comment names them: their id and their name as gtmworks has it now (null once they left the Company). @param {string} person */
+const personNamed=person=>`json_build_object('id',${person},'name',(select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id))`;
+/**
+ * A Plan card's comment as its history reads it (#1376): its author, its Markdown, the people it mentions, when it was
+ * written and last edited, and each emoji people reacted with, with who, in the order they were first put on.
+ */
+const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",${personNamed('c.person_id')} as person,
+ coalesce((select json_agg(${personNamed('u.person')} order by u.n) from unnest(c.mentions) with ordinality u(person,n)),'[]') as mentions,
+ coalesce((select json_agg(json_build_object('emoji',r.emoji,'people',r.people) order by r.first,r.emoji) from (select x.emoji,min(x.reacted_at) as first,
+  json_agg(${personNamed('x.person_id')} order by x.reacted_at,x.person_id) as people from plan_board.comment_reactions x where x.comment_id=c.id group by x.emoji) r),'[]') as reactions`;
+/** A comment row with its dates as the API sends them. @param {any} comment */
+const commentOf=comment=>({...comment,madeAt:iso(comment.madeAt),editedAt:iso(comment.editedAt)});
+/** The kinds of activity a card's history leaves out: its comments are there themselves, and who watches it is each person's own. */
+const notInHistory=Object.freeze(['comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched']);
 /** A date as the API sends it: ISO 8601 or null. @param {Date|null} at */
 const iso=at=>at?at.toISOString():null;
 /** An attachment row as the API sends it. @param {any} row */
@@ -726,15 +745,23 @@ export function boardStore(url) {
  };
  /**
   * An open Plan card of a board of the Company (in an open list), its board locked for the change and the card read
-  * once it is, so a change that waited for another starts from what that one left. With `archived`, an archived card of
-  * an open list is the one asked for (#1379): `true` that one alone, `'any'` either.
-  * @param {Connection} db @param {Asker} by @param {string} id @param {{archived?:boolean|'any',board?:string}} [options]
-  * `board`, a board already locked for the change (a card moving to another board locks both, in their order)
+  * once it is, so a change that waited for another starts from what that one left. By default the person changes the
+  * card (a Member or Admin of its board); `may` 'comment' asks only that they may comment on it (#1376), and 'read' that
+  * they read its board (watching it is their own). With `archived`, an archived card of an open list is the one asked
+  * for (#1379): `true` that one alone, `'any'` either.
+  * @param {Connection} db @param {Asker} by @param {string} id
+  * @param {{may?:'change'|'comment'|'read',archived?:boolean|'any',board?:string}} [options] `board`, a board already locked
+  * for the change (a card moving to another board locks both, in their order)
   */
- const lockedCard=async(db,by,id,{archived=false,board}={})=>{
+ const lockedCard=async(db,by,id,{may='change',archived=false,board}={})=>{
   const [found]=await db.query('select c.board_id as board from plan_board.cards c where c.id=$1 and c.company_id=$2',[idOf(id),by.company]);
   if(!found) throw notFound();
-  if(found.board!==board) await lockedBoard(db,by,found.board);
+  if(may==='change') { if(found.board!==board) await lockedBoard(db,by,found.board); }
+  else {
+   const access=await accessOf(db,by,found.board,{lock:true});
+   if(!access.reads||!by.person) throw notFound();
+   if(may==='comment'&&!mayComment(access,by)) throw new Refused(403,'commentRefused');
+  }
   const [card]=await db.query(`select c.id,c.board_id as board,c.list_id as list,c.name,c.position,c.start_at,c.due_at,c.complete,c.repeat,c.repeat_zone,c.reminder,c.description,
    c.cover_attachment,c.cover_colour,c.cover_size,c.number,c.template,c.mirror_of,c.archived_at
    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.id=$1 and l.archived_at is null
@@ -772,6 +799,36 @@ export function boardStore(url) {
   const [open]=list?await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[list,board]):[];
   if(!open) throw new Refused(400,'listInvalid');
   return {source,board,list:open.id,position:positionOf(body.position)};
+ };
+ /** A comment as the card's history reads it (#1376). @param {Connection} db @param {string} id */
+ const commentRead=async(db,id)=>commentOf((await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1`,[id]))[0]);
+ /**
+  * A comment of a Plan card of the Company, with its card locked as `lockedCard` locks it for a comment (the person may
+  * comment on it), and refused when it is not the person's own unless `anyone`.
+  * @param {Connection} db @param {Asker} by @param {string} id @param {{anyone?:boolean}} [options]
+  */
+ const lockedComment=async(db,by,id,{anyone=false}={})=>{
+  const [found]=await db.query('select card_id as card from plan_board.comments where id=$1 and company_id=$2',[idOf(id),by.company]);
+  if(!found) throw notFound();
+  const card=await lockedCard(db,by,found.card,{may:'comment'});
+  const [comment]=await db.query('select id,person_id as person,body,mentions from plan_board.comments where id=$1',[idOf(id)]);
+  if(!comment) throw notFound();
+  if(!anyone&&comment.person!==by.person) throw new Refused(403,'notYourComment');
+  return {comment,card};
+ };
+ /**
+  * A comment's text as it is kept, and the people it mentions: trimmed, 1 to 16384 characters, each person it mentions
+  * on the card's board (or, for an edit, mentioned by it already). @param {Connection} db @param {string} board
+  * @param {unknown} value @param {string[]} [kept] the people the comment mentioned before
+  */
+ const commentBody=async(db,board,value,kept=[])=>{
+  if(typeof value!=='string'||!value.trim()) throw new Refused(400,'commentMissing');
+  const body=value.replace(/\r\n?/g,'\n').trim();
+  if([...body].length>longestComment) throw new Refused(400,'commentTooLong');
+  const mentions=mentionsIn(body);
+  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));
+  if(mentions.some(person=>!onBoard.has(person)&&!kept.includes(person))) throw new Refused(400,'mentionInvalid');
+  return {body,mentions};
  };
  /** An attachment of an open card of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
  const lockedAttachment=async(db,by,id)=>{
@@ -959,10 +1016,13 @@ export function boardStore(url) {
     where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
    const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[board.id]);
    const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
+   // The Plan cards the asker watches (#1376), and the board's members, whom a comment mentions.
+   const watched=new Set(by.person?(await db.query('select card_id from plan_board.card_watchers where board_id=$1 and person_id=$2',[board.id,by.person])).map(row=>row.card_id):[]);
+   const members=(await db.query('select person_id from plan_board.members where board_id=$1 order by added_at,person_id',[board.id])).map(row=>row.person_id);
    const [mine]=await db.query(`select exists(select 1 from plan_board.board_stars where board_id=$1 and person_id=$2::uuid) as starred,
     exists(select 1 from plan_board.board_watchers where board_id=$1 and person_id=$2::uuid) as watching,
     (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
-   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),touched:new Date(card.touched).toISOString()}))}));
+   const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),touched:new Date(card.touched).toISOString(),watching:watched.has(card.id)}))}));
    // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
    // (#1372). A visitor is shown only the names of the people already on its cards.
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
@@ -971,7 +1031,7 @@ export function boardStore(url) {
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
    return {...board,visibility,voting,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
-    you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},
+    you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),
   /**
@@ -1930,7 +1990,7 @@ export function boardStore(url) {
 
   /**
    * The reminders that came due (#1372), for each Company with boards, in transactions that name it: a card with
-   * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members. It reaches
+   * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members who read its board, and then those who watch it (#1376). It reaches
    * them as a notification once notifications come (#1377); until then it is recorded. A due date more than a day gone
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
    * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
@@ -1946,8 +2006,13 @@ export function boardStore(url) {
     // place on the card but is not reminded of it.
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m
      where m.card_id=c.id and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoardOf('c.board_id')})),'{}')`;
-    try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
-     select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
+    try { recorded+=await inCompany({company},async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people,watchers)
+     select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers},
+      -- Then those who watch it and are not its members (#1376), kept apart: who watches is each person's own.
+      coalesce((select array_agg(w.person_id order by w.watched_at,w.person_id) from plan_board.card_watchers w where w.card_id=c.id
+       -- A watcher who no longer reads the board (it went private, or they left it or the Company) is not reminded.
+       and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=w.person_id and ${readsBoardOf('c.board_id')})
+       and not exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=w.person_id)),'{}')
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
@@ -1976,12 +2041,94 @@ export function boardStore(url) {
    if(!card) throw notFound();
    // Read by whoever reads the board (#1370).
    await readBoard(db,by,card.board);
-   return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
+   // Those it reached by watching the card are each their own: a reader is shown themselves among them, no one else (#1376).
+   return (await db.query(`select null::uuid as item,due_at as "due",reminder,
+     people||case when $2::uuid=any(watchers) then array[$2::uuid] else '{}' end as people,at from plan_board.reminders where card_id=$1
     union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
-    order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
+    order by at desc`,[idOf(cardId),by.person||null])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
   // The card, its board's access and its reminders on one snapshot (#1663): a card moved to a board the asker does not
   // read after the check is not read on the one it left.
   },{snapshot:true}),
+
+  // ---------- a Plan card's comments, its history, and watching (#1376) ----------
+
+  /**
+   * A Plan card's history (spec #1365 story 51), for whoever reads its board: its comments, newest first, each with its
+   * author, its mentions and its reactions; and its other activity on this board (what it did on a board it was moved
+   * from stays that board's, which its reader may not read), newest first, the last 200 entries, which the page
+   * interleaves with the comments when Show details is on. Who watches the card is no one's history but their own.
+   * @param {Asker} by @param {string} cardId
+   */
+  history:(by,cardId)=>inCompany(by,async db=>{
+   const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
+   if(!card) throw notFound();
+   await readBoard(db,by,card.board);
+   const comments=(await db.query(`select ${commentColumns} from plan_board.comments c where c.card_id=$1 order by c.made_at desc,c.id desc`,[card.id])).map(commentOf);
+   const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
+    order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
+   return {card:card.id,comments,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
+  },{snapshot:true}),
+  /**
+   * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
+   * @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
+   */
+  addComment:(by,cardId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId,{may:'comment'});
+   const said=await commentBody(db,card.board,body.body);
+   const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions) values ($1,$2,$3,$4,$5,$6) returning id`,
+    [by.company,card.board,card.id,by.person,said.body,said.mentions]);
+   await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
+   return commentRead(db,made.id);
+  }),
+  /**
+   * A comment's text changed by its author, marked edited; the people it already mentioned may stay mentioned though no
+   * longer on the board. The same text writes nothing. @param {Asker} by @param {string} commentId @param {{body?:unknown}} body
+   */
+  editComment:(by,commentId,body)=>inCompany(by,async db=>{
+   const {comment,card}=await lockedComment(db,by,commentId);
+   const said=await commentBody(db,card.board,body.body,comment.mentions);
+   if(said.body!==comment.body) {
+    await db.query('update plan_board.comments set body=$2,mentions=$3,edited_at=now() where id=$1',[comment.id,said.body,said.mentions]);
+    await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',after:{comment:comment.id}});
+   }
+   return commentRead(db,comment.id);
+  }),
+  /** A comment deleted by its author, with its reactions: nothing of its text is kept. @param {Asker} by @param {string} commentId */
+  deleteComment:(by,commentId)=>inCompany(by,async db=>{
+   const {comment,card}=await lockedComment(db,by,commentId);
+   await db.query('delete from plan_board.comments where id=$1',[comment.id]);
+   await recordActivity(db,by,{...aboutCard(card),kind:'comment.deleted',before:{comment:comment.id}});
+   return {id:comment.id};
+  }),
+  /**
+   * An emoji of the set put on a comment, or taken off it, by one who may comment on its card; each person puts each
+   * emoji once. Putting on what is on, or taking off what is not, writes nothing.
+   * @param {Asker} by @param {string} commentId @param {{emoji?:unknown,on?:unknown}} body
+   */
+  react:(by,commentId,body)=>inCompany(by,async db=>{
+   const {comment,card}=await lockedComment(db,by,commentId,{anyone:true});
+   if(typeof body.emoji!=='string'||!reactions.includes(body.emoji)) throw new Refused(400,'emojiInvalid');
+   if(typeof body.on!=='boolean') throw new Refused(400,'onInvalid');
+   const changed=body.on
+    ?await db.query(`insert into plan_board.comment_reactions(company_id,board_id,comment_id,person_id,emoji) values ($1,$2,$3,$4,$5)
+      on conflict do nothing returning emoji`,[by.company,card.board,comment.id,by.person,body.emoji])
+    :await db.query('delete from plan_board.comment_reactions where comment_id=$1 and person_id=$2 and emoji=$3 returning emoji',[comment.id,by.person,body.emoji]);
+   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.on?'comment.reacted':'comment.unreacted',after:{comment:comment.id,emoji:body.emoji}});
+   return commentRead(db,comment.id);
+  }),
+  /**
+   * The person watches a Plan card, or stops (#1376): anyone signed in who reads its board, for themselves alone. The
+   * same as it is writes nothing. @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body
+   */
+  watchCard:(by,cardId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId,{may:'read'});
+   if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
+   const changed=body.watching
+    ?await db.query('insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning card_id',[by.company,card.board,card.id,by.person])
+    :await db.query('delete from plan_board.card_watchers where card_id=$1 and person_id=$2 returning card_id',[card.id,by.person]);
+   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.watching?'card.watched':'card.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
+   return {id:card.id,watching:body.watching};
+  }),
 
   /**
    * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it

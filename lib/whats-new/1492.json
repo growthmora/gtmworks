@@ -1,0 +1,6 @@
+{
+ "issue": 1492,
+ "date": "2026-12-05",
+ "en": { "title": "React to a reply", "body": "React under an agent’s reply gives it one of six reactions, Good, Not right, Love it, Done, Looking or Idea, which the agent sees the next time it answers; press your reaction to take it off, and an agent’s own reaction shows with its face." },
+ "ar": { "title": "اعمل رياكشن على الرد", "body": "«اعمل رياكشن» تحت رد الوكيل بيديله رياكشن من ستة: تمام، مش مظبوط، عجبني، اتعمل، ببص عليه أو فكرة، والوكيل بيشوفه أول ما يرد تاني؛ دوس على الرياكشن بتاعك عشان تشيله، ورياكشن الوكيل نفسه بيظهر بوشّه." }
+}
