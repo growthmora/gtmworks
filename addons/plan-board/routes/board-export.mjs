@@ -7,7 +7,7 @@ import { id } from './requests.mjs';
 // Observer too), saved as a file. Printing and the QR code of its link are the page's own (public/page/board-export.js).
 /** @typedef {import('./requests.mjs').Route} Route */
 /** The most activity entries a JSON export holds, newest first. */
-export const exportedActivity=1000;
+const exportedActivity=1000;
 /** How a file is answered: saved, by a name made of the board's. @param {string} name @param {string} type */
 const saved=(name,type)=>({'Content-Type':type,'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}`});
 
