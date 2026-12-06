@@ -446,6 +446,49 @@ test('a Turn whose socket dropped after its end, before the Engine said what ser
  } finally { fake.settings.chat.fallbackFor=null; fake.settings.chat.dropSettled=false; }
 });
 
+test('a resumed session\'s model is not given to a Turn that ended while the socket came back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  fake.settings.chat.dropSettled=true;
+  // The next Turn begins and ends while the holder asks what it missed, and its settled session.info is lost too.
+  fake.settings.chat.beforeReplay=chat=>{
+   const socket=chat.socket; chat.socket=null;
+   fake.settings.chat.dropSettled=true; fake.settings.chat.begin(chat,'REPLY later');
+   chat.socket=socket;
+  };
+  const first=await sendTurn({conversation,text:'REPLY dropped after'});
+  await ended(conversation,2);
+  const later=turnEvents(conversation,0).filter(event=>event.kind==='turn').at(-1);
+  assert.notEqual(later.turn,first.turn);
+  // The resumed info was read before the later Turn ran: it names neither Turn for certain, so neither takes it.
+  assert.deepEqual(await turnSettled(conversation,later.turn,{wait:300}),{outcome:'done',served:null},'the resumed model is not taken for the later Turn');
+  assert.deepEqual(await turnSettled(conversation,first.turn,{wait:300}),{outcome:'done',served:null});
+  assert.equal(liveOf(session).running,false);
+ } finally { fake.settings.chat.fallbackFor=null; fake.settings.chat.dropSettled=false; fake.settings.chat.beforeReplay=null; }
+});
+
+test('a session attached again only for its ended Turn\'s model, whose playback fails, holds up no Turn open on the socket',async()=>{
+ const settlingOne=randomUUID(); const working=randomUUID();
+ const settlingOpened=await openTurns(connection,{conversation:settlingOne,session:null});
+ const workingOpened=await openTurns(connection,{conversation:working,session:null});
+ const held=await sendTurn({conversation:working,text:'DELAY 30\nREPLY still working'});
+ await until(()=>openTurn(working)===held.turn&&liveOf(workingOpened.session)?.running,'the working Turn');
+ // Every playback of the settling session fails; the working session's is answered.
+ const failSettling=chat=>{ if(chat.stored===settlingOpened.session) fake.settings.chat.failReplay=1; fake.settings.chat.beforeReplay=failSettling; };
+ fake.settings.chat.beforeReplay=failSettling;
+ try {
+  fake.settings.chat.dropSettled=true;
+  const sent=await sendTurn({conversation:settlingOne,text:'REPLY dropped after'});
+  assert.deepEqual(await turnSettled(settlingOne,sent.turn,{wait:3000}),{outcome:'done',served:null});
+  await until(()=>liveOf(workingOpened.session)?.socket,'the working session attached again');
+  fake.settings.chat.release(liveOf(workingOpened.session).live);
+  await ended(working);
+  assert.deepEqual(read(working),['turn','still ','working','end done']);
+ } finally { fake.settings.chat.dropSettled=false; fake.settings.chat.beforeReplay=null; fake.settings.chat.failReplay=0; }
+});
+
 test('an approval the Engine asked while the socket was away waits on its person once the socket is back',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null,of:{company:randomUUID(),agent:randomUUID()}});
