@@ -77,7 +77,7 @@ function fileWords(t:Text,locale:string,file:File,read:Read|null) {
 }
 const hostOf=(link:string)=>{ try { return new URL(link).host; } catch { return link; } };
 
-function Tile({name,meta,lead,reference=false,open,nopv=false,locked=false,onOpen,onRemove}:{name:string,meta:string,lead:ReactNode,reference?:boolean,open:boolean,nopv?:boolean,locked?:boolean,onOpen:()=>void,onRemove:()=>void}) {
+export function Tile({name,meta,lead,reference=false,open,nopv=false,locked=false,onOpen,onRemove}:{name:string,meta:string,lead:ReactNode,reference?:boolean,open:boolean,nopv?:boolean,locked?:boolean,onOpen:()=>void,onRemove:()=>void}) {
  const {t}=useI18n();
  const said=nopv?`${meta}, ${t('attachNoPreview')}`:meta;
  return <div className={`att${reference?' att--ref':''}${open?' is-open':''}${nopv?' is-nopv':''}`} role="listitem">
@@ -103,7 +103,7 @@ export function LinkTile({link,open,onOpen,onRemove}:{link:string,open:boolean,o
 // The preview, in place over the box: its head (the mark, the name, the line, ×), the preview itself, and its foot with
 // Remove from the message, and Put it back as text for pasted content, or Open link for a link. Esc, in it or on its tile, closes it, and the
 // focus goes back to its tile.
-function Strip({name,meta,mark,close,remove,extra,children}:{name:string,meta:string,mark:ReactNode,close:()=>void,remove:()=>void,extra?:ReactNode,children:ReactNode}) {
+export function Strip({name,meta,mark,close,remove,extra,children}:{name:string,meta:string,mark:ReactNode,close:()=>void,remove:()=>void,extra?:ReactNode,children:ReactNode}) {
  const {t}=useI18n();
  const keys=(event:KeyboardEvent)=>{ if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); close(); } };
  return <div className="strip"><section className="apv" aria-label={t('attachPreviewOf',name)} onKeyDown={keys}>

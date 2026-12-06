@@ -31,6 +31,15 @@ test('a message\'s files and link go with its Turn: any file named by its refere
  assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>each.kind),['file','file','image']);
 });
 
+test('a linked Conversation heads the message as Hermes Desktop\'s own @session line, before its link',async()=>{
+ // #1505: lib/conversation-send.ts hands the lines lib/conversation-links.mjs wrote as references the Engine already reads.
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendWith(conversation,{text:'Use the same subject lines.',links:['https://tidewater.example/launch'],refs:['@session:juno/20261206_101500_ab12cd']});
+ await ended(conversation);
+ assert.deepEqual(userRows(session),['@session:juno/20261206_101500_ab12cd\n@url:https://tidewater.example/launch\n\nUse the same subject lines.']);
+});
+
 test('images alone go with the Engine\'s own words for them, and a file alone with its reference',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});

@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
-import Link from '@/lib/link';
 import { useShellPlace } from './shell-place';
 import { useSidebarChats, useSidebarRefresh } from './sidebar-live';
 import { localeFor } from '@/lib/i18n.mjs';
@@ -10,7 +9,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
 import { publishUnread } from './unread-count';
-import { MoreMenu } from './more-menu';
+import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useGroupedConversations } from './projects';
@@ -132,11 +131,11 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
  const row=(chat:Chat,time?:ReactNode)=>{ const here=chat.id===current; return <>
-  <Link className={`sb-item thread-item${chat.unread?' is-unread':''}`} href={`/c/${slug}/conversations/${chat.id}`} aria-current={here?'true':undefined} title={chat.title}>
+  <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`}>
    <span className="od-truncate" dir="auto">{chat.title}</span>{time}
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
-  </Link>
-  <MoreMenu label={t('conversationMoreOf',chat.title)} look="thread-more" className="more-menu thread-menu"
+  </ChatRowLink>
+  <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}
    items={[
     chat.pinned?{key:'unpin',icon:'unpin',label:t('conversationUnpin'),run:()=>void pin(chat,false)}:{key:'pin',icon:'pin',label:t('conversationPin'),note:t('conversationPinNote'),run:()=>void pin(chat,true)},
     chat.unread?{key:'read',icon:'markRead',label:t('conversationMarkRead'),run:()=>void readOne(chat,true)}

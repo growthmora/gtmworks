@@ -5,7 +5,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { attachedLink, bodyLengthRefused, conversationFilesProblem, fileRefusal, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
+import { attachedLink, bodyLengthRefused, maxLinkedChats, conversationFilesProblem, fileRefusal, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
@@ -25,7 +25,8 @@ const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404
 const refuse=(error:string,status:number)=>reply({error},status);
 // A message sent as JSON: its words (up to the 24,000 characters it always had) and its links, each up to 2,000
 // characters with its quotes and comma (#1494).
-const jsonBodyChars=24000+maxLinks*(2000+400);
+// and the Conversations it links, each an id with its quotes and comma (#1505).
+const jsonBodyChars=24000+maxLinks*(2000+400)+maxLinkedChats*40;
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
 const permissionChoices:readonly unknown[]=['once','session','always','deny'] satisfies PermissionChoice[];
@@ -46,7 +47,7 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 // or https address (lib/attachments.mjs attachedLink), at most maxLinks; a Run takes images alone, and no link.
 async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
  if(body.role!==undefined) {
-  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined) return refuse('conversationFailed',400);
+  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined||body.chats!==undefined) return refuse('conversationFailed',400);
   const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
   body={...body,message:asked};
  }
@@ -64,19 +65,22 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  const messageId=typeof body.messageId==='string'?Number(body.messageId):body.messageId as number|undefined;
  const links=body.links===undefined?[]:Array.isArray(body.links)&&body.links.length<=maxLinks?body.links.map(attachedLink):null;
  if(!links||links.some(link=>link===null)) return refuse('conversationFailed',400);
+ // The person's own Conversations the message links (#1505), by their ids: lib/conversation-links.mjs checks each is theirs.
+ const chats=body.chats===undefined?[]:Array.isArray(body.chats)&&body.chats.length<=maxLinkedChats&&body.chats.every(isUuid)?body.chats as string[]:null;
+ if(!chats) return refuse('conversationFailed',400);
  const company=body.company as string;
  const socket=await turnsOnSocket(db,company);
- if(links.length&&!socket) return refuse('conversationFailed',400);
+ if((links.length||chats.length)&&!socket) return refuse('conversationFailed',400);
  // A file the Agent cannot read, more of them than a message carries, or a message whose words and files pass the
  // request it goes in: refused here, with one line saying why, and nothing is stored or sent.
  const turnProblem=socket?turnFilesProblem(chosen,body.message):null;
  const problem=socket?null:conversationFilesProblem(chosen,body.message);
  if(turnProblem||problem) return refuse(turnProblem?turnFileRefusal(turnProblem):fileRefusal(problem!),400);
  // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
- if(!rerun&&!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
+ if(!rerun&&!chosen.length&&!links.length&&!chats.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
  const messageKey=body.sendKey as string;
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket,project:body.project as string|undefined});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],chats,rerun,messageId,socket,project:body.project as string|undefined});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
@@ -219,7 +223,8 @@ async function respond(request:NextRequest) {
    // own LF: the message is read back as they typed it (#880), so the Agent's words and the drawn ones are the same.
    const message=field('message')?.replace(/\r\n/g,'\n');
    const links=fields.getAll('links');
-   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{})};
+   const chats=fields.getAll('chats');
+   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{}),...(chats.length?{chats}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
    if(chosen.length&&body.intent!==undefined) return refuse('conversationFailed',400);

@@ -10,6 +10,7 @@ import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { referenceIcons } from '@/app/conversation-composer';
 import { leadingReferences } from '@/lib/reference-text.mjs';
+import { LinkedChatChip } from '@/app/conversation/linked-chat';
 import { useCommandNotes, type CommandNote } from '@/lib/command-notes';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type Thought } from '@/lib/conversations';
 import { StepsList } from '@/app/run-steps';
@@ -236,6 +237,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
     // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
     // in the session's attachments, and is named only, a large paste as "Pasted content".
+    // A Conversation it linked (#1505) is a filled chip that opens it, when it is one of the reader's own.
+    :file.linked?<LinkedChatChip key={file.id} chat={file.chat} slug={slug}/>
     :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
     :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}

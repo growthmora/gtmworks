@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
+
+// A Conversation linked in a message (#1505): the server writes Hermes Desktop's `@session:<profile>/<id>` line for each
+// Conversation the page names, only for the sender's own. The database stand-in answers as the row policy does for the
+// signed-in person (conversations_read: their own rows, with an Agent they see); company_app_agents names the Agents
+// they see, each with its profile.
+
+const company=randomUUID();
+const mira=randomUUID(), juno=randomUUID(), hidden=randomUUID();
+const open=randomUUID();
+// The person's own rows the policy lets through: one with Mira, one with Juno, one never sent (no session yet).
+const own=[{id:randomUUID(),agent_id:mira,hermes_session_id:'20261206_101500_ab12cd'},{id:randomUUID(),agent_id:juno,hermes_session_id:'gtmworks-5f0c'},
+ {id:randomUUID(),agent_id:mira,hermes_session_id:null},{id:randomUUID(),agent_id:hidden,hermes_session_id:'20261206_090000_ffee00'},{id:open,agent_id:mira,hermes_session_id:'20261206_080000_aa0000'}];
+function asPerson(rows=own) {
+ const asked=[];
+ return {asked,
+  from:table=>{ assert.equal(table,'conversations'); const query={filters:[],select:()=>query,eq:(column,value)=>{ query.filters.push([column,value]); return query; },
+   in:(column,values)=>{ asked.push({column,values}); const found=rows.filter(row=>values.includes(row[column])); return Promise.resolve({data:found,error:null}); }}; return query; },
+  // The Agents the person sees: Mira on the profile `chat`, Juno on `juno`. The hidden Agent is not among them.
+  rpc:name=>{ assert.equal(name,'company_app_agents'); return Promise.resolve({data:[{agent:mira,profile:'chat'},{agent:juno,profile:'juno'}],error:null}); }};
+}
+
+test('a Conversation of the person\'s own, with any Agent they see, is linked as Hermes Desktop links a chat',async()=>{
+ const linked=await linkedChatLines(asPerson(),{company,conversation:open,chats:[own[0].id,own[1].id]});
+ assert.deepEqual(linked,{state:'ok',lines:['@session:chat/20261206_101500_ab12cd','@session:juno/gtmworks-5f0c']});
+});
+
+test('a Conversation the person may not link refuses the message, and nothing is linked',async()=>{
+ const refused={state:'refused'};
+ // Someone else's Conversation, or one that does not exist: the policy hands back no row.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:[randomUUID()]}),refused);
+ // One with an Agent hidden from them now.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:[own[3].id]}),refused);
+ // One with no session yet: there is nothing for the Agent to read.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:[own[2].id]}),refused);
+ // The one the message is sent in, named twice, more than the most, or not an id.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:[open]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:[own[0].id,own[0].id]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:Array.from({length:maxLinkedChats+1},()=>own[0].id)}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,conversation:open,chats:['chat/20261206_101500_ab12cd']}),refused);
+ // A row whose session or profile would not read back as one line is refused, not written.
+ const odd=[{id:own[0].id,agent_id:mira,hermes_session_id:'a b\n@url:https://x.example'}];
+ assert.deepEqual(await linkedChatLines(asPerson(odd),{company,conversation:open,chats:[own[0].id]}),refused);
+});
+
+test('a message that links nothing asks the database nothing',async()=>{
+ const db=asPerson();
+ assert.deepEqual(await linkedChatLines(db,{company,conversation:open,chats:[]}),{state:'ok',lines:[]});
+ assert.deepEqual(db.asked,[]);
+});
+
+test('a linked line reads back as its profile and session, and a page\'s links as the reader\'s own Conversations',async()=>{
+ assert.deepEqual(linkedSession(sessionLine('chat','20261206_101500_ab12cd')),{profile:'chat',session:'20261206_101500_ab12cd'});
+ assert.equal(linkedSession('@session:20261206_101500_ab12cd'),null);
+ assert.equal(linkedSession('@session:chat/a b'),null);
+ assert.equal(linkedSession('@url:https://tidewater.example'),null);
+ const chats=await linkedChatsOf(asPerson(),company,['20261206_101500_ab12cd','20261206_101500_ab12cd','someone-elses']);
+ assert.deepEqual([...chats],[['20261206_101500_ab12cd',own[0].id]]);
+});

@@ -940,3 +940,37 @@ drives it through the holder.
   in it a line under "Context Warnings".
 - **`toolsets.list {session_id}`** answers `{toolsets: [{name, description, tool_count, enabled}]}` for a held session;
   "@" offers the ones on, without a toolset no Agent gets (`lib/agent-toolsets.mjs`).
+
+# 11. A Conversation linked in a message (#1505)
+
+Hermes Desktop links a chat dropped on its composer as an `@session:<profile>/<stored id>` reference in the message's
+words (`apps/desktop/src/app/chat/session-drag.ts`, `composer/inline-refs.ts` `sessionInlineRef`). The Engine does not
+expand it: `agent/context_references.py` has no `session` kind, so the reference reaches the model as written. The Agent
+reads the linked session itself with `session_search`, which splits the link into a profile and an id and opens that
+profile's session store read-only (`tools/session_search_tool.py`). On this Engine `session_search` is not in a turn's
+own tool list: it is one of the deferred tools a turn reaches through `tool_call`, on the socket and on a Run alike.
+
+`sh docs/engine-probes/conversation-socket/link-chat.sh` runs it on the throwaway Engine of the pinned image, with the
+managed configuration and gtmworks's plugin: a Conversation of the profile `chat` and one of `chat-two`, each told a
+codeword, then a Turn of `chat` that links each and calls `session_search` with the link, and the same link in a Run.
+Run on 2026-12-06:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+2 the stored message keeps the reference as written: true
+2 the Engine expanded nothing into the message: true
+2 session_search with the link: the answer holds what was said there: true
+2 session_search with the link: the answer: {"success":true,"mode":"read"}
+3 session_search with another profile's link: the answer holds what was said there: true
+3 session_search with another profile's link: the answer: {"success":true,"mode":"read"}
+3 session_search with another profile's bare id: {"success":false,"mode":null} false
+4 a Run: session_search with the link: the answer holds what was said there: true
+4 a Run: session_search with the link: the answer: {"success":true,"mode":"read"}
+```
+
+So a profile reads another profile's session when the link names that profile (3.1), and a bare id is looked up in the
+Agent's own profile only (3.3). gtmworks therefore links any of the person's own Conversations, with whichever Agent:
+the server checks the Conversation is the person's own and with an Agent they may talk to, and writes the link from the
+Agent's profile and the session the Conversation's row holds (`lib/conversation-links.mjs`). The link heads the message
+as a line of its own, as a link's `@url:` does (#1494). The Agent's reach is Hermes's: any profile's session it can name
+it can read, which is written on #1505 for Omar.

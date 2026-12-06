@@ -91,11 +91,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
-   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
+   if(steer?.answer&&!files.length&&!links.length&&!chats.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
-   if(!files.length&&!links.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
+   if(!files.length&&!links.length&&!chats.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
     const after=record?.messages.at(-1)?.id??null;
     const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
@@ -119,8 +119,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     }
    }
    // A message on its way names its files and its links under it, as it will once sent.
-   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
-   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
+   // A Conversation it links (#1505) is named by its title, as the box showed it.
+   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))]);
+   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>chat.id)}:{})};
    const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
    // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
    // take back the line its end gave.
