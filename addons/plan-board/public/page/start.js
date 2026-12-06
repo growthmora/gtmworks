@@ -8,7 +8,8 @@ import { start as live } from './live.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
-// its keyboard shortcut.
+// its keyboard shortcut. Each area of the page is a module of its own here (#1701); ../../README.md says which area lives
+// where: read it before you change the page.
 //
 // Every change anyone makes reaches everyone on the board as it happens (#1369): the board's socket carries each one once
 // it is saved and in the board's activity, and the page puts it on the board. The page reads the board after its socket
