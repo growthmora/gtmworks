@@ -1,0 +1,6 @@
+{
+ "issue": 1486,
+ "date": "2026-12-05",
+ "en": { "title": "A reply keeps going when gtmworks restarts", "body": "An agent's reply in your private chat carries on through an update of gtmworks, and when the Engine restarts mid-reply the chat says the reply was cut off by the restart and your next message runs." },
+ "ar": { "title": "الرد بيكمّل لما gtmworks يشتغل من الأول", "body": "رد الوكيل في الشات الخاص بيك بيكمّل وقت تحديث gtmworks، ولما المحرك يشتغل من الأول في نص الرد، الشات بيقول إن الرد اتقطع بسبب كده ورسالتك الجاية بتتبعت عادي." }
+}

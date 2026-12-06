@@ -15,7 +15,7 @@ import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
 import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestOf, stopReading } from './read-aloud';
-import { useLiveVoice } from './live-voice';
+import { markDictating, useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
 import { conversationFilesProblem, imageTypes, maxFiles } from '@/lib/attachments.mjs';
@@ -572,6 +572,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   liveRefused.current=failure?{words,said:text,key}:null;
   return {failure,request:sent&&typeof sent==='object'&&'accepted' in sent?requestOf(sent.accepted):null};
  }
+ // The wake word pauses while the box dictates (#1506).
+ const recording=!!voice&&dictation.recording;
+ useEffect(()=>{ markDictating(recording); return ()=>markDictating(false); },[recording]);
  const live=useLiveVoice({target:voice,send:sendSpoken,starting:()=>{ if(dictation.recording) dictation.finish(false); setList(null); setPlusOpen(false); }});
  const pathname=usePathname()??''; const search=useSearchParams()?.toString()??'';
  // design-reference: the file input's change handler, with the check the route makes again: nothing is added that could
