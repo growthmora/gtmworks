@@ -5,16 +5,17 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
+import { sendStaged } from '../lib/conversation-start.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { answerTurnRequest, attachReference, backgroundOf, branchTurns, detachImage, followSubagents, followTurns, forgetTurns, heldSession, importSession, letRetryGo, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, runSide, scheduledRetry, sendTurn, stoppableTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurn, askedTurn, attachReference, backgroundOf, branchTurns, chooseTurn, detachImage, followSubagents, followTurns, forgetTurns, heldSession, importSession, letRetryGo, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, runSide, scheduledRetry, sendTurn, stoppableTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
 // acts as gtmworks does (open the Conversation's session, send, stop) and reads what a person's page reads: the
 // Conversation's events since a number. None names a socket method or a frame.
 
-const PROFILE='chat';
 const KEY='test-only-key';
+const PROFILE='chat';
 let fake; let connection;
 before(async()=>{
  fake=await fakeHermes();
@@ -30,7 +31,9 @@ async function until(check,what) {
  for(;;) { const got=check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
 }
 // What a reader sees of a Conversation: each event in its own words, without its number.
-const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='thought'?`thought ${event.text}`:event.kind==='end'?`end ${event.outcome}`:`${event.step.tool} ${event.step.state}`);
+const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='thought'?`thought ${event.text}`:event.kind==='end'?`end ${event.outcome}`
+ :event.kind==='asking'?`asks ${event.ask.kind}`:event.kind==='settled'?`settled ${'answers' in event.settled?JSON.stringify(event.settled.answers):'choice' in event.settled?event.settled.choice:'expired' in event.settled?'expired':'closed'}`
+ :`${event.step.tool} ${event.step.state}`);
 const ended=(conversation,count=1)=>until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length>=count,'the Turn to end');
 // The live session the fake holds for a stored one, to hold or release its Turn as the probe's slow model did.
 const liveOf=stored=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===stored);
@@ -434,6 +437,295 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// Attachments (#1494, the probe's section 18): what a person attached reaches the Engine its own way, staged as "@"
+// stages its references (lib/conversation-start.mjs sendStaged), and the Agent's Turn reads it. Every file is given as
+// the route gives it, its own bytes.
+const fileOf=(name,type,text)=>({name,type,body:Buffer.from(text)});
+const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
+const tooLarge={name:'huge.png',type:'image/png',body:Buffer.alloc(25*1024*1024+1,1)};
+const staging={files:{list:folder=>listAgentFiles(connection,folder),download:file=>downloadAgentFile(connection,file)},
+ turns:{send:sendTurn,attach:attachReference,detach:detachImage,letRetryGo}};
+const sendWith=(conversation,{text,files=[],links=[],refs=[]})=>sendStaged(/** @type {any} */(staging),{conversation,message:text,files,links,refs});
+const userRows=session=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content);
+const filesOn=session=>fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live&&each.kind==='file').map(each=>each.name);
+const stagedAt=`/opt/data/profiles/${PROFILE}/attachments`;
+
+test('a message\'s files and link go with its Turn: any file named by its reference, the link by its own, an image staged',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (18.8).
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY Harbour Deli sold 41 cans\n');
+ const sent=await sendWith(conversation,{text:'What sold best?',files:[pixel,sheet,fileOf('brief.pdf','application/pdf','%PDF-1.4 brief')],links:['https://tidewater.example/launch']});
+ assert.equal(sent.state,'started');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).filter(each=>!each.startsWith('end')&&each!=='turn').join(''),'Harbour Deli sold 41 cans');
+ // A PDF is not inlined: the model is told where it is, for its tools (18.6).
+ assert.match(fake.settings.chat.prompts.at(-1),/brief(-\d+)?\.pdf — binary file, not inlined as text/);
+ // The row keeps the message as it was sent: the references at its head, the words, then the image the Engine took.
+ const [sheetName,briefName]=filesOn(session);
+ assert.deepEqual(userRows(session),[`@file:${stagedAt}/${sheetName}\n@file:${stagedAt}/${briefName}\n@url:https://tidewater.example/launch\n\nWhat sold best?\n${userRows(session)[0].split('\n').at(-1)}`]);
+ assert.match(userRows(session)[0].split('\n').at(-1),new RegExp(`^@image:/opt/data/profiles/${PROFILE}/images/upload_\\w+\\.png$`));
+ assert.match(sheetName,/^week1(-\d+)?\.csv$/); assert.match(briefName,/^brief(-\d+)?\.pdf$/);
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===liveOf(session).live).map(each=>each.kind),['file','file','image']);
+});
+
+test('images alone go with the Engine\'s own words for them, and a file alone with its reference',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendWith(conversation,{text:'',files:[pixel]});
+ await ended(conversation);
+ await sendWith(conversation,{text:'',files:[fileOf('plan.txt','text/plain','REPLY read the plan')]});
+ await ended(conversation,2);
+ assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),[`What do you see in this image?\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,`@file:${stagedAt}/${filesOn(session)[0]}`]);
+});
+
+test('a file the Engine refuses sends nothing, and the images staged for that message are let go',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]});
+ assert.deepEqual(sent,{state:'refused',error:'attachFileNotTaken',status:422});
+ assert.deepEqual(liveOf(session).images,[],'the first image is no longer staged');
+ assert.equal(fake.settings.sessions.get(session).messages.length,0);
+ // The next message goes alone.
+ await sendWith(conversation,{text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+});
+
+// #1696 review: the pinned Engine cannot take back a file file.attach wrote (it has no file.detach), so a message that was
+// not sent and is sent again names the copy already written, rather than writing a second.
+test('a file written for a message that was not sent is named again when that message is sent again, not written twice',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY read it once\n');
+ assert.equal((await sendWith(conversation,{text:'the sheet',files:[sheet,tooLarge]})).state,'refused');
+ await sendWith(conversation,{text:'the sheet',files:[sheet]});
+ await ended(conversation);
+ const [written]=filesOn(session);
+ assert.equal(filesOn(session).length,1);
+ assert.deepEqual(userRows(session),[`@file:${stagedAt}/${written}\n\nthe sheet`]);
+ // Once sent, the same file in a later message is that message's own copy.
+ await sendWith(conversation,{text:'again',files:[sheet]});
+ await ended(conversation,2);
+ assert.equal(filesOn(session).length,2);
+ assert.notEqual(filesOn(session)[1],written);
+});
+
+// #1696 review: an image the Engine staged but whose answer came after the wait is let go when it comes, before the send
+// is refused, and a message sent meanwhile waits for that, so it goes without the image.
+test('an image whose answer comes too late is let go when it comes, and the next message goes without it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=16000;
+ const [sent,after]=await Promise.all([sendWith(conversation,{text:'one image',files:[pixel]}),sendWith(conversation,{text:'REPLY words alone'})]);
+ assert.deepEqual(sent,{state:'refused',error:'conversationHermesFailed',status:502});
+ assert.equal(after.state,'started');
+ await ended(conversation);
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ assert.deepEqual(liveOf(session).images,[]);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+});
+
+test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const [queued,after]=await Promise.all([sendWith(conversation,{text:'DELAY 1\nREPLY second',files:[pixel]}),sendWith(conversation,{text:'REPLY third'})]);
+ assert.equal(queued.state,'queued'); assert.equal(after.state,'queued');
+ await until(()=>fake.settings.chat.release(liveOf(session).live),'the first Turn\'s hold');
+ // Its row is found though the Engine wrote it with the image's line after the words (#1696 review).
+ await until(()=>openTurn(conversation)===queued.turn,'the queued image message\'s Turn to begin');
+ await until(()=>turnRows(conversation).length===2,'the queued image message\'s row');
+ const imageRow=fake.settings.sessions.get(session).messages.find(each=>each.role==='user'&&each.content.startsWith('DELAY 1\nREPLY second\n@image:')).id;
+ assert.equal(turnRows(conversation)[1],imageRow);
+ fake.settings.chat.release(liveOf(session).live);
+ // The reader's events hold the newest Turns; the session holds all three replies once the last has ended.
+ await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
+ assert.deepEqual(userRows(session).map(row=>row.replace(/upload_\w+/,'upload')),['DELAY 1\nREPLY first',`DELAY 1\nREPLY second\n@image:/opt/data/profiles/${PROFILE}/images/upload.png`,'REPLY third']);
+});
+
+// The Engine's own requests of a Turn (#1484): a question and a Permission request are the Conversation's events, kept
+// with the Turn whether or not anyone reads it, and answered by the Conversation's acts.
+const asking=(conversation,kind)=>until(()=>turnEvents(conversation,0).findLast(event=>event.kind==='asking'&&event.ask.kind===kind),`the ${kind} to be asked`);
+const guarded=(key)=>({approval:()=>({command:'publish the post',description:'Publish to the page',pattern_key:key}),run:()=>({published:true})});
+
+test('a question of three parts is asked as one, answered with one skipped, and the Turn carries on with the answers',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL clarify {"questions":[{"question":"Which plan?","choices":["Starter","Team"]},{"question":"Which channels?","choices":["Ads","Email","SEO"],"multi_select":true},{"question":"Anything else?"}]}\nREPLY noted'});
+ const {ask}=await asking(conversation,'question');
+ assert.deepEqual(ask.parts.map(part=>[part.text,part.choices,part.multiple]),[['Which plan?',['Starter','Team'],false],['Which channels?',['Ads','Email','SEO'],true],['Anything else?',[],false]]);
+ assert.deepEqual(askedTurn({conversation,turn:sent.turn,request:ask.id}),ask);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads','SEO']]}),'gone','one answer per part');
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads','SEO'],null]}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','clarify started','asks question','settled ["Team",["Ads","SEO"],null]','clarify done','noted','end done']);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team',['Ads'],null]}),'gone','answered once');
+ // The session keeps each part with what was given, a skipped one as skipped (tools/clarify_tool.py).
+ const result=JSON.parse(fake.settings.sessions.get(session).messages.find(row=>row.role==='tool').content);
+ assert.deepEqual(result.responses.map(each=>[each.status,each.user_response]),[['answered','Team'],['answered',['Ads','SEO']],['skipped',null]]);
+});
+
+test('a Permission request allowed for the rest of the Conversation is not asked again in it, and is asked in another',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY first'});
+ const {ask}=await asking(conversation,'permission');
+ assert.deepEqual([ask.description,ask.command,ask.choices],['Publish to the page','publish the post',['once','session','always','deny']]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'session'}),'answered');
+ await ended(conversation);
+ await sendTurn({conversation,text:'CALL publish {}\nREPLY second'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled session','publish done','first','end done','turn','publish started','publish done','second','end done']);
+ const other=randomUUID();
+ await openTurns(connection,{conversation:other,session:null});
+ const there=await sendTurn({conversation:other,text:'CALL publish {}\nREPLY third'});
+ const again=await asking(other,'permission');
+ assert.equal(await chooseTurn({conversation:other,turn:there.turn,request:again.ask.id,choice:'deny'}),'answered');
+ await ended(other);
+ assert.deepEqual(read(other),['turn','publish started','asks permission','settled deny','publish failed','third','end done']);
+});
+
+test('Always allow is kept on the Agent\'s own profile, so no Conversation of it asks again',async()=>{
+ const key=`publish:${randomUUID()}`; fake.settings.chat.tools.set('publish',guarded(key));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY kept'});
+ const {ask}=await asking(conversation,'permission');
+ assert.deepEqual(ask.keys,[key]);
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'always'}),'answered');
+ await ended(conversation);
+ assert.ok(fake.settings.profiles.get(PROFILE).config.command_allowlist.includes(key));
+ const other=randomUUID();
+ await openTurns(connection,{conversation:other,session:null});
+ await sendTurn({conversation:other,text:'CALL publish {}\nREPLY not asked'});
+ await ended(other);
+ assert.deepEqual(read(other),['turn','publish started','publish done','not ','asked','end done']);
+});
+
+test('a request raised while nobody reads is kept, read by the reader who comes, and answered from there',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY later'});
+ await asking(conversation,'permission');
+ const stop=new AbortController(); const seen=[];
+ const reading=(async()=>{ for await(const event of followTurns(conversation,0,stop.signal)) { seen.push(event.kind); if(event.kind==='asking') assert.equal(await chooseTurn({conversation,turn:sent.turn,request:event.ask.id,choice:'once'}),'answered'); if(event.kind==='end') return; } })();
+ await reading; stop.abort();
+ assert.deepEqual(seen,['turn','step','asking','settled','step','delta','end']);
+});
+
+test('a request the socket missed while it was away is asked when it comes back',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'DELAY 1\nCALL publish {}\nREPLY back'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The Engine asks while no socket is attached: its request waits in open_requests.
+ fake.settings.chat.release(liveOf(session).live);
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'answered');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','back','end done']);
+});
+
+test('a request nobody answers within the Engine\'s limit is settled as expired, and its tool does not run',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ fake.settings.chat.approvalTimeout=50;
+ try {
+  const conversation=randomUUID();
+  const opened=await openTurns(connection,{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY too late'});
+  const {ask}=await asking(conversation,'permission');
+  await ended(conversation);
+  assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled expired','publish failed','too ','late','end done']);
+  assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'gone');
+  assert.match(fake.settings.sessions.get(opened.session).messages.find(row=>row.role==='tool').content,/timed out without user response/);
+ } finally { fake.settings.chat.approvalTimeout=300000; }
+});
+
+test('a choice whose answer is lost is settled with that choice once the Engine says it was taken',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY published'});
+ const {ask}=await asking(conversation,'permission');
+ fake.settings.chat.dropOnAnswer=true;
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'unreachable');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','publish started','asks permission','settled once','publish done','published','end done']);
+});
+
+test('a request asked and withdrawn while the missed events are read is never shown',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'HOLD\nREPLY after'});
+ await until(()=>openTurn(conversation)===sent.turn,'the Turn to open');
+ fake.settings.chat.beforeReplay=chat=>{
+  const id=fake.settings.chat.raise(chat,'approval',{request_id:'gone-by',command:'publish the post',description:'Publish to the page',choices:['once','deny']});
+  fake.settings.chat.withdraw(chat,id,'timeout');
+ };
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.beforeReplay===null,'the missed events to be asked for');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','after','end done']);
+});
+
+test('Stop while a question waits closes it with the Turn',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL clarify {"question":"Which plan?","choices":["Starter","Team"]}\nREPLY never'});
+ const {ask}=await asking(conversation,'question');
+ assert.equal(await stopTurn({conversation,turn:sent.turn}),'stopped');
+ await ended(conversation);
+ assert.deepEqual(read(conversation),['turn','clarify started','asks question','settled closed','end stopped']);
+ assert.equal(await answerTurn({conversation,turn:sent.turn,request:ask.id,answers:['Team']}),'gone');
+});
+
+test('Stop while a Permission request waits closes it with the Turn, and its tool does not run',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const sent=await sendTurn({conversation,text:'CALL publish {}\nREPLY never'});
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await stopTurn({conversation,turn:sent.turn}),'stopped');
+ await ended(conversation);
+ assert.deepEqual(read(conversation).slice(0,4),['turn','publish started','asks permission','settled closed']);
+ assert.equal(read(conversation).at(-1),'end stopped');
+ assert.ok(!read(conversation).includes('publish done'));
+ assert.equal(await chooseTurn({conversation,turn:sent.turn,request:ask.id,choice:'once'}),'gone');
+});
+
+test('the page reads a Permission request a stop closed as closed, and one past the Engine\'s limit as not allowed',async()=>{
+ fake.settings.chat.tools.set('publish',guarded(`publish:${randomUUID()}`));
+ const settledLines=async(conversation,act)=>{
+  const stop=new AbortController(); const seen=[];
+  for await(const line of turnLines(conversation,stop.signal,['once','deny'])) {
+   if(line.settled) seen.push(line.settled);
+   if(line.asking) await act();
+   if(line.end) break;
+  }
+  stop.abort();
+  return seen.map(({id,...rest})=>rest);
+ };
+ const stopped=randomUUID();
+ await openTurns(connection,{conversation:stopped,session:null});
+ const sent=await sendTurn({conversation:stopped,text:'CALL publish {}\nREPLY never'});
+ assert.deepEqual(await settledLines(stopped,async()=>{ assert.equal(await stopTurn({conversation:stopped,turn:sent.turn}),'stopped'); }),[{kind:'permission',closed:true}]);
+ fake.settings.chat.approvalTimeout=50;
+ try {
+  const late=randomUUID();
+  await openTurns(connection,{conversation:late,session:null});
+  await sendTurn({conversation:late,text:'CALL publish {}\nREPLY too late'});
+  assert.deepEqual(await settledLines(late,async()=>{}),[{kind:'permission',choice:'deny',expired:true}]);
+ } finally { fake.settings.chat.approvalTimeout=300000; }
 });
 
 // A sub-agent a Turn hands work to (#1488, the probe's section 8, lines 16.1 to 16.5): delegate_task answers at once, and the sub-agent's
@@ -864,7 +1156,7 @@ test('thinking played back after the socket dropped keeps its words but no time,
 // socket is closed and nothing it held is kept, while the fake Engine runs on.
 const restartHolder=()=>forgetTurns();
 // A Step that asks the Engine's approval first, as a plugin's hook does (the probe's line 4.1): a new rule key each call.
-const guarded=()=>fake.settings.chat.tools.set('guarded',{approval:()=>({command:'guarded',description:'a guarded act',pattern_key:`guarded:${randomUUID()}`}),run:()=>({ran:true})});
+const guardedStep=()=>fake.settings.chat.tools.set('guarded',{approval:()=>({command:'guarded',description:'a guarded act',pattern_key:`guarded:${randomUUID()}`}),run:()=>({ran:true})});
 
 
 test('gtmworks restarted mid-Turn: the Engine names the session it runs, and the Turn is followed whole from its start, once',async()=>{
@@ -892,7 +1184,7 @@ test('gtmworks restarted mid-Turn: the Engine names the session it runs, and the
 
 test('the Engine restarted mid-Turn: the Turn and the message queued behind it end as not finished, the message stays, and the next one runs',async()=>{
  fake.settings.chat.autoContinue=false;
- guarded();
+ guardedStep();
  try {
   const conversation=randomUUID();
   const {session}=await openTurns(connection,{conversation,session:null});
@@ -935,23 +1227,22 @@ test('the Engine restarted mid-Turn runs the cut turn again on its own: the cut 
 });
 
 test('an approval waiting when gtmworks restarted is still open in the new process, and its answer lets the Step run',async()=>{
- guarded();
+ guardedStep();
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'CALL guarded {}\nREPLY allowed'});
  await until(()=>liveOf(session)?.pending.size===1,'the approval to be asked');
  restartHolder();
  assert.equal(await recoverTurns(connection,{conversation,session}),true);
- const [request]=turnRequests(conversation);
- assert.deepEqual({kind:request.kind,state:request.state},{kind:'approval',state:'open'});
- assert.equal(await answerTurnRequest({conversation,request:request.id,answer:{choice:'once'}}),'answered');
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await chooseTurn({conversation,turn:openTurn(conversation),request:ask.id,choice:'once'}),'answered');
  await ended(conversation);
- assert.deepEqual(read(conversation),['turn','guarded started','guarded done','allowed','end done']);
+ assert.deepEqual(read(conversation),['turn','guarded started','asks permission','settled once','guarded done','allowed','end done']);
  assert.ok(fake.settings.sessions.get(session).messages.some(row=>row.role==='tool'&&row.content.includes('"ran": true')));
 });
 
-test('an approval the Engine withdrew while gtmworks restarted is kept as withdrawn, not answerable; the one asked after is open',async()=>{
- guarded();
+test('an approval the Engine withdrew while gtmworks restarted is never asked and takes no answer; the one asked after is',async()=>{
+ guardedStep();
  const before=fake.settings.chat.approvalTimeout;
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
@@ -959,16 +1250,18 @@ test('an approval the Engine withdrew while gtmworks restarted is kept as withdr
  await until(()=>liveOf(session)?.pending.size===1,'the first approval to be asked');
  restartHolder();
  // The first is withdrawn by the Engine's own time limit while no socket is there; the second is then asked.
- const [first]=[...liveOf(session).pending.values()];
+ const [[withdrawn,first]]=[...liveOf(session).pending.entries()];
  first.settle({timedOut:true},'timeout');
  await until(()=>liveOf(session).pending.size===1&&[...liveOf(session).pending.values()][0]!==first,'the second approval to be asked');
  assert.equal(await recoverTurns(connection,{conversation,session}),true);
- const requests=turnRequests(conversation);
- assert.deepEqual(requests.map(request=>request.state),['withdrawn','open']);
- assert.equal(await answerTurnRequest({conversation,request:requests[0].id,answer:{choice:'once'}}),'withdrawn');
- assert.equal(await answerTurnRequest({conversation,request:requests[1].id,answer:{choice:'deny'}}),'answered');
+ const turn=openTurn(conversation);
+ const {ask}=await asking(conversation,'permission');
+ assert.notEqual(ask.id,withdrawn);
+ assert.equal(askedTurn({conversation,turn,request:withdrawn}),null);
+ assert.equal(await chooseTurn({conversation,turn,request:withdrawn,choice:'once'}),'gone');
+ assert.equal(await chooseTurn({conversation,turn,request:ask.id,choice:'deny'}),'answered');
  await ended(conversation);
- assert.deepEqual(read(conversation),['turn','guarded started','guarded failed','guarded started','guarded failed','after ','both','end done']);
+ assert.deepEqual(read(conversation),['turn','guarded started','guarded failed','guarded started','asks permission','settled deny','guarded failed','after ','both','end done']);
  fake.settings.chat.approvalTimeout=before;
 });
 
@@ -987,7 +1280,7 @@ test('the Engine restarted mid-Turn and the first ask for what was missed failed
 });
 
 test('a Turn whose start the Engine no longer keeps is still followed after gtmworks restarted: its approval is answered and it ends',async()=>{
- guarded();
+ guardedStep();
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
  await sendTurn({conversation,text:'CALL guarded {}\nREPLY allowed'});
@@ -999,9 +1292,8 @@ test('a Turn whose start the Engine no longer keeps is still followed after gtmw
  live.ring.splice(0,start+1);
  assert.equal(await recoverTurns(connection,{conversation,session}),true);
  assert.ok(openTurn(conversation),'its Turn is open');
- const [request]=turnRequests(conversation);
- assert.equal(request?.state,'open');
- assert.equal(await answerTurnRequest({conversation,request:request.id,answer:{choice:'once'}}),'answered');
+ const {ask}=await asking(conversation,'permission');
+ assert.equal(await chooseTurn({conversation,turn:openTurn(conversation),request:ask.id,choice:'once'}),'answered');
  await ended(conversation);
  assert.deepEqual(read(conversation).slice(-2),['allowed','end done']);
 });
@@ -1459,8 +1751,9 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  assert.equal(ready.state,'ready');
  const text=ready.state==='ready'?ready.text:'';
  assert.equal(text,`@file:/opt/data/profiles/${PROFILE}/attachments/brief.md @file:/opt/data/profiles/${PROFILE}/attachments/plans-folder.txt @image:plans/shot.png @url:https://example.com/launch what is asked?`);
- assert.deepEqual(fake.settings.chat.attachedImages.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
- const shot=fake.settings.chat.attachedImages[0].path;
+ const mine=fake.settings.chat.attachedImages.filter(image=>image.live===liveOf(opened.session).live);
+ assert.deepEqual(mine.map(image=>[image.filename,image.bytes]),[['shot.png',8]]);
+ const shot=mine[0].path;
  assert.deepEqual(ready.state==='ready'&&ready.images,[shot]);
  await sendTurn({conversation,text});
  await ended(conversation);
@@ -1474,8 +1767,9 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  // The image went with this Turn.
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
  assert.equal(read(conversation).filter(word=>!['turn','end done'].includes(word)).join(''),'The brief asks for spring.');
- // The session keeps the message as it was sent, the references in it.
- assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,text);
+ // The session keeps the message as it was sent, the references in it, and the line the Engine writes for the image it
+ // took (probe line 18.18).
+ assert.equal(fake.settings.sessions.get(opened.session)?.messages.find(row=>row.role==='user')?.content,`${text}\n@image:${shot}`);
  // The toolsets "@" offers are the session's own.
  const toolsets=await readToolsets({conversation});
  assert.equal(toolsets.state,'read');

@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs';
 // probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
+// `HOLD` holds the model call after the turn's tools the same way (a test's own line, not the probe's model's), so a test
+// reads the turn after a Step ended and before its reply.
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
 // it for a line after `DELAY`, as the pinned Engine streams a model's native reasoning (`reasoning.delta`,
 // tui_gateway/agent_callbacks.py), and kept on the
@@ -52,6 +54,8 @@ const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
+// The largest image image.attach_bytes takes (line 18.17).
+const attachImageMost=25*1024*1024;
 // The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
 // dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
 const foreignLabels={claude:'Claude Code',codex:'Codex CLI'};
@@ -154,7 +158,7 @@ function planOf(text) {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
+ return {held:delay>=0,holdAfter:lines.includes('HOLD'),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
   limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
 }
 
@@ -193,15 +197,21 @@ export function chatSocket(settings,engine) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
-  // How long an approval waits (approvals.timeout); a test shortens it.
-  approvalTimeout:300000,
+  // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
+  approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
+  dropOnAnswer:false,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
+  // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
+  submitted:/** @type {{live:string,text:string}[]} */([]),
+  attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
   // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
@@ -263,6 +273,10 @@ export function chatSocket(settings,engine) {
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
+  // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
+  // makes both happen while a socket that came back asks what it missed.
+  raise:(/** @type {any} */ chat,/** @type {string} */ method,/** @type {object} */ params)=>{ void ask(chat,method,params); return [...chat.pending.keys()].at(-1); },
+  withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -301,7 +315,7 @@ export function chatSocket(settings,engine) {
   const parseForeign=log=>parseForeignText(log.source,log.bytes.toString('utf8'));
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:''};
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[]};
   state.live.set(chat.live,chat);
   return chat;
  };
@@ -310,13 +324,14 @@ export function chatSocket(settings,engine) {
  // kept open (open_requests) while no socket is attached, and settled by the client's reply, by the method that answers
  // it, by its time limit or by a stop. A socket attached that never said it answers is not asked: the request is
  // withdrawn at once (line 4.7).
- function ask(chat,method,params,{timeout}={}) {
+ function ask(chat,method,params,{timeout,qids}={}) {
   const id=`${requestPrefix}${hex(12)}`;
   const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
   if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
   return new Promise(resolve=>{
    // Unreferenced: a request left open when a test ends never keeps the test's process alive.
-   const timer=timeout?setTimeout(()=>settle({timedOut:true},'timeout'),timeout).unref():null;
+   const locked={};
+   const timer=timeout?setTimeout(()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout'),timeout).unref():null;
    const settle=(outcome,reason)=>{
     if(!chat.pending.has(id)) return;
     chat.pending.delete(id); if(timer) clearTimeout(timer);
@@ -324,7 +339,7 @@ export function chatSocket(settings,engine) {
     if(reason) emit(chat,'request.cancel',{id,method,reason});
     resolve(outcome);
    };
-   chat.pending.set(id,{frame,settle});
+   chat.pending.set(id,{frame,settle,qids:qids??null,locked});
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
@@ -425,18 +440,32 @@ export function chatSocket(settings,engine) {
    return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};
   }
   if(name==='skills_list') { const skills=engine.skillsOf(chat.profile); return {answer:{success:true,skills:skills.map(skill=>({name:skill})),count:skills.length}}; }
+  // One call asks one to five questions, each with its qid (q0, q1 …, tools/clarify_tool.py), in one `clarify` request.
+  // Each is answered by its own clarify.lock (null skips it) and the last lock settles the request; a client that closes it
+  // with its reply's `answers` settles it too. Its time limit settles it with the answers locked so far (#1484, read in
+  // the pinned Engine's tui_gateway/server_requests.py and tools/clarify_batch.py, not run by the probe).
   if(name==='clarify') {
-   const qid=hex(8); const question=String(args.question??''); const choices=Array.isArray(args.choices)?args.choices:[];
-   const got=await ask(chat,'clarify',{questions:[{qid,question,choices,multi_select:args.multi_select===true}]});
+   const asked=(Array.isArray(args.questions)?args.questions:[args]).slice(0,5).map((each,at)=>({qid:`q${at}`,question:String(each?.question??''),
+    choices:Array.isArray(each?.choices)?each.choices.map(String):[],multi_select:each?.multi_select===true}));
+   const got=await ask(chat,'clarify',{questions:asked},{timeout:state.clarifyTimeout,qids:asked.map(each=>each.qid)});
    if(chat.interrupted) return {stopped:true};
-   const said=got?.answers?.[qid]??null;
-   return {answer:{responses:[{question,choices_offered:choices,status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?(got?.withdrawn?'undelivered':'timeout'):'submitted'}};
+   const answers=got?.answers&&typeof got.answers==='object'?got.answers:{};
+   const responses=asked.map(each=>{
+    const raw=answers[each.qid];
+    let said=typeof raw==='string'&&raw.trim()?raw:null;
+    if(said!==null&&each.multi_select&&said.trim().startsWith('[')) { try { said=JSON.parse(said); } catch { /* the words as typed */ } }
+    return {question:each.question,choices_offered:each.choices,status:said!==null?'answered':each.qid in answers?'skipped':'unanswered',user_response:said};
+   });
+   return {answer:{responses,outcome:got?.withdrawn?'undelivered':got?.outcome??'submitted'}};
   }
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
   const gate=tool.approval?.(args);
-  if(gate&&!chat.allowed.has(gate.pattern_key)) {
+  // A key allowed for the session (`session`) is not asked again on it; one allowed always is kept in the profile's
+  // command_allowlist (tools/approval.py _persist_choice) and is asked in no session of that profile.
+  const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
+  if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
     pattern_keys:[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
    if(chat.interrupted) return {stopped:true};
@@ -445,6 +474,7 @@ export function chatSocket(settings,engine) {
    const choice=String(got.choice??'deny');
    if(!['once','session','always'].includes(choice)) return {answer:{error:approvalDenied}};
    if(choice==='session') chat.allowed.add(gate.pattern_key);
+   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),gate.pattern_key])]}; }
   }
   return {answer:tool.run(args,{stored:chat.stored,live:chat.live})};
  }
@@ -468,6 +498,8 @@ export function chatSocket(settings,engine) {
    if(kind==='url') { state.fetched.push(target); const page=state.pages.get(target); if(page) blocks.push(`🌐 ${raw} (${Math.ceil(page.length/4)} tokens)\n${page}`); else warnings.push(`${raw}: no content extracted`); continue; }
    const held=kind==='file'?state.staged.get(target):undefined;
    if(held===undefined) { warnings.push(`${raw}: ${kind} not found`); continue; }
+   // A file that is not text is not inlined: the model is told where it is on disk, for its tools (lines 18.6, 18.10).
+   if(/\.(pdf|xlsx|docx)$/i.test(target)||held.includes('\u0000')) { blocks.push(`📎 ${raw} — binary file, not inlined as text. It is at ${target}.`); continue; }
    blocks.push(`📄 ${raw} (${Math.ceil(held.length/4)} tokens)\n\`\`\`\n${held}\n\`\`\``);
   }
   let final=text;
@@ -477,13 +509,15 @@ export function chatSocket(settings,engine) {
  }
 
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
- async function play(chat,text,answer) {
+ async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
   const prompt=answer!==undefined?text:expanded(text);
   if(answer===undefined) {
    state.prompts.push(prompt);
-   // The images staged for this session go with this turn, and are let go then.
-   state.turnImages.push([...(chat.images??[])]); chat.images=[];
+   // The images its message claimed as it was sent go with this turn (line 18.1); a turn begun otherwise takes those
+   // staged for the session now.
+   const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
+   state.turnImages.push([...taken]);
   }
   const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:planOf(prompt);
   emit(chat,'session.info',infoOf(chat));
@@ -526,6 +560,8 @@ export function chatSocket(settings,engine) {
     if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
    }
   }
+  if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
+  chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
@@ -545,10 +581,13 @@ export function chatSocket(settings,engine) {
   if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
   else emit(chat,'session.info',infoOf(chat));
   for(const job of chat.after.splice(0)) void job();
-  const next=chat.steers.shift()??chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
-  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+  const steer=chat.steers.shift();
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
+  const next=chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
+  // person's message as its row's words and the words its Turn reads.
+  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
  }
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
@@ -564,10 +603,13 @@ export function chatSocket(settings,engine) {
    error:rateLimited,recoverable:true,error_surface:surface});
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
-  const next=chat.steers.shift()??chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
-  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+  const steer=chat.steers.shift();
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
+  const next=chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
+  // person's message as its row's words and the words its Turn reads.
+  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
  }
 
 
@@ -717,9 +759,16 @@ export function chatSocket(settings,engine) {
   }
   case 'prompt.submit': {
    const chat=chatOf(); if(!chat) return true;
-   const text=typeof params.text==='string'?params.text:'';
+   const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
+   // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
+   // `@image:` lines after the words (18.18).
+   const images=chat.images; chat.images=[];
+   const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
+   state.submitted.push({live:chat.live,text});
+   // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
+   const read=sent;
+   if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
    // A rewind (Desktop's regenerate and Retry, 15.4–15.6): the session is cut before the person's row named, which must
    // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
    // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
@@ -735,11 +784,14 @@ export function chatSocket(settings,engine) {
     survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
    }
    const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
-   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
+   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read,undefined,images); return true; }
    ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
-   void play(chat,text);
+   void play(chat,read,undefined,images);
    return true;
   }
+  // A PDF's pages are not rendered by the pinned image (18.4): a PDF goes as any other file (file.attach).
+  case 'pdf.attach':
+   return fail(5028,'pdftoppm not installed (poppler-utils package required)'),true;
   case 'session.steer': {
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
@@ -771,8 +823,23 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const waiting=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval'&&(!params.request_id||pending.frame.params.request_id===params.request_id));
    const chosen=params.all===true?waiting:waiting.slice(0,1);
+   if(state.dropOnAnswer) { state.dropOnAnswer=false; ws.terminate(); for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved'); return true; }
    for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved');
    return ok({resolved:chosen.length}),true;
+  }
+  // One question of a several-question clarify answered (null: skipped); the last one settles the request with every
+  // answer (tui_gateway/methods_prompt.py clarify.lock, read in code, not run by the probe).
+  case 'clarify.lock': {
+   const id=String(params.request_id??''); const qid=String(params.question_id??'');
+   if(!id||!qid) return fail(4002,'request_id and question_id required'),true;
+   const found=findRequest(id);
+   if(!found?.qids) return ok({status:'expired'}),true;
+   if(!found.qids.includes(qid)) return fail(4002,`unknown question_id '${qid}'`),true;
+   const answer=params.answer===null||params.answer===undefined?null:typeof params.answer==='string'?params.answer:JSON.stringify(params.answer);
+   found.locked[qid]=answer;
+   const remaining=found.qids.filter(each=>!(each in found.locked));
+   if(!remaining.length) found.settle({answers:{...found.locked},outcome:'submitted'},'resolved');
+   return ok({status:'ok',remaining}),true;
   }
   // Read in code, not run: an open request answered by a client that did not receive its frame.
   case 'request.answer': {
@@ -859,7 +926,8 @@ export function chatSocket(settings,engine) {
    const root=`/opt/data/profiles/${chat.profile}/attachments`;
    const dot=name.lastIndexOf('.'); const stem=dot>0?name.slice(0,dot):name; const suffix=dot>0?name.slice(dot):'';
    let path=`${root}/${name}`; for(let counter=2;state.staged.has(path);counter++) path=`${root}/${stem}-${counter}${suffix}`;
-   state.staged.set(path,Buffer.from(data[1],'base64').toString('utf8'));
+   const body=Buffer.from(data[1],'base64');
+   state.staged.set(path,body.toString('utf8')); state.attached.push({live:chat.live,kind:'file',name:path.split('/').at(-1)??name,bytes:body.length});
    const ref=/[\s()[\]{}<>"'`]/.test(path)?`\`${path}\``:path;
    return ok({attached:true,name:path.split('/').at(-1),path,ref_path:path,ref_text:`@file:${ref}`,uploaded:true}),true;
   }
@@ -868,13 +936,20 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
    if(!bytes.length) return fail(4015,'content_base64 required'),true;
+   if(bytes.length>attachImageMost) return fail(4018,`image too large (${bytes.length} bytes; cap is 25 MB)`),true;
    const filename=String(params.filename??'image.png');
-   const path=`/opt/data/profiles/${chat.profile}/images/upload_${++state.imageCount}_${filename}`;
-   (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path});
+   // Written by mkstemp as `upload_<random>` under the profile's images/ (line 18.18), where the dashboard's file routes
+   // read it.
+   const ext=bytes[0]===0xff?'jpg':bytes[0]===0x47?'gif':bytes[0]===0x52?'webp':'png';
+   const folder=`${chat.profile==='default'?'/opt/data':`/opt/data/profiles/${chat.profile}`}/images`; const stored=`upload_${hex(4)}${++state.imageCount}.${ext}`; const path=`${folder}/${stored}`;
+   settings.files.set(folder,[...(settings.files.get(folder)??[]),{name:stored,size:bytes.length}]); settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
+   (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path}); state.attached.push({live:chat.live,kind:'image',name:filename,bytes:bytes.length});
    // `attachLate`: the next image is staged at once and its answer comes this many ms later (an answer late on an open socket).
+   // Answered as line 18.1 recorded it.
+   const answer=()=>ok({attached:true,path,count:chat.images.length,remainder:'',text:`[User attached image: ${stored}]`,bytes:bytes.length,name:stored,width:1,height:1,token_estimate:85});
    const late=state.attachLate; state.attachLate=0;
-   if(late) { setTimeout(()=>ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),late); return true; }
-   return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
+   if(late) setTimeout(answer,late); else answer();
+   return true;
   }
   // An image already on the Engine's disk staged again by its path (image.attach), as a client attaches a dropped file.
   case 'image.attach': {
@@ -1059,7 +1134,11 @@ export function chatSocket(settings,engine) {
   answered(frame) {
    if(typeof frame?.id!=='string'||frame.method!==undefined||!frame.id.startsWith(requestPrefix)) return false;
    const found=findRequest(frame.id);
-   if(found) found.settle(frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{},null);
+   if(found) {
+    const result=frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{};
+    // A clarify's closing reply lays its answers over the ones locked (tools/clarify_batch.py settle_batch).
+    found.settle(found.qids&&!frame.error?{answers:{...found.locked,...(result.answers&&typeof result.answers==='object'?result.answers:{})},outcome:result.answers?'submitted':'cancelled'}:result,null);
+   }
    return true;
   },
  };

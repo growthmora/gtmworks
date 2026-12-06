@@ -224,6 +224,22 @@ _Avoid_: archived board, deleted board
 A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.
 _Avoid_: Power-Up, Add-on, plugin
 
+**Drawer / الدرج**:
+A person's own private place on the Plan board for Plan cards that have no board yet: they put a card in it, filter it, and move a card from it to a board and a List. Nobody but its owner sees it, a Company Administrator included, and it is never among the Company's boards. A Member of the Company has one; a Company Viewer and a Guest have none. It is not the Inbox, which is what waits for a person across gtmworks (#1394).
+_Avoid_: inbox, personal board, backlog
+
+**Planner / الأجندة**:
+A person's own day on the Plan board: the Plan cards they are a member of and their Drawer's, and the checklist items given to them, due that day, with their Focus time. Plan my day lays Focus time for each thing due that has none (#1394).
+_Avoid_: calendar (a board's Calendar view), schedule, agenda view
+
+**Focus time / وقت التركيز**:
+A block of a person's own time on their Planner, from and to, for one Plan card, one checklist item or under a title of its own. Nobody else sees it, and it is in no board's activity.
+_Avoid_: event, meeting, time block
+
+**Split screen / الشاشة المقسومة**:
+The Drawer, the Planner and a Plan board (or the Company's Plan boards) side by side, each opened and closed from the bar at the foot of the page and made wider or narrower by its edge; the layout a person leaves is kept for them.
+_Avoid_: panes, workspace, dashboard
+
 **Archived / مؤرشف**:
 Out of the board, the lists and the counts, with everything in it kept, until a person restores it. Said of a Card (the Engine's own archived status, which stops its open Run first, after one confirmation) or a Conversation; neither is deleted.
 _Avoid_: deleted, removed, hidden, closed
@@ -258,7 +274,7 @@ A setting the install holds once for every Company, such as the address people r
 _Avoid_: global, system-wide, default
 
 **Inbox / الوارد**:
-What waits for one person: the Cards of the board that wait on them (a question, a Review they may decide, a Card given to them), agents' questions and requests, and what they were mentioned in. Includes notifications and My work.
+What waits for one person: the Cards of the board that wait on them (a question, a Review they may decide, a Card given to them), agents' questions and requests, and what they were mentioned in. Includes notifications and My work. It is not a person's Drawer on the Plan board.
 
 **Pillar / ركيزة محتوى**:
 A kind of content a company publishes, with a target share of its posts (RS: promotional, educational, interactive). Each company keeps its own list.

@@ -5,12 +5,12 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { bodyLengthRefused, conversationFilesProblem, fileRefusal, maxRequestBytes } from '@/lib/attachments.mjs';
+import { attachedLink, bodyLengthRefused, conversationFilesProblem, fileRefusal, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
-import { answerEngineRun, discardLostTurn, permitEngineRun, stopConversationTurn, stopEngineRun } from '@/lib/conversation-steer';
+import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
@@ -23,9 +23,12 @@ type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404],'42501':['conversationNotAllowed',403]};
 const refuse=(error:string,status:number)=>reply({error},status);
+// A message sent as JSON: its words (up to the 24,000 characters it always had) and its links, each up to 2,000
+// characters with its quotes and comma (#1494).
+const jsonBodyChars=24000+maxLinks*(2000+400);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
-const permissionChoices:readonly unknown[]=['once','always','deny'] satisfies PermissionChoice[];
+const permissionChoices:readonly unknown[]=['once','session','always','deny'] satisfies PermissionChoice[];
 // A Run the browser follows on a Conversation whose messages are the Engine's (#878), and an id the Engine gave what it
 // waits on: lib/conversation-steer.ts checks both against the row and the Run's own record.
 const runId=(value:unknown):value is string=>typeof value==='string'&&/^[\w.:-]{1,200}$/.test(value);
@@ -39,9 +42,11 @@ const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((d
 // (#155): the check runs before anything is sent, and they go in the Run's input and are kept nowhere here (#880).
 // Nothing of the request is logged. A pick in the ready-made gallery names its role and no words (#993): its message is
 // the role's words and instructions, built here so the instructions never reach the browser (lib/ready-roles.ts).
+// A Company whose Conversations run on the Engine's socket (#1494) takes files of any kind and links: each link an http
+// or https address (lib/attachments.mjs attachedLink), at most maxLinks; a Run takes images alone, and no link.
 async function send(db:Database,person:string,body:Record<string,unknown>,chosen:File[],companyName:string) {
  if(body.role!==undefined) {
-  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length) return refuse('conversationFailed',400);
+  if(!isRoleId(body.role)||body.message!==undefined||body.rerun!==undefined||body.messageId!==undefined||chosen.length||body.links!==undefined) return refuse('conversationFailed',400);
   const asked=readyRoleAsk((await getI18n()).language,body.role,companyName);
   body={...body,message:asked};
  }
@@ -57,14 +62,21 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  // words and own id the server checks against the session, never a second message stored.
  const rerun=body.rerun===true||body.rerun==='true';
  const messageId=typeof body.messageId==='string'?Number(body.messageId):body.messageId as number|undefined;
- // A file the Agent cannot read, more of them than a message carries, or a message whose text and images pass the
- // Engine's request limit: refused here, with one line saying why, and nothing is stored or sent.
- const problem=conversationFilesProblem(chosen,body.message);
- if(problem) return refuse(fileRefusal(problem),400);
- if(!chosen.length&&!body.message.trim()) return refuse('conversationFailed',400);
+ const links=body.links===undefined?[]:Array.isArray(body.links)&&body.links.length<=maxLinks?body.links.map(attachedLink):null;
+ if(!links||links.some(link=>link===null)) return refuse('conversationFailed',400);
+ const company=body.company as string;
+ const socket=await turnsOnSocket(db,company);
+ if(links.length&&!socket) return refuse('conversationFailed',400);
+ // A file the Agent cannot read, more of them than a message carries, or a message whose words and files pass the
+ // request it goes in: refused here, with one line saying why, and nothing is stored or sent.
+ const turnProblem=socket?turnFilesProblem(chosen,body.message):null;
+ const problem=socket?null:conversationFilesProblem(chosen,body.message);
+ if(turnProblem||problem) return refuse(turnProblem?turnFileRefusal(turnProblem):fileRefusal(problem!),400);
+ // A message sent again may be files and links alone, which its own row carries (lib/conversation-send.ts).
+ if(!rerun&&!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
- const messageKey=body.sendKey as string; const company=body.company as string;
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,rerun,messageId,project:body.project as string|undefined});
+ const messageKey=body.sendKey as string;
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket,project:body.project as string|undefined});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
@@ -95,13 +107,25 @@ async function discard(db:Database,body:Record<string,unknown>) {
 // An answer to the question the Agent's Run waits on (#138, #878): it names the Run and the question the Engine gave it,
 // and is a pick (the choice's index, never its text), several picks on a question where several may be picked (#648), or
 // the person's typed words, which go to the Run's own route. Only the Conversation's person answers.
+// On a Turn on the Engine's socket (#1484) a question may have several parts (`parts`): each a pick, several picks, words or
+// a skip, in the question's order.
 async function answer(db:Database,body:Record<string,unknown>) {
  const isChoiceIndex=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<4;
- const picks=Array.isArray(body.choice)&&body.choice.length>=1&&body.choice.length<=4&&body.choice.every(isChoiceIndex)?body.choice as number[]:null;
+ const picksOf=(value:unknown)=>Array.isArray(value)&&value.length>=1&&value.length<=4&&value.every(isChoiceIndex)?value as number[]:null;
+ const givenOf=(part:Record<string,unknown>)=>{ const picks=picksOf(part.choice); return typeof part.text==='string'?(part.text.trim()&&part.text.length<=20000?{text:part.text}:null):isChoiceIndex(part.choice)?{pick:part.choice}:picks?{picks}:null; };
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.question)) return refuse('conversationFailed',400);
- const given=typeof body.text==='string'?(body.text.trim()&&body.text.length<=20000?{text:body.text}:null):isChoiceIndex(body.choice)?{pick:body.choice}:picks?{picks}:null;
+ const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question};
+ const onSocket=await turnsOnSocket(db,steer.company)&&turnNamed(steer.conversation,steer.run);
+ if(onSocket&&Array.isArray(body.parts)) {
+  if(body.parts.length<2||body.parts.length>5) return refuse('conversationFailed',400);
+  const parts=body.parts.map(part=>part&&typeof part==='object'?(part as Record<string,unknown>).skip===true?{skip:true as const}:givenOf(part as Record<string,unknown>):null);
+  if(parts.some(part=>!part)) return refuse('conversationFailed',400);
+  return steered(await answerConversationTurn(db,{...steer,answer:{parts:parts as NonNullable<(typeof parts)[number]>[]}}));
+ }
+ const given=givenOf(body);
  if(!given) return refuse('conversationFailed',400);
- return steered(await answerEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,question:body.question,answer:given}));
+ if(onSocket) return steered(await answerConversationTurn(db,{...steer,answer:given}));
+ return steered(await answerEngineRun(db,{...steer,answer:given}));
 }
 
 // A choice on the request the Agent's Run waits on (#163, #878): one of three fixed words, never text, naming the Run and
@@ -109,6 +133,10 @@ async function answer(db:Database,body:Record<string,unknown>) {
 // it is refused (permission_choices) before the Engine is asked. Nothing of the request is logged.
 async function permit(db:Database,body:Record<string,unknown>) {
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.permission)||!permissionChoices.includes(body.choice)) return refuse('conversationFailed',400);
+ // A Turn on the Engine's socket (#1484) is answered through the socket holder; its request may offer "For the rest of
+ // this Conversation" (`session`), which a Run's never does.
+ if(await turnsOnSocket(db,body.company as string)&&turnNamed(body.conversation,body.run)) return steered(await permitConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
+ if(body.choice==='session') return refuse('conversationFailed',400);
  return steered(await permitEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run,permission:body.permission,choice:body.choice as PermissionChoice}));
 }
 
@@ -180,21 +208,23 @@ async function respond(request:NextRequest) {
   let body:Record<string,unknown>; let chosen:File[]=[];
   if(!writing) body=Object.fromEntries(request.nextUrl.searchParams);
   else if(form) {
-   // A message the Engine could never take is refused before its bytes are read: one request is at most 10 MB, and a
+   // A message no Conversation could take is refused before its bytes are read: one request is at most what the app's
+   // middleware passes on whole (a Turn's limit, #1494; a Run's is smaller and checked once the form is read), and a
    // chunked form, which declares no length, is refused too rather than read without a bound.
-   if(bodyLengthRefused(request.headers.get('content-length'),maxRequestBytes)) return refuse('attachRequestRefused',413);
+   if(bodyLengthRefused(request.headers.get('content-length'),turnRequestBytes)) return refuse('attachFilesRequestRefused',413);
    const fields=await request.formData();
    const field=(name:string)=>{ const value=fields.get(name); return typeof value==='string'?value:undefined; };
    const card=field('card');
    // A form sends a text's line breaks as CRLF (the HTML form encoding), where the box and a JSON send keep the person's
    // own LF: the message is read back as they typed it (#880), so the Agent's words and the drawn ones are the same.
    const message=field('message')?.replace(/\r\n/g,'\n');
-   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{})};
+   const links=fields.getAll('links');
+   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
    if(chosen.length&&body.intent!==undefined) return refuse('conversationFailed',400);
   } else {
-   const raw=await request.text(); if(raw.length>24000) return refuse('conversationFailed',400);
+   const raw=await request.text(); if(raw.length>jsonBodyChars) return refuse('conversationFailed',400);
    body=JSON.parse(raw);
   }
   if(!isUuid(body.company)) return refuse('conversationFailed',400);

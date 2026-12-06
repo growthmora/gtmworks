@@ -31,7 +31,7 @@ import { idOf, readsBoardOf } from './access.mjs';
 /** @typedef {import('./frame.mjs').Note} Note */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
-/** Every kind of notification, as the database checks them (migrations/0016_notifications.sql). */
+/** Every kind of notification, as the database checks them (migrations/0017_notifications.sql). */
 export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard','itemAssigned','commented','cardAdded','cardMoved',
  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',

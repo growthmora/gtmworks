@@ -58,6 +58,11 @@ const paths = {
  // design-reference-card: ICONS.user, the board's Assignee filter (#837).
  user: <><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></>,
  file: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/></>,
+ // An attachment's kind in the box, and the drop layer (#1494; design-reference-conversation: 1-box-draft-attachments, new in group 1).
+ doc: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 12.5h6M10 15.5h6M10 18.5h3.5"/></>,
+ pdf: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><rect x="9.75" y="12" width="6.5" height="6.5" rx="1"/></>,
+ paste: <><rect x="5.5" y="4.5" width="13" height="16" rx="2"/><path d="M9 4.5V3.5h6v1"/><path d="M9 10h6M9 13.5h6M9 17h3.5"/></>,
+ drop: <><path d="M12 4v10"/><path d="M8 10l4 4 4-4"/><path d="M4.5 15v3.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V15"/></>,
  bulb: <><path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1v.1h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></>,
  // The Agent's thinking (#1487; design-reference-conversation/5-reading-a-reply.html: thought).
  thought: <><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5z"/><path d="M9.5 20.5h5"/></>,

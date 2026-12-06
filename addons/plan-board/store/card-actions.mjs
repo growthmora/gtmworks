@@ -26,7 +26,7 @@ const placeFrom=async(db,by,cardId,body)=>{
  await readBoard(db,by,source.board);
  const board=body.board===undefined||body.board===null?source.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
  if(!board) throw new Refused(400,'boardInvalid');
- try { await lockedBoard(db,by,board); }
+ try { await lockedBoard(db,by,board,{cards:true}); }
  catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
  // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
  // nothing is copied from a board the person does not read.

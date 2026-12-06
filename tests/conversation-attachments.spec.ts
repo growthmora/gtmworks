@@ -1,0 +1,194 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files.mjs';
+
+// #1494: a private Conversation whose Turns run on the Engine's socket takes any file, by the picker, by dropping files on
+// the Conversation and by pasting an image; a paste longer than 3,000 characters becomes one "Pasted content" file; a
+// link is attached and its page fetched by the Engine. The files go the Engine's own way (image.attach_bytes, file.attach,
+// an `@url:` reference, docs/engine-probes/conversation-socket.md section 18) and gtmworks keeps none of them. The fake
+// Engine plays a Turn from what its model is given, as the probe's fake model did (tests/fake-hermes-socket.mjs): a CSV's
+// words are inlined, so its REPLY line is the Agent's reply; a fetched page's words likewise. No step waits a fixed time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const agent=randomUUID();
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+// What gtmworks keeps of a message's files: nothing, in its tables or its storage.
+const kept=()=>list(`select (select count(*) from public.conversation_attachments) as rows,(select count(*) from storage.objects) as objects`)[0];
+
+test.describe.configure({mode:'serial'});
+test.use({actionTimeout:15000});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`update public.people set language='en' where id='${omar}'`);
+ query(`do $$ begin
+  update public.companies set conversation_socket=true where id='${company}';
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Content',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+
+const open=async(page:Page)=>{
+ const conversation=randomUUID();
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira',null)`);
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ return conversation;
+};
+const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const personRows=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter(message=>message.role==='user').map(message=>String(message.content));
+// A clipboard or a drag, made in the page: files by name, type and bytes (or a size of zeros), and words.
+type Carried={name:string,type:string,base64?:string,text?:string,size?:number};
+const fire=(page:Page,selector:string,type:'paste'|'dragenter'|'drop',files:Carried[],words?:string)=>page.evaluate(([selector,type,files,words])=>{
+ const data=new DataTransfer();
+ for(const file of files) data.items.add(new File([file.size?new Uint8Array(file.size):file.base64?Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0)):file.text??''],file.name,{type:file.type}));
+ if(words) data.setData('text/plain',words);
+ const event=type==='paste'?new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}):new DragEvent(type,{dataTransfer:data,bubbles:true,cancelable:true});
+ document.querySelector(selector)!.dispatchEvent(event);
+},[selector,type,files,words] as const);
+const tiles=(page:Page)=>page.locator('.composer .att');
+const week=['Shop,Cans','Harbour Deli,41','North Pier,12','REPLY Harbour Deli sold the most: 41 cans.'].join('\n');
+
+test('a PDF and a spreadsheet go with the message: each previews first, the Agent reads them, and gtmworks keeps neither',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await open(page); const before=kept();
+ const brief=pdf(['Brief: Tidewater cold brew launches in May','Page two']);
+ await page.locator('.composer input[type=file]').setInputFiles([{name:'brief.pdf',mimeType:'application/pdf',buffer:brief},{name:'week1.csv',mimeType:'text/csv',buffer:Buffer.from(week)}]);
+ await expect(tiles(page)).toHaveText(['brief.pdfPDF · 2 pages · 1 KB','week1.csvSpreadsheet · 1 KB']);
+ // Each previews over the box before it is sent: the PDF its pages and first page's words, the sheet its first rows.
+ await page.getByRole('button',{name:/^Preview brief\.pdf/}).click();
+ const preview=page.getByRole('region',{name:'Preview of brief.pdf'});
+ await expect(preview.locator('.apv-page')).toHaveText('Brief: Tidewater cold brew launches in May');
+ await expect(preview.locator('.apv-pdf__n')).toHaveText('Page 1 of 2');
+ await page.getByRole('button',{name:/^Preview week1\.csv/}).click();
+ await expect(page.getByRole('region',{name:'Preview of week1.csv'}).locator('tbody tr').first()).toHaveText('Harbour Deli41');
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.apv')).toHaveCount(0);
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('Which shop sold the most?'); await box.press('Enter');
+ // The spreadsheet's words reached the Agent: its reply is the one they hold.
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Harbour Deli sold the most: 41 cans\./,{timeout:30000});
+ // The PDF is the Engine's, in the session's attachments, as the person's own bytes, and the model was told where it is
+ // for its tools (line 18.6); on the pinned Engine the Agent reads it with pypdf (line 18.15).
+ const pdfAttached=fake.settings.chat.attached.find(each=>each.name==='brief.pdf');
+ expect(pdfAttached).toMatchObject({kind:'file',bytes:brief.length});
+ // Each is named by the path the Engine staged it at, in the profile's own attachments (probe lines 18.5, 18.7).
+ expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?$/);
+ // Sent, they are named under the message; after a reload too.
+ await page.reload();
+ const sent=page.locator('.msg[data-author=person]').last();
+ await expect(sent.locator('.bubble--user')).toHaveText('Which shop sold the most?',{timeout:20000});
+ await expect(sent.locator('.msg-files .file-chip')).toHaveText(['brief.pdf','week1.csv']);
+ expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\//);
+ // The recent chats never name it by its attachment lines: the Engine's preview is cut short inside the first one (a
+ // staged file's whole path), so it is named as an untitled Conversation is, by its Agent.
+ await expect(page.locator('#sb-recent .thread-row').first()).toContainText('Mira');
+ await expect(page.locator('#sb-recent .thread-row').first()).not.toContainText('...');
+ await expect(page.locator('#sb-recent')).not.toContainText('@file:');
+ expect(kept()).toEqual(before);
+});
+
+test('a pasted image is attached, and a 4,000-character paste becomes one attachment while the box stays readable',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=await open(page);
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('Turn this into three posts.');
+ const plan=['REPLY Three posts from the pasted plan.',...Array.from({length:90},(_,at)=>`Line ${at+1} of the launch plan, with a few more words in it.`)].join('\n');
+ expect(plan.length).toBeGreaterThan(4000);
+ const height=await box.evaluate(field=>field.getBoundingClientRect().height);
+ await fire(page,'.composer textarea','paste',[],plan);
+ await expect(tiles(page)).toHaveText(['REPLY Three posts from the pasted plan.Pasted content · 91 lines']);
+ // The words stay as they were, and the box no taller.
+ await expect(box).toHaveValue('Turn this into three posts.');
+ expect(await box.evaluate(field=>field.getBoundingClientRect().height)).toBe(height);
+ await fire(page,'.composer textarea','paste',[{name:'image.png',type:'image/png',base64:png().toString('base64')}]);
+ await expect(tiles(page).nth(1)).toHaveText(/^Pasted imagePasted at \d{1,2}:\d{2}\s[AP]M · 1 KB$/);
+ await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Three posts from the pasted plan\./,{timeout:30000});
+ // The paste went as a file the Engine inlined for its model, the picture as the Engine's own image of the message.
+ expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ await page.reload();
+ const sent=page.locator('.msg[data-author=person]').last();
+ await expect(sent.locator('.msg-files .file-chip')).toHaveText(['Pasted content'],{timeout:20000});
+ // The picture is read back from the Engine's session, through gtmworks's own address.
+ await expect(sent.locator('.msg-files .file-thumb img')).toHaveJSProperty('complete',true);
+ expect(await sent.locator('.msg-files .file-thumb img').evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(1);
+});
+
+test('files dropped on the Conversation are attached; one over the limit is refused with the limit',async({page})=>{
+ test.setTimeout(120000);
+ await open(page);
+ await fire(page,'.chat','dragenter',[{name:'week1.csv',type:'text/csv',text:week}]);
+ await expect(page.getByText('Drop files to attach')).toBeVisible();
+ await fire(page,'.chat .composer textarea','drop',[{name:'week1.csv',type:'text/csv',text:week},{name:'brand-film.mov',type:'video/quicktime',size:21*1024*1024}]);
+ await expect(page.getByText('Drop files to attach')).toHaveCount(0);
+ await expect(tiles(page)).toHaveText(['week1.csvSpreadsheet · 1 KB']);
+ await expect(page.locator('.composer-error')).toHaveText('brand-film.mov is 21 MB. Each file can be up to 20 MB. Add a link to it instead');
+ // A file that cannot be shown says so on its tile, and its preview says why; it still goes.
+ await page.locator('.composer input[type=file]').setInputFiles({name:'cut.mov',mimeType:'video/quicktime',buffer:Buffer.from('not a film')});
+ await expect(tiles(page).nth(1)).toHaveText('cut.movCould not preview');
+ await page.getByRole('button',{name:/^Preview cut\.mov/}).click();
+ await expect(page.getByRole('region',{name:'Preview of cut.mov'})).toContainText('This file can’t be shown here. It still goes with your message, and Mira reads it when you send.');
+});
+
+test('a link is attached and the Agent has its page',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=await open(page);
+ fake.settings.chat.pages.set('https://tidewater.example/launch','REPLY The launch page says the drop is on May 12.');
+ await page.locator('.composer').getByRole('button',{name:/^More:/}).click();
+ await page.getByRole('menuitem',{name:'Add a link'}).click();
+ const field=page.getByRole('textbox',{name:'Add a link'});
+ await field.fill('tidewater.example/launch'); await field.press('Enter');
+ await expect(tiles(page)).toHaveText(['tidewater.example/launchLink · tidewater.example']);
+ const box=page.getByLabel('Message',{exact:true});
+ await box.fill('When is the drop?'); await box.press('Enter');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/the drop is on May 12\./,{timeout:30000});
+ expect(personRows(conversation).at(-1)).toBe('@url:https://tidewater.example/launch\n\nWhen is the drop?');
+ await page.reload();
+ const chip=page.locator('.msg[data-author=person]').last().locator('.msg-files a.file-chip--ref');
+ await expect(chip).toHaveText('tidewater.example/launch',{timeout:20000});
+ await expect(chip).toHaveAttribute('href','https://tidewater.example/launch');
+});
+
+// #1696 review (Omar, 2026-12-06): only a socket Conversation's row carries attachments, so only there is a last `@image:`
+// line read as the image the Engine staged. A Run-based Conversation shows the line a person typed as words, and its
+// file route reads nothing for it, though the line names an image the Engine holds.
+test('a Run-based Conversation shows a typed @image: line as words and reads no file for it; a socket one draws it',async({page})=>{
+ test.setTimeout(120000);
+ const folder=`/opt/data/profiles/${profile}/images`; const upload=`${folder}/upload_typed1.png`; const shot=png();
+ fake.settings.files.set(folder,[...(fake.settings.files.get(folder)??[]).filter(file=>file.name!=='upload_typed1.png'),{name:'upload_typed1.png',size:shot.length}]);
+ fake.settings.fileBytes.set(upload,{body:new Uint8Array(shot),type:'image/png'});
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ const typed={role:'user',content:`Look at this\n@image:${upload}`,timestamp:1,message_uid:`typed-${conversation}`};
+ fake.settings.sessions.set(session,{profile,messages:[typed,{role:'assistant',content:'I see only words.',finish_reason:'stop',timestamp:2}]});
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
+ const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
+ const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
+ query(`update public.companies set conversation_socket=false where id='${company}'`);
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  const sent=page.locator('.msg[data-author=person]').last();
+  await expect(sent.locator('.bubble--user')).toHaveText(`Look at this\n@image:${upload}`,{timeout:20000});
+  await expect(sent.locator('img')).toHaveCount(0);
+  await expect(sent.locator('.msg-files')).toHaveCount(0);
+  expect((await page.request.get(file)).status()).toBe(404);
+ } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
+ // The same row in a socket Conversation is the message and the image the Engine took with it.
+ await page.reload();
+ const drawn=page.locator('.msg[data-author=person]').last();
+ await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
+ await expect(drawn.locator('img')).toHaveCount(1);
+ expect((await page.request.get(file)).status()).toBe(200);
+});
