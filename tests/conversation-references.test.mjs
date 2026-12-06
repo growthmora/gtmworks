@@ -30,6 +30,7 @@ test('a path outside the Agent\'s own folder is refused, and git, diff and stage
  assert.equal(checkReferences(stored).state,'outside');
  assert.deepEqual(checkReferences(stored,{kept:true}).state==='ok'&&checkReferences(stored,{kept:true}).references.map(each=>each.kind),['image']);
  assert.equal(checkReferences('@file:/etc/passwd again',{kept:true}).state,'outside');
+ assert.deepEqual(checkReferences('@file:attachments/brief.md again',{kept:true}).state==='ok'&&checkReferences('@file:attachments/brief.md again',{kept:true}).references,[]);
  const ok=checkReferences('@file:plans/brief.md @folder:reports @image:shots/a.png @url:https://example.com @tool:web words');
  assert.equal(ok.state,'ok');
 });
@@ -77,6 +78,11 @@ test('a sent message\'s leading references are drawn as chips by name, a staged 
  assert.deepEqual(leadingReferences('@file:/opt/data/profiles/co-1/attachments/brief.md @file:/opt/data/profiles/co-1/attachments/plans-folder.txt @url:https://example.com/a @tool:web what do they say? @file:x.md'),
   {references:[{kind:'file',name:'brief.md'},{kind:'folder',name:'plans'},{kind:'url',name:'example.com/a'},{kind:'tool',name:'web'}],words:'what do they say? @file:x.md'});
  assert.deepEqual(leadingReferences('no references here'),{references:[],words:'no references here'});
+ // A folder listed again is staged under a name the Engine made free (`-2`), and the Engine may name a staged file from
+ // the session's working folder: each is still the folder, or the file, it was.
+ assert.deepEqual(leadingReferences('@file:/opt/data/profiles/co-1/attachments/plans-folder-2.txt @file:attachments/brief-2.md @file:profiles/co-1/attachments/notes.md look').references,
+  [{kind:'folder',name:'plans'},{kind:'file',name:'brief-2.md'},{kind:'file',name:'notes.md'}]);
+ assert.equal(sameSentWords('@file:/opt/data/profiles/co-1/attachments/plans-folder-2.txt look','@folder:plans look'),true);
 });
 
 test('a message the Engine keeps with a staged reference is the one the page sent, and is named by its words',()=>{
