@@ -1,6 +1,6 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
@@ -159,4 +159,36 @@ test('a link is attached and the Agent has its page',async({page})=>{
  const chip=page.locator('.msg[data-author=person]').last().locator('.msg-files a.file-chip--ref');
  await expect(chip).toHaveText('tidewater.example/launch',{timeout:20000});
  await expect(chip).toHaveAttribute('href','https://tidewater.example/launch');
+});
+
+// #1696 review (Omar, 2026-12-06): only a socket Conversation's row carries attachments, so only there is a last `@image:`
+// line read as the image the Engine staged. A Run-based Conversation shows the line a person typed as words, and its
+// file route reads nothing for it, though the line names an image the Engine holds.
+test('a Run-based Conversation shows a typed @image: line as words and reads no file for it; a socket one draws it',async({page})=>{
+ test.setTimeout(120000);
+ const folder=`/opt/data/profiles/${profile}/images`; const upload=`${folder}/upload_typed1.png`; const shot=png();
+ fake.settings.files.set(folder,[...(fake.settings.files.get(folder)??[]).filter(file=>file.name!=='upload_typed1.png'),{name:'upload_typed1.png',size:shot.length}]);
+ fake.settings.fileBytes.set(upload,{body:new Uint8Array(shot),type:'image/png'});
+ const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
+ const typed={role:'user',content:`Look at this\n@image:${upload}`,timestamp:1,message_uid:`typed-${conversation}`};
+ fake.settings.sessions.set(session,{profile,messages:[typed,{role:'assistant',content:'I see only words.',finish_reason:'stop',timestamp:2}]});
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Mira','${session}')`);
+ // The key the thread names a person's first image by (lib/conversation-messages.ts idOf and fileKey).
+ const key=`i${Number.parseInt(createHash('sha1').update(typed.message_uid).digest('hex').slice(0,10),16)}-0`;
+ const file=`/c/rs-learning/files/conversation/${conversation}/${key}`;
+ query(`update public.companies set conversation_socket=false where id='${company}'`);
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  const sent=page.locator('.msg[data-author=person]').last();
+  await expect(sent.locator('.bubble--user')).toHaveText(`Look at this\n@image:${upload}`,{timeout:20000});
+  await expect(sent.locator('img')).toHaveCount(0);
+  await expect(sent.locator('.msg-files')).toHaveCount(0);
+  expect((await page.request.get(file)).status()).toBe(404);
+ } finally { query(`update public.companies set conversation_socket=true where id='${company}'`); }
+ // The same row in a socket Conversation is the message and the image the Engine took with it.
+ await page.reload();
+ const drawn=page.locator('.msg[data-author=person]').last();
+ await expect(drawn.locator('.bubble--user')).toHaveText('Look at this',{timeout:20000});
+ await expect(drawn.locator('img')).toHaveCount(1);
+ expect((await page.request.get(file)).status()).toBe(200);
 });

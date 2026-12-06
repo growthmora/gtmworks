@@ -82,6 +82,10 @@ const refLine=new RegExp(`^@(file|url):${referencePattern}$`);
 const socketImage=new RegExp(`^@image:${referencePattern}$`);
 const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url',value:string,line:string};
+// Who a page is read for: the Agent's profile, and whether the Conversation's Turns run on the Engine's socket.
+export type Reader={profile:string,socket:boolean};
+// The reader of a Company's Conversation with an Agent on that profile: a Company it cannot read is not on the socket.
+const readerOf=async(db:Database,company:string,profile:string):Promise<Reader>=>({profile,socket:await turnsOnSocket(db,company).catch(()=>false)});
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
  for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
@@ -93,11 +97,14 @@ function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]
  return {body:body===engineQuestion&&images.length?'':body,images,refs};
 }
 /** @param {SessionMessage} [message] */
-function messageParts(message:SessionMessage|undefined,profile:string):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
+// `socket`: the Conversation's Turns run on the Engine's socket, the only place a person attaches anything (#1494). A
+// Run-based Conversation's row is the person's words as typed: a last `@image:` line there is words, and no file is read
+// for it (#1696 review, Omar 2026-12-06).
+function messageParts(message:SessionMessage|undefined,profile:string,socket=false):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[],refs:[]}; }
- const socket=socketParts(text);
- if(socket) return {body:socket.body,paths:[],images:socket.images,refs:socket.refs};
+ const sent=socket?socketParts(text):null;
+ if(sent) return {body:sent.body,paths:[],images:sent.images,refs:sent.refs};
  const lines=text.split('\n'); let markers=0; const images:string[]=[];
  while(lines.length&&imageMarker.test(lines.at(-1)!)) { lines.pop(); markers++; }
  for(let hint=imageHint.exec(lines.at(-1)??'');hint;hint=imageHint.exec(lines.at(-1)??'')) { images.unshift(hint[1]); lines.pop(); }
@@ -106,7 +113,7 @@ function messageParts(message:SessionMessage|undefined,profile:string):{body:str
  const body=lines.join('\n');
  return {body:body===engineQuestion?'':body,paths:[],images,refs:[]};
 }
-const replyText=(message:SessionMessage|undefined,profile:string)=>messageParts(message,profile).body;
+const replyText=(message:SessionMessage|undefined,profile:string,socket=false)=>messageParts(message,profile,socket).body;
 // Every part of a turn's words in order (#1477): what the Agent wrote beside its steps, then its reply, for "Copy full
 // response". Read from the session with the turn, never kept; carried only when they say more than the reply's own
 // `body`: several parts, or words beside a step before a reply that is a file alone.
@@ -196,9 +203,9 @@ const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
 // sandbox (#1338): it is the page's own, and never leaves it.
 type NamedFile=MessageFile&{work?:true};
 type NamedChange=ChangedFile&{work?:true};
-/** @param {SessionMessage} message @param {number} id @param {string} profile */
-function namedFiles(message:SessionMessage,id:number,profile:string):{files:NamedFile[],missed:string[]} {
- const {paths,images,refs}=messageParts(message,profile);
+/** @param {SessionMessage} message @param {number} id @param {string} profile @param {boolean} socket */
+function namedFiles(message:SessionMessage,id:number,profile:string,socket=false):{files:NamedFile[],missed:string[]} {
+ const {paths,images,refs}=messageParts(message,profile,socket);
  const files:NamedFile[]=images.map((_,n)=>({id:n,name:'',image:true,key:`i${id}-${n}`}));
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
@@ -239,9 +246,9 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // each question it asked that nobody answered, closed. The Engine's own line in that row is never the Agent's words.
 // A stopped turn's questions nobody answered are drawn closed in that turn, so not as turns of their own too.
 // Each reply and each stopped or cut turn carries its Turn's thinking (#1487), its time by `thoughtMsOf`.
-/** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile @param {boolean} newest */
+/** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {Reader} reader @param {boolean} newest */
 // `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
-export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,{profile,socket}:Reader,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
  // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
@@ -272,14 +279,14 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  for(let index=prefix.length;index<prefix.length+page.length;index++) {
   const message=all[index];
   if(startsTurn(message)) turn=index;
-  const body=replyText(message,profile);
+  const body=replyText(message,profile,socket);
   if(message?.role==='user') {
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    // The Engine's note a cut turn is run again with (startsTurn) is not the person's words, and the Engine's row of a
    // sub-agent's result (#1488) is the Engine's, never the person's: its card says it.
    if(message.display_kind==='hidden'||message.display_kind==='auto_continue'||kanbanNotice.test(body)||delegationRow(message)) continue;
    if(compactedMessage(message)) { compacted(message,turn); continue; }
-   const {files}=namedFiles(message,idOf(message),profile);
+   const {files}=namedFiles(message,idOf(message),profile,socket);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
    if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person')}); }
    continue;
@@ -300,7 +307,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // Only a turn a person's message or the Engine's summary started is one: the Engine's Kanban notice wakes no turn of the
   // person's to cut. The page is read back to a turn's start (lib/engine/sessions.mjs); one whose start was not read is
   // not known as a person's, and is not drawn as cut.
-  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn],profile))&&!delegationRow(all[turn]);
+  const started=startsTurn(all[turn])&&!kanbanNotice.test(replyText(all[turn],profile,socket))&&!delegationRow(all[turn]);
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
@@ -388,7 +395,8 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
    await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
-  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0,row=>thoughtTime(found.id,row));
+  const reader=await readerOf(db,company,target.engine.profile);
+  let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,reader,offset===0,row=>thoughtTime(found.id,row));
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
   // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,
   // sandbox or not (#1338). The sandbox is asked once, and only for a page that names a work folder's file.
@@ -398,7 +406,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   messages=messages.map(message=>message.changed?{...message,changed:message.changed.map(({work,...file}:NamedChange)=>stopped&&work?{...file,state:'notNow' as const}:file)}:message);
   // A reaction is written on the Engine's socket (#1492): where the Company's Turns are not on it yet, what the Engine
   // keeps is shown and none is offered.
-  if(messages.some(message=>message.reaction?.row!==undefined)&&!await turnsOnSocket(db,company).catch(()=>false))
+  if(messages.some(message=>message.reaction?.row!==undefined)&&!reader.socket)
    messages=messages.map(({reaction,...message})=>reaction&&(reaction.mine||reaction.agent)?{...message,reaction:{mine:reaction.mine,agent:reaction.agent}}:message);
   const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
   let named=messages as ConversationMessage[];
@@ -443,9 +451,11 @@ export async function readConversationFile(db:Database,{company,person,conversat
  if(target.state!=='found') return {state:'notNow'};
  const {sessions}=target.engine; const session=found.hermes_session_id;
  if(key[1]==='i') {
-  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each,target.engine.profile).images.length);
+  // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words.
+  const {socket}=await readerOf(db,company,target.engine.profile);
+  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each,target.engine.profile,socket).images.length);
   if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
-  const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile).images[n]);
+  const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile,socket).images[n]);
   if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
   return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
  }
@@ -483,11 +493,12 @@ export async function speakConversationReply(db:Database,{company,person,convers
  // The reply is found as the thread draws it, page by page from the newest back, each page with its turns' context: so
  // only a reply the thread offers Read aloud under is spoken (never an Agent's interim words in a turn, nor a stopped or
  // cut one), as far back as the thread reaches, and a recent reply costs one page.
+ const reader=await readerOf(db,company,target.engine.profile);
  let shown:PageMessage|undefined;
  for(let offset=0;!shown;offset+=replyPage) {
   const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit:replyPage});
   if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
-  shown=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0).find(message=>message.id===reply);
+  shown=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,reader,offset===0).find(message=>message.id===reply);
   if(!shown&&!read.more) return {state:'missing'};
  }
  if(!readAloudable(shown)) return {state:'missing'};
@@ -513,12 +524,13 @@ export async function conversationStep(db:Database,{company,person,conversation,
  if(target.state!=='found') return {state:'notNow'};
  const socket=heldSession(conversation);
  const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
+ const reader=await readerOf(db,company,target.engine.profile);
  let shown:PageMessage|undefined;
  for(let offset=0;!shown;offset+=replyPage) {
   const read=await target.engine.sessions.messages(session,{offset,limit:replyPage});
   if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
   // Each page is read for the reply alone; only the page that holds it is read again for what its Steps open to.
-  const holds=(details:boolean)=>pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0,undefined,details).find(message=>message.id===reply&&message.author==='agent');
+  const holds=(details:boolean)=>pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,reader,offset===0,undefined,details).find(message=>message.id===reply&&message.author==='agent');
   shown=holds(false)&&holds(true);
   if(!shown&&!read.more) return {state:'missing'};
  }
@@ -558,7 +570,7 @@ export async function conversationFiles(db:Database,{company,person,conversation
  const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
  const taken=new Set<number>();
  const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
- const shown=pageMessages(once,[],[],found.agent_name,engine.profile,true).filter(message=>message.files?.length);
+ const shown=pageMessages(once,[],[],found.agent_name,await readerOf(db,company,engine.profile),true).filter(message=>message.files?.length);
  // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
  const places=new Map<string,{root:import('./engine/files.mjs').LibraryRoot,folder:string}>();
  const placeOf=new Map<string,{place:string,name:string}>();
