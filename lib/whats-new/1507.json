@@ -1,0 +1,6 @@
+{
+ "issue": 1507,
+ "date": "2026-12-06",
+ "en": { "title": "A message box that floats, and \"Copy session ID\"", "body": "In a private conversation the message box can float out of its place, be dragged anywhere and docked again, and it floats where you left it next time; the conversation's menu copies its session ID." },
+ "ar": { "title": "خانة رسالة بتتحرك، و«انسخ رقم الجلسة»", "body": "في المحادثة الخاصة تقدر تطلّع خانة الرسالة من مكانها وتسحبها لأي حتة وترجّعها، والمرة الجاية بتفضل مكان ما سبتها؛ وقايمة المحادثة بتنسخ رقم جلستها." }
+}

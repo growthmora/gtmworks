@@ -326,3 +326,23 @@
   .gw .lv__pair .lv__b:disabled .lv__bi { color: var(--gw-text-4); }
 }
 @media (prefers-reduced-motion: reduce) { .gw .lv { animation: none; } }
+/* The floating box (#1507, A20; app/floating-box.tsx). Docked, one quiet button sits over the box's top end, taking no
+   height of its own; floating, the area leaves the chat's grid for a place of its own, with the grip and Dock over the
+   box. At phone width neither control is drawn and the box stays docked. */
+.gw .box-dock { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: 4px; max-width: var(--gw-chat-col); height: 0; margin: 0 auto; }
+.gw .box-dock > .box-dock__btn { position: absolute; inset-inline-end: 4px; bottom: 6px; }
+.gw .box-dock__btn, .gw .box-dock__grip {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--gw-r-full);
+  background: transparent; color: var(--gw-text-3); cursor: pointer; transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .box-dock__btn .gw-icon, .gw .box-dock__grip .gw-icon { width: 16px; height: 16px; }
+.gw .box-dock__grip { flex: 1 1 0; border-radius: var(--gw-r-sm); cursor: grab; touch-action: none; }
+.gw .box-dock__grip:active { cursor: grabbing; }
+.gw .box-dock__grip .gw-icon { transform: rotate(90deg); }
+@media (hover: hover) { .gw :is(.box-dock__btn, .box-dock__grip):hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+.gw .composer-area.is-floating {
+  position: fixed; z-index: 35; width: min(calc(var(--gw-chat-col) + 16px), calc(100vw - 16px)); padding: 4px 8px 8px;
+  border-radius: var(--gw-r-composer); background: var(--gw-bg-chrome); box-shadow: var(--gw-shadow-popover);
+}
+.gw .composer-area.is-floating .box-dock { height: auto; margin-bottom: 4px; }
+.gw .composer-area.is-floating .box-dock > .box-dock__btn { position: static; }

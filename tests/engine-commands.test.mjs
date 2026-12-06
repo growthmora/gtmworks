@@ -120,3 +120,15 @@ test('a name the profile\'s own quick command holds is neither listed nor run, w
   assert.deepEqual(typedCommand(role,'/report march',held),{kind:'refused',name:'/report',who:'hidden'},role);
  }
 });
+
+// #1507: the pinned Engine draws the mascot and the battery only in its own terminal's status bar and Desktop's window
+// (`cli_only` in hermes_cli/commands.py; Desktop's floating-pet reads `pet.info`), and reads the battery of the Engine's
+// own machine (agent/battery.py), so a browser has neither: each is hidden for everyone with that reason, an alias too.
+test('/pet, /hatch and /battery are hidden for everyone: Hermes draws them only in its own terminal or window', () => {
+ for(const name of ['/pet','/hatch','/battery']) {
+  assert.deepEqual(commandRoles[name],{role:'nobody',why:'terminal'},name);
+  for(const role of roles) assert.ok(!names(commandsFor(role,catalogue).commands).includes(name),`${role} lists ${name}`);
+  assert.deepEqual(typedCommand('owner',`${name} on`,catalogue),{kind:'refused',name,who:'nobody'},name);
+ }
+ assert.deepEqual(typedCommand('owner','/generate-pet a cat',catalogue),{kind:'refused',name:'/hatch',who:'nobody'});
+});
