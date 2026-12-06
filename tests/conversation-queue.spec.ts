@@ -1,0 +1,195 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1500: the queue above the box. A message sent while a Turn runs waits in the person's own browser (as Hermes Desktop
+// keeps its queue on the pinned Engine's socket, whose own queue merges text messages into one Turn and has no method to
+// list, edit or remove one) and is handed to the Engine as its own Turn once the one before it ends. The panel says
+// "N queued" with each message's words in sending order; a message is edited in the box, deleted with Undo, sent next,
+// held while a reply waits to be continued, and paused by Stop until Resume; a reload shows the same queue.
+// A Turn of the fake Engine holds on `DELAY` until the test releases it, and a rate limit's retry on `LIMIT` until its
+// reset, so no step here waits a fixed time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const agent=randomUUID();
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`do $$ begin
+  update public.people set language='en' where id='${omar}';
+  update public.companies set conversation_socket=true where id='${company}';
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+
+type LiveChat={stored:string,live:string,running:boolean,queue:unknown[]};
+const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
+const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const fresh=()=>{
+ const conversation=randomUUID();
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ return conversation;
+};
+// The words the person sent that the Engine's session holds, in its order.
+const sentToEngine=(stored:string)=>(fake.settings.sessions.get(stored)?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
+const box=(page:Page)=>page.getByLabel('Message',{exact:true});
+const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
+const panel=(page:Page)=>page.getByRole('region',{name:'Queued messages'});
+const opened=async(page:Page)=>{ const toggle=panel(page).locator('.queue__toggle'); if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click(); };
+const queued=(page:Page)=>panel(page).locator('.qrow__text');
+const replies=(page:Page)=>page.locator('.msg[data-author=agent]');
+// A Turn that holds until the test lets it go, with the messages sent meanwhile queued behind it.
+const holding=async(page:Page,conversation:string)=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await send(page,'DELAY 60\nREPLY first answer');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ return storedOf(conversation);
+};
+const release=(stored:string)=>fake.settings.chat.release(liveOf(stored).live);
+
+test('two messages sent during a Turn show as "2 queued" in the order sent, are still there after a reload, and each runs as its own Turn in that order',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY second answer');
+ await send(page,'REPLY third answer');
+ // Collapsed, the head says how many and the next one's words.
+ await expect(panel(page).locator('.queue__head')).toContainText('2 queued');
+ await expect(panel(page).locator('.queue__next')).toHaveText('REPLY second answer');
+ await opened(page);
+ await expect(queued(page)).toHaveText(['REPLY second answer','REPLY third answer']);
+ // The Send button says what it does while a Turn runs.
+ await box(page).fill('more');
+ await expect(page.getByRole('button',{name:'Queue for its own Turn'})).toBeVisible();
+ await box(page).fill('');
+ // Nothing of it reached the Engine: it waits in this browser, not drawn in the thread as a message.
+ expect(liveOf(stored).queue).toHaveLength(0);
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer']);
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(1);
+ // A reload shows the same queue.
+ await page.reload();
+ await opened(page);
+ await expect(queued(page)).toHaveText(['REPLY second answer','REPLY third answer'],{timeout:20000});
+ release(stored);
+ await expect(replies(page)).toHaveText([/first answer/,/second answer/,/third answer/],{timeout:40000});
+ await expect(panel(page)).toHaveCount(0);
+ // Each was its own Turn, in the order sent, never merged into one.
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY second answer','REPLY third answer']);
+ await expect(page.locator('.msg[data-author=person]')).toHaveText([/first answer/,/second answer/,/third answer/]);
+});
+
+test('a queued message edited in the box runs with its new words; a deleted one never runs, and Undo brings one back in its place',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY to be edited');
+ await send(page,'REPLY to be deleted');
+ await send(page,'REPLY deleted then kept');
+ await opened(page);
+ // Words already in the box are set aside while the queued message is edited, and come back after.
+ await box(page).fill('words of my own');
+ await panel(page).getByRole('button',{name:'Edit queued message 1'}).click();
+ await expect(box(page)).toHaveValue('REPLY to be edited');
+ await expect(page.getByText('Editing queued message')).toBeVisible();
+ await expect(panel(page).locator('.qrow').first()).toContainText('Editing');
+ await box(page).fill('REPLY edited words');
+ await page.getByRole('button',{name:'Save queued message'}).click();
+ await expect(box(page)).toHaveValue('words of my own');
+ await expect(page.getByText('Editing queued message')).toHaveCount(0);
+ await box(page).fill('');
+ // Delete asks nothing; Undo puts the row back where it was.
+ await panel(page).getByRole('button',{name:'Delete queued message 3'}).click();
+ await expect(panel(page).getByText('Queued message deleted')).toBeVisible();
+ await panel(page).getByRole('button',{name:'Undo'}).click();
+ await panel(page).getByRole('button',{name:'Delete queued message 2'}).click();
+ await expect(queued(page)).toHaveText(['REPLY edited words','REPLY deleted then kept']);
+ release(stored);
+ await expect(replies(page)).toHaveText([/first answer/,/edited words/,/deleted then kept/],{timeout:40000});
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY edited words','REPLY deleted then kept']);
+});
+
+test('"Send next" runs the chosen message before the others',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY one');
+ await send(page,'REPLY two');
+ await send(page,'REPLY three');
+ await opened(page);
+ await panel(page).getByRole('button',{name:'More for queued message 3'}).click();
+ const menu=panel(page).getByRole('menu',{name:'Queued message 3'});
+ await expect(menu.getByRole('menuitem',{name:/Send next/})).toContainText('Goes right after this Turn');
+ await menu.getByRole('menuitem',{name:/Send next/}).click();
+ await expect(queued(page)).toHaveText(['REPLY three','REPLY one','REPLY two']);
+ await expect(panel(page).locator('.qrow').first()).toContainText('Next');
+ release(stored);
+ await expect(replies(page)).toHaveText([/first answer/,/three/,/one/,/two/],{timeout:40000});
+ expect(sentToEngine(stored).slice(1)).toEqual(['REPLY three','REPLY one','REPLY two']);
+});
+
+test('Stop pauses the queue: nothing queued runs until Resume, and "Send next" sends one alone while the rest stay paused',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY after stop one');
+ await send(page,'REPLY after stop two');
+ await send(page,'REPLY after stop three');
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ await expect(page.getByText('Ads stopped before replying')).toBeVisible({timeout:20000});
+ await expect(panel(page)).toContainText('Paused');
+ await expect.poll(()=>liveOf(stored).running).toBe(false);
+ // The Turn has ended and the page has read the session again: nothing queued was handed on.
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer']);
+ // Paused, it stays paused after a reload.
+ await page.reload();
+ await expect(panel(page)).toContainText('Paused',{timeout:20000});
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer']);
+ // Send next with nothing running sends that one now; the rest stay paused.
+ await opened(page);
+ await panel(page).getByRole('button',{name:'More for queued message 3'}).click();
+ const menu=panel(page).getByRole('menu',{name:'Queued message 3'});
+ await expect(menu.getByRole('menuitem',{name:/Send next/})).toContainText('Sends now; the rest stay paused');
+ await menu.getByRole('menuitem',{name:/Send next/}).click();
+ await expect(replies(page).last()).toHaveText(/after stop three/,{timeout:20000});
+ await expect(queued(page)).toHaveText(['REPLY after stop one','REPLY after stop two']);
+ await expect(panel(page)).toContainText('Paused');
+ expect(sentToEngine(stored).slice(1)).toEqual(['REPLY after stop three']);
+ await panel(page).getByRole('button',{name:'Resume'}).click();
+ await expect(replies(page)).toHaveText([/stopped before replying/,/after stop three/,/after stop one/,/after stop two/],{timeout:40000});
+ await expect(panel(page)).toHaveCount(0);
+});
+
+test('a message sent while a reply waits for its rate limit\'s reset is held, then sent once that reply ends',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await send(page,'LIMIT 12\nREPLY after the reset');
+ const retry=page.locator('[data-outcome="retry-at"]');
+ await expect(retry).toBeVisible({timeout:20000});
+ await send(page,'REPLY held message');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 held');
+ await expect(panel(page).locator('.queue__head')).toContainText('Sends when Ads finishes this reply');
+ await opened(page);
+ await expect(panel(page).locator('.qrow')).toContainText('Held');
+ // The retry was not let go for it: the reply that waited comes first, then the held message's.
+ await expect(replies(page)).toHaveText([/after the reset/,/held message/],{timeout:40000});
+ expect(sentToEngine(storedOf(conversation)).filter(words=>words==='REPLY held message')).toHaveLength(1);
+});

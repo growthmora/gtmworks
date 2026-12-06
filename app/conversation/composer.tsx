@@ -1,8 +1,8 @@
 'use client';
-import { useMemo, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type BoxEditing, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
 import { addCommandNote, type CommandSaid } from '@/lib/command-notes';
 import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
@@ -12,6 +12,8 @@ import type { Send } from '@/lib/sending';
 import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
+import { QueuePanel } from '@/app/conversation/queue';
+import { oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
 // square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
@@ -74,8 +76,22 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
 export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
+// The Conversation's Turn as the queue above the box reads it (#1500): `busy` while a Turn runs, a sent message waits its
+// Turn, a retry waits or a lost turn holds the rest back; `held` while a reply waits to be continued (a rate limit's
+// retry, #1493). `person` is whose browser keeps the queue.
+export type QueueTurn={busy:boolean,held:boolean,person:string};
+const isCommand=(typed:string)=>/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed);
+// Both the box's own ref and the composer's: Edit puts a queued message in the box and leaves the box's words aside.
+function bothRefs(own:{current:MessageBoxHandle|null},outer?:Ref<MessageBoxHandle>) {
+ return (handle:MessageBoxHandle|null)=>{
+  own.current=handle;
+  if(typeof outer==='function') outer(handle); else if(outer) outer.current=handle;
+ };
+}
 // `anyFile`: the Company's Conversations run their Turns on the Engine's socket, so the box takes any file and links (#1494).
-export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean}) {
+// `turn`: the Conversation's Turns run on the Engine's socket, and a message sent while one runs waits in the queue above
+// the box (#1500): the person's browser keeps it, and hands each message to the Engine once the Turn before it ends.
+export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false,turn}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean,turn?:QueueTurn}) {
  const {t,language}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -86,16 +102,90 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
+ // A message as the Conversation's next Turn: drawn at once, and the reply followed once the Engine took it.
+ const sendNow=async(message:string,sendKey:string,files:File[],links:string[]):Promise<Sent>=>{
+  // A message on its way names its files and its links under it, as it will once sent.
+  const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
+  const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
+  const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
+  // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
+  // take back the line its end gave.
+  const over=settled?.(failure,answer)===true;
+  if(!failure) { if(!over) asked(); sent?.(); }
+  return failure??{accepted:answer};
+ };
+ // The queue above the box (#1500), this person's in this browser.
+ const queueing=writer&&turn?turn:null;
+ const [queue,change]=useQueue(queueing?.person??null,conversation.id);
+ const own=useRef<MessageBoxHandle|null>(null);
+ const boxRef=useMemo(()=>bothRefs(own,box),[box]);
+ // The queued message in the box, and the words the box held before it, which come back once it is saved or left.
+ const [editing,setEditing]=useState<{id:string,aside:string}|null>(null);
+ const handing=useRef(false);
+ // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
+ // while it is still the next one and the queue is not paused, unless it is the one Send next sends now (`alone`).
+ // Refused, it goes back first in line and the queue pauses, so it is not sent again and again.
+ const hand=useCallback(async(id:string,alone=false)=>{
+  const person=queueing?.person; if(!person||handing.current) return;
+  handing.current=true;
+  try {
+   await oneHand(conversation.id,async()=>{
+    const now=readQueue(person,conversation.id);
+    const entry=now.entries.find(each=>each.id===id);
+    if(!entry||!alone&&(now.paused||now.entries[0]?.id!==id)) return;
+    change(queue=>queueActs.remove(queue,id));
+    const answered=await sendNow(entry.text,entry.key,[],[]);
+    if(typeof answered==='string') change(queue=>queueActs.pause(queueActs.restore(queue,entry,0)));
+   });
+  } finally { handing.current=false; }
+ },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps -- sendNow reads this render's sending
+ const head=queue.entries[0];
+ useEffect(()=>{
+  if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;
+  void hand(head.id);
+ },[queueing?.busy,queue.paused,head?.id,editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ const edit=(entry:Queued)=>{
+  const aside=editing?editing.aside:own.current?.read()??'';
+  setEditing({id:entry.id,aside});
+  own.current?.fill(entry.text);
+ };
+ const boxEditing:BoxEditing|undefined=editing?{line:c('queueEditingLine'),cancel:c('queueEditCancel'),save:c('queueSave'),leave:()=>{ own.current?.fill(editing.aside); setEditing(null); }}:undefined;
+ // Stop pauses the queue (design-reference-conversation PROPOSALS 14): paused before the stop is asked, so the Turn's end
+ // never hands the next message on; a stop refused leaves the queue as it was.
+ const stopping=(stop:()=>Promise<string|null>)=>async()=>{
+  const was=queue.paused;
+  if(queueing) change(queueActs.pause);
+  const failure=await stop();
+  if(failure&&queueing&&!was) change(queueActs.resume);
+  return failure;
+ };
+ const stopFor=steer?.stop?{label:c('conversationStop',conversation.agent_name),run:stopping(steer.stop)}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:stopping(async()=>{
+  const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
+  if(!failure) asked();
+  return failure;
+ })}:undefined;
  return <>
-  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
-   const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
-   if(!failure) asked();
-   return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
-   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
+  {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
+   acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume)}}/>}
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
+   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
    const typed=message.trim();
+   // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
+   // another tab sent meanwhile is queued again as these words.
+   if(editing) {
+    const {id,aside}=editing; setEditing(null);
+    change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
+    return {fill:aside};
+   }
+   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
+   // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
+   // One with files or links, and a command, goes to the Engine as before.
+   if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!isCommand(typed)) {
+    change(queue=>queueActs.add(queue,typed));
+    return null;
+   }
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
-   if(!files.length&&!links.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
+   if(!files.length&&!links.length&&isCommand(typed)) {
     const after=record?.messages.at(-1)?.id??null;
     const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
@@ -118,15 +208,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      return null;
     }
    }
-   // A message on its way names its files and its links under it, as it will once sent.
-   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
-   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
-   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
-   // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
-   // take back the line its end gave.
-   const over=settled?.(failure,answer)===true;
-   if(!failure) { if(!over) asked(); sent?.(); }
-   return failure??{accepted:answer};
+   return await sendNow(message,sendKey,files,links);
   }}/>:<p className="ro-line" role="note"><ShellIcon name="eye"/><span>{t('viewOnly')}</span></p>}
   {usage&&(record?.usage?<p className="chat-usage" data-usage>{t(...counted('conversationUsage',record.usage.input+record.usage.output,count(record.usage.input+record.usage.output),count(record.usage.input),count(record.usage.output)))}</p>
    :<p className="chat-usage" aria-hidden="true">{'\u00a0'}</p>)}

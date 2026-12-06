@@ -61,6 +61,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
+| The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
 | An Agent's empty chat | | `empty-chat.css` |
 | The Conversation's own strings (`conversation.en.json`, `conversation.ar.json`) | `text.tsx` | |
 
