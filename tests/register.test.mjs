@@ -205,12 +205,15 @@ test('an Add-on\'s tables, made by its own migrations, each have their reason th
  assert.match(planBoard?.reasons.get('focus_blocks') ?? '', /focus time/);
  assert.deepEqual(addonMigrationTables('create table if not exists plan_board.cards (id int);\nCREATE TABLE plan_board.lists(\n'), ['cards', 'lists']);
  assert.deepEqual(addonMigrationReasons("comment on table plan_board.cards is 'A card''s row.';\nCOMMENT ON TABLE plan_board.lists IS 'Lists.' ;"), [['cards', 'A card\'s row.'], ['lists', 'Lists.']]);
+ // A later `is null` takes the reason away, as the database does: the table is then without one.
+ assert.deepEqual(addonMigrationReasons("comment on table plan_board.cards is 'Cards.';\ncomment on table plan_board.cards is null;"), [['cards', 'Cards.'], ['cards', '']]);
  const faults = extra => registerFaults({ ...tree(), ...extra });
  const withTable = (/** @type {string} */ name, /** @type {string|undefined} */ why) => new Map([...tree().addons, ['plan-board', {
   tables: [...planBoard.tables, name], reasons: new Map([...planBoard.reasons, ...(why === undefined ? [] : [[name, why]])]) }]]);
  assert.deepEqual(faults({ addons: withTable('stickers') }), ['plan-board\'s migrations make stickers and give it no reason (comment on table)']);
  assert.deepEqual(faults({ addons: withTable('stickers', ' ') }), ['plan-board\'s migrations make stickers and give it no reason (comment on table)']);
  assert.deepEqual(faults({ addons: withTable('stickers', 'Stickers.') }), []);
+ assert.deepEqual(faults({ addons: new Map([['plan-board', { ...planBoard, reasons: new Map([...planBoard.reasons, ...addonMigrationReasons('comment on table plan_board.boards is null;')]) }]]) }), ['plan-board\'s migrations make boards and give it no reason (comment on table)']);
  assert.deepEqual(faults({ addons: new Map([['plan-board', { ...planBoard, reasons: new Map([...planBoard.reasons, ['gone', 'Gone.']]) }]]) }), ['plan-board\'s migrations give gone a reason and make no such table']);
  // The shared register lists none of them, so a feature that makes a table edits no shared file.
  assert.deepEqual(faults({ register: { ...readRegister(), addons: {} } }), ['the register lists Add-on tables, whose reasons are their comments in the Add-on\'s migrations']);

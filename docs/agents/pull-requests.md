@@ -25,7 +25,8 @@ a `## Roadmap` heading with one bullet per line it touches, in this exact form:
 
 Quote the current text exactly, so the pass finds the line even when other pull requests have moved it. The new text
 marks merged work 🟡, never ✅: ✅ is "merged and released", which Hermes's pass sets once the release that carries the
-merge is out. A feature found on the way is a `NEW` bullet marked ⚪. The pull request's number and its `Closes #n` stay
+merge is out, and only on a line whose whole feature is then built. A line the pull request builds in part says in its
+new text what is left, and stays 🟡 after the release until a later pull request builds the rest. A feature found on the way is a `NEW` bullet marked ⚪. The pull request's number and its `Closes #n` stay
 in its body; the pass adds `#<pr>` to the line's brackets. A body with no `## Roadmap` heading changes no line.
 
 Hermes's docs-only pull request applies the blocks after the merge, several merged pull requests at once, in

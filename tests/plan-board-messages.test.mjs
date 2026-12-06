@@ -39,3 +39,16 @@ test('a word said twice, in one file or two areas, or in one language alone, is 
   assert.equal(read.en.listName,'List name');
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
+
+test('a word whose key an object already has, as constructor, is read as any other: missing in one language is a fault, said in both is a word (#1821)',()=>{
+ const folder=mkdtempSync(join(tmpdir(),'plan-board-messages-'));
+ try {
+  const write=(/** @type {string} */ name,/** @type {string} */ text)=>writeFileSync(join(folder,name),text);
+  write('lists.en.json','{"constructor":"Built by","toString":"As words"}');
+  write('lists.ar.json','{"constructor":"اتعمل بإيد"}');
+  const {faults,catalogues:read}=readCatalogues(folder);
+  assert.deepEqual(faults,['toString of lists is in en and not in ar']);
+  assert.equal(read.en.constructor,'Built by');
+  assert.equal(read.ar.constructor,'اتعمل بإيد');
+ } finally { rmSync(folder,{recursive:true,force:true}); }
+});

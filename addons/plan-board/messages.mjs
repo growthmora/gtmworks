@@ -27,24 +27,25 @@ export function readCatalogues(from) {
   // JSON.parse keeps the last of two equal keys: a word said twice in one file is found in its text.
   const keys=[...text.matchAll(/"((?:[^"\\]|\\.)*)"(\s*:)?/g)].filter(token=>token[2]).map(token=>JSON.parse(`"${token[1]}"`));
   for(const key of new Set(keys.filter((key,at)=>keys.indexOf(key)!==at))) faults.push(`${key} is twice in ${name}`);
-  const words=JSON.parse(text);
+  // A word's key is any string, `constructor` too: the words are read into objects with no prototype.
+  const words=Object.assign(Object.create(null),JSON.parse(text));
   areas.set(area,{...areas.get(area),[language]:words});
  }
  /** @type {Record<'en'|'ar',Record<string,string>>} */
- const catalogues={en:{},ar:{}};
+ const catalogues={en:Object.create(null),ar:Object.create(null)};
  /** @type {Map<string,string>} */
  const saidIn=new Map();
  for(const [area,both] of areas) {
   for(const language of languages) if(!both[language]) faults.push(`${area} has no ${language} catalogue`);
   for(const language of languages) for(const [key,value] of Object.entries(both[language]??{})) {
    const other=languages.find(one=>one!==language);
-   if(other&&both[other]&&!(key in both[other])) faults.push(`${key} of ${area} is in ${language} and not in ${other}`);
+   if(other&&both[other]&&!Object.hasOwn(both[other],key)) faults.push(`${key} of ${area} is in ${language} and not in ${other}`);
    if(typeof value!=='string') faults.push(`${key} of ${area} in ${language} is not a sentence`);
    if(language==='en') {
     const before=saidIn.get(key);
     if(before) faults.push(`${key} is in both ${before} and ${area}`); else saidIn.set(key,area);
    }
-   if(!(key in catalogues[language])) catalogues[language][key]=value;
+   if(!Object.hasOwn(catalogues[language],key)) catalogues[language][key]=value;
   }
  }
  return {catalogues,faults};

@@ -43,8 +43,8 @@ export const adrExceptionLoops = text => [...((text.split('## Exceptions to item
 // An Add-on's tables (#1367, ADR 0045 item 2) are made by its own migrations in its own schema when its container starts,
 // not by gtmworks's: they are read from addons/<add-on>/migrations, each `create table [if not exists] <schema>.<name>`.
 // A table's reason is its comment, said in the Add-on's own migrations (#1821): `comment on table <schema>.<name> is '…'`.
-// A later comment on one table takes the place of an earlier one, as in the database.
-export const addonMigrationReasons = sql => [...sql.matchAll(/^comment on table (\w+)\.(\w+) is '((?:[^']|'')*)'\s*;/gim)].map(match => [match[2], match[3].replace(/''/g, "'")]);
+// A later comment on one table takes the place of an earlier one, as in the database, and `is null` takes it away.
+export const addonMigrationReasons = sql => [...sql.matchAll(/^comment on table (\w+)\.(\w+) is (?:'((?:[^']|'')*)'|(null))\s*;/gim)].map(match => [match[2], match[4] ? '' : match[3].replace(/''/g, "'")]);
 export const addonMigrationTables = sql => [...sql.matchAll(/^create table (?:if not exists )?(\w+)\.(\w+)\s*\(/gim)].map(match => match[2]);
 // The table an Add-on's own migration runner makes to record what it applied (addons/plan-board/store/migrations.mjs),
 // read from any of its code, in its folders too (#1701).
