@@ -3,6 +3,7 @@ import { write } from './board.js';
 import { draw, fileAddress } from './lists.js';
 import { cardOf, colourWords, day, initials, myself, personOf, redrawFront, reminderWords, repeatWords, when } from './card.js';
 import { drawMarkdown } from './description.js';
+import { valueWords } from './activity-words.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 
@@ -79,6 +80,13 @@ function describe(entry) {
     case 'card.repeat_changed': return after.repeat ? t('historyRepeatSet', repeatWords[after.repeat]) : t('historyRepeatRemoved');
     case 'card.reminder_changed': return after.reminder !== undefined && after.reminder !== null ? t('historyReminderSet', reminderWords[after.reminder]) : t('historyReminderRemoved');
     case 'card.repeated': return t('historyRepeated', when(after.due));
+    // A value of a Custom Field (#1386), as it was set.
+    case 'card.field_set': case 'card.field_changed': case 'card.field_cleared': {
+      const name = after.name ?? before.name ?? '…';
+      if ((after.kind ?? before.kind) === 'checkbox') return t(entry.kind === 'card.field_cleared' ? 'historyFieldUnchecked' : 'historyFieldChecked', name);
+      if (entry.kind === 'card.field_cleared') return t('historyFieldCleared', name);
+      return t(entry.kind === 'card.field_set' ? 'historyFieldSet' : 'historyFieldChanged', name, valueWords({ kind: after.kind }, after.value, { option: after.option }));
+    }
     default: return t('historyChanged');
   }
 }

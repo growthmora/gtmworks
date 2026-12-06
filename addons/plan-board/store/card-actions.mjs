@@ -3,6 +3,8 @@ import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawMentions } from './comments.mjs';
+import { copyValues } from './custom-fields.mjs';
+import { featuresOf } from './features.mjs';
 import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
 import { positionOf, spreadAfter } from './positions.mjs';
 import { aboutCard, cardRead, mirrored, nameOf } from './rows.mjs';
@@ -44,7 +46,7 @@ const placeFrom=async(db,by,cardId,body)=>{
 
 /**
  * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
- * another of the Company): with its description and its images (#1373), and the parts chosen of its labels, its members (those who read that board) and its dates.
+ * another of the Company): with its description and its images (#1373), its Custom Fields' values on its own board (#1386), and the parts chosen of its labels, its members (those who read that board) and its dates.
  * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
  * made on, naming the card it came from and what it kept.
  * @param {Connection} db @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
@@ -74,6 +76,8 @@ export async function copyOne(db,by,cardId,body) {
    join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
  }
  if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
+ // Its Custom Fields' values come with it on its own board, as its description does (#1386).
+ await copyValues(db,source.id,made.id);
  const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
  const spreadOut=await spreadAfter(db,change,'cards',list);
  const copy=await cardRead(db,made.id);
@@ -154,8 +158,7 @@ export const cardActionsStore=({inCompany})=>({
   vote:(by,cardId,on)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId);
    if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[card.board]);
-   if(!voting) throw new Refused(403,'votingOff');
+   if(!(await featuresOf(db,card.board)).voting) throw new Refused(403,'votingOff');
    const changed=on
     ?await db.query('insert into plan_board.card_votes(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning person_id',[by.company,card.board,card.id,by.person])
     :await db.query('delete from plan_board.card_votes where card_id=$1 and person_id=$2 returning person_id',[card.id,by.person]);
