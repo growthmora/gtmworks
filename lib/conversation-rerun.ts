@@ -3,7 +3,7 @@ import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
 import { isAsked } from './conversations';
 import { readConversationFile } from './conversation-messages/files';
-import { checkReferences } from './conversation-references.mjs';
+import { stagedReferences } from './conversation-references.mjs';
 import { leadingReferences } from './reference-text.mjs';
 import { startConversationTurn, turnsOnSocket } from './conversation-start.mjs';
 import type { EngineSend } from './conversation-send';
@@ -54,16 +54,13 @@ export async function rerunConversation(db:Database,service:Service,{company,per
  }
  const refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
  // An edit changes the words only: the "@" references the message began with are the row's own, as the Engine staged
- // them, and go first as they were (`kept`); the new words are checked as a send's, so they name nothing staged.
+ // them, and go first as they were. Only the staged files the row named stay as they are (`kept`); any other reference
+ // in the words is checked and staged as a new message's.
  const leading=leadingReferences(said.body);
  const references=said.body.slice(0,said.body.length-leading.words.length).trim();
- if(message!==undefined&&checkReferences(message).state!=='ok') {
-  const sent=await startConversationTurn(db,service,{company,person,conversation,message,sendKey,from:row});
-  return sent;
- }
  const words=message===undefined?said.body:references?`${references} ${message.trim()}`:message;
  if(!words.trim()&&!refs.length&&!files.length) return {state:'refused',error:'conversationFailed',status:400};
- const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:true,from:row,latest:message===undefined});
+ const sent=await startConversationTurn(db,service,{company,person,conversation,message:words,sendKey,refs,files,kept:message===undefined?true:stagedReferences(said.body),from:row,latest:message===undefined});
  if(sent.state==='refused'&&sent.error==='conversationHermesFailed') return {...sent,error:'conversationRerunFailed'};
  if(sent.state==='refused'&&sent.error==='conversationEngineBusy') return {...sent,error:'conversationRerunBusy'};
  return sent;

@@ -171,4 +171,31 @@ test('a message with an image runs again with its image',async({page})=>{
  const [again]=await sessionUser(conversation);
  expect(again.content).toMatch(image);
  expect(again.content.startsWith('REPLY Seen the image.')).toBe(true);
+ // An edit changes the words only: the image goes on with the new ones.
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ await said(page).nth(0).hover();
+ await said(page).nth(0).getByRole('button',{name:'Edit',exact:true}).click();
+ await page.getByRole('textbox',{name:/^Edit your .+ message$/}).fill('REPLY Seen it again.');
+ await page.getByRole('button',{name:'Rerun from this prompt'}).click();
+ await expect(replies(page).last()).toContainText('Seen it again.',{timeout:20000});
+ await expect.poll(async()=>(await sessionUser(conversation)).map(row=>row.content.split('\n')[0]),{timeout:20000}).toEqual(['REPLY Seen it again.']);
+ expect((await sessionUser(conversation))[0].content).toMatch(image);
+});
+
+test('a message of only an image is run again, not refused as empty',async({page})=>{
+ test.setTimeout(150000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
+ await page.getByLabel('Message',{exact:true}).press('Enter');
+ await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ const [first]=await sessionUser(conversation);
+ expect(first.content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ await replies(page).nth(0).hover();
+ await replies(page).nth(0).getByRole('button',{name:'Regenerate'}).click();
+ await expect.poll(async()=>(await sessionUser(conversation)).at(-1)?.row_id,{timeout:20000}).not.toBe(first.row_id);
+ const again=await sessionUser(conversation);
+ expect(again).toHaveLength(1);
+ expect(again[0].content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
 });
