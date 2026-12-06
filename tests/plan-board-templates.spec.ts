@@ -347,7 +347,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(home.locator('.boards-title')).toHaveText(`Reels ${language}`);
    await expect(home.getByText(t.noBoardsInCollection)).toBeVisible();
    await member.page.goto(frame);
-   await home.getByRole('link',{name:new RegExp(`Reel week 2 ${language}`)}).click();
+   // From the Company's boards: Home lists it among the recently viewed too (#1395).
+   await home.locator('ul.boards').getByRole('link',{name:new RegExp(`Reel week 2 ${language}`)}).click();
    await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await theirs.locator('#menu-collections').click();
    await theirs.getByRole('dialog',{name:t.collections}).getByLabel(`Reels ${language}`).check();

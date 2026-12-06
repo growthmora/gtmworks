@@ -1,7 +1,9 @@
 import { api, between, boardPage, el, qrCode, say, t } from './shared.js';
 import { listOf, write } from './board.js';
 import { draw } from './lists.js';
-import { cardOf, cardWindow, chip, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, labelText, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, toggleLabel, toggleMember, zone } from './card.js';
+import { cardOf, cardWindow, closeCard, colourBlindSwitch, datesOf, drawCard, drawPlace, initials, localDate, localTime, placeByPosition, reminderWords, repeatWords, saveCard, toggleLabel, toggleMember, zone } from './card.js';
+import { labelText } from './activity-words.js';
+import { chip } from './front-parts.js';
 import { labelForm } from './labels.js';
 import { drawAttachmentPopover, drawAttachPopover, drawCoverPopover, drawStickersPopover } from './attachments.js';
 import { drawChecklistPopover } from './checklists.js';

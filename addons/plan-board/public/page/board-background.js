@@ -3,6 +3,7 @@ import { boardId, write } from './board.js';
 import { fileAddress } from './lists.js';
 import { imageTypes } from './description.js';
 import { held } from './state.js';
+import { backgroundGradients, groundWords } from './activity-words.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
 
 // A board's background (#1382, spec #1365 story 19): drawn behind the board from its read, and changed from the board
@@ -10,11 +11,7 @@ import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-men
 // install's photo library, which is offered only once the install owner set its key (the gate says so, data-photos).
 // A photo is always shown with whom it is by and the library, linked, as the library's terms ask.
 export const backgroundColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
-export const backgroundGradients = ['dawn', 'ocean', 'meadow', 'dusk'];
 const photosOffered = boardPage.dataset.photos === 'true';
-const capital = name => `${name[0].toUpperCase()}${name.slice(1)}`;
-/** A colour's or a gradient's name, in the person's words. */
-export const groundWords = name => t(backgroundGradients.includes(name) ? `gradient${capital(name)}` : `colour${capital(name)}`);
 
 // The search of the photo library: what was asked, the photos found, whether more follow, and whether it is under way.
 const photos = { query: '', typed: '', found: [], page: 0, more: false, busy: false, failed: false, turn: 0 };
