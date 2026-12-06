@@ -263,7 +263,7 @@ test('through the gate, a board an Administrator asked to delete is neither copi
  const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
  // The Add-on deletes a waiting request's boards within seconds. Its eraser (store/erase.mjs) takes a request with
  // `for update skip locked`, so a request held here `for key share` is passed by while the store still reads it as pending
- // (#1807): it is made done, held, then made pending; before letting go it is made done again.
+ // (#1807): it is made done, held, then made pending; before letting go it is made done again, so the eraser never takes it.
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
  let erasure='';
  try {
@@ -283,6 +283,7 @@ test('through the gate, a board an Administrator asked to delete is neither copi
   if(erasure) query(`update public.addon_erasures set erased_at=now() where id=${erasure}`);
   holding.stdin.end('rollback;\n');
   holding.kill();
+  if(erasure) query(`delete from public.addon_erasures where id=${erasure}`);
   await context.close();
  }
 });
