@@ -486,3 +486,63 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 
 `tests/fake-hermes-socket.mjs` speaks these lines: `fallbackFor` stands for the fallback chain's move, the stored row
 counts each turn's tokens, and `tests/fake-hermes.mjs` refuses a delete under a socket Turn.
+
+# 7. Projects (#1497)
+
+`sh docs/engine-probes/conversation-socket/projects.sh` drives the Engine's own projects over the same socket, as Hermes
+Desktop's projects sidebar does (`tui_gateway/methods_projects.py`, `methods_config.py` `projects.tree`,
+`hermes_cli/projects_db.py`): a folder of an Agent's work folder made a project, renamed, coloured, set active, hidden
+(`projects.archive`) and shown, a Conversation's session made in it, an idea asked of the model (`llm.oneshot`, the
+Desktop's "Generate idea"), and the project deleted. No Work sandbox runs: the folder is named by the path the sandbox
+gives it (`/work/<profile>/…`, `lib/engine/files.mjs`), and the probe's one Turn runs no command. Run on 2026-12-05:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+1 projects.list before any: none
+1 projects.create of a folder of the work folder: {"name":"spring-plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+1 projects.get by its id: {"name":"spring-plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+1 projects.list of the same profile: spring-plan
+1 projects.list of another profile: none
+1 projects.create of the same folder again: error 5063 folder already belongs to project 'spring-plan' (p_…); switch to it instead of creating a duplicate
+1 projects.create with no name: error 5063 project name must not be empty
+2 projects.update name: {"name":"Spring plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+2 projects.update color: {"name":"Spring plan","color":"rose","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+2 projects.update of no such project: error 5062 no such project
+3 projects.set_active: true
+3 projects.list active_id is it: true
+3 projects.set_active with no id clears it: null
+4 projects.archive: Spring plan (archived)
+4 projects.archive restore: Spring plan
+5 session.create with the folder: info.cwd: the folder
+5 the stored session keeps the cwd: the folder
+5 projects.tree: the project holds the session: true
+5 projects.tree: scoped_session_ids holds it: true
+5 session.create with no folder: info.cwd: "~"
+5 projects.for_cwd of the folder: {"name":"Spring plan","color":"rose","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+6 llm.oneshot answers text: true
+6 llm.oneshot with nothing to say: error 4030 llm.oneshot requires a template or instructions/input
+7 projects.delete: none
+7 projects.get after delete: error 5062 no such project
+7 the session still keeps the cwd: the folder
+```
+
+What it says for gtmworks:
+
+- **The project is the Engine's, one store for each profile.** `projects.db` is a profile's own (another profile lists
+  none), with one active pointer for the profile. gtmworks stores no project: its id, name, colour, folder and hidden
+  mark are read back from `projects.list` each time.
+- **The Engine checks no folder.** `projects.create` takes any path and refuses only a folder that is already a project's
+  and an empty name; it never looks at the disk. So gtmworks builds the path itself, inside the Agent's own folder of
+  the Work sandbox, from a relative path it checked (`workSegments`), and never passes a path a browser sent.
+- **A Conversation works in the folder** when its session is made with `cwd` and `cwd_explicit: true`: the live session
+  and the stored one keep it, after the project is deleted too. A named ssh profile's terminal starts in a session's
+  explicit `cwd` (read in `tui_gateway/session_workdir.py` `_terminal_task_cwd_with_source`, not run: no sandbox here).
+- **Which Conversations are a project's** is the Engine's own grouping: `projects.tree` lists, for each project not
+  hidden, the stored ids of the sessions whose working folder is in it (`sessionIds`). A hidden project's sessions are
+  not grouped (`build_tree` reads only projects not archived).
+- **Deleting a project removes its two rows and nothing else** (`delete_project`): the folder and its files stay, and so
+  does each session's working folder.
+- **"Generate idea"** is the Desktop's own call: `llm.oneshot` with the profile, on the profile's side model, with no
+  session. Writing IDEA.md is not a socket method: the Desktop writes it with its own file routes, which on an install
+  reach the Engine's disk, where the work folder is read-only. gtmworks writes it as the Library writes any file of the
+  work folder, through its plugin in the Work sandbox (#1263).
