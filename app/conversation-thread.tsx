@@ -140,7 +140,7 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
 // was seen to end here.
 // `question`: the Run whose open question waits on the person.
-export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
+export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 // `branching` (#1491): a person's own Conversation on the Engine's socket offers to branch from a reply, and draws where it
@@ -308,7 +308,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.stopped&&<StopNote said={!!message.body.trim()} agent={message.author_name} again={writer&&index===messages.length-1&&engineLive?.ending&&engineLive.stopped?engineLive.again:undefined}/>}
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
-   {message.cut&&<CutNote agent={message.author_name} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
+   {message.cut&&<CutNote agent={message.author_name} restarted={index===messages.length-1&&!!engineLive?.ending&&!!engineLive.restarted} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
   </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
@@ -324,7 +324,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    :engineLive?.ending&&engineLive.stopped?(messages.at(-1)?.stopped?null:<StopNote status said={engineLive.stopped==='reply'} agent={conversation.agent_name} again={writer?engineLive.again:undefined}/>)
    // A Run that did not finish after steps is a cut turn once the session is read again (#1408): its own note says it.
    :engineLive?.ending&&messages.at(-1)?.cut?null
-   :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c('conversationNotFinished')}
+   // One the Engine's restart cut says why (#1486).
+   :engineLive?.ending?<p className="note convo-status" role="alert" data-outcome="unfinished">{c(engineLive.restarted?'conversationNotFinishedRestart':'conversationNotFinished')}
     {writer&&engineLive.again&&<> <button type="button" className="link-btn" onClick={engineLive.again}>{c('conversationTryAgain')}</button></>}</p>
    :<p className="note convo-status" role="alert">{t('conversationReplyFailed')}</p>)}
  </>;
@@ -388,10 +389,11 @@ function StopNote({said,agent,again,status=false}:{said:boolean,agent:string,aga
 }
 
 // A turn cut off before it replied (#1408): it ended with steps and no reply, as when its Engine restarted, and Try again
-// sends the person's message again. Its words are a stopped turn's, in its own form.
-function CutNote({agent,again}:{agent:string,again?:()=>void}) {
+// sends the person's message again. Its words are a stopped turn's, in its own form. The one this page just saw the
+// Engine's restart cut names that as why (`restarted`, #1486).
+function CutNote({agent,restarted=false,again}:{agent:string,restarted?:boolean,again?:()=>void}) {
  const {c,cb}=useConversationText();
- return <p className="note note--icon" data-outcome="cut"><ShellIcon name="alert" className="note__icon"/><span>{cb('conversationCutOff',agent)}
+ return <p className="note note--icon" data-outcome="cut"><ShellIcon name="alert" className="note__icon"/><span>{cb(restarted?'conversationCutOffRestart':'conversationCutOff',agent)}
   {again&&<> <button type="button" className="link-btn" onClick={again}>{c('conversationTryAgain')}</button></>}</span></p>;
 }
 

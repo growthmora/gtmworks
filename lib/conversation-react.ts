@@ -47,7 +47,7 @@ async function reactOnce(db:Database,{company,conversation,row,reaction}:{compan
  // (Tapback), so a choice the row already holds, from another tab or a request sent twice, is not sent.
  const held=rowReactions(reply.message?.display_metadata)?.mine??null;
  if(held===reaction) return {mine:held,agent:null};
- const opened=await target.engine.turns.open({conversation,session,make:false});
+ const opened=await target.engine.turns.open({conversation,session,resumeOnly:true});
  if(opened.state==='missing') return {error:'conversationNotFound',status:404};
  if(opened.state!=='open') return {error:'conversationEngineNotReached',status:502};
  const react=async()=>{
