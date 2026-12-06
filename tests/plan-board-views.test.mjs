@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { countsOf, defaultTiles } from '../addons/plan-board/public/tiles.mjs';
 import { tileOf } from '../addons/plan-board/store/dashboard.mjs';
-import { groupsOf, movedDates, stepped, windowOf } from '../addons/plan-board/public/timeline.mjs';
+import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../addons/plan-board/public/timeline.mjs';
 
 // #1388: the Timeline and Dashboard views' rules, as the page draws them and the store keeps them.
 const day=(year,month,date)=>Date.UTC(year,month-1,date)/86400000;
@@ -49,6 +49,19 @@ const board={
  ],
 };
 
+test('a Timeline reads a time on the person\'s own calendar day, at five scales and four groupings in the order its controls offer them (#1388)',()=>{
+ assert.equal(dayOf('2027-03-02T00:00:00'),day(2027,3,2));
+ assert.equal(dayOf('2027-03-02T23:59:00'),day(2027,3,2));
+ assert.deepEqual(Object.keys(scales),['day','week','month','quarter','year']);
+ assert.deepEqual([...groupings],['list','member','label','none']);
+ // Whichever the grouping, each card shown has a place: a bar or a wait in Not scheduled.
+ const window=windowOf('week',day(2027,3,10),1);
+ for(const grouping of groupings) {
+  const placed=new Set(groupsOf(board,grouping,window).flatMap(group=>[...group.lanes.flat().map(bar=>bar.card.id),...group.unscheduled.map(one=>one.id)]));
+  assert.deepEqual([...placed].sort(),['five','four','one','six','three','two'],grouping);
+ }
+});
+
 test('a Timeline groups a board\'s cards by list, each scheduled card a bar from its start to its due day, and counts the cards with no date (#1388)',()=>{
  const window=windowOf('week',day(2027,3,10),1);
  const groups=groupsOf(board,'list',window);
@@ -89,11 +102,11 @@ test('dragging a bar moves both its dates by whole days, and dragging an end mov
 });
 
 test('a board\'s Dashboard starts with four tiles: cards per list, per due date, per member and per label (#1388)',()=>{
- assert.deepEqual(defaultTiles.map(tile=>[tile.data,tile.chart]),[['list','bar'],['due','pie'],['member','bar'],['label','bar']]);
+ assert.deepEqual(defaultTiles.map(tile=>[tile.data,tile.chart]),[['list','bar'],['due','bar'],['member','bar'],['label','bar']]);
  assert.equal(new Set(defaultTiles.map(tile=>tile.id)).size,4);
 });
 
-test('a tile counts the board\'s cards per list, per due date, per member with Unassigned and per label with No label (#1388)',()=>{
+test('a tile counts the board\'s cards per list, per due date, per member with Unassigned and per label (#1388)',()=>{
  const now=Date.parse('2027-03-03T10:00:00Z');
  const dated={lists:[{id:'a',name:'Ideas',cards:[
   card('done',{due:'2027-03-01T10:00:00Z',complete:true}),
@@ -108,7 +121,7 @@ test('a tile counts the board\'s cards per list, per due date, per member with U
  assert.deepEqual(pairs(countsOf(dated,'list',now)),[['a',6],['b',0]]);
  assert.deepEqual(pairs(countsOf(dated,'due',now)),[['complete',2],['soon',1],['later',1],['overdue',1],['none',1]]);
  assert.deepEqual(pairs(countsOf(board,'member',now)),[['p1',2],['p2',1],[null,4]]);
- assert.deepEqual(pairs(countsOf(board,'label',now)),[['l1',2],['l2',1],[null,4]]);
+ assert.deepEqual(pairs(countsOf(board,'label',now)),[['l1',2],['l2',1]]);
 });
 
 test('a tile is made or changed with what it counts and its chart alone, and anything else is refused (#1388)',()=>{
@@ -119,4 +132,11 @@ test('a tile is made or changed with what it counts and its chart alone, and any
   [{data:'list',chart:'bar',filter:'x'},false],[null,false],[[],true],[{data:'list',chart:'bar',id:'x'},true]]) {
   assert.throws(()=>tileOf(refused,partly),{status:400,reason:'tileInvalid'},JSON.stringify(refused));
  }
+});
+
+test('a short bar keeps room after it for its name: no bar starts in a lane until that room is passed (#1388)',()=>{
+ const window=windowOf('week',day(2027,3,10),1);
+ const short={lists:[{id:'a',name:'A',cards:[card('x',{due:'2027-03-02T12:00:00'}),card('y',{due:'2027-03-04T12:00:00'}),card('z',{start:'2027-03-10T12:00:00',due:'2027-03-20T12:00:00'})]}]};
+ assert.deepEqual(groupsOf(short,'list',window).map(group=>group.lanes.map(lane=>lane.map(bar=>bar.card.id))),[[['x','y','z']]]);
+ assert.deepEqual(groupsOf(short,'list',window,5)[0].lanes.map(lane=>lane.map(bar=>bar.card.id)),[['x','z'],['y']]);
 });

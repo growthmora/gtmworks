@@ -53,7 +53,7 @@ export const groupings=Object.freeze(/** @type {const} */(['list','member','labe
 /** A card the views show: a card of the board's own, not a separator (three hyphens, card-role.mjs) nor a mirror of another. @param {Card} card */
 export const shown=card=>!card.mirrorOf&&!/^-{3,}$/.test(card.name.trim());
 /** A card's days: from its start's to its due's, or the one day of the date it has; null when it has none. @param {Card} card @returns {Span|null} */
-export function spanOf(card) {
+function spanOf(card) {
  if(!card.start&&!card.due) return null;
  const from=dayOf(/** @type {string} */(card.start??card.due)), to=dayOf(/** @type {string} */(card.due??card.start));
  return {from:Math.min(from,to),to:Math.max(from,to)+1};
@@ -65,10 +65,11 @@ export function spanOf(card) {
  * each open list in its order; by member, each of the board's members, then anyone else on a card, then No member; by
  * label, each of the board's labels, then No label; or all in one. A card on two members or labels is in both groups.
  * @param {{lists:Array<{id:string,name:string,cards:Card[]}>,members?:string[],labels?:Array<{id:string,name:string}>}} board
- * @param {Grouping} grouping @param {Span} window
+ * A bar shorter than `room` days keeps that much room in its lane, for its name written after it.
+ * @param {Grouping} grouping @param {Span} window @param {number} [room]
  * @returns {Group[]}
  */
-export function groupsOf(board,grouping,window) {
+export function groupsOf(board,grouping,window,room=0) {
  const cards=board.lists.flatMap(list=>list.cards.filter(shown).map(card=>({card,list})));
  /** @type {Array<{key:string|null,name:string|null,list:string|null,cards:typeof cards}>} */
  let groups;
@@ -91,7 +92,8 @@ export function groupsOf(board,grouping,window) {
   bars.sort((one,other)=>one.from-other.from||one.to-other.to);
   /** @type {Bar[][]} */
   const lanes=[];
-  for(const bar of bars) { const lane=lanes.find(one=>one[one.length-1].to<=bar.from); if(lane) lane.push(bar); else lanes.push([bar]); }
+  const ends=(/** @type {Bar} */ bar)=>Math.max(bar.to,bar.from+room);
+  for(const bar of bars) { const lane=lanes.find(one=>ends(one[one.length-1])<=bar.from); if(lane) lane.push(bar); else lanes.push([bar]); }
   return {key:group.key,name:group.name,list:group.list,lanes,unscheduled:group.cards.filter(one=>!spanOf(one.card)).map(one=>one.card)};
  });
 }

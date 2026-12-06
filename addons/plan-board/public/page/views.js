@@ -28,17 +28,26 @@ export function showView(name) {
   held.view = name;
   keepInAddress();
   draw();
-  switcher.querySelector('[aria-pressed="true"]')?.focus();
 }
-const switcher = el('nav', { class: 'views', id: 'views', 'aria-label': t('views') });
+// The switcher: a Views button right after the board's name, whose popover lists the views, the one shown marked.
+const switcher = el('div', { class: 'views', id: 'views' });
+let switcherOpen = false;
+const closeSwitcher = () => { if (!switcherOpen) return; switcherOpen = false; drawSwitcher(); };
 function drawSwitcher() {
   // A person's Drawer (#1394) is one list, with no other view.
   if (held.board?.drawer) { switcher.remove(); return; }
-  if (!switcher.isConnected) boardPage.querySelector('.board-head')?.insertBefore(switcher, document.getElementById('board-tools'));
+  if (!switcher.isConnected) document.getElementById('board-name')?.after(switcher);
   const showing = current().name;
-  switcher.replaceChildren(...views.map(view => el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-pressed': String(view.name === showing),
-    text: t(view.word), onclick: () => showView(view.name) })));
+  const button = el('button', { type: 'button', class: 'views-button', 'aria-haspopup': 'true', 'aria-expanded': String(switcherOpen), 'aria-controls': 'views-popover',
+    onclick: () => { switcherOpen = !switcherOpen; drawSwitcher(); if (switcherOpen) switcher.querySelector('[aria-current="page"]')?.focus(); } },
+  el('span', { text: t('views') }), showing === 'board' ? null : el('span', { class: 'views-current', text: t(current().word) }));
+  switcher.replaceChildren(...[button, switcherOpen ? el('div', { class: 'views-popover', id: 'views-popover', role: 'dialog', 'aria-label': t('views') },
+    el('div', { class: 'views-popover-head' }, el('h2', { text: t('views') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => { closeSwitcher(); button.focus(); } })),
+    el('ul', {}, views.map(view => el('li', {}, el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-current': view.name === showing ? 'page' : undefined,
+      text: t(view.word), onclick: () => { switcherOpen = false; showView(view.name); switcher.querySelector('.views-button')?.focus(); } }))))) : null].filter(Boolean));
+  switcher.onkeydown = event => { if (event.key === 'Escape' && switcherOpen) { event.preventDefault(); closeSwitcher(); switcher.querySelector('.views-button')?.focus(); } };
 }
+document.addEventListener('pointerdown', event => { if (switcherOpen && !switcher.contains(event.target)) closeSwitcher(); });
 // The canvas is the view's: a view other than Board draws itself there, and says which it is for its look (views.css).
 held.drawView = () => {
   const view = held.board?.drawer ? views[0] : current();

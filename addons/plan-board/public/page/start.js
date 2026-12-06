@@ -13,10 +13,10 @@ import { start as features } from './features.js';
 import { start as customFields } from './custom-fields.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
-// A board's views (#1388): the switcher, then the Timeline and the Dashboard adding themselves to it.
+// A board's views (#1388): the switcher, then the Dashboard and the Timeline adding themselves to it, in that order.
 import './views.js';
-import './timeline.js';
 import './dashboard.js';
+import './timeline.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
