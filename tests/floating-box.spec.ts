@@ -145,6 +145,27 @@ test('floating at the Conversation\'s foot, the box grown by a longer message st
  await expect.poll(foot).toBeGreaterThanOrEqual(8);
 });
 
+test('floating at the Conversation\'s top, the box opens its menu below itself, inside the Conversation',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
+ const grip=page.getByRole('button',{name:'Move the box'});
+ await expect(grip).toBeFocused();
+ for(let step=0;step<16;step++) await grip.press('Shift+ArrowUp');
+ await expect.poll(async()=>(await inChat(page)).y).toBe(8);
+ await composer(page).locator('.composer__btn[aria-haspopup="menu"]').click();
+ const menu=composer(page).getByRole('menu');
+ await expect(menu).toBeVisible();
+ const chat=(await page.locator('.chat').boundingBox())!, at=(await composer(page).boundingBox())!;
+ await expect.poll(async()=>(await menu.boundingBox())!.y).toBeGreaterThan(at.y+at.height);
+ const drawn=(await menu.boundingBox())!;
+ expect(drawn.y+drawn.height).toBeLessThanOrEqual(chat.y+chat.height);
+});
+
 test('at phone width the box stays docked with no grip, a kept place waiting for a wider window',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

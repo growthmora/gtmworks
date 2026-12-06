@@ -2,7 +2,7 @@
 import { createContext, use, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
-import { boxPlaceKey, floatWidth, keptPlace, liftedPlace, nearDock, nudged, placeWithin, type BoxPlace } from '@/lib/box-place.mjs';
+import { boxPlaceKey, floatWidth, keptPlace, liftedPlace, menuRoom, nearDock, nudged, placeWithin, type BoxPlace } from '@/lib/box-place.mjs';
 
 // The box of a private Conversation leaves its dock and floats over the thread (#1507, A20), as Omar approved it (#1472:
 // design-reference-conversation/9-projects-floating-box.html). Docked, a small grip at the top centre of the box shows on
@@ -57,13 +57,19 @@ export function FloatingBox({person,className,children}:{person:string,className
  const rtl=()=>{ const chat=chatOf(); return !!chat&&getComputedStyle(chat).direction==='rtl'; };
  const sizeOf=(element:HTMLElement|null)=>({width:element?.clientWidth??0,height:element?.clientHeight??0});
  const inChat=(next:BoxPlace)=>{ const box=boxOf(); return placeWithin(next,sizeOf(chatOf()),{width:box?.offsetWidth??0,height:box?.offsetHeight??0}); };
- const show=(at:BoxPlace)=>{ const box=boxOf(); box?.style.setProperty('--fx',`${at.x}px`); box?.style.setProperty('--fy',`${at.y}px`); };
+ // Its menus (+, / and @) open to whichever side of it has more room in the Conversation, no taller than that room.
+ const show=(at:BoxPlace)=>{
+  const box=boxOf(); if(!box) return;
+  const {above,below,room}=menuRoom(at,sizeOf(chatOf()),box.offsetHeight);
+  box.style.setProperty('--fx',`${at.x}px`); box.style.setProperty('--fy',`${at.y}px`); box.style.setProperty('--room',`${room}px`);
+  box.dataset.menus=below>above?'below':'above';
+ };
  // Drawn where it is kept, held inside the Conversation at the box's own size; a Conversation made smaller keeps it
  // inside, and the kept place is not changed by that.
  const draw=()=>{
   if(dragging) return;
   const box=boxOf(); if(!box) return;
-  if(!floating||!place) { box.style.removeProperty('--fx'); box.style.removeProperty('--fy'); return; }
+  if(!floating||!place) { for(const name of ['--fx','--fy','--room']) box.style.removeProperty(name); delete box.dataset.menus; return; }
   show(inChat(place));
  };
  useLayoutEffect(draw);

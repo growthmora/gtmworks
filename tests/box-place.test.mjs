@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boxPlaceKey, floatWidth, keptPlace, liftedPlace, nearDock, nudged, placeWithin } from '../lib/box-place.mjs';
+import { boxPlaceKey, floatWidth, keptPlace, liftedPlace, menuRoom, nearDock, nudged, placeWithin } from '../lib/box-place.mjs';
 
 // The floating box of a private Conversation (#1507, A20; design-reference-conversation/9-projects-floating-box.html):
 // where a person put it, kept in their browser and held inside the Conversation it floats over.
@@ -43,4 +43,10 @@ test('a drag is near the dashed dock within its margin, and not beyond it', () =
  assert.ok(nearDock({x:160,y:660},dock));
  assert.ok(!nearDock({x:500,y:600},dock));
  assert.ok(!nearDock({x:900,y:720},dock));
+});
+
+test('its menus open to the side with more room, no taller than that room', () => {
+ assert.deepEqual(menuRoom({x:100,y:600},chat,120),{above:586,below:66,room:586});
+ assert.deepEqual(menuRoom({x:100,y:20},chat,120),{above:6,below:646,room:646});
+ assert.deepEqual(menuRoom({x:100,y:8},{width:1100,height:130},120),{above:0,below:0,room:0});
 });
