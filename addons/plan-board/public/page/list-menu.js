@@ -21,8 +21,16 @@ export function drawMenu(list) {
     const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'check', text, onclick });
     const swatch = colour => el('button', { type: 'button', role: 'menuitemradio', class: 'swatch', 'data-colour': colour ?? 'none', 'aria-checked': list.colour === colour ? 'true' : 'false',
       'aria-label': colour ? colourWord(colour) : t('noColour'), title: colour ? colourWord(colour) : t('noColour'), onclick: () => { held.menu = null; setList(list, 'colour', colour); } });
-    return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
-      el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
+    const title = el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') });
+    // A Drawer's one list (#1394) is neither copied, moved, watched, pinned, collapsed, limited, coloured nor archived: its
+    // menu adds a card to it and sorts or archives its cards (#1808).
+    if (held.board.drawer) return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown }, title,
+      item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
+      item(t('sortBy'), () => openPanel(list, 'sort')),
+      el('hr', { role: 'separator' }),
+      item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
+      item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
+    return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown }, title,
       item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
       item(t('copyList'), () => openPanel(list, 'copy')),
       item(t('moveList'), () => openPanel(list, 'move')),

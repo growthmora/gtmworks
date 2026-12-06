@@ -64,6 +64,21 @@ test('through the gate, a Member\'s Drawer is theirs alone: a card is added at i
   expect(await call(request,'POST',`boards/${drawer.board}/lists`,{name:'More'})).toEqual({status:400,body:{error:'drawerList'}});
   expect(await call(request,'PATCH',`lists/${drawer.list}`,{name:'Renamed'})).toEqual({status:400,body:{error:'drawerList'}});
   expect(await call(request,'PATCH',`lists/${drawer.list}`,{archived:true})).toEqual({status:400,body:{error:'drawerList'}});
+  for(const change of [{pinned:true},{watching:true},{collapsed:true},{colour:'blue'},{cardLimit:5}]) {
+   expect(await call(request,'PATCH',`lists/${drawer.list}`,change)).toEqual({status:400,body:{error:'drawerList'}});
+  }
+  expect(await call(request,'POST',`lists/${drawer.list}/copy`,{name:'Copy'})).toEqual({status:400,body:{error:'drawerList'}});
+  expect(await call(request,'POST',`lists/${drawer.list}/move-cards`,{list:drawer.list})).toEqual({status:400,body:{error:'drawerList'}});
+  // Its cards are sorted and archived as any list's are (#1808).
+  const three=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Idea three',at:'top'})).body as Card;
+  const done='2027-01-07T08:30:00.000Z';
+  expect((await call(request,'PATCH',`cards/${three.id}`,{dates:{start:null,due:done,repeat:null,reminder:null}})).status).toBe(200);
+  expect((await call(request,'PATCH',`cards/${three.id}`,{complete:true,due:done})).body.complete).toBe(true);
+  expect((await call(request,'POST',`lists/${drawer.list}/sort`,{by:'name'})).status).toBe(200);
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Idea one','Idea three','Idea two']);
+  expect(await call(request,'POST',`lists/${drawer.list}/archive-cards`,{which:'complete'})).toEqual({status:200,body:{cards:[three.id]}});
+  expect((await call(request,'POST',`lists/${drawer.list}/sort`,{by:'newest'})).status).toBe(200);
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Idea two','Idea one']);
   // Never among the Company's boards, its owner's or anyone's.
   expect(((await call(request,'GET','boards')).body as {id:string}[]).some(board=>board.id===drawer.board)).toBe(false);
   expect(((await call(administrator.page.request,'GET','boards')).body as {id:string}[]).some(board=>board.id===drawer.board)).toBe(false);
@@ -370,6 +385,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await home.locator('#drawer-panel .drawer-card-name').click();
    await expect(inside(page).getByRole('dialog',{name:carousel})).toBeVisible();
    await expect(inside(page).locator('#board-name')).toHaveText(t.drawer);
+   // Its list's menu offers what a Drawer's one list takes: a card added, its cards sorted or archived (#1808).
+   await page.keyboard.press('Escape');
+   await expect(inside(page).getByRole('dialog',{name:carousel})).toBeHidden();
+   await inside(page).locator('#canvas .list-menu-button').click();
+   const menu=inside(page).locator('#canvas .list-menu[role="menu"]');
+   await expect(menu.getByRole('menuitem')).toHaveText([t.menuAddCard,t.sortBy,t.archiveAllCards,t.archiveCompleteCards]);
+   await expect(menu.getByRole('menuitemcheckbox')).toHaveCount(0);
+   await menu.getByRole('menuitem',{name:t.archiveAllCards}).click();
+   await inside(page).getByRole('button',{name:t.archiveCardsButton}).click();
+   await expect(inside(page).locator('#canvas .card-name')).toHaveCount(0);
+   await expect.poll(async()=>(await drawerOf(page.request)).cards).toEqual([]);
   } finally { await context.close(); }
  });
 }
