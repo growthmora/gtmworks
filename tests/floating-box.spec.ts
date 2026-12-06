@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
-// #1507 (spec #1460, A20 and B93): the box of a private Conversation floats out of its dock, is dragged or moved with the
-// arrow keys, and docks again; where it was left is kept for that person in their browser and is where it floats when
-// the page opens again; at phone width it stays docked with neither control. The Conversation's menu copies its Engine
+// #1507 (spec #1460, A20 and B93; the design Omar approved in #1472, design-reference-conversation/
+// 9-projects-floating-box.html): the box of a private Conversation floats over the thread from the grip at its top, is
+// dragged or moved with the arrow keys, and docks again by Esc, Dock or a drop on the dashed place it left; where it was
+// left is kept for that person in their browser and is where it floats when the page opens again; at phone width it
+// stays docked with no grip. The Conversation's menu copies its Engine
 // session's stored id, and says so when no Turn has made one yet. Every wait is for something drawn, never a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const company='10000000-0000-0000-0000-000000000001';
@@ -36,9 +38,18 @@ const fresh=(session:string|null=null)=>{
 };
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const area=(page:Page)=>page.locator('.composer-area');
+const composer=(page:Page)=>page.locator('.composer');
 const kept=(page:Page)=>page.evaluate(person=>localStorage.getItem(`gw-box-place:${person}`),omar);
+// Where the box sits inside the Conversation, as its kept place counts it (inline start and top, in an English page).
+const inChat=async(page:Page)=>{ const chat=(await page.locator('.chat').boundingBox())!, at=(await composer(page).boundingBox())!; return {x:Math.round(at.x-chat.x),y:Math.round(at.y-chat.y)}; };
+const dragBy=async(page:Page,name:string,dx:number,dy:number)=>{
+ const at=(await page.getByRole('button',{name}).boundingBox())!;
+ await page.mouse.move(at.x+at.width/2,at.y+at.height/2);
+ await page.mouse.down();
+ await page.mouse.move(at.x+at.width/2+dx,at.y+at.height/2+dy,{steps:10});
+};
 
-test('the box floats, is dragged and moved with the keys, keeps its place over a reload, and docks again',async({page})=>{
+test('pressed, the box floats over the thread; its grip moves it by hand and by the keys; it floats there again after a reload; Esc docks it',async({page})=>{
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  const conversation=fresh();
@@ -46,42 +57,75 @@ test('the box floats, is dragged and moved with the keys, keeps its place over a
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(area(page)).toHaveAttribute('data-box','docked');
  await box(page).fill('Kept while it floats');
- await page.getByRole('button',{name:'Float the message box'}).click();
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
  await expect(area(page)).toHaveAttribute('data-box','floating');
- const grip=page.getByRole('button',{name:'Move the message box'});
+ await expect(page.getByText('Floating over the thread')).toBeVisible();
+ const grip=page.getByRole('button',{name:'Move the box'});
  await expect(grip).toBeFocused();
- // What was typed stays in the box as it leaves the dock.
  await expect(box(page)).toHaveValue('Kept while it floats');
- // Dragged by its grip, by 200 to the start and 150 up.
- const from=(await area(page).boundingBox())!;
- const at=(await grip.boundingBox())!;
- await page.mouse.move(at.x+at.width/2,at.y+at.height/2);
- await page.mouse.down();
- await page.mouse.move(at.x+at.width/2-200,at.y+at.height/2-150,{steps:8});
+ await expect(page.getByRole('status').filter({hasText:'The box floats over the thread.'})).toBeAttached();
+ // Its grip drags it, by 100 to the start and 150 up.
+ const from=await inChat(page);
+ await dragBy(page,'Move the box',-100,-150);
+ await expect(page.getByText('Moving',{exact:true})).toBeVisible();
  await page.mouse.up();
- await expect.poll(async()=>{ const now=(await area(page).boundingBox())!; return [Math.round(from.x-now.x),Math.round(from.y-now.y)]; }).toEqual([200,150]);
+ // Within a pixel: the hand's place is fractional, and a place is kept in whole pixels.
+ await expect.poll(async()=>{ const now=await inChat(page); return Math.abs(now.x-(from.x-100))<=1&&Math.abs(now.y-(from.y-150))<=1; }).toBe(true);
+ await expect(grip).toBeFocused();
  // The arrow keys move it too: 16 pixels, 64 with Shift.
- const dragged=(await area(page).boundingBox())!;
+ const dragged=await inChat(page);
  await grip.press('ArrowRight');
  await grip.press('Shift+ArrowDown');
- await expect.poll(async()=>{ const now=(await area(page).boundingBox())!; return [Math.round(now.x-dragged.x),Math.round(now.y-dragged.y)]; }).toEqual([16,64]);
- const placed=(await area(page).boundingBox())!;
- expect(JSON.parse((await kept(page))!)).toEqual({x:Math.round(placed.x),y:Math.round(placed.y)});
+ await expect.poll(()=>inChat(page)).toEqual({x:dragged.x+16,y:dragged.y+64});
+ const placed=await inChat(page);
+ await expect.poll(async()=>JSON.parse((await kept(page))??'null')).toEqual(placed);
  // Opened again, it floats where it was left.
  await page.reload();
  await expect(area(page)).toHaveAttribute('data-box','floating',{timeout:20000});
- await expect.poll(async()=>{ const now=(await area(page).boundingBox())!; return [Math.round(now.x),Math.round(now.y)]; }).toEqual([Math.round(placed.x),Math.round(placed.y)]);
- // Docked again, it is back under the messages and stays so over a reload.
- await page.getByRole('button',{name:'Dock the message box'}).click();
+ await expect.poll(()=>inChat(page)).toEqual(placed);
+ // Esc in the box docks it, and the grip has the focus to float it again.
+ await box(page).press('Escape');
  await expect(area(page)).toHaveAttribute('data-box','docked');
- await expect(page.getByRole('button',{name:'Float the message box'})).toBeFocused();
+ await expect(page.getByRole('button',{name:'Float the box'})).toBeFocused();
  expect(await kept(page)).toBeNull();
  await page.reload();
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(area(page)).toHaveAttribute('data-box','docked');
 });
 
-test('at phone width the box stays docked with neither control, a kept place waiting for a wider window',async({page})=>{
+test('dragged from its dock, the place it left is a dashed target: dropped away it floats, dropped back it docks, as Dock does',async({page})=>{
+ test.setTimeout(120000);
+ await page.setViewportSize({width:1440,height:900});
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await composer(page).hover();
+ await dragBy(page,'Float the box',-150,-300);
+ await expect(area(page)).toHaveAttribute('data-box','dragging');
+ await expect(page.getByText('Drop here to dock')).toBeVisible();
+ await page.mouse.up();
+ await expect(area(page)).toHaveAttribute('data-box','floating');
+ await expect(page.getByText('Drop here to dock')).toHaveCount(0);
+ // Dragged back near the dashed place, it says so, and letting go docks it.
+ const at=(await page.getByRole('button',{name:'Move the box'}).boundingBox())!;
+ await page.mouse.move(at.x+at.width/2,at.y+at.height/2);
+ await page.mouse.down();
+ await page.mouse.move(at.x+at.width/2+20,at.y+at.height/2+20,{steps:4});
+ const dashed=(await page.locator('.dock-target').boundingBox())!;
+ await page.mouse.move(dashed.x+dashed.width/2,dashed.y+dashed.height/2,{steps:10});
+ await expect(page.locator('.dock-target')).toHaveText('Release to dock');
+ await page.mouse.up();
+ await expect(area(page)).toHaveAttribute('data-box','docked');
+ expect(await kept(page)).toBeNull();
+ // Dock in the bar does the same in one press.
+ await composer(page).hover();
+ await page.getByRole('button',{name:'Float the box'}).click();
+ await page.getByRole('button',{name:'Dock',exact:true}).click();
+ await expect(area(page)).toHaveAttribute('data-box','docked');
+});
+
+test('at phone width the box stays docked with no grip, a kept place waiting for a wider window',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();
  await page.setViewportSize({width:1440,height:900});
@@ -92,12 +136,12 @@ test('at phone width the box stays docked with neither control, a kept place wai
  await page.reload();
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(area(page)).toHaveAttribute('data-box','docked');
- await expect(page.getByRole('button',{name:'Float the message box'})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Move the message box'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Float the box'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Move the box'})).toHaveCount(0);
  // Wider again, it floats where it was kept.
  await page.setViewportSize({width:1440,height:900});
  await expect(area(page)).toHaveAttribute('data-box','floating');
- await expect.poll(async()=>{ const now=(await area(page).boundingBox())!; return [Math.round(now.x),Math.round(now.y)]; }).toEqual([120,200]);
+ await expect.poll(()=>inChat(page)).toEqual({x:120,y:200});
 });
 
 test('"Copy session ID" copies the Conversation\'s Engine session id, and says when there is none yet',async({page})=>{
