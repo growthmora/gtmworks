@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { answerTurnRequest, branchTurns, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readCommands, recoverTurns, runCommand, runningSessions, scheduledRetry, sendTurn, stopTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, branchTurns, followSubagents, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readCommands, recoverTurns, runCommand, runningSessions, scheduledRetry, sendTurn, stopTurn, subagents, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -415,7 +415,7 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
 });
 
-// Attachments (#1494, the probe's section 16): what a person attached reaches the Engine its own way, and the Agent's
+// Attachments (#1494, the probe's section 17): what a person attached reaches the Engine its own way, and the Agent's
 // Turn reads it. Every file is given as gtmworks gives it, its own bytes in base64.
 const fileOf=(name,type,text)=>({name,type,base64:Buffer.from(text).toString('base64')});
 const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
@@ -423,7 +423,7 @@ const pixel=fileOf('shot.png','image/png','\x89PNG\r\n\x1a\nimage');
 test('a message\'s files and link go with its Turn: an image staged, any other file named by its reference, the link by its own',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
- // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (16.8).
+ // The sheet's own words tell the fake Agent what to reply, as the Engine puts a CSV's words in the model's call (17.8).
  const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY Harbour Deli sold 41 cans\n');
  const sent=await sendTurn({conversation,text:'What sold best?',files:[pixel,sheet,fileOf('brief.pdf','application/pdf','%PDF-1.4 brief')],links:['https://tidewater.example/launch']});
  assert.equal(sent.state,'started');
@@ -559,6 +559,144 @@ test('a message sent while a Turn runs keeps its own images: the Engine takes th
  await until(()=>fake.settings.sessions.get(session).messages.filter(each=>each.role==='assistant').length===3,'the three replies');
  const rows=fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content.replace(/upload_\w+/,'upload'));
  assert.deepEqual(rows,['DELAY 1\nREPLY first','DELAY 1\nREPLY second\n@image:/opt/data/profiles/chat/images/upload.png','REPLY third']);
+});
+
+// A sub-agent a Turn hands work to (#1488, the probe's section 8, lines 16.1 to 16.5): delegate_task answers at once, and the sub-agent's
+// events come on the Conversation's session after the Turn ended; the holder keeps each one's view by its id.
+const handOver=goal=>`CALL delegate_task ${JSON.stringify({goal,context:''})}\nREPLY handed over`;
+const subOf=(conversation,id)=>subagents(conversation).find(sub=>sub.id===id);
+
+test('a sub-agent is followed after the Turn that handed it work ends: its Steps as they come, then how it ended',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ const goal='Draft three ideas\nDELAY 1\nCALL skills_list {"category":"ideas"}\nCALL web_search {"query":"/etc/passwd"}\nREPLY Three ideas are in ideas.md.';
+ await sendTurn({conversation,text:handOver(goal)});
+ await ended(conversation);
+ const [sub]=subagents(conversation);
+ assert.deepEqual(sub,{id:sub.id,goal,state:'working',lines:[],count:0},'known as working from the Turn that handed it over');
+ fake.settings.chat.release(sub.id);
+ const done=await until(()=>subOf(conversation,sub.id)?.state==='done'&&subOf(conversation,sub.id),'the sub-agent to end');
+ // A preview that names a path is not drawn, as a Step's is not.
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:'ideas'},{tool:'web_search',preview:null}]);
+ assert.equal(done.count,2);
+ assert.equal(done.summary,'Three ideas are in ideas.md.');
+ assert.equal(typeof done.seconds,'number');
+ // Then the Engine begins a Turn of its own that answers the result.
+ await ended(conversation,2);
+});
+
+test('a reader of the sub-agents reads each change as it comes, and its read ends once none works',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('one\nDELAY 1\nCALL skills_list {}\nREPLY done one')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>`${view.state} ${view.count}`).join()); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.release(id);
+ await reading;
+ assert.equal(seen[0],'working 0');
+ assert.equal(seen.at(-1),'done 1');
+ // The read ends once the Engine's own Turn that answers the result began, so a page that reads on finds it open.
+ assert.equal(turnEvents(conversation,0).filter(event=>event.kind==='turn').length,2);
+});
+
+test('a sub-agent that ends while its person\'s next Turn is open: the read waits for the Engine\'s Turn that answers the result',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[]; let lastAtEnd=null;
+ const reading=(async()=>{
+  for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.map(view=>view.state).join());
+  lastAtEnd=turnEvents(conversation,0).filter(event=>event.kind==='turn').at(-1)?.turn;
+ })();
+ await until(()=>seen.length,'the first view');
+ // The person's next Turn, held open while the sub-agent ends.
+ const {turn:mine}=await sendTurn({conversation,text:'DELAY 1\nREPLY mine'});
+ const live=liveOf(session).live;
+ await until(()=>fake.settings.chat.held.has(live),'the person\'s Turn to be held');
+ fake.settings.chat.release(id);
+ await until(()=>seen.at(-1)==='done','the sub-agent to end');
+ fake.settings.chat.release(live);
+ await reading;
+ assert.ok(lastAtEnd&&lastAtEnd!==mine,'the read ended once the Engine\'s own Turn began, after the person\'s');
+});
+
+test('a read that comes back after the Engine\'s answering Turn began and ended ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('quick\nDELAY 1\nREPLY soon')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const views=followSubagents(conversation,new AbortController().signal);
+ assert.equal((await views.next()).value[0].state,'working');
+ fake.settings.chat.release(id);
+ assert.equal((await views.next()).value[0].state,'done');
+ // Away while the Engine's Turn begins and ends: the read still knows it began.
+ await ended(conversation,2);
+ const at=Date.now();
+ assert.equal((await views.next()).done,true);
+ assert.ok(Date.now()-at<5000,'not held for the wait meant for a Turn yet to begin');
+});
+
+test('a sub-agent still working when the Conversation moves to another session is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ const other=randomUUID();
+ const opened=await openTurns(connection,{conversation:other,session:null});
+ assert.equal((await openTurns(connection,{conversation,session:opened.session})).state,'open');
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+ fake.settings.chat.release(id);
+});
+
+test('a sub-agent still working when the Engine restarts is let go, and its reader told',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nREPLY late')});
+ await ended(conversation);
+ const seen=[];
+ const reading=(async()=>{ for await(const views of followSubagents(conversation,new AbortController().signal)) seen.push(views.length); })();
+ await until(()=>seen.length,'the first view');
+ fake.settings.chat.restart();
+ await reading;
+ assert.deepEqual(seen,[1,0]);
+ assert.deepEqual(subagents(conversation),[]);
+});
+
+test('a sub-agent that fails is told as failed, and a reader of a Conversation with none ends at once',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('broken\nFAIL\nREPLY could not')});
+ await ended(conversation);
+ await until(()=>subagents(conversation)[0]?.state==='failed','the sub-agent to fail');
+ const none=[];
+ for await(const views of followSubagents(randomUUID(),new AbortController().signal)) none.push(views);
+ assert.deepEqual(none,[[]]);
+});
+
+test('a sub-agent working when the socket drops is followed again once it comes back, with no Turn open',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:handOver('slow\nDELAY 1\nCALL skills_list {}\nREPLY back')});
+ await ended(conversation);
+ const id=subagents(conversation)[0].id;
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ await until(()=>fake.settings.chat.sockets.size===1,'the holder to open it again');
+ fake.settings.chat.release(id);
+ const done=await until(()=>subOf(conversation,id)?.state==='done'&&subOf(conversation,id),'the sub-agent to end');
+ assert.deepEqual(done.lines,[{tool:'skills_list',preview:null}]);
 });
 
 // A rate limit's reset (#1493): the Engine ends a Turn whose model calls the provider refused for its rate limit with the

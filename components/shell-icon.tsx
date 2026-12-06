@@ -124,6 +124,8 @@ const paths = {
  video: <><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M10.5 9.5v5l4-2.5z"/></>,
  globe: <><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></>,
  page: <><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 8.5h17"/><path d="M7 12.5h6M7 15.5h10"/></>,
+ // The files a Turn changed (#1488; design-reference-conversation/5-reading-a-reply.html's set).
+ diff: <><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13.5h6M13 10.5v6"/></>,
  // design-reference-conversation/7-conversations-list.html: the Conversations list's Filter and its order (#1495).
  filter: <path d="M4 5.5h16l-6.5 7.5v5.5l-3 1.5v-7z"/>,
  // The floating box (#1507; design-reference-conversation/9-projects-floating-box.html): its bar's grip, and Dock.

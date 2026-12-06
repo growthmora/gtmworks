@@ -374,7 +374,7 @@ with Cancel, and at the reset it calls the same reload as its Retry button, the 
 the timer: nothing goes on the wire. It does not retry a reset more than a timer's limit away (2^31 ms), nor once a newer
 message, a manual Retry or a running turn makes it no longer the last.
 
-## 16. Attachments (#1494)
+## 17. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -384,7 +384,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 16.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 17.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -497,7 +497,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 16 (#1494) is from another run that day,
+behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 17 (#1494) is from another run that day,
 in which sections 1 to 9 printed the same lines but 4.10. The tables above give the parameters the probe sent and the
 shape of each answer.
 
@@ -651,26 +651,26 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
 15.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
 15.6 the same row cut a second time: error 4018: target user message is no longer in session history
---- 16. attachments
-16.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-16.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-16.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-16.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-16.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-16.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-16.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-16.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-16.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-16.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-16.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-16.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-16.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-16.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-16.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-16.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-16.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-16.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-16.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+--- 17. attachments
+17.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+17.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+17.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+17.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+17.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+17.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+17.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+17.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+17.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+17.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+17.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+17.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+17.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+17.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+17.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+17.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+17.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+17.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+17.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)
@@ -794,3 +794,59 @@ What it says for gtmworks:
   session. Writing IDEA.md is not a socket method: the Desktop writes it with its own file routes, which on an install
   reach the Engine's disk, where the work folder is read-only. gtmworks writes it as the Library writes any file of the
   work folder, through its plugin in the Work sandbox (#1263).
+
+# 8. The cards a Turn leaves (#1488)
+
+`sh docs/engine-probes/conversation-socket/cards.sh` (about a minute) runs `conversation-socket/cards.mjs` on a
+throwaway Engine of the pinned image with the fake model, this release's managed configuration and gtmworks's plugin.
+One change: no Work sandbox is started, so the file tools write on the Engine's own disk (`terminal.backend: local`),
+under `/work` as in production. It drives three sessions on the socket as section 1 drives one:
+
+- **A sub-agent.** `delegate_task` on the socket always runs in the background: the tool answers at once with the
+  `delegation_id` and the `subagent_ids`, and the sub-agent's `subagent.*` events come on the parent's live session, most
+  of them after the dispatching Turn's `message.complete`. Each carries the `subagent_id`, the `goal` and, from
+  `subagent.start` on, the `delegation_id`. The sub-agent's result is stored as a row of its own (role `user`,
+  `display_kind: async_delegation_complete`, with its counts and duration in `display_metadata`), and the Engine begins a
+  Turn of its own that answers it. The stored session keeps no line of the relayed stream and no summary but the
+  Engine's prose: a card read back after the Engine let its events go can say only what that row says.
+- **Files a Turn changed.** `write_file` and `patch` send an `inline_diff` on `tool.complete` (a coloured unified diff,
+  its first line naming the file); the stored tool row keeps the same text in `display_metadata.tool_result_metadata`,
+  and its content (the tool's answer) names the file in `resolved_path`. A new file's hunk reads `@@ -0,0 …`.
+- **A compacted session.** `session.compress` archives the rows it folds (`active: 0`, `compacted: 1`). The read with
+  `include_compacted=true`, the one gtmworks makes, still gives their words; the read without it leaves them out. The
+  Engine's summary is stored as a hidden assistant row with a tool call. So on the pinned Engine a compacted message
+  can still be shown; the line "can no longer be shown" is for a row read back with no words.
+
+The fake Engine speaks these lines too (`tests/fake-hermes-socket.mjs`): `tests/engine-chat-socket.test.mjs` compares its
+answers with lines 16.1 to 16.3, 16.5 (not the session's order: the fake's own Turn that answers the result makes no Step)
+and 16.6 to 16.7. Lines 16.4 and 16.8 to 16.10 are checked by hand at a pin bump.
+
+```
+--- 16. the cards a Turn leaves
+16.1 delegate_task on the socket answers at once: status dispatched, mode background; result holds control_hint, count, delegation_id, goals, live_transcripts, live_transcripts_hint, mode, note, status, subagent_ids
+16.2 the sub-agent's events on the parent's session, by name: subagent.complete, subagent.progress, subagent.spawn_requested, subagent.start, subagent.thinking, subagent.tool
+16.2 those after the dispatching Turn's message.complete: subagent.complete, subagent.progress, subagent.thinking, subagent.tool
+16.2 every one carries subagent_id, goal and a seq: true
+16.2 every one from subagent.start on carries the delegation_id the tool answered: true
+16.2 the subagent_ids the tool answered name them: true
+16.3 subagent.tool carries: tool_name skills_list, tool_preview "none"
+16.3 subagent.progress carries text: "🔀 [set 1] skills_list"
+16.3 subagent.complete carries: status completed, summary "child done", duration_seconds number, output_tail of 1 (is_error, preview, tool)
+16.4 then the Engine begins a Turn of its own, which ends with: "child done (status=completed, api_calls=2, 0.25s) ---"
+16.5 the stored delegate_task row holds: status dispatched, subagent_ids, delegation_id
+16.5 the result is stored as: role user, display_kind async_delegation_complete, display_metadata completed_count, delegation_id, display_text, duration_seconds, failed_count, task_count; delegation_id the tool's: true; content starts "[ASYNC DELEGATION BATCH COMPLETE —"
+16.5 its display_metadata counts: task_count 1, completed_count 1, failed_count 0, duration_seconds number
+16.5 the session holds, in order: user, assistant, tool delegate_task, assistant, user(async_delegation_complete), assistant, tool skills_list, assistant
+16.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+16.6 tool.complete of write_file: inline_diff string, its hunk "@@ -0,0 +1,3 @@"; result holds bytes_written, dirs_created, files_modified, lint, resolved_path, verified
+16.6 tool.complete of patch: inline_diff string, its hunk "@@ -1,3 +1,3 @@"; result holds diff, files_modified, lint, resolved_path, success
+16.6 inline_diff's lines once its colours are taken out: "┊ review diff | a//work/probe-cards/plan.md → b//work/probe-cards/plan.md"
+16.7 the stored tool rows carry display_metadata.tool_result_metadata.inline_diff: write_file the same, write_file the same, patch the same
+16.7 their content (the tool's answer) names the file: write_file resolved_path /work/probe-cards/plan.md, write_file resolved_path /work/probe-cards/notes.txt, patch resolved_path /work/probe-cards/plan.md
+16.8 session.compress {session_id} answers: status compressed, 16 → 14 messages, removed 2
+16.9 the read with include_compacted=true gives the archived rows: assistant active 0 "answer 0", user active 0 "<marker> turn 1 <filler> CALL skills_lis"
+16.9 each archived row keeps its words: true
+16.9 the read without it leaves them out: true
+16.10 the Engine's summary is stored as: role assistant, display_kind hidden, tool_calls 1, content starts "[PRIOR CONTEXT — for reference only; not"
+16.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
+```

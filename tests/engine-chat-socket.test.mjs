@@ -447,7 +447,7 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-test('16. attachments answer as the pinned Engine did', async()=>{
+test('17. attachments answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const keys=value=>Object.keys(value).join(', ');
@@ -455,22 +455,71 @@ test('16. attachments answer as the pinned Engine did', async()=>{
  // The probe's own picture, so the byte counts it printed are this one's.
  const png=probePng();
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'shot.png'});
- line('16.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ line('17.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:Buffer.from('%PDF-1.4').toString('base64'),filename:'brief.pdf'});
- line('16.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
- for(const [id,label,name,type] of [['16.5','a PDF','brief.pdf','application/pdf'],['16.7','a CSV','week1.csv','text/csv'],
-  ['16.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-  ['16.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-  ['16.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
+ line('17.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
+ for(const [id,label,name,type] of [['17.5','a PDF','brief.pdf','application/pdf'],['17.7','a CSV','week1.csv','text/csv'],
+  ['17.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['17.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['17.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
  const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
- line('16.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
+ line('17.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
- line('16.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ line('17.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ await socket.close();
+});
+
+// Section 7 of the record (#1488): the cards a Turn leaves. The fake is compared on the lines of 16.1 to 16.3, 16.5 but
+// the session's order (the Engine's own Turn that answers the result is played with no Step here) and 16.6 to 16.7; 16.4,
+// 16.8 to 16.10 (the Engine's own Turn's words, and compaction) are read from the record by hand.
+test('16. a sub-agent and the files a Turn changed answer as the pinned Engine did', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const keysOf=value=>Object.keys(value??{}).sort().join(', ');
+ const kinds=events=>[...new Set(events.map(event=>event.type))].sort().join(', ');
+ const a=await create(socket);
+ const child=JSON.stringify({goal:'probe child\nCALL skills_list {"category":"none"}\nREPLY child done',context:''});
+ await turn(socket,a.session_id,`${mark()}\nCALL delegate_task ${child}\nREPLY parent done`);
+ const own=()=>socket.events.filter(event=>event.session_id===a.session_id);
+ const firstEnd=own().find(event=>event.type==='message.complete').seq;
+ await waitTurn(socket,a.session_id,1);
+ const delegated=own().find(event=>event.type==='tool.complete'&&event.payload.name==='delegate_task').payload.result;
+ line('16.1','delegate_task on the socket answers at once',`status ${delegated.status}, mode ${delegated.mode}; result holds ${keysOf(delegated)}`);
+ const subs=own().filter(event=>event.type.startsWith('subagent.'));
+ line('16.2','the sub-agent\'s events on the parent\'s session, by name',kinds(subs));
+ line('16.2','those after the dispatching Turn\'s message.complete',kinds(subs.filter(event=>event.seq>firstEnd)));
+ line('16.2','every one carries subagent_id, goal and a seq',String(subs.every(event=>!!event.payload.subagent_id&&!!event.payload.goal&&Number.isInteger(event.seq))));
+ line('16.2','every one from subagent.start on carries the delegation_id the tool answered',String(subs.filter(event=>event.type!=='subagent.spawn_requested').every(event=>event.payload.delegation_id===delegated.delegation_id)));
+ line('16.2','the subagent_ids the tool answered name them',String(subs.every(event=>delegated.subagent_ids.includes(event.payload.subagent_id))));
+ const tool=subs.find(event=>event.type==='subagent.tool').payload;
+ line('16.3','subagent.tool carries',`tool_name ${tool.tool_name}, tool_preview "${short(tool.tool_preview)}"`);
+ line('16.3','subagent.progress carries text',`"${short(subs.find(event=>event.type==='subagent.progress')?.payload.text)}"`);
+ const done=subs.find(event=>event.type==='subagent.complete').payload;
+ line('16.3','subagent.complete carries',`status ${done.status}, summary "${short(done.summary)}", duration_seconds ${typeof done.duration_seconds}, output_tail of ${done.output_tail?.length} (${keysOf(done.output_tail?.[0])})`);
+ const stored=await storedMessages(a.stored_session_id);
+ const call=JSON.parse(stored.find(row=>row.role==='tool'&&row.tool_name==='delegate_task').content);
+ line('16.5','the stored delegate_task row holds',`status ${call.status}, ${'subagent_ids' in call?'subagent_ids':'no subagent_ids'}, ${'delegation_id' in call?'delegation_id':'no delegation_id'}`);
+ const back=stored.find(row=>row.display_kind==='async_delegation_complete');
+ line('16.5','the result is stored as',`role ${back.role}, display_kind ${back.display_kind}, display_metadata ${keysOf(back.display_metadata)}; delegation_id the tool's: ${back.display_metadata.delegation_id===delegated.delegation_id}; content starts "${short(back.content).slice(0,34)}"`);
+ line('16.5','its display_metadata counts',`task_count ${back.display_metadata.task_count}, completed_count ${back.display_metadata.completed_count}, failed_count ${back.display_metadata.failed_count}, duration_seconds ${typeof back.display_metadata.duration_seconds}`);
+
+ const b=await create(socket);
+ const w1=JSON.stringify({path:'/work/probe-cards/plan.md',content:'# Plan\none\ntwo\n'});
+ const w2=JSON.stringify({path:'/work/probe-cards/notes.txt',content:'a\nb\nc\n'});
+ const w3=JSON.stringify({path:'/work/probe-cards/plan.md',old_string:'one',new_string:'one and a half'});
+ await turn(socket,b.session_id,`${mark()}\nCALL write_file ${w1}\nCALL write_file ${w2}\nCALL patch ${w3}\nREPLY wrote two`);
+ const ends=socket.events.filter(event=>event.session_id===b.session_id&&event.type==='tool.complete').map(event=>event.payload);
+ const plain=text=>String(text).replace(/\u001b\[[0-9;]*m/g,'');
+ const changes=record.split('\n').filter(each=>each.startsWith('16.6 tool.complete of '));
+ assert.deepEqual(ends.map(each=>`16.6 tool.complete of ${each.name}: inline_diff ${typeof each.inline_diff}, its hunk "${plain(each.inline_diff).split('\n').find(text=>text.startsWith('@@'))}"; result holds ${keysOf(each.result)}`),changes);
+ line('16.6','inline_diff\'s lines once its colours are taken out',`"${plain(ends[2].inline_diff).split('\n').slice(0,2).map(short).join(' | ')}"`);
+ const rows=(await storedMessages(b.stored_session_id)).filter(row=>row.role==='tool');
+ line('16.7','the stored tool rows carry display_metadata.tool_result_metadata.inline_diff',rows.map((row,at)=>`${row.tool_name} ${plain(row.display_metadata?.tool_result_metadata?.inline_diff??'none')===plain(ends[at].inline_diff)?'the same':'not the same'}`).join(', '));
+ line('16.7','their content (the tool\'s answer) names the file',rows.map(row=>`${row.tool_name} resolved_path ${JSON.parse(row.content).resolved_path}`).join(', '));
  await socket.close();
 });
 

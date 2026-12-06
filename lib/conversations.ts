@@ -35,6 +35,13 @@ export type RunSteps={list:RunStep[],seconds:number|null};
 // image there has no name of its own, and an Agent's file whose work sandbox is stopped is `notNow`, listed and not opened.
 // A Turn's file and link (#1494) are named, never opened: `link` the address a person attached, `pasted` a large paste.
 export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'notNow',link?:string,pasted?:true,ref?:string};
+// The cards a Turn leaves under its reply (#1488, lib/turn-cards.mjs): a sub-agent it handed work to, as the session says
+// it is and, while this process follows it, as it works (lib/engine/turns.mjs: its Steps, `lines`, the newest of `count`,
+// and its result in a line, `summary`); and a file it changed, named inside its Agent's folder, with its lines added and
+// removed and whether the Turn made it. A changed file with a key opens as a file the reply names does.
+export type SubagentLine={tool:string,preview:string|null};
+export type SubagentCard={id:string,goal:string,state:'working'|'done'|'failed'|'stopped'|'ended',seconds?:number,summary?:string,lines?:SubagentLine[],count?:number,unread?:true};
+export type ChangedFile=MessageFile&{added:number,removed:number,made:boolean};
 // A message its person just sent is drawn by the page before its record holds it (`sending`, #756, lib/sending.ts),
 // `posting` until the send is answered; no record the server reads has one. On the Engine (#877) it names its Run once
 // the Engine took it (`run`), and is `behind` while the Engine says it waits its turn behind another.
@@ -52,7 +59,7 @@ export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'
 // and its Agent's. `row` is the Engine's row of an Agent's reply, which its person reacts to, given only where the
 // Conversation's Turns run on the Engine's socket, where a reaction is written.
 export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null};
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,thought?:Thought,reaction?:MessageReaction};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered'|'compacted',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,subagents?:SubagentCard[],changed?:ChangedFile[],thought?:Thought,reaction?:MessageReaction};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};
