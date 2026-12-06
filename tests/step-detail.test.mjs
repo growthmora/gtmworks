@@ -110,4 +110,6 @@ test('a run of a token\'s start is read once along it',()=>{
  assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
  assert.deepEqual(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4\nok'},ended:true,failed:false}).fields,
   [{name:'command',text:'x'},{name:'output',text:'ok'}],'a token is still left out');
+ for(const before of ['x','_','-','eyJ']) assert.deepEqual(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:`${before}eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4\nok`},ended:true,failed:false}).fields,
+  [{name:'command',text:'x'},{name:'output',text:'ok'}],`a token written straight after ${before} is left out too`);
 });
