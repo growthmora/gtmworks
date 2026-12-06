@@ -355,6 +355,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.keyboard.press('z');
    await expect.poll(async()=>(await card('One'))?.name).toBe('One');
    await expect(one).toBeVisible();
+   // A letter is the one on the key: on an AZERTY keyboard Z is where W is on others, and still undoes.
+   await one.focus();
+   await page.keyboard.press('c');
+   await expect(one).toBeHidden();
+   await inner.locator('body').evaluate(()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyW',bubbles:true})));
+   await expect(one).toBeVisible();
    // ] opens the board menu and closes it, from inside it too.
    await page.keyboard.press(']');
    const menu=inner.getByRole('dialog',{name:t.boardMenu});
@@ -409,6 +415,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(finder.getByRole('option')).toHaveCount(1);
    await page.screenshot({path:test.info().outputPath(`plan-board-board-finder-${language}.png`)});
    await page.keyboard.press('Enter');
+   // The board found opens in the frame, and gtmworks's address follows it once the frame's page has loaded (its load
+   // event, plan-frame.tsx).
+   await expect(inner.locator('#board-name')).toHaveText(other.name);
+   await page.frame({url:new RegExp(`/b/${other.id}$`)})?.waitForLoadState('load');
    await expect(page).toHaveURL(new RegExp(`/b/${other.id}$`));
   } finally { await context.close(); }
  });

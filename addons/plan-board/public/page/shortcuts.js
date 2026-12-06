@@ -28,13 +28,18 @@ import { held } from './state.js';
 // one after the page's other writes, whose change comes back on the board's socket and is put on the board like anyone's.
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
 
-/** The letter, digit or mark a key stands for, by its place on the keyboard or else by what it writes. */
+/**
+ * The letter, digit or mark a key stands for: the Latin letter or mark it writes (Z is Z on AZERTY and QWERTZ too), or,
+ * on a keyboard that writes another script (Arabic), the one in its place on a Latin keyboard.
+ */
 export function keyOf(event) {
+  const key = event.key?.length === 1 ? event.key.toLowerCase() : event.key;
+  if (/^[a-z]$/.test(key ?? '')) return key;
   if (/^Key[A-Z]$/.test(event.code ?? '')) return event.code.slice(3).toLowerCase();
   if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code.slice(5);
+  if ([',', '.', '-', ']'].includes(key)) return key;
   const marks = { Comma: ',', Period: '.', Minus: '-', BracketRight: ']' };
   if (marks[event.code]) return marks[event.code];
-  const key = event.key?.length === 1 ? event.key.toLowerCase() : event.key;
   return { '<': ',', '>': '.' }[key] ?? key;
 }
 /** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
