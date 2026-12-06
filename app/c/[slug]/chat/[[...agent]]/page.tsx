@@ -27,11 +27,13 @@ type AgentRow={id:string,connection_id:string,name:string,speciality:string,is_d
 // Only the Owner adds an Agent (decision 0074, point 8): any other Member at either address gets Lead's ordinary chat,
 // with no hint line and no gallery (#1012). The server decides it, as the database decides who may write.
 // ?tab=<key> opens the details on that tab.
-export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string}>}) {
- const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites}=await searchParams;
+export default async function AgentChatPage({params,searchParams}:{params:Promise<{slug:string,agent?:string[]}>,searchParams:Promise<{new?:string,tab?:string,first?:string,invites?:string,project?:string}>}) {
+ const {t,language}=await getI18n(); const {slug,agent:parts}=await params; const {new:mode,tab,first,invites,project}=await searchParams;
  const db=await supabase(); const reader=await companyReader(slug);
  if(!reader) redirect(`/sign-in?next=${encodeURIComponent(`/c/${slug}/chat${parts?.length?`/${parts.join('/')}`:''}`)}`);
  const {user,company,person,role}=reader;
+ // A new Conversation in one of the opened Agent's projects (#1497): the Engine's own id, checked again on the send.
+ const inProject=parts&&typeof project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(project)?project:null;
  if(!company||(parts&&(parts.length!==1||!isUuid(parts[0])))) notFound();
  const {data:agents}=await db.from('hermes_agents').select(`id,connection_id,name,speciality,is_default,${madeColumns}`).eq('company_id',company.id).order('name');
  const visible=orderAgents((agents||[]) as AgentRow[]);
@@ -53,14 +55,16 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  // A Company with no model at all says so above the composer before anyone writes (#422); only a writer has a composer,
  // and only a read that tells "none" for certain draws the line.
  const modelRead=agent&&writer?companyHasModel(db,{company:company.id}).catch(()=>null):Promise.resolve(null);
- // A session from another app is brought in only where the Company's Conversations run on the Engine's socket (#1498).
+ // A session from another app is brought in only where the Company's Conversations run on the Engine's socket (#1498),
+ // and not inside a project (#1497): the Engine imports the session where its log says, not in the project's folder.
  const importRead=agent&&writer?turnsOnSocket(db,company.id).catch(()=>false):Promise.resolve(false);
  // #434: on a Company with a model and no Conversation yet, the Owner opening Lead finds the first Conversation, which
  // Lead opened with its questions (lib/lead-opening.mjs). The database opens it once per Company; any later visit draws
  // the empty chat. Without a model the #422 notice shows instead, and the opening waits for one. The Owner's empty
  // Conversation from first run is opened the same way (app/c/[slug]/conversations/[id]/page.tsx). Until anyone writes,
  // a visit goes back to the opening, so one written by a link's prefetch (which renders this page too) is still found.
- if(agent&&owner&&main&&!mode) {
+ // A visit asking for a project is for a new Conversation there, so it never moves to the opening.
+ if(agent&&owner&&main&&!mode&&!inProject) {
   const opened=await openOnVisit(createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}}),
    {model:modelRead,company:company.id,person:user.id,language,owner:person?.name||'',lead:agent.name,companyName:company.name});
   // The reads already on their way are not awaited once the page moves.
@@ -85,8 +89,10 @@ export default async function AgentChatPage({params,searchParams}:{params:Promis
  })):null;
  const details=pickers?pickers.find(choice=>choice.agent.id===agent?.id)?.details??null:await detailsRead;
  const gallery=mode==='ready'&&newAgent?{company:company.name,alone,roles:readyRoles(language,alone,await readyRoleLooks(db,company.id))}:null;
+ // Another project, or none, is another new Conversation: the chat starts again, with no Agent picked from its chips and
+ // no Conversation id kept from a send that failed in the one before.
  return <Page title={t('chats')} agent={agent?.id}>
-  <main className="convo-page h-full"><AgentChat slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={await importRead}/></main>
+  <main className="convo-page h-full"><AgentChat key={inProject??''} project={inProject} slug={slug} company={company.id} agent={agent?{id:agent.id,connection_id:agent.connection_id,name:agent.name,speciality:agent.speciality,main:agent.is_default,made:madeOf(agent,user.id)}:null} details={details} writer={!!writer} team={company.work_mode==='team'} empty={empty} newAgent={newAgent} askOf={askOf} gallery={gallery} isNew={!!agent&&isNewFor(agent,user.id)} agents={pickers??[]} first={first==='alone'||first==='team'?first:undefined} invites={Number.parseInt(invites||'0',10)||0} noModel={await modelRead===false?{owner}:null} importable={!inProject&&await importRead}/></main>
  </Page>;
 }
 

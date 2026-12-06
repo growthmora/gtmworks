@@ -21,6 +21,7 @@ import type { AgentDetailsView } from '@/app/agent-details-server';
 import { sentIntoNewChat } from '@/lib/arrivals';
 import { handSent } from '@/lib/sending';
 import { ImportFromApp } from '@/app/conversation-import';
+import { ProjectEmpty, ProjectHead, ProjectTitleOf, useProjects } from '@/app/projects';
 
 const ReadyMade=lazy(()=>import('@/app/ready-made'));
 
@@ -44,7 +45,10 @@ export type ShownAgent={agent:DetailsAgent,empty:EmptyChat,details:AgentDetailsV
 // above the composer says so before anyone writes, with the way to Settings for the Owner (`owner`) and the Owner to
 // ask for anyone else. `importable` (#1498): the Company's Conversations run on the Engine's socket, so a writer may
 // continue a Claude Code or Codex session with the Agent on screen instead of writing (app/conversation-import.tsx).
-export default function AgentChat({slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null,importable=false}:{slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,alone:boolean,roles:ReadyRole[]}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
+// `project` (#1497): a new Conversation in one of the opened Agent's projects (?project=, the sidebar's "New Conversation in
+// this project"): the head names the project, the empty chat says where the Agent works, and the first message names it,
+// so the Engine makes the session in its folder. No other Agent's chip is offered there, even while the project is read.
+export default function AgentChat({project:projectId=null,slug,company,agent,details,writer,team=false,empty={state:'known',example:null},newAgent=false,askOf=null,isNew=false,gallery=null,agents=[],first,invites,noModel=null,importable=false}:{project?:string|null,slug:string,company:string,agent:DetailsAgent|null,details:AgentDetailsView|null,writer:boolean,team?:boolean,empty?:EmptyChat,newAgent?:boolean,askOf?:string[]|null,isNew?:boolean,gallery?:{company:string,alone:boolean,roles:ReadyRole[]}|null,agents?:ShownAgent[],first?:'alone'|'team',invites?:number,noModel?:{owner:boolean}|null,importable?:boolean}) {
  const {t}=useI18n(); const router=useRouter();
  // One Conversation per Agent, made the first time it is needed: coming back to an Agent whose send failed keeps the
  // Conversation and its send key, so a retry is the same send and the Engine starts nothing twice (#355 review).
@@ -77,7 +81,8 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
  const shownDetails=shown.details??(shown.agent?pickedDetails[shown.agent.id]??null:null);
  const current=shown.agent;
  const chip=useRef<HTMLButtonElement|null>(null); const pickingAgent=useRef(false);
- const pick=(id:string)=>{ if(id===current?.id||sending) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
+ // A chat opened for a project (?project=) is that Agent's own: no other Agent is picked, even before the project is read.
+ const pick=(id:string)=>{ if(id===current?.id||sending||projectId) return; pickingAgent.current=true; setPicked(id); setConversation(conversationOf(id)); };
  // The pressed chip keeps the focus where the state the pick shows still draws it. Where it does not (the main Agent's
  // chat, a new Agent's), the focus moves into the empty chat that took its place, never back to the page.
  useEffect(()=>{ if(!pickingAgent.current) return; pickingAgent.current=false;
@@ -86,13 +91,18 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
  const opening=newAgent&&!picked;
  // The head's face shows the Agent's state as the sidebar's tile does, with what this chat knows (lib/live-runs).
  const headState=useAgentState(current?.id??'');
+ const projects=useProjects();
+ const project=projectId&&current&&current.id===agent?.id?projects?.find(current.id,projectId)??null:null;
+ // The id the address names goes with the first message whether or not the read has arrived: the server checks it, and
+ // refuses a project that is not the Agent's (conversationProjectMissing), so no Conversation starts outside the one asked for.
+ const inProject=projectId&&current&&current.id===agent?.id?{project:projectId}:{};
  return <div className="convo">{first&&agent&&<FirstRunToast mode={first} agent={agent.name} invites={invites}/>}
   <div className="chat">
-   <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={t('newChat')}/>
+   <HeadPill panel={panel} agent={current?.name} face={current&&<span aria-hidden="true" data-greet><AgentFace agent={current.id} size={32} state={headState} live/></span>} title={project?t('projectNewIn',project.name):t('newChat')} before={project&&<ProjectTitleOf project={project}/>} corner={project&&<ProjectHead project={project}/>}/>
    <Greeting agent={current?.id}/>
    <div className="transcript" ref={transcript}><div className="transcript__col">
     {current&&team&&<PrivateLine agent={current.name}/>}
-    {current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
+    {project?<ProjectEmpty project={project}/>:current?<AgentEmptyChat agent={current} empty={shown.empty} askOf={askOf} suggest={writer?text=>box.current?.insert(text):undefined} picker={agents.length>1&&!projectId?{agents:agents.map(choice=>({id:choice.agent.id,connection_id:choice.agent.connection_id,name:choice.agent.name})),onPick:pick,disabled:sending,chipRef:element=>{chip.current=element}}:undefined}/>:<div className="empty-chat"><p role="note">{t('conversationNoAgent')}</p></div>}
    </div></div>
    <div className="composer-area" ref={composer}>{current&&writer&&noModel&&<div className="new-hint" role="note" data-no-model><ShellIcon name="cpu" className="new-hint__ic"/><p className="new-hint__t">{t('noModelLine')}{!noModel.owner&&` ${t('noModelAskOwner')}`}</p>
     {noModel.owner&&<Link className="link-btn new-hint__alt" href={overlayHref(slug,'models')}>{t('noModelConnect')}</Link>}</div>}
@@ -103,8 +113,8 @@ export default function AgentChat({slug,company,agent,details,writer,team=false,
     {current&&(writer?<MessageBox key={`${opening}`} ref={box} focus={opening&&!gallery} placeholder={opening?t('newAgentExample'):t('writeTo',current.name)} voice={{company,agent:current.id}} to={current.id} send={async(message,sendKey,files,after)=>{
     setSending(true);
     let failure:string|null; let run:string|undefined;
-    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey},files); failure=answer.failure; run=answer.answer?.run; }
-    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey}); failure=answer.failure; run=answer.answer?.run; }
+    if(files.length) { const answer=await postMessageWithFilesAnswer({company,conversation,agent:current.id,message,sendKey,...inProject},files); failure=answer.failure; run=answer.answer?.run; }
+    else { const answer=await postMessageAnswer({company,conversation,agent:current.id,message,sendKey,...inProject}); failure=answer.failure; run=answer.answer?.run; }
     if(failure) { setSending(false); return failure; }
     // The page moves to the Conversation just started; until it has, the box stays busy, so neither a suggestion nor a
     // second Enter can start another one.
