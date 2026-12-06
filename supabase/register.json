@@ -596,7 +596,6 @@
     },
     "companies": {
      "why": "The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372)."
-
     },
     "members": {
      "why": "Who is on each Plan board and their role on it, Admin, Member or Observer (#1370): who may see and change a board, about people (ADR 0045)."
@@ -633,6 +632,15 @@
     },
     "item_reminders": {
      "why": "Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it."
+    },
+    "collections": {
+     "why": "The Company's board collections: a name its Members group Plan boards under, with who made it (#1383)."
+    },
+    "collection_boards": {
+     "why": "Which Plan boards are in each board collection, and who put each there (#1383)."
+    },
+    "calendar_links": {
+     "why": "Each person's own calendar link to a Plan board (#1383): who and which board, its id named in the link with a mark of the install's gate key, so the row alone opens nothing."
     }
    }
   }

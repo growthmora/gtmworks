@@ -4,6 +4,7 @@ import type { SessionListed } from './engine.mjs';
 import { companyEngine, listedBotChat, openTurn, seenAgents, turnWaits } from './engine/handle.mjs';
 import { conversationTitle } from './conversation-title.mjs';
 import { conversationUnread } from './sidebar.mjs';
+import { referenceWords } from './reference-text.mjs';
 import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -222,7 +223,7 @@ export async function personConversations(db:Database,company:string,t:Translate
  return shown.map((row):PersonConversation=>{
   const profile=profiles.get(row.agent_id!)??null;
   const session=sessionOf(row);
-  const named=session?session.title||session.preview:'';
+  const named=session?session.title||(session.preview&&referenceWords(session.preview)):'';
   const title=session?.title||named||conversationTitle({agent:row.agent_name});
   const last=row.last_message_at&&Number.isFinite(Date.parse(row.last_message_at))?row.last_message_at:row.created_at;
   const at=new Date(session?.at??last).toISOString();

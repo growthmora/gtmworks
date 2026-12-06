@@ -59,6 +59,10 @@ export const eraseStore=({pool})=>({
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);
+     // So do its board collections (#1383), by the same cutoff; a board's place in one went with the board, and a
+     // person's calendar link to it too.
+     await client.query(`delete from plan_board.collections c using public.addon_erasures e
+      where e.id=$1 and c.company_id=e.company_id and c.made_at<=e.requested_at`,[id]);
      // So do the browsers people allowed to show their notifications (#1377); a board's notifications went with it.
      await client.query(`delete from plan_board.push_subscriptions s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
