@@ -4503,14 +4503,20 @@ CREATE FUNCTION public.delete_addon_data(c uuid, a text, typed text) RETURNS boo
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare cutoff timestamptz;
 begin
  if auth.uid() is null or not public.is_company_owner(c) then raise exception 'addonNotAllowed' using errcode='42501'; end if;
  if a is null or a not in ('plan-board') then raise exception 'addonUnknown' using errcode='22023'; end if;
  if btrim(coalesce(typed,'')) is distinct from (select btrim(name) from public.companies where id=c) then raise exception 'addonDataNotConfirmed' using errcode='22023'; end if;
+ perform pg_advisory_xact_lock(hashtextextended('plan_board company '||c::text,0));
+ -- Dated once the lock is held, not when the transaction began: every write under way is done by then. Then asked
+ -- whether the Add-on is off, on a snapshot taken after that date: a reinstall while the request waited for the lock is
+ -- seen and refuses it, and one committed later came after the cutoff, so nothing written under it is erased.
+ cutoff:=clock_timestamp();
  if exists(select 1 from public.company_addons where company_id=c and addon=a and turned_on) then raise exception 'addonStillOn' using errcode='55000'; end if;
  -- One waiting request per Company and Add-on, in one statement: confirmed again while it waits, it covers what the
  -- Company has now, and its cutoff never moves back. Each confirmation is its own act in the Activity log.
- insert into public.addon_erasures(company_id,addon,requested_by) values(c,a,auth.uid())
+ insert into public.addon_erasures(company_id,addon,requested_by,requested_at) values(c,a,auth.uid(),cutoff)
   on conflict (addon, company_id) where erased_at is null
   do update set requested_at=greatest(public.addon_erasures.requested_at, excluded.requested_at), requested_by=excluded.requested_by;
  perform public.log_addon(c,a,'addon_data_deleted',jsonb_build_object('private','owners'));
@@ -8199,6 +8205,34 @@ begin
 end $$;
 
 ALTER FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_on(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select exists(select 1 from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
+  where a.company_id=c and a.addon='plan-board' and a.turned_on and (since is null or a.changed_at=since));
+$$;
+
+ALTER FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) OWNER TO postgres;
+
+--
+-- Name: plan_board_turned_on(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_turned_on(c uuid) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select a.changed_at from public.company_addons a join public.install_addons i on i.addon=a.addon and i.version is not null
+  where a.company_id=c and a.addon='plan-board' and a.turned_on and public.is_member(c);
+$$;
+
+ALTER FUNCTION public.plan_board_turned_on(c uuid) OWNER TO postgres;
 
 --
 -- Name: plan_board_visited(text); Type: FUNCTION; Schema: public; Owner: postgres
@@ -20176,6 +20210,20 @@ GRANT ALL ON FUNCTION public.pin_run_tools(conversation uuid, message_key uuid, 
 --
 
 REVOKE ALL ON FUNCTION public.pinned_run_note(conversation uuid, message_key uuid, c uuid, person uuid) FROM PUBLIC;
+
+--
+-- Name: FUNCTION plan_board_on(c uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_on(c uuid, since timestamp with time zone) TO plan_board;
+
+--
+-- Name: FUNCTION plan_board_turned_on(c uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_turned_on(c uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_turned_on(c uuid) TO authenticated;
 
 --
 -- Name: FUNCTION plan_board_visited(s text); Type: ACL; Schema: public; Owner: postgres
