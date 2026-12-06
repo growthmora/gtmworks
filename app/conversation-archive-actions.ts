@@ -83,3 +83,17 @@ export const markConversations=withActionLog('markConversations',async function 
  const done=((data||[]) as unknown[]).filter((id):id is string=>typeof id==='string');
  return done.length?{state:'done',done}:{state:'refused'};
 });
+
+// A Conversation's Engine session id (#1507, B93), for "Copy session ID": the stored id of its session
+// (`hermes_session_id`), the one Hermes's own session routes and Desktop's "Copy ID" give; the live id of the socket
+// never leaves the holder (ADR 0046). Read as the person, so only their own Conversation answers (conversations_read).
+// `none`: no Turn has made its session yet. The page that drew the Conversation passes the id it read; this is asked
+// only when that read held none, as a Turn may have made one since.
+export const conversationSessionId=withActionLog('conversationSessionId',async function conversationSessionId(company:string,chat:string):Promise<{state:'done',session:string}|{state:'none'|'refused'}> {
+ const db=await supabase();
+ if(!isUuid(chat)||!await actionAllowed(db,'conversationSessionId',company)) return {state:'refused'};
+ const {data,error}=await db.from('conversations').select('hermes_session_id').eq('id',chat).eq('company_id',company).maybeSingle();
+ if(error) { logActionFailure('conversationSessionId',error); return {state:'refused'}; }
+ if(!data) return {state:'refused'};
+ return data.hermes_session_id?{state:'done',session:data.hermes_session_id}:{state:'none'};
+});
