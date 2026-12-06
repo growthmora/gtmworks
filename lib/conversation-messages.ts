@@ -315,11 +315,11 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   const ended=newest||all.slice(index+1).some(startsTurn);
   const endsHere=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn);
   // A turn a person steered (#1499) did not end: its Steps are drawn under the message that started it, with no reply of
-  // their own and nothing cut, and the steer's own turn carries the reply.
+  // their own and nothing cut, and the steer's own turn carries the reply. What it wrote beside them stays for Copy (#1837).
   if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
    const steps=stepsBetween(all,turn,index,{details});
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
-   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
    continue;
   }

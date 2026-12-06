@@ -33,7 +33,7 @@ const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line)
 // A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
 // first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
 export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
-export type MovedSteer={id:string,text:string,state:'next'|'dropped'};
+export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
@@ -56,7 +56,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [thinking,setThinking]=useState(false);
  const [working,setWorking]=useState(open);
  const [asking,setAsking]=useState<Asking|null>(null);
- const [steers,setSteers]=useState<readonly ShownSteer[]>([]);
+ const [steers,setSteersState]=useState<readonly ShownSteer[]>([]);
+ const steersRef=useRef<readonly ShownSteer[]>([]);
+ const setSteers=useCallback((next:readonly ShownSteer[]|((now:readonly ShownSteer[])=>readonly ShownSteer[]))=>{ steersRef.current=typeof next==='function'?next(steersRef.current):next; setSteersState(steersRef.current); },[]);
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
  const [retry,setRetryState]=useState<Retry|null>(null);
@@ -143,8 +145,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
        else if('steer' in line) {
         const {id,text,state,after}=line.steer;
-        if(state==='waiting'||state==='landed') setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id?{id,text,state,...(after!==undefined?{after}:{})}:each):[...now,{id,text,state,...(after!==undefined?{after}:{})}]);
-        else { setSteers(now=>now.filter(each=>each.id!==id)); steerMovedRef.current({id,text,state}); }
+        // A read again plays the Turn from its start: a `waiting` line it plays again leaves a steer that landed as it is.
+        if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
+        // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
+        // too (#1837), and a page that never drew it has nothing to give back.
+        else { const held=steersRef.current.some(each=>each.id===id); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
        }
        else {
         readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
