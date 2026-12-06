@@ -65,7 +65,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   const before=kinds(board).length;
 
   // A comment in Markdown that mentions a member of the board: kept as written, the mention by the person's id.
-  const text=`**Draft** is ready, <@${people.manager}> please look.\n- one\n- two`;
+  const text=`**Draft** is ready, [@مدير](mention:${people.manager}) please look.\n- one\n- two`;
   const made=await call(admin.request,'POST',`cards/${card}/comments`,{body:`  ${text}  `});
   expect(made.status).toBe(201);
   expect(made.body).toMatchObject({card,body:text,editedAt:null,person:{id:people.reviewer,name:'مراجع'},mentions:[{id:people.manager,name:'مدير'}],reactions:[]});
@@ -78,7 +78,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   const refusals:Array<[ReturnType<typeof call>,number,string|null]>=[
    [call(admin.request,'POST',`cards/${card}/comments`,{body:'   '}),400,'commentMissing'],
    [call(admin.request,'POST',`cards/${card}/comments`,{body:'x'.repeat(16385)}),400,'commentTooLong'],
-   [call(admin.request,'POST',`cards/${card}/comments`,{body:`Hi <@${people.omar}>`}),400,'mentionInvalid'],
+   [call(admin.request,'POST',`cards/${card}/comments`,{body:`Hi [@Omar](mention:${people.omar})`}),400,'mentionInvalid'],
    [call(observer.request,'POST',`cards/${card}/comments`,{body:'May I?'}),403,'commentRefused'],
    [call(viewer.request,'POST',`cards/${card}/comments`,{body:'May I?'}),403,'readOnly'],
    [call(admin.request,'POST',`cards/${list}/comments`,{body:'Nowhere'}),404,'notFound'],
@@ -97,10 +97,10 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(kinds(board).length).toBe(before+2);
 
   // Its author edits it: marked edited; the same text again writes nothing.
-  const edited=await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, <@${people.manager}>.`});
+  const edited=await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`});
   expect(edited.status).toBe(200);
   expect(edited.body.editedAt).not.toBeNull();
-  expect((await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, <@${people.manager}>.`})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`comments/${first}`,{body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`})).status).toBe(200);
 
   // Reactions: each emoji once per person, put on and taken off; taking off what is not on writes nothing.
   await call(member.request,'PUT',`comments/${first}/reactions`,{emoji:'👍',on:true});
@@ -128,7 +128,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // activity, without its comments' and its watchers' entries.
   const history=(await call(observer.request,'GET',`cards/${card}/history`)).body;
   expect(history.comments.map((one:{id:string})=>one.id)).toEqual([second,first]);
-  expect(history.comments[1]).toMatchObject({body:`**Draft v2** is ready, <@${people.manager}>.`,reactions:[{emoji:'👍'}]});
+  expect(history.comments[1]).toMatchObject({body:`**Draft v2** is ready, [@مدير](mention:${people.manager}).`,reactions:[{emoji:'👍'}]});
   expect(history.activity.map((entry:{kind:string})=>entry.kind)).toEqual(['card.member_added','card.created']);
   // Every comment, edit, reaction and watch is an entry of the board's activity, naming the comment alone: none of its text.
   const entries=laneRows(`select kind,after,before from plan_board.activity where board_id='${board}' order by id offset ${before}`) as Array<{kind:string,after:Record<string,unknown>|null,before:Record<string,unknown>|null}>;
@@ -224,7 +224,7 @@ for(const language of ['en','ar'] as const) {
    await expect(comment.locator('strong')).toHaveText('Draft');
    await expect(comment.locator('.mention')).toHaveText('@مدير');
    const stored=laneRows(`select id,body from plan_board.comments where card_id='${card}'`) as Array<{id:string,body:string}>;
-   expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready <@${people.manager}> please look`}]);
+   expect(stored).toEqual([{id:expect.any(String),body:`**Draft** is ready [@مدير](mention:${people.manager}) please look`}]);
    const id=stored[0].id;
 
    // It reaches the Member's open card as it happens; they react to it from the picker, and the author sees the count.
@@ -244,7 +244,7 @@ for(const language of ['en','ar'] as const) {
    await reader.page.keyboard.type('on it');
    await seen.getByRole('button',{name:t.postComment,exact:true}).click();
    await expect(open.locator('.history-item.comment').first().locator('.mention')).toHaveText('@مراجع');
-   expect(laneRows(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`)).toEqual([{body:`<@${people.reviewer}> on it`}]);
+   expect(laneRows(`select body from plan_board.comments where card_id='${card}' and person_id='${people.manager}'`)).toEqual([{body:`[@مراجع](mention:${people.reviewer}) on it`}]);
    // Another's comment offers neither Edit nor Delete.
    await expect(open.locator('.history-item.comment').first().getByRole('button',{name:t.edit,exact:true})).toHaveCount(0);
 
@@ -258,7 +258,7 @@ for(const language of ['en','ar'] as const) {
    await expect(ownComment.locator('strong')).toHaveText('Draft v2');
    await expect(ownComment.getByText(`(${t.edited})`)).toBeVisible();
    await expect(theirComment.locator('strong')).toHaveText('Draft v2');
-   expect(laneRows(`select body from plan_board.comments where id='${id}'`)).toEqual([{body:`**Draft v2** is ready <@${people.manager}> please look`}]);
+   expect(laneRows(`select body from plan_board.comments where id='${id}'`)).toEqual([{body:`**Draft v2** is ready [@مدير](mention:${people.manager}) please look`}]);
 
    // Show details puts the card's other activity between the comments, newest first.
    await open.getByRole('button',{name:t.showDetails}).click();

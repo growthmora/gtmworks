@@ -37,9 +37,10 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, and the page's own files (its comments' Markdown reader among them, #1376).
+ * the card open, #1644), the board's read, the page's own files (its Markdown reader among them, #1376), and the files
+ * its Plan cards show (#1373), which the Add-on serves a visitor for a public board alone.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|files)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 

@@ -10,6 +10,7 @@ import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
+import { imageType } from '../addons/plan-board/files.mjs';
 import { visitorPath } from '../addons/plan-board/contract.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -212,14 +213,14 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1374, #1376)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
   ['POST',`/api/cards/${plan.id}/members`],['DELETE',`/api/cards/${plan.id}/members/${person}`],['POST',`/api/cards/${plan.id}/labels`],
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
-  // The list menu's acts (#1380).
-  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
+  // The list menu's acts (#1380), and an image put in a card's description (#1373).
+  ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),['POST',`/api/cards/${plan.id}/files`],
   // A card's checklists and their items (#1374).
   ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
   ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`],
@@ -231,6 +232,11 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
  const page=await (await ask(`/b/${plan.id}`,gate())).text();
  assert.match(page,new RegExp(`data-board="${plan.id}"`));
  assert.match(page,/<script type="application\/json" id="words">/);
+ // The script that reads a card's description, served beside the page's own (#1373).
+ assert.match(page,/<script src="markdown\.js" defer><\/script><script src="app\.js" defer><\/script>/);
+ const reader=await ask('/markdown.js',gate());
+ assert.equal(reader.status,200);
+ assert.match(await reader.text(),/globalThis\.planBoardMarkdown/);
 });
 
 test('a socket that sends a frame larger than the Add-on keeps is closed as too big, and the Add-on still answers',{timeout:10000},async()=>{
@@ -451,47 +457,43 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
 });
 
-test('a comment\'s Markdown is read into a tree of its own marks, and a link goes only to http, https or mailto (#1376)',()=>{
- const { parse }=globalThis.planBoardMarkdown;
- const someone='20000000-0000-0000-0000-00000000000A';
- assert.deepEqual(parse(`**Draft** is _ready_ <@${someone}>\nsee ~~old~~ \`code\``),[{t:'p',c:[
-  {t:'strong',c:[{t:'text',text:'Draft'}]},{t:'text',text:' is '},{t:'em',c:[{t:'text',text:'ready'}]},{t:'text',text:' '},{t:'mention',id:someone.toLowerCase()},
-  {t:'br'},{t:'text',text:'see '},{t:'del',c:[{t:'text',text:'old'}]},{t:'text',text:' '},{t:'code',text:'code'}]}]);
- assert.deepEqual(parse('# Plan\n> said\n- one\n- two\n3. three\n```\n<b>x</b>\n```'),[
-  {t:'h',level:1,c:[{t:'text',text:'Plan'}]},{t:'quote',c:[{t:'p',c:[{t:'text',text:'said'}]}]},
-  {t:'ul',items:[[{t:'text',text:'one'}],[{t:'text',text:'two'}]]},{t:'ol',start:3,items:[[{t:'text',text:'three'}]]},{t:'pre',text:'<b>x</b>'}]);
- assert.deepEqual(parse('[site](https://example.com/a) and https://example.com/b.'),[{t:'p',c:[
-  {t:'a',href:'https://example.com/a',c:[{t:'text',text:'site'}]},{t:'text',text:' and '},{t:'a',href:'https://example.com/b',c:[{t:'text',text:'https://example.com/b'}]},{t:'text',text:'.'}]}]);
- // Anything else a link might go to stays as it was written; nothing is HTML.
- assert.deepEqual(parse('[x](javascript:alert(1)) <img src=x>'),[{t:'p',c:[{t:'text',text:'[x](javascript:alert(1)) <img src=x>'}]}]);
- assert.deepEqual(parse('snake_case_name'),[{t:'p',c:[{t:'text',text:'snake_case_name'}]}]);
- // A code block opened by four backticks is closed by four or more alone on a line, not by three that start one.
- assert.deepEqual(parse('````\n```example\n**x**\n````\nafter'),[{t:'pre',text:'```example\n**x**'},{t:'p',c:[{t:'text',text:'after'}]}]);
-});
-
-test('a comment\'s mentions are read from its text each once, and its reactions are the fixed set the database checks (#1376)',()=>{
+test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
- assert.deepEqual(mentionsIn(`<@${two}> and <@${one.toUpperCase()}> and <@${two}> <@nobody>`),[two,one]);
+ const at=(/** @type {string} */ id,name='Sara')=>`[@${name}](mention:${id})`;
+ assert.deepEqual(mentionsIn(`${at(two)} and ${at(one.toUpperCase())} and ${at(two,'S')} [@x](mention:nobody) <@${one}>`),[two,one]);
+ // The page reads a comment's mention as a description's (public/markdown.js).
+ assert.deepEqual(globalThis.planBoardMarkdown.read(`Hi ${at(one)}`),[{kind:'paragraph',inline:[{kind:'text',text:'Hi '},{kind:'mention',person:one,name:'Sara'}]}]);
  assert.equal(longestComment,16384);
- const migration=readFileSync('addons/plan-board/migrations/0008_comments_watching.sql','utf8');
+ const migration=readFileSync('addons/plan-board/migrations/0009_comments_watching.sql','utf8');
  for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
  assert.ok(Object.isFrozen(reactions));
 });
 
-test('a comment box writes each mention as the person\'s name and keeps it as their id, two people of one name each their own (#1376)',()=>{
+test('a comment box writes each mention as the person\'s name and keeps it as a mention of them, two people of one name each their own (#1376)',()=>{
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002', three='20000000-0000-0000-0000-000000000003';
  const names={[one]:'Sara',[two]:'Sara',[three]:'Sara Ali'};
  const box=globalThis.planBoardMarkdown.mentions(id=>names[id]);
- const body=`<@${one}> and <@${two}>, again <@${one}>`;
+ const body=`[@Sara](mention:${one}) and [@Sara](mention:${two}), again [@Sara](mention:${one})`;
  const written=box.written(body);
  assert.equal(written,'@Sara and @Sara (2), again @Sara');
  // Saved unchanged, each mention is the person it was; a third person whose name starts with theirs is their own too.
  assert.equal(box.kept(written),body);
- assert.equal(box.kept(`${written} @${box.handle({id:three,name:'Sara Ali'})}`),`${body} <@${three}>`);
+ assert.equal(box.kept(`${written} @${box.handle({id:three,name:'Sara Ali'})}`),`${body} [@Sara Ali](mention:${three})`);
  // A name no longer after an @ is text.
  assert.equal(box.kept('Sara (2) was here'),'Sara (2) was here');
  // An address with the name after its @ is not a mention.
- assert.equal(box.kept('write to team@Sara.example or @Sara'),`write to team@Sara.example or <@${one}>`);
+ assert.equal(box.kept('write to team@Sara.example or @Sara'),`write to team@Sara.example or [@Sara](mention:${one})`);
+});
+
+test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whatever it is called, and anything else is not one (#1373)',()=>{
+ const bytes=(/** @type {string} */ hex)=>Buffer.from(hex,'hex');
+ assert.equal(imageType(bytes('89504e470d0a1a0a0000000d49484452')),'image/png');
+ assert.equal(imageType(bytes('ffd8ffe000104a464946')),'image/jpeg');
+ assert.equal(imageType(Buffer.from('GIF87a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.from('GIF89a\x01\x00','latin1')),'image/gif');
+ assert.equal(imageType(Buffer.concat([Buffer.from('RIFF'),bytes('24000000'),Buffer.from('WEBPVP8 ')])),'image/webp');
+ for(const other of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ','latin1'),bytes('ffd8'),Buffer.alloc(0)])
+  assert.equal(imageType(other),null,other.toString('latin1'));
 });
 
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{

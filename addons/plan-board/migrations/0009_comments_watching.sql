@@ -7,7 +7,7 @@
 -- A card's rows follow it when its list moves to another board (#1380): they name the card with its board, on update
 -- cascade, as its members do (0006_open_card.sql).
 
--- A comment: its text as Markdown, at most 16384 characters, a mention written in it as <@person id>, and the people it
+-- A comment: its text as Markdown, at most 16384 characters, a mention written in it as [@Name](mention:<person id>), and the people it
 -- mentions, read from the text by the store (db.mjs). `edited_at` says when its author last changed it.
 create table plan_board.comments (
  id uuid primary key default gen_random_uuid(),
@@ -78,6 +78,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'card.repeat_changed','card.reminder_changed','card.repeated',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
+ 'card.described','card.file_added',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted',
  'card.watched','card.unwatched','board.watched','board.unwatched'));
 
