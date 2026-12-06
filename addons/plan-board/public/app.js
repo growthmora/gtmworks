@@ -1590,6 +1590,7 @@
           item.member ? el('button', { type: 'button', class: 'wide', text: t('removeItemMember'), onclick: () => pick(item.member) }) : null);
       }
       if (popover === 'item-due') {
+        const hadDue = Boolean(item.due);
         const shownAt = item.due ? new Date(item.due) : (() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0); })();
         const dueDay = el('input', { type: 'date', value: localDate(shownAt), 'aria-label': t('dueDateDay') });
         const dueTime = el('input', { type: 'time', value: localTime(shownAt), 'aria-label': t('dueDateTime') });
@@ -1608,7 +1609,9 @@
           // The item as the page has it now: its due date may have been changed while the form was open.
           const current = itemNow(found.item.id);
           if (!current) return close();
-          set(current.due && dueDay.value === shown.day && dueTime.value === shown.time ? current.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
+          // A date left as shown keeps what the item has now, cleared meanwhile included; one shown as a default for an
+          // item with none is set.
+          set((hadDue || current.due) && dueDay.value === shown.day && dueTime.value === shown.time ? current.due : new Date(`${dueDay.value}T${dueTime.value || '12:00'}`).toISOString());
         };
         return shell(t('itemDueTitle'), el('div', { class: 'row' }, dueDay, dueTime), el('p', { class: 'hint', text: t('itemReminderHint') }),
           el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: t('save'), onclick: save }),
