@@ -104,7 +104,7 @@ export function ProjectHead({conversation,project:given}:{conversation?:string,p
  const {t}=useI18n(); const projects=useProjects();
  const project=given??projects?.projectOf(conversation)??null;
  if(!project||!projects) return null;
- return <div className="chat__end prj-end">
+ return <div className="prj-end">
   <span className="prj-path" title={t('projectPathTitle',project.agentName,project.folder)}><ShellIcon name="folder"/><span className="sr-only">{t('projectPathLabel')}</span><bdi className="prj-path__t" dir="ltr">{project.folder}</bdi></span>
   <button type="button" className="circle-btn" aria-label={t('projectIdeaOf',project.name)} title={t('projectIdeaButton')} onClick={()=>projects.openIdea(project)}><ShellIcon name="bulb"/></button>
  </div>;

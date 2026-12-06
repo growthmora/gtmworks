@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 12's lines 12.1 (its keys), 12.4 to 12.6, 12.7 (its messages), 12.8 to 12.12, 12.14 and 12.15 (not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 13's lines 13.1 (its keys), 13.4 to 13.6, 13.7 (its messages), 13.8 to 13.12, 13.14 and 13.15 (not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -246,7 +246,41 @@ So the Engine keeps where a branch parts: its row names the parent, and its last
 same `message_uid`. gtmworks stores neither (ADR 0033): its row for the new Conversation names only its person, its
 Agent and its session.
 
-## 12. A session from another app (#1498)
+## 12. The wake word (#1506)
+
+Run on 2026-12-06 on the same pinned image, as section 12 of the run, with the socket's wake methods
+(`tui_gateway/methods_voice.py` `wake.*`, `tools/wake_word.py`) called as Hermes Desktop's renderer calls them for a
+remote Engine (`apps/desktop/src/store/wake-word.ts`, `src/lib/wake-client-capture.ts`): surface `gui`, client capture.
+
+**How Desktop detects the wake word.** Not in the renderer. The Engine runs the detector (openWakeWord with the bundled
+`hey_hermes` model). An Engine with no microphone arms it with client capture: the Desktop opens the microphone
+(`getUserMedia`), brings it down to 16 kHz mono, cuts it into 80 ms frames of 16-bit PCM and sends them with
+`wake.feed`. When the detector hears the phrase it pauses and sends `wake.detected` on the connection that armed it; the
+Desktop then starts its voice conversation and, once it ends, calls `wake.resume`. Everything the renderer does runs in
+a browser, so a page can hold it as Desktop holds it.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `wake.status {surface: "gui", client_capture: true}` | `{available, enabled, listening, capture: "client", phrase: "hey hermes", provider: "openwakeword", frame_length: 1280, sample_rate: 16000, hint}`. On the launch profile as an install makes it, `available` is false: "Wake word needs speech-to-text configured". |
+| Arm | `wake.start {surface: "gui", client_capture: true, persist: true}` | Refused `{started: false, reason: "unavailable", hint}` while `available` is false. |
+| A profile named | `wake.status {profile}`, the Agent's profile holding speech-to-text | The same: the wake methods are not profile-scoped (no `_profile_scoped`), so they read the Engine's launch profile only. |
+| Not armed | `wake.feed`, `wake.stop` | `{fed: false, reason: "not_owner"}`, `{stopped: false, reason: "not_owner"}`. |
+| The launch profile | `stt` and its key set on the launch profile | Still `available: false` until the Engine restarts; after it, `available: true`. |
+| Arm again | `wake.start {persist: true}` | Error `5026`: the detector is installed at first use (`uv sync`), and the probe's stack has no route out. `wake_word.enabled` is now `true` on the launch profile: the gesture writes it, and without it every arm is refused `disabled`. |
+
+Read in the code, not run here (the detector could not install): the listener is one per Engine. The first connection
+to arm it owns it until `wake.stop`, its own close or a failed stream; any other connection's `wake.start` answers
+`{started: false, reason: "owned"}`. `wake.feed` takes base64 PCM of at most 64000 bytes (two seconds), 16 kHz only.
+
+**What gtmworks takes from this.** The ear is built on the Engine's own listener (`lib/engine/wake.mjs`,
+`lib/wake-stream.mjs`): gtmworks's web server holds one connection per listening page and feeds it what that page's
+microphone hears, and nothing is detected or kept by gtmworks. The phrase is the Engine's label for what its detector hears
+(`wake_phrase`: "purely cosmetic"); its bundled "hey hermes" names the Engine, which no page shows (#286), so the ear
+says "the wake word" then, and shows a phrase only when it does not name the Engine. What the Engine lacks for a team is written on #1506 for
+Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
+one person of a Company listens at a time.
+
+## 13. A session from another app (#1498)
 
 Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
 `tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
@@ -289,6 +323,15 @@ given the first one's session: gtmworks, which knows whose each session is, refu
   gone may instead keep the request in `session.events.since`'s `open_requests` until a socket attaches or the
   approval's time limit ends. Either way, the tool does not run without a person's answer.
 - **Marking a socket session as an Administrator's.** It is the stored id (section 4). Not run.
+- **After a restart (#1486), read in the pinned Engine's code, not run by the probe.** `gateway.ready` names the process's
+  `replay_epoch` (`tui_gateway/entry.py`, `event_replay.py`): a new one after the Engine restarts, when every live session
+  and its numbering is gone. `session.active_list` lists the process's live sessions, each with its stored id
+  (`session_key`) and `status` `working`, `waiting`, `starting` or `idle` (`session_registry.py`). A request whose session
+  has no client attached waits in `open_requests` for the client's return (`session_transports.py`), and one the Engine
+  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`). A cold
+  `session.resume` of a session whose turn the process's death cut runs that turn again, with a note naming it, when
+  the cut is fresh (`desktop.auto_continue`, on, 15 minutes; `session_auto_continue.py`), and answers `auto_continue`.
+  The fake Engine speaks these as read (`tests/fake-hermes-socket.mjs`); a probe run at the next pin bump should record them.
 
 # 3. The answer for Omar
 
@@ -488,24 +531,35 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 11.8 a turn in the branch: "only in the branch"; the parent's rows are as before: true
 11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
 11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
+--- 12. wake word
+12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":false,"reason":"unavailable","hint":"Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs.","capture":"client"}
+12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.4 wake.feed with no listener armed: {"fed":false,"reason":"not_owner"}
+12.5 wake.stop with no listener armed: {"stopped":false,"reason":"not_owner","disabled_persisted":false}
+12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
+12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
+12.9 the launch profile's wake_word.enabled after the gesture: true
 
---- 12. a session from another app
-12.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
-12.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
-12.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
-12.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
-12.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-12.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
-12.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-12.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
-12.9 a Run on the imported session: 409 permission_denied
-12.10 the same file imported again: already_imported true, the same session: true
-12.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
-12.12 the same file into another profile: already_imported false, another session: true
-12.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
-12.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
-12.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
-12.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+
+--- 13. a session from another app
+13.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+13.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+13.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+13.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+13.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+13.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+13.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+13.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+13.9 a Run on the imported session: 409 permission_denied
+13.10 the same file imported again: already_imported true, the same session: true
+13.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+13.12 the same file into another profile: already_imported false, another session: true
+13.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+13.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+13.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+13.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 ```
 
 # 5. The load (#1473)
