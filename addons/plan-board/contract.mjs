@@ -24,7 +24,7 @@ const roles=Object.freeze(['viewer','contributor','manager','owner']);
 /**
  * A visitor's standing: someone who is no Member of the Company (signed out, or of another Company) opening a public
  * board by its address (#1370). The gate passes them with no person, and only for the paths `visitorPath` names; the
- * Add-on serves them a public board's page and its read alone.
+ * Add-on serves them a public board's page, its cards' own addresses and its read alone.
  */
 export const visitor='visitor';
 /**
@@ -36,10 +36,11 @@ const themes=new Set(['light','dark','device']);
 /** An id as Postgres writes a uuid. */
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
- * The Add-on's paths a visitor may be passed on for: a board's page, its read, the page's own files, gtmworks's own
- * stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it, #1375).
+ * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
+ * the card open, #1644), the board's read, the page's own files, gtmworks's own stickers (#1375), and a file of a public
+ * board (an attachment, a cover or a person's sticker on it, #1375).
  */
-export const visitorPath=new RegExp(`^/(?:b/${uuid.source.slice(1,-1)}|api/boards/${uuid.source.slice(1,-1)}|api/files/${uuid.source.slice(1,-1)}|app\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i');
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files)/${id}|app\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

@@ -761,9 +761,10 @@
           text: index === here ? t('currentPosition', String(index + 1)) : String(index + 1) })));
       };
       fillPositions();
-      // The Company's other boards, read when the panel opens; another board's lists when it is chosen.
+      // The Company's other boards the person may change lists on (a Member or Admin of it), read when the panel opens;
+      // another board's lists when it is chosen. A board they only read or observe would refuse the move (#1642).
       api('GET', 'boards').then(boards => {
-        for (const one of boards) if (one.id !== board.id) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
+        for (const one of boards) if (one.id !== board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
       }, () => {});
       // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
       boardSelect.addEventListener('change', async () => {
@@ -1833,10 +1834,12 @@
     }
 
     function drawItem(card, checklist, item) {
+      // A copied item waits for its saved id before it can be changed, so no write can reach another item's copy.
+      const changes = canChange && !item.copy;
       const person = item.member ? personOf(item.member) : null;
       const overdue = item.due && !item.checked && new Date(item.due) < new Date();
       let name;
-      if (canChange && editingItem?.id === item.id) {
+      if (changes && editingItem?.id === item.id) {
         name = el('textarea', { class: 'item-input', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('itemText'), 'data-focus': `edit-${item.id}` });
         name.value = editingItem.text;
         let left = false;
@@ -1855,25 +1858,30 @@
           else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
         });
         name.addEventListener('blur', () => finish(true));
-      } else if (canChange) {
+      } else if (changes) {
         name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
-          onclick: () => { if (item.id.startsWith('pending-')) return; editingItem = { id: item.id, text: item.name }; drawCard(); } });
+          onclick: () => {
+            if (item.id.startsWith('pending-')) return;
+            editingItem = { id: item.id, text: item.name };
+            drawCard();
+            cardWindow.querySelector(`[data-focus="edit-${item.id}"]`)?.focus();
+          } });
       } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
-      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !canChange, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
+      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !changes, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
         onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
-      const due = item.due || canChange ? (canChange
+      const due = item.due || changes ? (changes
         ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), text: item.due ? day(item.due) : '◷', onclick: () => openPopover('item-due', item.id) })
         : el('span', { class: `item-due set${overdue ? ' overdue' : ''}`, title: when(item.due), text: day(item.due) })) : null;
-      const member = person || canChange ? (canChange
+      const member = person || changes ? (changes
         ? el('button', { type: 'button', class: `face small${person ? '' : ' add'}`, 'data-focus': `member-${item.id}`, 'data-anchor': `item-member:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': person ? t('itemMemberIs', item.name, person.name) : t('itemMember', item.name), title: person?.name, text: person ? initials(person.name) : '+', onclick: () => openPopover('item-member', item.id) })
         : el('span', { class: 'face small', role: 'img', 'aria-label': person.name, title: person.name, text: initials(person.name) })) : null;
-      const actions = canChange ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
+      const actions = changes ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
         'aria-label': t('itemActions', item.name), text: '⋯', onclick: () => openPopover('item-actions', item.id) }) : null;
       const row = el('li', { class: `item${item.checked ? ' checked' : ''}`, 'data-item': item.id },
-        canChange ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
-      if (canChange && !item.id.startsWith('pending-')) {
+        changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
+      if (changes && !item.id.startsWith('pending-')) {
         row.draggable = editingItem?.id !== item.id;
         row.addEventListener('dragstart', event => { if (event.target !== row) return; draggedItem = item.id; draggedChecklist = null; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.name); });
         row.addEventListener('dragend', () => { draggedItem = null; });
@@ -1935,13 +1943,12 @@
       const checklist = card.checklists.find(one => one.id === id);
       if (!checklist || id.startsWith('pending-')) return;
       const from = card.checklists.indexOf(checklist);
-      if (from === index) return drawCard();
+      if (index < 0 || from === index) return drawCard();
       card.checklists.splice(from, 1);
       card.checklists.splice(index, 0, checklist);
-      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => {
-        const at = card.checklists.indexOf(checklist);
-        return { position: between(card.checklists[at - 1]?.position, card.checklists[at + 1]?.position) };
-      });
+      // Its neighbours where it now stands, their saved positions when the write's turn comes (as a card's drop).
+      const at = card.checklists.indexOf(checklist), before = card.checklists[at - 1], after = card.checklists[at + 1];
+      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
       say(t('checklistMoved', checklist.name, String(index + 1)));
     }
     /** An item moved to stand at `index` in a checklist of its card (its own or another). */
@@ -1949,13 +1956,11 @@
       const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === to);
       if (!from || !target || target.id.startsWith('pending-')) return;
       const item = from.items.find(one => one.id === id);
-      if (from === target && from.items.indexOf(item) === index) return drawCard();
+      if (item.copy || index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
       from.items.splice(from.items.indexOf(item), 1);
       target.items.splice(index, 0, item);
-      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => {
-        const at = target.items.indexOf(item);
-        return { checklist: target.id, position: between(target.items[at - 1]?.position, target.items[at + 1]?.position) };
-      });
+      const at = target.items.indexOf(item), before = target.items[at - 1], after = target.items[at + 1];
+      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: between(before?.position, after?.position) }));
       say(t('itemMoved', item.name, target.name, String(index + 1)));
     }
 
@@ -1972,23 +1977,26 @@
         const add = () => {
           const named = name.value.replace(/\s+/g, ' ').trim();
           if (!named) return name.focus();
+          // The card as the page has it now: a board read again while the form was open has a new one in its place.
+          const current = cardOf(card.id)?.card;
+          if (!current) return close();
           const source = copy.value ? board.lists.flatMap(one => one.cards).flatMap(one => one.checklists).find(one => one.id === copy.value) : null;
           const made = { id: `pending-${++pending}`, name: named, position: undefined,
             // Its saved items only, as the server copies; the answer gives them their ids.
-            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
-          const copies = made.items.length;
-          card.checklists.push(made);
+            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null, copy: true })) };
+          current.checklists.push(made);
           popover = null; popoverFor = null;
           // The item composer opens in it, for its first item.
           addingItem = { checklist: made.id, text: '' };
-          checklistsSave(card, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
+          checklistsSave(current, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
             if (addingItem?.checklist === made.id) addingItem.checklist = answer.made.id;
             savedAs.set(made.id, answer.made.id);
             made.id = answer.made.id;
-            // The copied items as the server made them, in its order: a pending one of the page is not matched by its place.
+            // The copies as the server made them, in its order, in place of the page's (which nothing could change):
+            // the items added to the checklist meanwhile stay after them.
             const copied = answer.checklists.find(one => one.id === answer.made.id)?.items ?? [];
-            made.items.slice(0, copies).forEach((one, index) => { if (copied[index]) savedAs.set(one.id, copied[index].id); });
-            made.items.splice(0, copies, ...copied.map(one => ({ ...one })));
+            made.items.splice(0, made.items.length, ...copied.map(one => ({ ...one })), ...made.items.filter(one => !one.copy));
+            drawCard();
           } });
           cardWindow.querySelector(`[data-focus="new-${made.id}"]`)?.focus();
         };
@@ -2030,9 +2038,12 @@
         const dueTime = el('input', { type: 'time', value: localTime(shownAt), 'aria-label': t('dueDateTime') });
         const shown = { day: dueDay.value, time: dueTime.value };
         const set = due => {
-          item.due = due;
+          // The card and item as the page has them now, as the card's Dates form does.
+          const current = cardOf(card.id)?.card, now = current?.checklists.flatMap(one => one.items).find(one => one.id === item.id);
+          if (!now) return close();
+          now.due = due;
           popover = null; popoverFor = null;
-          checklistsSave(card, () => `items/${item.id}`, 'PATCH', { due });
+          checklistsSave(current, () => `items/${now.id}`, 'PATCH', { due });
           cardWindow.querySelector(`[data-focus="due-${item.id}"]`)?.focus();
         };
         // A date left as it was keeps the instant it has (as the card's Dates form does).
@@ -2054,7 +2065,12 @@
             members: item.member ? [item.member] : [], labels: [], checklists: [] };
           list.cards.push(made);
           warnPast(list);
-          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => { saved(made, answer.made, 'card'); } });
+          // Its members as saved: the item's member is left off when they no longer read the board.
+          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => {
+            saved(made, answer.made, 'card');
+            made.members = answer.made.members;
+            draw();
+          } });
           say(t('itemConverted', item.name, list.name));
           cardWindow.querySelector('[data-focus="checklist-action"]')?.focus();
         };

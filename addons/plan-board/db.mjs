@@ -32,7 +32,11 @@ import { imageTypes } from './files.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const migrationsAt=join(here,'migrations');
 
-/** @typedef {{id:string,name:string,madeAt:string}} Board */
+/**
+ * A board as the Company's boards are listed: with the person's role on it (null when they only read it), so a page offers
+ * a board to change only to who may change it (#1642).
+ * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null}} Board
+ */
 
 // Where lists and Plan cards stand, as the REA reading records it (data-model.md): a number, the first at 2^47 and each
 // added at the end at the end's number plus 16384; one moved or added between two stands at the number between them.
@@ -263,8 +267,8 @@ async function spreadAfter(db,change,kind,owner) {
  if(spreadOut) change.spreadOut=spreadOut;
  return spreadOut;
 }
-/** @param {{id:string,name:string,made_at:Date,visibility:string}} row @returns {Board} */
-const boardOf=row=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility});
+/** @param {{id:string,name:string,made_at:Date,visibility:string}} row @param {BoardRole|null} role the person's @returns {Board} */
+const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role});
 
 // Who may do what on a board (#1370, spec #1365 "Board roles"). A board's members each have a role on it: an Observer
 // reads it, a Member also changes its lists and Plan cards, an Admin also changes its settings and its members. A
@@ -283,6 +287,11 @@ const cappedRole=(companyRole,role)=>companyRole==='viewer'?'observer':role;
  * Administrator acts as Admin, a Company Viewer as an Observer at most. @param {string|null|undefined} companyRole @param {BoardRole} role @returns {BoardRole}
  */
 const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':cappedRole(companyRole??'',role);
+/**
+ * The role the person asking acts in on a board, from the role they were given there (null when they are not on it);
+ * null when they are not on it and are no Company Administrator. @param {Asker} by @param {BoardRole|null} member @returns {BoardRole|null}
+ */
+const roleOn=(by,member)=>member||by.role==='owner'?actingRole(by.role,member??'observer'):null;
 /**
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, and whether they read it.
@@ -303,7 +312,7 @@ async function accessOf(db,by,id,{lock=false}={}) {
  const [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
  board.member=member;
  /** @type {BoardRole|null} */
- const role=by.role==='owner'?'admin':board.member?cappedRole(by.role,board.member):null;
+ const role=roleOn(by,board.member);
  const reads=role!==null||board.visibility==='public'||(board.visibility==='company'&&by.role!=='visitor');
  return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(board.member),reads};
 }
@@ -613,13 +622,14 @@ export function boardStore(url) {
    finally { client.release(); }
   },
   /**
-   * The Company's boards the person reads, oldest first: every one for a Company Administrator; for anyone else those
-   * they are on and those of the Company or public.
+   * The Company's boards the person reads, oldest first, each with the person's role on it: every one for a Company
+   * Administrator; for anyone else those they are on and those of the Company or public.
    * @param {Asker} by @returns {Promise<Board[]>}
    */
-  boards:by=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility from plan_board.boards b where b.company_id=$1
-   and ($2 or b.visibility<>'private' or exists(select 1 from plan_board.members m where m.board_id=b.id and m.person_id=$3::uuid)) order by b.made_at,b.id`,
-  [by.company,by.role==='owner',by.person||null])).map(boardOf)),
+  boards:by=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,m.role as member from plan_board.boards b
+   left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
+   where b.company_id=$1 and ($2 or b.visibility<>'private' or m.role is not null) order by b.made_at,b.id`,
+  [by.company,by.role==='owner',by.person||null])).map(row=>boardOf(row,roleOn(by,row.member)))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
@@ -650,7 +660,8 @@ export function boardStore(url) {
    await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
     select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,row.id,by.person,firstLabels]);
    await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility}});
-   return boardOf(row);
+   // Its maker was just put on it as Admin; a Company Viewer acts on it as the Observer they are at most.
+   return boardOf(row,roleOn(by,'admin'));
   }),
   /**
    * The board a Plan card is on, for the card's own address (#1372), as `board` answers it for the person: any open card
@@ -1419,11 +1430,14 @@ export function boardStore(url) {
    const position=last===null?origin:last+step;
    const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,due_at,created_by) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
     [by.company,card.board,card.list,item.name,position,item.due,by.person]);
-   if(item.member) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
+   // The item's member goes on the card while they still read its board (#1370): one taken off a private board is not.
+   const [reads]=item.member?await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[by.company,card.board,item.member]):[];
+   const members=reads?[item.member]:[];
+   if(reads) await db.query('insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) values ($1,$2,$3,$4,$5)',[by.company,card.board,made.id,item.member,by.person]);
    await db.query('delete from plan_board.checklist_items where id=$1',[item.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'item.converted',before:{item:item.id,checklist:item.checklist,name:item.name},after:{card:made.id}});
    const change=await recordActivity(db,by,{board:card.board,list:card.list,card:made.id,kind:'card.created',
-    after:{name:item.name,list:card.list,position,fromItem:item.id,members:item.member?[item.member]:[],due:iso(item.due)}});
+    after:{name:item.name,list:card.list,position,fromItem:item.id,members,due:iso(item.due)}});
    await spreadAfter(db,change,'cards',card.list);
    return cardWith(db,card.id,await cardRead(db,made.id));
   }),
@@ -1441,15 +1455,21 @@ export function boardStore(url) {
    let recorded=0;
    for(const company of companies) {
     const cardMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}')`;
+    // The card's members who still read its board, for an item whose own member does not.
+    const readingMembers=`coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id
+     and exists(select 1 from plan_board.people p where p.company_id=c.company_id and p.person_id=m.person_id and ${readsBoard.replaceAll('$2','c.board_id')})),'{}')`;
     try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.reminders(company_id,board_id,card_id,due_at,reminder,people)
      select c.company_id,c.board_id,c.id,c.due_at,c.reminder,${cardMembers}
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length
-     // A checklist item's due date (#1374), not ticked, a day before: for its own member, or the card's when it has none.
-     +(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
-     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when i.person_id is null then ${cardMembers} else array[i.person_id] end
+     on conflict (card_id,due_at) do nothing returning id`,[company])).length); }
+    catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
+    // A checklist item's due date (#1374), not ticked, a day before: for its own member while they read the board, or
+    // else the card's members who do. Its own transaction, so a card's reminders are recorded whatever happens to its items'.
+    try { recorded+=await inCompany(company,async db=>(await db.query(`insert into plan_board.item_reminders(company_id,board_id,card_id,item_id,due_at,reminder,people)
+     select i.company_id,i.board_id,c.id,i.id,i.due_at,$2::int,case when exists(select 1 from plan_board.people p where p.company_id=i.company_id
+       and p.person_id=i.person_id and ${readsBoard.replaceAll('$2','i.board_id')}) then array[i.person_id] else ${readingMembers} end
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
@@ -1458,7 +1478,10 @@ export function boardStore(url) {
    }
    return recorded;
   },
-  /** A card's recorded reminders, its own and its checklist items' (`item`), newest first. @param {Asker} by @param {string} cardId */
+  /**
+   * A card's recorded reminders, its own and its checklist items' (`item`), newest first: the card, who reads its board
+   * and its reminders from one view of the database. @param {Asker} by @param {string} cardId
+   */
   reminders:(by,cardId)=>inCompany(by.company,async db=>{
    const [card]=await db.query('select board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
@@ -1467,7 +1490,7 @@ export function boardStore(url) {
    return (await db.query(`select null::uuid as item,due_at as "due",reminder,people,at from plan_board.reminders where card_id=$1
     union all select item_id,due_at,reminder,people,at from plan_board.item_reminders where card_id=$1
     order by at desc`,[idOf(cardId)])).map(row=>({...row,due:iso(row.due),at:iso(row.at)}));
-  }),
+  },{snapshot:true}),
 
   /**
    * A board's activity, newest first: each change with its author (their name as gtmworks has it now), its time, what it
