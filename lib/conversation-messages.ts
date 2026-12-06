@@ -49,6 +49,10 @@ function summaryText(content:unknown) {
 }
 // The Engine's note a turn its restart cut is run again with (display_kind auto_continue, #1486) starts no turn: what the
 // Engine does after it is the cut turn's, drawn under the person's message, which a Try again asks again.
+// A person's words steered into a running Turn (#1499): the Engine keeps them as a row of their own after the Step they
+// landed after (`display_kind: steer`, docs/engine-probes/conversation-socket.md line 2.3), and the Turn answers them. It
+// starts the turn its answer is drawn under, so the Steps before it stay above it, where they were made.
+const steerRow=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind==='steer';
 const startsTurn=(message?:SessionMessage)=>message?.role==='user'&&message.display_kind!=='auto_continue'&&(message.display_kind!=='hidden'||summary.test(textOf(message.content)));
 // An assistant message that made a call is no reply, even when it carries narrative words: the Engine marks it
 // finish_reason tool_calls, and the turn's reply comes after its results.
@@ -286,7 +290,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(compactedMessage(message)) { compacted(message,turn); continue; }
    const {files}=namedFiles(message,idOf(message),profile,socket);
    // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person')}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person'),...(steerRow(message)?{steer:true as const}:{})}); }
    continue;
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
@@ -309,7 +313,17 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   // Its end is known only where the next turn starts or the session ends: a turn that reaches the end of what was read on
   // an older page (its newer page not read, a hidden row its last) may still reply there, and is drawn on the newer page.
   const ended=newest||all.slice(index+1).some(startsTurn);
-  const cut=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn)&&started&&ended;
+  const endsHere=lastOf.get(turn)===index&&!lastText.has(turn)&&!stopRow.has(turn);
+  // A turn a person steered (#1499) did not end: its Steps are drawn under the message that started it, with no reply of
+  // their own and nothing cut, and the steer's own turn carries the reply. What it wrote beside them stays for Copy (#1837).
+  if(endsHere&&steerRow(all.slice(index+1).find(startsTurn))) {
+   const steps=stepsBetween(all,turn,index,{details});
+   const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
+   if(list.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),steered:true,...replyParts(all.slice(turn,index+1),'',profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+    steps:{list,seconds:steps?.seconds??null},...turnCards(all,turn,index,profile,newest)});
+   continue;
+  }
+  const cut=endsHere&&started&&ended;
   // A turn the Engine closed with its own "did not complete" row (a lost turn discarded, #1407, or one that failed after
   // its calls) is cut short too, never stopped: nobody stopped it.
   const closedCut=stopRow.get(turn)===index&&isCutRow(message);

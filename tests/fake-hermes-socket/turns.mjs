@@ -321,9 +321,10 @@ export function turnCalls(ctx) {
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
    const chat=chatOf(); if(!chat) return true;
-   if(!chat.running) return ok({status:'rejected',text}),true;
-   chat.steers.push(text);
-   return ok({status:'queued',text}),true;
+   // A test may hold the answer (#1837): it is decided once the test lets it go, as an Engine busy elsewhere answers late.
+   const answer=()=>{ if(!chat.running) return ok({status:'rejected',text}); chat.steers.push(text); ok({status:'queued',text}); };
+   if(state.steerLater) { const later=state.steerLater; state.steerLater=null; later(answer); return true; }
+   answer(); return true;
   }],
   [['session.interrupt'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;

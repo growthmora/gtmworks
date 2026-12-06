@@ -10,7 +10,7 @@ import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
-import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
+import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, steerConversationTurn, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
 import { reactToReply } from '@/lib/conversation-react';
 import { isReaction } from '@/lib/message-reactions.mjs';
@@ -26,6 +26,8 @@ const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404
 const refuse=(error:string,status:number)=>reply({error},status);
 // A message sent as JSON: its words (up to the 24,000 characters it always had) and its links, each up to 2,000
 // characters with its quotes and comma (#1494).
+// The most words one message, steer or typed answer carries.
+const mostWords=20000;
 const jsonBodyChars=24000+maxLinks*(2000+400);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
@@ -58,7 +60,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(body.project!==undefined&&!(typeof body.project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(body.project))) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);
- if(typeof body.message!=='string'||body.message.length>20000) return refuse('conversationFailed',400);
+ if(typeof body.message!=='string'||body.message.length>mostWords) return refuse('conversationFailed',400);
  // Try again on a Conversation whose last message is the person's with no reply (#980): a Run on that message, whose
  // words and own id the server checks against the session, never a second message stored.
  const rerun=body.rerun===true||body.rerun==='true';
@@ -98,6 +100,15 @@ async function stop(db:Database,body:Record<string,unknown>) {
  return steered(await stopEngineRun(db,{company:body.company as string,conversation:body.conversation,run:body.run}));
 }
 
+// Steer (#1499): the person's words sent into the Turn the page follows, named by it, on the Engine's socket; the Agent
+// reads them after its current Step. A Run cannot be steered: a Company whose Turns are Runs has none running to steer.
+async function steer(db:Database,body:Record<string,unknown>) {
+ const text=typeof body.text==='string'?body.text.trim():'';
+ if(!isUuid(body.conversation)||!runId(body.run)||!text||text.length>mostWords) return refuse('conversationFailed',400);
+ if(!await turnsOnSocket(db,body.company as string)) return refuse('steerNotRunning',409);
+ return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text}));
+}
+
 // Discard (#1407): the turn the Engine lost in a restart, which holds the Conversation's later messages back, named by
 // its Run; lib/conversation-steer.ts reads that it is this Conversation's lost turn from the Run's own record.
 async function discard(db:Database,body:Record<string,unknown>) {
@@ -113,7 +124,7 @@ async function discard(db:Database,body:Record<string,unknown>) {
 async function answer(db:Database,body:Record<string,unknown>) {
  const isChoiceIndex=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<4;
  const picksOf=(value:unknown)=>Array.isArray(value)&&value.length>=1&&value.length<=4&&value.every(isChoiceIndex)?value as number[]:null;
- const givenOf=(part:Record<string,unknown>)=>{ const picks=picksOf(part.choice); return typeof part.text==='string'?(part.text.trim()&&part.text.length<=20000?{text:part.text}:null):isChoiceIndex(part.choice)?{pick:part.choice}:picks?{picks}:null; };
+ const givenOf=(part:Record<string,unknown>)=>{ const picks=picksOf(part.choice); return typeof part.text==='string'?(part.text.trim()&&part.text.length<=mostWords?{text:part.text}:null):isChoiceIndex(part.choice)?{pick:part.choice}:picks?{picks}:null; };
  if(!isUuid(body.conversation)||!runId(body.run)||!askedId(body.question)) return refuse('conversationFailed',400);
  const steer={company:body.company as string,conversation:body.conversation,run:body.run,question:body.question};
  const onSocket=await turnsOnSocket(db,steer.company)&&turnNamed(steer.conversation,steer.run);
@@ -212,7 +223,7 @@ async function branches(db:Database,person:string,company:string,conversation:st
 }
 
 // Each write's intent and its handler; any other intent is a message to send.
-const writes={stop,answer,permit,discard,react};
+const writes={stop,steer,answer,permit,discard,react};
 
 async function respond(request:NextRequest) {
  try {

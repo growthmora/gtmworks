@@ -34,7 +34,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive);
  // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
  // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
- const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string)=>composer.current?.insert(text),live}),[slug,agent,company,conversation,writer,live]);
+ const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string,later?:boolean)=>composer.current?.insert(text,later),live}),[slug,agent,company,conversation,writer,live]);
  const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
  // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
  // page's life, as `view` is.

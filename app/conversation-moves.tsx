@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { useI18n } from '@/lib/i18n-client';
 import { ShellIcon } from '@/components/shell-icon';
 import { clockOf, useZone } from '@/app/agent-made';
-import { useConversationText } from '@/app/conversation-thread';
+import { useConversationText } from '@/app/conversation/text';
 import { prefersReducedMotion } from '@/lib/motion';
 import { firstLine, newBelow, placeOf, promptsOf, railFrom, type Drawn, type Place, type Prompt } from '@/lib/conversation-moves';
 

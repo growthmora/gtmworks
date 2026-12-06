@@ -15,6 +15,8 @@ import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type T
 import { StepsList } from '@/app/run-steps';
 import { ThinkingBlock } from '@/app/thinking-block';
 import { LiveTurn, WorkingLine, useLanding, type LiveRun } from '@/app/run-activity';
+import { SteerIn, SteerTag, viewParts } from '@/app/conversation/steer-in';
+import type { ShownSteer } from '@/app/conversation/engine-run';
 import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { MessageActions } from '@/app/message-actions';
@@ -89,7 +91,8 @@ const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',acce
 // with its Cancel; `limit`: a Turn a rate limit ended that is not retried (its retry cancelled, or a reset already past or
 // too far to wait for), with the reset when the Engine named it, and Try again.
 // `question`: the Run whose open question waits on the person.
-export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
+// `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
+export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
  retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
@@ -195,7 +198,18 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   for(const line of lines) if(line.at>=turns.length) out.push(line.node);
   return out;
  };
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} thought={engineLive?.thought} thinking={engineLive?.thinking} before={artifacts.at(-1)} details={engineLive?.details}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
+ // The open Turn is cut where steers landed in it (#1499): its Steps before each, the steer as the person's own message, then
+ // the rest, which alone carries the call made now, the reply and its card; a steer still waiting comes after it all.
+ const landedSteers=engineLive.steers?.filter(steer=>steer.state==='landed')??[];
+ const waitingSteers=engineLive.steers?.filter(steer=>steer.state==='waiting')??[];
+ const liveParts=viewParts(live,landedSteers);
+ const liveTurns=liveParts.flatMap((part,at)=>{
+  const last=at===liveParts.length-1;
+  const turn=<LiveTurn key={last?`live${live?.run??''}`:`live${live?.run??''}:${at}`} view={part} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled}
+   reply={last?engineLive?.reply:undefined} thought={at===0?engineLive?.thought:undefined} thinking={at===0||last?engineLive?.thinking:undefined} before={artifacts.at(-1)} details={engineLive?.details}>{last?engineLive?.card:undefined}</LiveTurn>;
+  return last?[turn]:[turn,<SteerIn key={`steer${landedSteers[at].id}`} steer={landedSteers[at]}/>];
+ });
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),...liveTurns,...waitingSteers.map(steer=><SteerIn key={`steer${steer.id}`} steer={steer}/>),...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -225,9 +239,11 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    // Where the Engine compacted a message it can no longer show (#1488): one plain line, in its place.
    :message.kind==='compacted'?<li key={`compacted${message.id}`} className={`turn turn--note${rise(index)}`} data-author="engine" data-kind="compacted"><CompactedLine c={c}/></li>
    :message.author==='engine'?<li key={`summary${message.id}`} className={`note note--icon${rise(index)}`} data-author="engine" data-kind="summary"><ShellIcon name="spark" className="note__icon"/><span><b>{c('conversationEngineSummary')}</b>{!!message.body&&<> <bdi dir="auto">{message.body}</bdi></>}</span></li>
-   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
+   :message.author==='person'?<li key={drawn[index].element} className={`turn turn--user msg${message.steer?' steer-in':''}${queuedBehind(message)?' is-queued':''}${message.posting?' is-sending':''}${isOn(index)?' is-on':''}${rise(index)}`} data-author="person" data-kind={message.kind} data-prompt={message.id} aria-busy={message.posting?true:undefined}>
    {/* A team chat names the Member over every message they sent (#1027); a message whose row is gone is a Member's, unnamed. */}
    {names&&<div className="sender sender--user"><bdi>{message.author_name||t('teamChatMember')}</bdi></div>}
+   {/* Words steered into a running Turn (#1499), where they landed: the small "Steer" line over them. */}
+   {message.steer&&<SteerTag/>}
    {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
        showed them (design-reference-conversation: "above the bubble in a sent message"). */}
    {(()=>{ const {references,words}=leadingReferences(message.body); return <>
