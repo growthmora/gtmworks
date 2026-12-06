@@ -59,7 +59,7 @@ function transferDecoded(body,encoding='') {
 function htmlText(html) {
  return html.replace(/<(script|style|head)[\s\S]*?<\/\1\s*>/gi,'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi,'\n')
   .replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'")
-  .replace(/&#(\d+);/g,(_,code)=>String.fromCodePoint(Number(code))).replace(/&amp;/g,'&');
+  .replace(/&#(\d+);/g,(entity,code)=>Number(code)<=0x10ffff?String.fromCodePoint(Number(code)):entity).replace(/&amp;/g,'&');
 }
 /**
  * The text of a message's part: its plain text, or its HTML as plain text when it has none; in a multipart, the first

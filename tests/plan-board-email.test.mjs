@@ -101,6 +101,8 @@ test('a message received is read for its sender, its addresses, its subject and 
  // HTML alone is read as its text; a body in another charset is decoded in it.
  assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>One &amp; two</p><script>x()</script><p>Three</p>')?.text,'One & two\nThree');
  assert.equal(readMessage(Buffer.from('From: a@example.com\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\ncaf\xe9','latin1'))?.text,'café');
+ // A numbered character beyond Unicode is left as it was written, not a reason to fail the message (#1836).
+ assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>A &#9999999; and &#233;</p>')?.text,'A &#9999999; and é');
  // No sender, no message.
  assert.equal(readMessage('Subject: nobody\r\n\r\nx'),null);
  assert.equal(ownText('Mine\n-- \nSara\nPhone'),'Mine');
