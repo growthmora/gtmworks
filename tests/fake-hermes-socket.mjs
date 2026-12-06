@@ -45,7 +45,12 @@ const recordedCatalogue=JSON.parse(readFileSync('docs/engine-probes/conversation
 const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1));
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
-const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`};
+const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
+// The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
+const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
+// The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
+// (hermes_cli/write_approval_commands.py, lines 17.25 to 17.34).
+const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
@@ -158,7 +163,7 @@ function planOf(text) {
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any,addSkill?:(profile:string,name:string,content:string)=>void}} engine
  */
 export function chatSocket(settings,engine) {
  const state={
@@ -236,6 +241,14 @@ export function chatSocket(settings,engine) {
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // Hermes's own commands (#1502, the probe's lines 17.x): what a /btw's side question answers (the fake model's
+  // default, line 17.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
+  // processes /agents reads (17.13, 17.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
+  // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
+  btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
+  listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
+  pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
+  sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
   // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
@@ -541,6 +554,28 @@ export function chatSocket(settings,engine) {
  }
 
 
+ // The write approvals' review in a chat (/skills pending|approve|reject|diff, /memory pending; lines 17.25 to 17.34), as
+ // hermes_cli/write_approval_commands.py answers it for the session's profile. A Skill approved is the profile's from
+ // then on (17.29); one rejected is gone (17.31). Any other /skills word is the slash worker's: null.
+ function pendingReview(chat,name,words) {
+  const [sub='',target='']=words.map(word=>word.toLowerCase());
+  if(name==='memory') return ['','pending'].includes(sub)?'No pending memory writes.':null;
+  if(!['pending','approve','reject','diff'].includes(sub)) return null;
+  const held=[...state.pendingSkills].filter(([,write])=>write.profile===chat.profile);
+  const listed=()=>held.length?[`Pending skills writes (${held.length}):`,...held.map(([id,write])=>`  ${id}  ${write.summary}`),'',
+   'Apply: /skills approve <id>   Reject: /skills reject <id>','Review full diff: /skills diff <id>'].join('\n'):'No pending skills writes.';
+  const found=held.find(([id])=>id===target)?.[1];
+  if(sub==='pending') return skillsProgress+listed();
+  if(sub==='diff') return skillsProgress+(found?`# Pending skill write ${target}: ${found.summary}\n\n${found.content}`:`No pending skill write with id '${target}'.`);
+  if(!target) return `${skillsProgress}Usage: /skills ${sub}|reject <id>  (or 'all')`;
+  if(sub==='reject') return skillsProgress+(found&&state.pendingSkills.delete(target)?`Rejected pending skills write '${target}'.`:`No pending skills write with id '${target}'.`);
+  if(!held.length) return `${skillsProgress}No pending skills writes.`;
+  if(!found) return `${skillsProgress}No pending skills write with id '${target}'.`;
+  engine.addSkill?.(chat.profile,found.name,found.content);
+  state.pendingSkills.delete(target);
+  return `${skillsProgress}Approved 1 skills write(s).`;
+ }
+
  // The Engine's projects of one profile, as hermes_cli/projects_db.py keeps them (section 7 of the probe).
  function projectCall(method,params,ok,fail) {
   const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
@@ -806,8 +841,41 @@ export function chatSocket(settings,engine) {
    if(Object.hasOwn(sendingCommands,name)) return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
+   // The gateway's emergency stop is no command of the socket's (17.22 to 17.24).
+   if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
+   if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,rest); if(review!==null) return ok({output:review}),true; }
    return ok({output:state.outputs.get(name)??''}),true;
   }
+  // A side task (lines 17.x): its id at once, its answer later on the asking session (_spawn_side_agent). /bg runs the
+  // prompt in a stored session of its own, `bg_<6 hex>`, of the same profile, which any socket may resume (17.1 to 17.7);
+  // /btw answers from the session as it is, adds no row to it and leaves its turn running (17.8 to 17.12).
+  case 'prompt.background': case 'prompt.btw': {
+   const chat=chatOf(); if(!chat) return true;
+   const text=typeof params.text==='string'?params.text:'';
+   if(!text) return fail(4012,'text required'),true;
+   const background=method==='prompt.background';
+   const task=`${background?'bg':'btw'}_${hex(6)}`;
+   state.sides.push({method,text,task});
+   // `backgroundFirst`: the task's end is sent before its id is answered, as two frames read together may be taken.
+   if(!(background&&state.backgroundFirst)) ok({task_id:task});
+   if(background) {
+    settings.sessions.set(task,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model});
+    const side={stored:task};
+    push(side,{role:'user',content:text});
+    const reply=planOf(text).reply;
+    // Held while `holdBackground` (a side agent still working), until released by the name 'bg'.
+    const finish=()=>{ push(side,{role:'assistant',content:reply,finish_reason:'stop'}); emit(chat,'background.complete',{task_id:task,text:reply}); };
+    if(state.backgroundFirst) { finish(); ok({task_id:task}); }
+    else if(state.holdBackground) state.held.set('bg',finish); else setImmediate(finish);
+   } else {
+    const answer=()=>emit(chat,'btw.complete',{task_id:task,question:text,text:state.btwAnswer});
+    if(state.holdBtw) state.held.set('btw',answer); else setImmediate(answer);
+   }
+   return true;
+  }
+  // What runs beside the session (/agents, 17.13 and 17.14).
+  case 'subagent.list': { const chat=chatOf(); if(!chat) return true; return ok({subagents:state.listedSubagents,delegations:[]}),true; }
+  case 'process.list': { const chat=chatOf(); if(!chat) return true; return ok({processes:state.processes}),true; }
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).
   case 'command.dispatch': {
    const chat=chatOf(); if(!chat) return true;
@@ -817,7 +885,7 @@ export function chatSocket(settings,engine) {
     state.skillUsage.set(name,(state.skillUsage.get(name)??0)+1);
     return ok({type:'skill',message:skillMessage(name,engine.skillContent?.(chat.profile,name)??'',arg),name,display:`/${name}${arg?` ${arg}`:''}`}),true;
    }
-   if(Object.hasOwn(sendingCommands,name)) return arg?ok({type:'send',message:sendingCommands[name](arg)}):fail(4004,`usage: /${name} <prompt>`),true;
+   if(Object.hasOwn(sendingCommands,name)) return arg?ok({type:'send',...(sendingNotices[name]?{notice:sendingNotices[name]}:{}),message:sendingCommands[name](arg)}):fail(4004,`usage: /${name} <prompt>`),true;
    return fail(4018,`not a quick/plugin/bundle/skill command: ${name}`),true;
   }
   // A reaction on one of the session's rows (docs/engine-probes/message-reactions.md, lines 1.2 to 1.8): kept in the row's

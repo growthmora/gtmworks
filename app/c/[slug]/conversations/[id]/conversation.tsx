@@ -772,7 +772,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(!writer||!followed) return undefined;
   const post=async(body:object)=>postMessage({company,conversation:conversation.id,run:followed,...body});
   return {
-   ...(run.working?{stop:()=>post({intent:'stop'})}:{}),
+   // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
+   ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
    ...(waiting?.kind==='question'&&!waiting.parts?{answer:async(text:string)=>{
     try {
@@ -784,7 +785,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
     } catch { return 'conversationFailed'; }
    }}:{}),
   };
- },[writer,followed,run.working,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
+ },[writer,followed,run.working,run.view?.background,waiting,company,conversation.id]); // eslint-disable-line react-hooks/exhaustive-deps
  // The reply's wait reads the session's messages as read, a retry's own row included (its Run is on it), and those sent
  // here that the session does not hold yet.
  // A question the Agent asked (#1328) is not its reply.

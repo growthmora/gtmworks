@@ -1,0 +1,179 @@
+import { uuid } from '../contract.mjs';
+import { Refused } from '../refused.mjs';
+import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
+import { entryColumns, recordActivity } from './activity.mjs';
+import { copyChecklists, copyFiles, labelsThere, listDropped, notErasing } from './copies.mjs';
+import { positionOf, spreadAfter } from './positions.mjs';
+import { aboutCard, cardRead, mirrored, nameOf } from './rows.mjs';
+
+// The open card's actions (#1379, #1701): a copy or a mirror of it, deleting it from the archive, merging another into
+// it, votes, and its JSON export.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+/** The parts of a Plan card a copy keeps, as the Copy form offers them (#1379). */
+const copyParts=Object.freeze(['labels','members','dates','checklists']);
+/**
+ * Where a copy or a mirror of a Plan card is made (#1379): the card, of an open list, read by the person; the board it
+ * goes on (its own unless the body names another of the Company), locked, of which the person is a Member or Admin; an
+ * open list of that board, and a position in it.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
+ */
+const placeFrom=async(db,by,cardId,body)=>{
+ const [source]=await db.query(`select c.id,c.board_id as board,c.mirror_of,c.archived_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+  where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
+ if(!source) throw notFound();
+ await readBoard(db,by,source.board);
+ const board=body.board===undefined||body.board===null?source.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
+ if(!board) throw new Refused(400,'boardInvalid');
+ try { await lockedBoard(db,by,board); }
+ catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
+ // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
+ // nothing is copied from a board the person does not read.
+ const [now]=await db.query('select board_id as board,mirror_of,archived_at from plan_board.cards where id=$1 for share',[source.id]);
+ if(!now) throw notFound();
+ if(now.board!==source.board) await readBoard(db,by,now.board);
+ Object.assign(source,now);
+ if(board!==source.board) await notErasing(db,source.board,board);
+ const list=typeof body.list==='string'&&uuid.test(body.list)?body.list.toLowerCase():null;
+ const [open]=list?await db.query('select id from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[list,board]):[];
+ if(!open) throw new Refused(400,'listInvalid');
+ return {source,board,list:open.id,position:positionOf(body.position)};
+};
+
+/** @param {StoreFrame} frame */
+export const cardActionsStore=({inCompany})=>({
+
+  // ---------- the open card's actions (#1379) ----------
+
+  /**
+   * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
+   * another of the Company): with its description and its images (#1373), and the parts chosen of its labels, its members (those who read that board) and its dates.
+   * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
+   * made on, naming the card it came from and what it kept.
+   * @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
+   */
+  copyCard:(by,cardId,body)=>inCompany(by,async db=>{
+   const {source,board,list,position}=await placeFrom(db,by,cardId,body);
+   if(source.mirror_of) throw new Refused(400,'mirrorCard');
+   // An archived card is sent back to its board before it is copied, as before it is mirrored.
+   if(source.archived_at) throw new Refused(400,'cardInvalid');
+   const name=nameOf(body.name,16384);
+   if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
+   const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
+   // Its description always comes with it, its images copied as the copy's own files (#1373).
+   const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,created_by)
+    select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,$7
+    from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
+   await copyFiles(db,source.id,made.id,by.person);
+   if(keep.includes('members')) {
+    await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
+     select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
+     where m.card_id=$5 and ${readsBoard}`,[by.company,board,made.id,by.person,source.id]);
+   }
+   if(keep.includes('labels')) {
+    if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+     select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
+    else await labelsThere(db,by,board,await db.query(`select $2::uuid as card,l.name,l.colour,l.created_at from plan_board.card_labels x
+     join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
+   }
+   if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
+   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
+   const spreadOut=await spreadAfter(db,change,'cards',list);
+   const copy=await cardRead(db,made.id);
+   return spreadOut?{...copy,spreadOut}:copy;
+  }),
+
+  /**
+   * A mirror of a Plan card, at a position of an open list of a board the person may change: it shows the card, live, to
+   * whoever reads the card's board, and to nobody else. A mirror is not mirrored again: its card is.
+   * @param {Asker} by @param {string} cardId @param {{board?:unknown,list?:unknown,position?:unknown}} body
+   */
+  mirrorCard:(by,cardId,body)=>inCompany(by,async db=>{
+   const {source,board,list,position}=await placeFrom(db,by,cardId,body);
+   if(source.mirror_of) throw new Refused(400,'mirrorCard');
+   if(source.archived_at) throw notFound();
+   const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,mirror_of,created_by) values ($1,$2,$3,null,$4,$5,$6) returning id`,
+    [by.company,board,list,position,source.id,by.person]);
+   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{list,position,mirrorOf:source.id}});
+   const spreadOut=await spreadAfter(db,change,'cards',list);
+   const [mirror]=await mirrored(db,by,[await cardRead(db,made.id)]);
+   return spreadOut?{...mirror,spreadOut}:mirror;
+  }),
+
+  /** An archived Plan card deleted for good, as its board's activity says; its mirrors go with it. @param {Asker} by @param {string} cardId */
+  deleteCard:(by,cardId)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId,{archived:true});
+   // Written before the card goes, while its mirrors still name it, so their boards are told.
+   await recordActivity(db,by,{...aboutCard(card),kind:'card.deleted',before:{name:card.name,number:card.number}});
+   // Its attachments' files go with it, listed for gtmworks's worker to delete from storage (#1375).
+   const files=await db.query('select file from plan_board.attachments where card_id=$1 and file is not null',[card.id]);
+   await db.query('delete from plan_board.cards where id=$1',[card.id]);
+   await listDropped(db,by.company,files.map(one=>one.file));
+   return {id:card.id};
+  }),
+
+  /**
+   * Another open Plan card of the same board merged into this one: its members, labels and votes join this card's, its
+   * dates come when this card has none, and it is archived, its entry naming the card it was merged into.
+   * @param {Asker} by @param {string} cardId @param {{card?:unknown}} body
+   */
+  mergeCard:(by,cardId,body)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(card.mirror_of) throw new Refused(400,'mirrorCard');
+   const otherId=typeof body.card==='string'&&uuid.test(body.card)?body.card.toLowerCase():null;
+   const [other]=otherId?await db.query(`select c.id,c.name,c.list_id as list,c.start_at,c.due_at,c.mirror_of from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.id=$1 and c.board_id=$2 and c.archived_at is null and l.archived_at is null`,[otherId,card.board]):[];
+   if(!other||other.id===card.id||other.mirror_of) throw new Refused(400,'cardInvalid');
+   const members=(await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by)
+    select company_id,board_id,$2,person_id,$3 from plan_board.card_members where card_id=$1 order by added_at,person_id on conflict do nothing returning person_id`,[other.id,card.id,by.person])).map(row=>row.person_id);
+   const labels=(await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+    select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1 on conflict do nothing returning label_id`,[other.id,card.id])).map(row=>row.label_id);
+   await db.query(`insert into plan_board.card_votes(company_id,board_id,card_id,person_id,voted_at)
+    select company_id,board_id,$2,person_id,voted_at from plan_board.card_votes where card_id=$1 on conflict do nothing`,[other.id,card.id]);
+   const dates=!card.start_at&&!card.due_at&&Boolean(other.start_at||other.due_at);
+   if(dates) await db.query(`update plan_board.cards c set start_at=o.start_at,due_at=o.due_at,complete=o.complete,repeat=o.repeat,repeat_zone=o.repeat_zone,reminder=o.reminder
+    from plan_board.cards o where c.id=$1 and o.id=$2`,[card.id,other.id]);
+   await db.query('update plan_board.cards set archived_at=now() where id=$1',[other.id]);
+   await recordActivity(db,by,{...aboutCard(card),kind:'card.merged',after:{card:other.id,name:other.name,members,labels,dates}});
+   await recordActivity(db,by,{board:card.board,list:other.list,card:other.id,kind:'card.archived',before:{archived:false},after:{archived:true,mergedInto:card.id}});
+   return cardRead(db,card.id);
+  }),
+
+  /**
+   * The person's vote on a Plan card given or taken back, when its board has Voting on (story 56): by its Members and
+   * Admins, one vote each. @param {Asker} by @param {string} cardId @param {boolean} on
+   */
+  vote:(by,cardId,on)=>inCompany(by,async db=>{
+   const card=await lockedCard(db,by,cardId);
+   if(card.mirror_of) throw new Refused(400,'mirrorCard');
+   const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[card.board]);
+   if(!voting) throw new Refused(403,'votingOff');
+   const changed=on
+    ?await db.query('insert into plan_board.card_votes(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning person_id',[by.company,card.board,card.id,by.person])
+    :await db.query('delete from plan_board.card_votes where card_id=$1 and person_id=$2 returning person_id',[card.id,by.person]);
+   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:on?'card.voted':'card.unvoted',...on?{after:{person:by.person}}:{before:{person:by.person}}});
+   return cardRead(db,card.id);
+  }),
+
+  /**
+   * A Plan card as its JSON export holds it (Share, story 53): its fields, its number, its board and list, its labels and
+   * members by name, whether it is archived, and its board's activity about it, newest first. For whoever reads its board.
+   * @param {Asker} by @param {string} cardId
+   */
+  card:(by,cardId)=>inCompany(by,async db=>{
+   const [found]=await db.query(`select c.board_id as board,c.archived_at from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.id=$1 and c.company_id=$2 and l.archived_at is null`,[idOf(cardId),by.company]);
+   if(!found) throw notFound();
+   const board=await readBoard(db,by,found.board);
+   const [card]=await mirrored(db,by,[await cardRead(db,idOf(cardId))]);
+   const [list]=await db.query('select id,name from plan_board.lists where id=$1',[card.list]);
+   const labels=await db.query(`select l.id,l.name,l.colour from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=$1 order by l.created_at,l.id`,[card.id]);
+   const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
+    where m.card_id=$1 order by m.added_at,m.person_id`,[card.id,by.company]);
+   const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
+   // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
+   const changes=board.role==='admin'||board.role==='member';
+   return {...card,archived:Boolean(found.archived_at),board:{id:board.id,name:board.name},list,labels,members,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()})),changes};
+  },{snapshot:true}),
+});

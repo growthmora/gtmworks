@@ -43,7 +43,8 @@ export const adrExceptionLoops = text => [...((text.split('## Exceptions to item
 // An Add-on's tables (#1367, ADR 0045 item 2) are made by its own migrations in its own schema when its container starts,
 // not by gtmworks's: they are read from addons/<add-on>/migrations, each `create table [if not exists] <schema>.<name>`.
 export const addonMigrationTables = sql => [...sql.matchAll(/^create table (?:if not exists )?(\w+)\.(\w+)\s*\(/gim)].map(match => match[2]);
-// The table an Add-on's own migration runner makes to record what it applied (addons/plan-board/db.mjs).
+// The table an Add-on's own migration runner makes to record what it applied (addons/plan-board/store/migrations.mjs),
+// read from any of its code, in its folders too (#1701).
 const addonCodeTables = code => [...code.matchAll(/'create table if not exists (\w+)\.(\w+) \(/gi)].map(match => match[2]);
 /** Every Add-on's tables, by its folder under addons/: its migrations' and its runner's. @returns {Map<string,string[]>} */
 export function addonTables(root = 'addons') {
@@ -51,7 +52,7 @@ export function addonTables(root = 'addons') {
  for (const addon of readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort()) {
   let files = [];
   try { files = readdirSync(`${root}/${addon}/migrations`).filter(name => name.endsWith('.sql')).sort(); } catch { continue; }
-  const code = readdirSync(`${root}/${addon}`).filter(name => name.endsWith('.mjs')).sort();
+  const code = readdirSync(`${root}/${addon}`, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.mjs') && !name.split('/').includes('node_modules')).sort();
   found.set(addon, [...code.flatMap(name => addonCodeTables(readFileSync(`${root}/${addon}/${name}`, 'utf8'))),
    ...files.flatMap(name => addonMigrationTables(readFileSync(`${root}/${addon}/migrations/${name}`, 'utf8')))]);
  }
