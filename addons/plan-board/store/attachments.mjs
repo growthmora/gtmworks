@@ -158,6 +158,9 @@ export const attachmentsStore=({inCompany})=>({
    const id=idOf(file);
    const [attached]=await db.query('select board_id as board,name,type,size from plan_board.attachments where file=$1 and company_id=$2',[id,by.company]);
    if(attached) { await readBoard(db,by,attached.board); return {name:attached.name,type:attached.type,size:Number(attached.size)}; }
+   // A board's uploaded background (#1382): read by whoever reads the board.
+   const [ground]=await db.query('select id,name,background_type as type from plan_board.boards where background_file=$1 and company_id=$2',[id,by.company]);
+   if(ground) { await readBoard(db,by,ground.id); return {name:`background.${ground.type.slice(6)}`,type:ground.type,size:null}; }
    const [upload]=await db.query('select id,person_id as person,type from plan_board.sticker_uploads where file=$1 and company_id=$2',[id,by.company]);
    if(!upload) throw notFound();
    const named={name:`sticker.${upload.type.slice(6)}`,type:upload.type,size:null};

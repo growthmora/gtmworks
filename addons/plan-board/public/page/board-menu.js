@@ -7,10 +7,13 @@ import { labelForm } from './labels.js';
 import { askButton, changeVisibility, people, readPeople, refusal, tools, visibilityWord } from './sharing.js';
 import { isAdmin, me, role, visiting } from './who.js';
 import { drawActivity, readActivity } from './activity.js';
+import { drawBackground, drawBackgroundPanel, openBackground } from './board-background.js';
+import { drawExportPanel } from './board-export.js';
 import { held } from './state.js';
 
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
-// labels, archived items, copy, close, delete), and the closed banner.
+// labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
+// export (board-export.js) panels are areas of their own (#1382).
 export const closed = boardPage.dataset.closed === 'true';
 const makesBoards = !visiting && companyRoleOf() !== 'viewer';
 function companyRoleOf() { return document.body.dataset.role; }
@@ -117,6 +120,7 @@ export function drawHead() {
   starButton.textContent = held.board.you?.starred ? '★' : '☆';
   // A Member of the Company acting as a Member by Company editing joins with one press; they need not ask.
   if (!visiting && !me.member && role === 'member' && !closed) { askButton.remove(); if (!joinButton.isConnected) tools.insertBefore(joinButton, menuButton); }
+  drawBackground();
   canvas.dataset.covers = held.board.settings?.covers === false ? 'off' : 'on';
   canvas.dataset.aging = held.board.settings?.cardAging ?? 'off';
   closedBanner.hidden = !closed;
@@ -135,6 +139,7 @@ function openBoardMenu(panelName) {
   if (panelName === 'activity') readActivity();
   if (panelName === 'archived') readArchived();
   if (panelName === 'about' && !people) readPeople();
+  if (panelName === 'background') openBackground();
   drawBoardMenu();
   drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button')?.focus();
 }
@@ -147,7 +152,8 @@ export function drawBoardMenu() {
   const focused = active?.id || null;
   // A field being typed in keeps where its caret was when the panel is drawn again by a change from elsewhere.
   const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
-  const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
+  const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard',
+    background: 'boardBackground', export: 'printExport' };
   if (held.menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
   const head = el('div', { class: 'panel-head' },
     held.menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`,
@@ -155,7 +161,8 @@ export function drawBoardMenu() {
     el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[held.menuPanel]).replace(/…$/, '') }),
     el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeBoardMenu }));
   const body = el('div', { class: 'panel-body' });
-  ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[held.menuPanel](body);
+  ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete,
+    background: panel => drawBackgroundPanel(panel, drawBoardMenu), export: panel => drawExportPanel(panel, closeBoardMenu) })[held.menuPanel](body);
   if (held.menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: held.menuSaid }));
   drawer.replaceChildren(head, body);
   if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
@@ -168,9 +175,11 @@ function drawMenuItems(body) {
     item('menu-about', t('aboutBoard'), () => showPanel('about')),
     item('menu-visibility', t('visibilityIs', visibilityWord(held.visibility)), () => showPanel('visibility')),
     item('menu-settings', t('boardSettings'), () => showPanel('settings')),
+    canChange && !closed ? item('menu-background', t('boardBackground'), () => showPanel('background')) : null,
     item('menu-labels', t('labels'), () => showPanel('labels')),
     item('menu-activity', t('activityTitle'), () => showPanel('activity')),
     item('menu-archived', t('archivedItems'), () => showPanel('archived')),
+    item('menu-export', t('printExport'), () => showPanel('export')),
     el('hr', { role: 'separator' }),
     check('menu-watch', t('watchBoard'), Boolean(held.board.you?.watching), () => toggleWatch()),
     check('menu-star', t('starBoard'), Boolean(held.board.you?.starred), () => toggleStar()),

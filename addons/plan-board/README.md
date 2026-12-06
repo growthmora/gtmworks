@@ -28,6 +28,8 @@ a line here.
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
+| A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
+| A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Erasing a Company's boards | `erase.mjs` | | |
 
 ## What every area shares
@@ -44,5 +46,5 @@ a line here.
   every area and sets each one's listeners going in order. `page/shared.js` holds the words, the API and `el`;
   `page/state.js` what more than one area changes (`held.<name>`, each set where its area declares it).
 
-Its words are in `messages/en.json` and `messages/ar.json`, both catalogues for every string; its look is `public/app.css`
+Its words are in `messages/en.json` and `messages/ar.json`, both catalogues for every string; its look is `public/app.css` (a board's background and its printing in `public/backgrounds.css`, #1382)
 and gtmworks's values in `public/tokens.css` (`scripts/plan-board-tokens.mjs`).

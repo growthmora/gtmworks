@@ -110,7 +110,8 @@ export const boardMenuStore=({inCompany})=>({
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
-   const columns=['description',...Object.values(settingColumns)].join(',');
+   // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774).
+   const columns=['description',...Object.values(settingColumns),'background_colour','background_photo'].join(',');
    const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${columns})
     select company_id,$2,$3,$4,${columns} from plan_board.boards where id=$1 returning id,name,made_at,visibility`,[source.id,name,by.person,visibility]);
    await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
@@ -137,8 +138,10 @@ export const boardMenuStore=({inCompany})=>({
    if(!access.closed) throw new Refused(409,'notClosed');
    // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
    await recordActivity(db,by,{board:access.id,kind:'board.deleted',before:{name:access.name}});
-   // Its attachments' files go with it: listed for gtmworks's worker to delete from storage, in this transaction (#1375).
-   const files=await db.query('select file from plan_board.attachments where board_id=$1 and file is not null',[access.id]);
+   // Its attachments' files go with it: listed for gtmworks's worker to delete from storage, in this transaction (#1375),
+   // and its uploaded background (#1382).
+   const files=await db.query(`select file from plan_board.attachments where board_id=$1 and file is not null
+    union select background_file from plan_board.boards where id=$1 and background_file is not null`,[access.id]);
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:access.id};
