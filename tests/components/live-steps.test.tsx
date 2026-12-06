@@ -245,6 +245,7 @@ test.each([
  const screen = await render(drawn(run([], now), new Map([['call_1', asking]])));
  const toggle = live()!.querySelector<HTMLButtonElement>('.steps__toggle')!;
  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+ expect(toggle.textContent, 'a call still running is not yet a tool used').toBe(running);
  toggle.click();
  await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('true');
  const button = screen.getByRole('button', { name: 'terminal · ls /work', exact: true });
