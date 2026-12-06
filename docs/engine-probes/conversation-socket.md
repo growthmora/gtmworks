@@ -42,8 +42,8 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, and lines
-15.1 and 15.3 to 15.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, lines
+15.1 and 15.3 to 15.6, and the 17.x lines it plays (#1502; not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
 nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -374,7 +374,7 @@ with Cancel, and at the reset it calls the same reload as its Retry button, the 
 the timer: nothing goes on the wire. It does not retry a reset more than a timer's limit away (2^31 ms), nor once a newer
 message, a manual Retry or a running turn makes it no longer the last.
 
-## 17. Attachments (#1494)
+## 18. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -384,7 +384,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 17.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 18.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -497,7 +497,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 17 (#1494) is from another run that day,
+behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 18 (#1494) is from another run that day,
 in which sections 1 to 9 printed the same lines but 4.10. The tables above give the parameters the probe sent and the
 shape of each answer.
 
@@ -651,26 +651,26 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
 15.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
 15.6 the same row cut a second time: error 4018: target user message is no longer in session history
---- 17. attachments
-17.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-17.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-17.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-17.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-17.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-17.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-17.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-17.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-17.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-17.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-17.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-17.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-17.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-17.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-17.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-17.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-17.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-17.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-17.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+--- 18. attachments
+18.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+18.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+18.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+18.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+18.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+18.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+18.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+18.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+18.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+18.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+18.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+18.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+18.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+18.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+18.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)
@@ -849,4 +849,63 @@ and 16.6 to 16.7. Lines 16.4 and 16.8 to 16.10 are checked by hand at a pin bump
 16.9 the read without it leaves them out: true
 16.10 the Engine's summary is stored as: role assistant, display_kind hidden, tool_calls 1, content starts "[PRIOR CONTEXT — for reference only; not"
 16.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
+```
+
+# 9. Hermes's own commands (#1502)
+
+`sh docs/engine-probes/conversation-socket/own-commands.sh` runs Hermes's own commands of spec #1460 on a throwaway
+Engine of the pinned image, each as Hermes Desktop runs it (`apps/desktop/src/app/session/hooks/use-prompt-actions/
+slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prompt.background`, `prompt.btw`;
+`methods_tools.py` `slash.exec`, `_SLASH_BUILTINS`; `hermes_cli/write_approval_commands.py`). A Skill write held for
+approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
+`pending/skills/`), since the managed configuration holds the write approvals off (ADR 0046, "Every Agent learns by
+itself"). Run on 2026-12-06, twice, with the same lines; no container, volume or network was left.
+
+| Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
+| --- | --- | --- |
+| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
+| `/btw <question>` | `prompt.btw {session_id, text}` (17.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (17.10), and with no row added (17.11). The answer is `btw.complete {task_id, question, text}` (17.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
+| `/agents` | `subagent.list` and `process.list` on the session (17.13, 17.14). `slash.exec /agents` answers the slash worker's own idle agent (17.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
+| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
+| `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (17.18 to 17.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
+| `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (17.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
+| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (17.22) and `slash.exec` answers "Unknown command" (17.23, 17.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
+| `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (17.25 to 17.34). An approved Skill is the profile's at once (17.29); a rejected one is gone (17.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+17.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
+17.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
+17.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
+17.4 its stored messages: user "probe <id> | REPLY done in the background", assistant "done in the background"
+17.5 the profile's session list holds it: yes
+17.6 session.resume of it, then prompt.submit: "the background session goes on"; it holds user "probe <id> | REPLY done in the background", assistant "done in the background", user "probe <id> | REPLY the background session goes on", assistant "the background session goes on"
+17.7 prompt.background with no text: error 4012: text required
+17.8 prompt.btw {session_id, text} during a Turn answers: task_id; task_id btw_<id>
+17.9 the btw.complete event carries: question, task_id, text; question "What did you reply first?"; text "fake reply"
+17.10 the Turn it ran beside: ends "the main reply", status complete; btw.complete then message.complete
+17.11 rows the side question added to the session: 0
+17.12 prompt.btw with no text: error 4012: text required
+17.13 subagent.list {session_id} answers: subagents, delegations; 0 sub-agents
+17.14 process.list {session_id} answers: processes; 0 processes
+17.15 slash.exec {command: /agents} answers: Running processes: 0 | Agent: idle
+17.16 slash.exec {command: /plan a launch week} answers: type send; type, message; message "[/plan — plan mode] | For this turn, you are in PLAN MODE — planning only. | - Do not implement code…"
+17.17 slash.exec {command: /moa which headline is better} answers: type send; type, notice, message; message "which headline is better"; notice "MoA one-shot queued with preset default; previous model will be restored after this turn."
+17.18 slash.exec {command: /bundles} answers: output "No skill bundles installed. | Create one with: hermes bundles create <name> --skill <s1> --skill <s2> | Directory: /opt/data/profiles/chat/skill-bundles"
+17.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
+17.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
+17.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
+17.22 commands.catalog lists /pause: no
+17.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
+17.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
+17.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
+17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
+17.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
+17.31 the rejected Skill afterwards: GET /api/skills lists it: no
+17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
+17.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
 ```

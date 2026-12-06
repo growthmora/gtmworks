@@ -374,6 +374,76 @@ test('11. a branch answers as the pinned Engine did, and leaves its parent as it
  await socket.close();
 });
 
+
+test('17. Hermes\'s own commands answer as the pinned Engine did', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const live=(await create(socket)).session_id;
+ // The probe's own shortening (own-commands.mjs `plain`, `short`).
+ const plain=value=>String(value??'').replace(/\b(bg|btw)_[0-9a-f]{6}\b/g,'$1_<id>').replace(/\b[0-9a-f]{8}\b/g,'<id>')
+  .replace(/probe [0-9a-f-]{8}/g,'<marker>').replace(/\s*\n\s*/g,' | ').trim();
+ const cut=(value,most=160)=>{ const text=plain(value); return text.length>most?`${text.slice(0,most)}…`:text; };
+ const errorOf=got=>got.error?`error ${got.error.code}: ${cut(got.error.message,120)}`:null;
+ const event=(type,match)=>until(()=>socket.events.find(each=>each.session_id===live&&each.type===type&&match(each.payload))?.payload,type);
+ await turn(socket,live,`${mark()}\nREPLY the first reply`);
+
+ const bg=await socket.call('prompt.background',{session_id:live,text:`${mark()}\nREPLY done in the background`});
+ const task=bg.result.task_id;
+ line('17.1','prompt.background {session_id, text} answers',`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
+ const done=await event('background.complete',payload=>payload.task_id===task);
+ line('17.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${cut(done.text)}"`);
+ const listed=await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`);
+ line('17.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
+ const resumed=await socket.must('session.resume',{session_id:task,profile:PROFILE});
+ const again=await turn(socket,resumed.session_id,`${mark()}\nREPLY the background session goes on`);
+ assert.equal(again.complete.text,'the background session goes on');
+ assert.deepEqual((await storedMessages(task)).filter(message=>typeof message.content==='string'&&message.content.trim()).map(message=>message.content.split('\n').at(-1)),
+  ['REPLY done in the background','done in the background','REPLY the background session goes on','the background session goes on']);
+ line('17.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''})));
+
+ const btw=await socket.call('prompt.btw',{session_id:live,text:'What did you reply first?'});
+ line('17.8','prompt.btw {session_id, text} during a Turn answers',`${Object.keys(btw.result).join(', ')}; task_id ${plain(btw.result.task_id)}`);
+ const side=await event('btw.complete',payload=>payload.task_id===btw.result.task_id);
+ line('17.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${cut(side.question)}"; text "${cut(side.text)}"`);
+ line('17.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''})));
+
+ const subagents=await socket.must('subagent.list',{session_id:live});
+ line('17.13','subagent.list {session_id} answers',`${Object.keys(subagents).join(', ')}; ${subagents.subagents.length} sub-agents`);
+ const processes=await socket.must('process.list',{session_id:live});
+ line('17.14','process.list {session_id} answers',`${Object.keys(processes).join(', ')}; ${processes.processes.length} processes`);
+
+ const exec=async(id,command)=>{
+  const result=await socket.must('slash.exec',{session_id:live,command});
+  line(id,`slash.exec {command: ${plain(command)}} answers`,result.type?`type ${result.type}; ${Object.keys(result).join(', ')}; message "${cut(result.message,100)}"${result.notice?`; notice "${cut(result.notice,120)}"`:''}`:`output "${cut(result.output,240)}"`);
+ };
+ await exec('17.17','/moa which headline is better');
+ const catalog=await socket.must('commands.catalog',{session_id:live});
+ line('17.22','commands.catalog lists /pause',catalog.pairs.some(pair=>pair[0]==='/pause')?'yes':'no');
+ await exec('17.23','/pause');
+ await exec('17.24','/pause off');
+
+ // A held Skill write, as tools/write_approval.py stage_write keeps it in the profile's pending/skills.
+ await exec('17.25','/skills pending');
+ const stage=(id,name,description)=>{
+  const content=`---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nA Skill held for approval by the probe.\n`;
+  fake.settings.chat.pendingSkills.set(id,{profile:PROFILE,name,content,summary:`create '${name}' — ${description} (${content.length} chars)`});
+ };
+ stage('0a1b2c3d','probe-held-skill','A Skill the probe held for approval.');
+ stage('4e5f6a7b','probe-rejected-skill','A second held Skill the probe rejects.');
+ await exec('17.26','/skills pending');
+ await exec('17.27','/skills diff 0a1b2c3d');
+ await exec('17.28','/skills approve 0a1b2c3d');
+ const after=await socket.must('commands.catalog',{session_id:live});
+ const skillNames=async()=>{ const got=await manage(`/api/skills?profile=${PROFILE}`); return (Array.isArray(got)?got:got.skills??[]).map(skill=>skill.name); };
+ const skills=await skillNames();
+ line('17.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
+ await exec('17.30','/skills reject 4e5f6a7b');
+ const later=await skillNames();
+ line('17.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
+ await exec('17.32','/skills pending');
+ await exec('17.33','/memory pending');
+ await exec('17.34','/skills approve nothing-held');
+ await socket.close();
+});
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  const dropping=openSocket(); await dropping.ready;
  const dropped=await create(dropping);
@@ -447,7 +517,7 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-test('17. attachments answer as the pinned Engine did', async()=>{
+test('18. attachments answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const keys=value=>Object.keys(value).join(', ');
@@ -455,22 +525,22 @@ test('17. attachments answer as the pinned Engine did', async()=>{
  // The probe's own picture, so the byte counts it printed are this one's.
  const png=probePng();
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'shot.png'});
- line('17.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ line('18.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:Buffer.from('%PDF-1.4').toString('base64'),filename:'brief.pdf'});
- line('17.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
- for(const [id,label,name,type] of [['17.5','a PDF','brief.pdf','application/pdf'],['17.7','a CSV','week1.csv','text/csv'],
-  ['17.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-  ['17.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-  ['17.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
+ line('18.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
+ for(const [id,label,name,type] of [['18.5','a PDF','brief.pdf','application/pdf'],['18.7','a CSV','week1.csv','text/csv'],
+  ['18.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['18.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['18.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
  const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
- line('17.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
+ line('18.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
- line('17.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ line('18.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
  await socket.close();
 });
 

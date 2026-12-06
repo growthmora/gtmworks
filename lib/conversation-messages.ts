@@ -72,7 +72,7 @@ const imageHint=/^\[Image attached at: (.+)\]$/;
 const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
-// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 17) keeps the person's row as it
+// A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 18) keeps the person's row as it
 // was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
 // image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
 // staged (engineImagePath). Those lines are taken
