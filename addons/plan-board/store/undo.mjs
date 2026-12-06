@@ -1,5 +1,5 @@
 import { Refused } from '../refused.mjs';
-import { lockedBoard, lockedCard } from './access.mjs';
+import { lockedBoard, lockedCard, personReads } from './access.mjs';
 import { coverSet } from './attachments.mjs';
 import { voteOn } from './card-actions.mjs';
 import { assignedBack, changeDates, changeOne, memberOff, memberOn } from './cards.mjs';
@@ -79,6 +79,8 @@ async function reverse(db,by,entries) {
    // Only an undo's own entry (assignedBack): a redo takes the item's member off again.
    case 'item.member_changed': {
     const locked=await lockedCard(db,by,card);
+    // Someone who no longer reads the board is not put back on its items, as a move does not (assignedBack).
+    if(before?.member&&!await personReads(db,by.company,locked.board,before.member)) break;
     const [put]=await db.query(`update plan_board.checklist_items i set person_id=$2 from plan_board.checklists k
      where k.id=i.checklist_id and k.card_id=$3 and i.id=$1 and i.person_id is not distinct from $4 returning i.id`,[after.item,before.member,card,after.member]);
     if(put) await recordActivity(db,by,{...aboutCard(locked),kind,before:after,after:before});
@@ -92,7 +94,12 @@ async function reverse(db,by,entries) {
    case 'card.label_added': await labelOff(db,by,card,after.label); break;
    case 'card.label_removed': await labelOn(db,by,card,{label:before.label}); break;
    case 'card.member_added': await memberOff(db,by,card,after.person); break;
-   case 'card.member_removed': await memberOn(db,by,card,{person:before.person}); break;
+   case 'card.member_removed': {
+    // Someone who no longer reads the board is not put back on its card: the entry is passed over, as in assignedBack.
+    const locked=await lockedCard(db,by,card);
+    if(await personReads(db,by.company,locked.board,before.person)) await memberOn(db,by,card,{person:before.person});
+    break;
+   }
    case 'card.voted': await voteOn(db,by,card,false); break;
    case 'card.unvoted': await voteOn(db,by,card,true); break;
    case 'card.watched': case 'card.unwatched': await watchOne(db,by,card,{watching:before.watching}); break;

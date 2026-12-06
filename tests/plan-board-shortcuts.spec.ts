@@ -187,6 +187,15 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
   expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  // Someone who no longer reads the board when the move is undone is not put back, on the card or its items.
+  expect((await redo()).body.act).toBe('redo');
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([]);
+  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'company'})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   // Acts made before the page's first read are not the page's to undo.
   const later=(await contents(request,board)).lastChange;
   expect(await call(request,'POST',`boards/${board}/undo`,{since:later})).toEqual({status:409,body:{error:'nothingToUndo'}});
