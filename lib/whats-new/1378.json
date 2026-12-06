@@ -1,0 +1,12 @@
+{
+ "issue": 1378,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Plan card fronts, a quick editor and cards changed together",
+  "body": "A card's front shows its labels, a complete box, its dates, comments and members; press E or its edit button to change it in place, Shift and click up to 20 cards to move, copy, label, complete or archive them together, and name a card --- or a web address to make a separator or a link card."
+ },
+ "ar": {
+  "title": "شغل الخطة بيبان من برّه أوضح، وتعديل سريع، وتغيّر كذا حاجة مع بعض",
+  "body": "الشغل على البورد بيبيّن التصنيفات وعلامة الخلصان والمواعيد والتعليقات والأعضاء؛ دوس E أو زرار التعديل عشان تغيّره مكانه، ودوس Shift مع الضغط على لحد 20 منهم عشان تنقلهم أو تنسخهم أو تصنّفهم أو تعلّمهم خلصانين أو تأرشفهم مع بعض، وسمّيه --- أو لينك عشان يبقى فاصل أو لينك."
+ }
+}

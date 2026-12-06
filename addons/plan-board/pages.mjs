@@ -41,7 +41,7 @@ function page(at,title,body,canChange=writes(at.role),board=false) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}<script type="module" src="app.js"></script></head>`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="fronts.css"><script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}<script type="module" src="app.js"></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -53,6 +53,9 @@ function page(at,title,body,canChange=writes(at.role),board=false) {
   +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
   +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
   +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
+  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
   +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;

@@ -1,3 +1,4 @@
+import { roleOf } from '../public/card-role.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf } from './access.mjs';
 
@@ -22,9 +23,10 @@ const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI
 // description (#1373), its checklists in their order, each with its items in theirs, ticked or not, with an item's own
 // member and due date (#1374), and its attachments, newest first, its cover and the stickers on its front, in the order
 // they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
-// it (#1379).
+// it (#1379). With how many comments it has, for its front's badge (#1378).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
+ (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
  coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
  coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
  coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels,
@@ -61,6 +63,21 @@ export async function mirrored(db,by,cards) {
  for(const board of new Set(sources.map(source=>source.board))) reads.set(board,(await accessOf(db,by,board)).reads);
  const views=new Map(sources.map(source=>[source.id,reads.get(source.board)?{...source,due:iso(source.due),hidden:false}:{hidden:true}]));
  return cards.map(card=>card.mirrorOf?{...card,mirror:views.get(card.mirrorOf)??{hidden:true}}:card);
+}
+/**
+ * The cards of a board as the person sees them, each link to a Plan board of the Company (#1378, card-role.mjs) with
+ * that board: its name when the person reads it, and nothing of it but that it is hidden when they do not. A link to an
+ * address shaped like a board's that is no board of the Company is a link card like any other, with no `linked`.
+ * @param {Connection} db @param {Asker} by @param {any[]} cards
+ */
+export async function linked(db,by,cards) {
+ const boards=new Map(cards.map(card=>[card.id,card.mirrorOf?null:roleOf(card.name)]).filter(([,role])=>role?.role==='board').map(([id,role])=>[id,/** @type {any} */(role).board]));
+ if(!boards.size) return cards;
+ const found=await db.query('select id,name from plan_board.boards where id=any($1::uuid[]) and company_id=$2',[[...new Set(boards.values())],by.company]);
+ /** @type {Map<string,{board:string,name?:string,hidden:boolean}>} */
+ const views=new Map();
+ for(const board of found) views.set(board.id,(await accessOf(db,by,board.id)).reads?{board:board.id,name:board.name,hidden:false}:{board:board.id,hidden:true});
+ return cards.map(card=>boards.has(card.id)&&views.has(boards.get(card.id))?{...card,linked:views.get(boards.get(card.id))}:card);
 }
 /** A date a person set: an ISO 8601 instant with its offset (Z or ±hh:mm, so it names one instant wherever the Add-on runs), or null to take it off. @param {unknown} value @param {string} reason */
 export function dateOf(value,reason) {

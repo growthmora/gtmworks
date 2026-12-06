@@ -1,4 +1,5 @@
 import { canvas } from './shared.js';
+import { roleOf } from '../card-role.mjs';
 import { behind, boardId, busy, listOf, load, placed, refresh } from './board.js';
 import { ageOf, draw } from './lists.js';
 import { cardOf, closeCard, foundOf, myself } from './card.js';
@@ -108,8 +109,8 @@ function apply({ entry, spreadOut }) {
     }
     case 'card.created': {
       const list = listOf(after.list);
-      // A mirror (#1379) is read with the card it shows, as the person may see it.
-      if (!list || after.mirrorOf) return false;
+      // A mirror (#1379) is read with the card it shows, as the person may see it; a link to a board with that board (#1378).
+      if (!list || after.mirrorOf || roleOf(after.name)?.role === 'board') return false;
       // A copy of a card (#1380) has its dates, members and labels (#1372), or the parts of them chosen (#1379); a copy
       // of a card of another board is read. A copy with checklists has items whose ids the page does not hold: the
       // board is read again (#1374).
@@ -121,7 +122,7 @@ function apply({ entry, spreadOut }) {
       if (source?.description?.includes('](files/')) return false;
       // Its number comes with the board read next; until then the card's Share reads it. A card made from a checklist
       // item (#1374) has the item's member and due date.
-      if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [],
+      if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [], comments: 0,
         ...(kept('dates') && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
         template: Boolean(source && !after.kept && source.template),
         members: kept('members') ? [...source.members] : source ? [] : [...(after.members ?? [])], labels: kept('labels') ? [...source.labels] : [],
@@ -143,7 +144,8 @@ function apply({ entry, spreadOut }) {
       to.cards.push(found.card);
       break;
     }
-    case 'card.renamed': { const found = cardOf(entry.card); if (!found) return false; found.card.name = after.name; break; }
+    // A name that links to a board is read with that board, as the person may see it (#1378).
+    case 'card.renamed': { const found = cardOf(entry.card); if (!found || roleOf(after.name)?.role === 'board') return false; found.card.name = after.name; delete found.card.linked; break; }
     // The open card's changes (#1372): its members, its labels, its dates, and the board's labels.
     case 'card.member_added': case 'card.member_removed': case 'card.label_added': case 'card.label_removed': {
       const found = cardOf(entry.card);
@@ -284,7 +286,9 @@ function apply({ entry, spreadOut }) {
     case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;
     // A card's comments and their reactions are in its history, read again when one comes (drain); who watches a card
     // or a list is each person's own, so only their own pages follow it (#1376).
-    case 'comment.added': case 'comment.edited': case 'comment.deleted': case 'comment.reacted': case 'comment.unreacted': break;
+    // A card front counts its comments (#1378).
+    case 'comment.added': case 'comment.deleted': { const found = cardOf(entry.card); if (found) found.card.comments = Math.max(0, (found.card.comments ?? 0) + (entry.kind === 'comment.added' ? 1 : -1)); break; }
+    case 'comment.edited': case 'comment.reacted': case 'comment.unreacted': break;
     case 'card.watched': case 'card.unwatched': {
       const found = cardOf(entry.card);
       if (!found) return false;
