@@ -6,7 +6,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { planBoardTokens, tokensFile } from '../scripts/plan-board-tokens.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
-import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
+import { planBoardServer, boardName, cardEmail } from '../addons/plan-board/app.mjs';
+import { qrModules, qrPath } from '../addons/plan-board/public/qr.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { reactions, mentionsIn, longestComment } from '../addons/plan-board/comments.mjs';
 import '../addons/plan-board/public/markdown.js';
@@ -214,7 +215,7 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376, #1379)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
@@ -222,6 +223,8 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
   // The list menu's acts (#1380), and an image put in a card's description (#1373).
   ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),['POST',`/api/cards/${plan.id}/files`],
+  // The open card's actions (#1379).
+  ...['copy','mirror','merge'].map(act=>['POST',`/api/cards/${plan.id}/${act}`]),['PUT',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}/vote`],['DELETE',`/api/cards/${plan.id}`],
   // A card's checklists and their items (#1374).
   ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
   ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`],
@@ -458,6 +461,94 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
 });
 
+test('a Plan card\'s QR code is a QR code of its link: level M, its finder patterns in three corners, the same format in both its copies, and the symbol a decoder read (#1379)',()=>{
+ const link='https://gtm.example.com/c/rs-learning/plan/c/0b6f1f1e-6a77-4c55-9a52-2d1b7e8a9c10';
+ const modules=qrModules(link);
+ // 75 bytes take version 5 at level M: 37 modules a side.
+ assert.equal(modules.length,37);
+ assert.ok(modules.every(row=>row.length===37));
+ const size=modules.length;
+ for(const [x,y] of [[0,0],[size-7,0],[0,size-7]]) {
+  for(let dy=0;dy<7;dy++) for(let dx=0;dx<7;dx++) {
+   const far=Math.max(Math.abs(dx-3),Math.abs(dy-3));
+   assert.equal(modules[y+dy][x+dx],far!==2,`finder at ${x},${y}`);
+  }
+ }
+ // The format, read from both its copies, is the same, says level M (00), and its BCH code checks.
+ const bit=(x,y)=>modules[y][x]?1:0;
+ const first=[...[0,1,2,3,4,5,7,8].map(y=>bit(8,y)),bit(7,8),...[5,4,3,2,1,0].map(x=>bit(x,8))];
+ const second=[...Array.from({length:8},(_,i)=>bit(size-1-i,8)),...Array.from({length:7},(_,i)=>bit(8,size-7+i))];
+ const value=bits=>bits.reduce((sum,b,i)=>sum|(b<<i),0)^0x5412;
+ assert.equal(value(first),value(second));
+ const format=value(first);
+ assert.equal(format>>>13,0,'level M');
+ let rem=format>>>10;
+ for(let i=0;i<10;i++) rem=(rem<<1)^((rem>>>9)*0x537);
+ assert.equal(rem,format&0x3ff,'BCH code');
+ assert.equal(bit(8,size-8),1,'the dark module');
+ // The symbols OpenCV 5.1's QR decoder read back as their texts when this was written (#1379); a change to the encoder
+ // that changes them is checked with a decoder again.
+ const digest=text=>createHash('sha256').update(qrModules(text).map(row=>row.map(Number).join('')).join('\n')).digest('hex');
+ assert.equal(digest(link),'f9507f959fe44d49ff7cbdca9776245148cb5df0dfe0efac9a9bbc60a5874eda');
+ assert.equal(digest('hi'),'81240590f3a630b03aa70a8aaf521ec30c4911af3307da27eeb2126afcb5b39a');
+ // Up to version 15; longer than that is refused.
+ assert.equal(qrModules('w'.repeat(400)).length,77);
+ assert.throws(()=>qrModules('w'.repeat(500)),/too long/);
+ assert.match(qrPath(modules),/^M4 4h1v1h-1z/);
+});
+
+test('a Plan card\'s export carries its own email address only once the install receives email, and only to a person who may write (#1379)',async()=>{
+ const card='70000000-0000-4000-8000-0000000000aa';
+ // The store says whether the person may change the card: a Member or Admin of its board, never a Company Viewer.
+ const exporting={...store,card:async(by,id)=>({id,name:'Brief',number:3,changes:id===card&&by.role!=='viewer'})};
+ const readOnly='70000000-0000-4000-8000-0000000000bb';
+ const receivingPort=port+1000;
+ const receiving=planBoardServer({key,store:exporting,receiving:'in.gtm.example.com'});
+ const silent=planBoardServer({key,store:exporting});
+ await new Promise(resolve=>receiving.listen(receivingPort,'127.0.0.1',resolve));
+ await new Promise(resolve=>silent.listen(receivingPort+1,'127.0.0.1',resolve));
+ try {
+  const read=async(at,role,id=card)=>(await fetch(`http://127.0.0.1:${at}/api/cards/${id}`,{headers:gate({'x-gtmworks-role':role})})).json();
+  const address=cardEmail(key,'in.gtm.example.com',card);
+  assert.match(address,/^700000000000400080000000000000aa\.[0-9a-f]{16}@in\.gtm\.example\.com$/);
+  assert.deepEqual(await read(receivingPort,'contributor'),{id:card,name:'Brief',number:3,email:address});
+  // Another key makes another address: an address is not made from a card's id alone.
+  assert.notEqual(cardEmail(randomBytes(32).toString('hex'),'in.gtm.example.com',card),address);
+  assert.deepEqual(await read(receivingPort,'viewer'),{id:card,name:'Brief',number:3});
+  assert.deepEqual(await read(receivingPort+1,'contributor'),{id:card,name:'Brief',number:3});
+  // A Contributor who only reads the card's board, or observes it, is given no address.
+  assert.deepEqual(await read(receivingPort,'contributor',readOnly),{id:readOnly,name:'Brief',number:3});
+ } finally {
+  for(const server of [receiving,silent]) { server.closeAllConnections(); server.close(); }
+ }
+});
+
+test('a board\'s socket tells its page when a card a mirror on the board shows was changed, and its page script is the QR module it loads (#1379)',{timeout:10000},async()=>{
+ const said=await new Promise((resolve,reject)=>{
+  const offered=randomBytes(16).toString('base64');
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{...gate(),connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':offered}});
+  asked.on('upgrade',(_,socket,early)=>{
+   let got=early;
+   const texts=[];
+   const read=()=>{
+    while(got.length>=2&&got.length>=2+(got[1]&0x7f)) { texts.push(got.subarray(2,2+(got[1]&0x7f)).toString('utf8')); got=got.subarray(2+(got[1]&0x7f)); }
+    if(texts.length===1&&!read.told) { read.told=true; watching.get(plan.id)?.mirror?.(); }
+    if(texts.length>=2) { socket.destroy(); resolve(texts.map(text=>JSON.parse(text).kind)); }
+   };
+   socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
+   read();
+  });
+  asked.on('response',answer=>reject(new Error(`answered ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ assert.deepEqual(said,['hello','mirror']);
+ const served=await ask('/qr.mjs',gate());
+ assert.equal(served.status,200);
+ assert.match(served.headers.get('content-type'),/^text\/javascript/);
+ assert.equal(await served.text(),readFileSync('addons/plan-board/public/qr.mjs','utf8'));
+});
+
 test('a comment\'s mentions are read from its text each once, as a description writes one, and its reactions are the fixed set the database checks (#1376)',()=>{
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
  const at=(/** @type {string} */ id,name='Sara')=>`[@${name}](mention:${id})`;
@@ -572,7 +663,7 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
 
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381, #1376)',()=>{
  // The list the last migration to set it checks.
- const migrations=readdirSync('addons/plan-board/migrations').sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
+ const migrations=readdirSync('addons/plan-board/migrations').filter(name=>name.endsWith('.sql')).sort().map(name=>readFileSync(`addons/plan-board/migrations/${name}`,'utf8')).join('\n');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';

@@ -241,6 +241,59 @@ test('Stop ends the Turn with the Engine\'s own stop, and Try again sends its wo
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY answered'})).toHaveCount(1);
 });
 
+test('a Turn a rate limit ends shows the retry at its reset counting down, also after a reload, and the retry replies',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ // An earlier exchange first: the retry cuts the session before its message's row, and that row is no longer drawn.
+ await send(page,'REPLY before the limit');
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/before the limit/,{timeout:20000});
+ // The fake model refuses the words 429 until 12 s from their first call, as the probe's line 15.1 says the Engine ends it.
+ await send(page,'LIMIT 12\nREPLY after the reset');
+ const retry=page.locator('[data-outcome="retry-at"]');
+ await expect(retry).toContainText('Ads hit the rate limit of its model’s provider. Retrying at',{timeout:20000});
+ await expect(retry.getByRole('button',{name:'Cancel'})).toBeVisible();
+ const left=async()=>Number(await retry.locator('[data-left]').getAttribute('data-left'));
+ const first=await left();
+ expect(first).toBeGreaterThan(0);
+ await expect.poll(left,{timeout:5000}).toBeLessThan(first);
+ // The holder keeps the retry, not the page: a page opened again reads it from the live read.
+ await page.reload();
+ await expect(retry).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/after the reset/,{timeout:30000});
+ await expect(retry).toHaveCount(0);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY after the reset'})).toHaveCount(1);
+ await page.reload();
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/after the reset/,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY after the reset'})).toHaveCount(1);
+});
+
+test('Cancel lets the retry at a rate limit\'s reset go: nothing is sent, and the message stays with Try again',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ await send(page,'LIMIT 600\nREPLY never retried');
+ const retry=page.locator('[data-outcome="retry-at"]');
+ await expect(retry).toBeVisible({timeout:20000});
+ const stored=storedOf(conversation);
+ await retry.getByRole('button',{name:'Cancel'}).click();
+ const limited=page.locator('[data-outcome="rate-limit"]');
+ await expect(limited).toContainText('Ads hit the rate limit of its model’s provider. The limit resets at',{timeout:20000});
+ await expect(limited.getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect(retry).toHaveCount(0);
+ expect(liveOf(stored).running).toBe(false);
+ // The session keeps the message and the Engine's failed_turn row, and no second try of it (the probe's line 15.3).
+ const held=(fake.settings.sessions.get(stored) as {messages:{role:string,display_kind?:string}[]}).messages.filter(row=>['user','assistant'].includes(row.role));
+ expect(held.map(row=>`${row.role}${row.display_kind?`(${row.display_kind})`:''}`)).toEqual(['user','assistant(failed_turn)']);
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
+ // Try again sends the words once more: the limit still holds, so the Engine ends it again and a retry is scheduled.
+ await limited.getByRole('button',{name:'Try again'}).click();
+ await expect(retry).toBeVisible({timeout:20000});
+ await expect(page.locator('.msg[data-author=person]').filter({hasText:'REPLY never retried'})).toHaveCount(1);
+});
+
 test('Stop with a message queued behind the Turn ends both: the Agent is not left working, and the queued words stay drawn',async({page})=>{
  test.setTimeout(120000);
  const conversation=fresh();

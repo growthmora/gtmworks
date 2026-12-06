@@ -1,0 +1,6 @@
+{
+ "issue": 1493,
+ "date": "2026-12-05",
+ "en": { "title": "A message stopped by a rate limit is sent again when the limit resets", "body": "When your agent hits the rate limit of its model’s provider, the chat says when it will try your message again and counts down to it, and Cancel keeps your message to send yourself." },
+ "ar": { "title": "الرسالة اللي وقفها حد الطلبات بتتبعت تاني لما الحد يتجدّد", "body": "لما وكيلك يوصل لحد الطلبات عند مزوّد النموذج بتاعه، الشات بيقول هيحاول يبعت رسالتك تاني إمتى وبيعدّ لحد الوقت ده، وإلغاء بيسيب لك رسالتك تبعتها بنفسك." }
+}

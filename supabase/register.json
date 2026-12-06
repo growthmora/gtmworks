@@ -576,6 +576,9 @@
     "card_labels": {
      "why": "Which of its board's labels each Plan card carries (#1372)."
     },
+    "card_votes": {
+     "why": "Who voted on a Plan card, one vote each, on a board with Voting on (#1379)."
+    },
     "reminders": {
      "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it."
     },

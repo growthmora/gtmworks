@@ -42,8 +42,9 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, and the lines of section 16 it plays (#1502; not 4.8 to 4.11, which
-read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, lines
+15.1 and 15.3 to 15.6, and the 16.x lines it plays (#1502; not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -118,8 +119,10 @@ not come back to the live session after a restart on this Engine.
 
 **The plugin's gate held on a socket turn as on a Run, everywhere the probe tried it.** The run that shows it: in a
 socket session and in a Run's session of the same profile, both unmarked, `manage_connections {action: "authorize"}` got the same refusal from
-gtmworks's `pre_tool_call` hook: "Only an Administrator of this Company can connect an App. Ask an Administrator to
-connect it on the Apps screen." Both turns' system prompts held the same rule section (`## Plugin Context:
+gtmworks's `pre_tool_call` hook. The run of 2026-12-03 read "Only an Administrator of this Company can connect an App. Ask an
+Administrator to connect it on the Apps screen."; the run of 2026-12-05 (#1493) reads the plugin's newer words, "Apps are
+connected on the Apps screen only, by an Administrator of this Company: …" (`lib/engine/gtmworks-plugin/connections.py`),
+again the same on the socket and in a Run. Both turns' system prompts held the same rule section (`## Plugin Context:
 gtmworks-rule`, `## Publishing and spending`, `## Doing the work`, `## Connecting an app`). "An Agent never approves,
 publishes or spends" is that rule section, which a socket turn gets as a Run does; no publishing or spending tool was
 run. An Agent approves nothing on the socket either: the approval is a request to the client, which only the person's
@@ -348,6 +351,29 @@ What this means for gtmworks: a session is imported only into a Conversation who
 keeps one import of a foreign session per profile, so a second person bringing the same session to the same Agent is
 given the first one's session: gtmworks, which knows whose each session is, refuses it to them.
 
+## 15. A rate limit's reset (#1493)
+
+Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
+the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
+provider's rate limit, until that long after its first call, with the reset in the body as OpenAI-style providers name it
+(`error.resets_at`, epoch seconds).
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| The limit | a turn whose every model call is refused 429, the reset 60 s ahead | The Engine waits and tries again itself first (its `status.update` lines: "Rate limited. Resets in ~1m. Waiting 2.8s (attempt 2/3)…"), three tries in all, then ends the turn: `message.complete {status: "error", text, error, recoverable: true, persisted_turn: {user_row_id, …}, error_surface: {layer: "provider", code: "rate_limit", retryable: true, provider, model, provider_label, resets_at}}`, `resets_at` in epoch seconds, still ahead. It waits out a `Retry-After` of up to 600 s by itself (`agent/retry_utils.py` `RETRY_AFTER_CAP_S`); only a limit it does not wait out ends the turn. Read in code. |
+| The record | the stored messages and `session.history` | The person's row and an assistant row `display_kind: failed_turn`, "Your request was not processed. …", whose `display_metadata.error_surface` keeps the same code and `resets_at`. |
+| Retry at the reset | after the reset, `prompt.submit {session_id, text: the same words, truncate_before_row_id: the person's row, confirm_truncate: true}` | `{status: "streaming", survivor_user_row_ids, user_row_id}`; the turn runs and answers. The session no longer holds the failed try: `user, assistant, user, assistant`. |
+| The session's first message | the same | Error `4028`, "truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended". With `confirm_empty_truncate: true` as well it runs, and the session holds `user, assistant`. |
+| Cut twice | the same row again | Error `4018`, "target user message is no longer in session history". |
+
+**The retry is the client's, not the Engine's.** The pinned Engine schedules no retry: it names the reset and stops.
+Hermes Desktop's chat (`apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx`, `ScheduledRetryAction`,
+read in the image, not run) offers "Retry at HH:mm" under such an error; pressed, it shows "Retrying at HH:mm — in 12m 03s"
+with Cancel, and at the reset it calls the same reload as its Retry button, the `prompt.submit` with
+`truncate_before_row_id` above (`apps/desktop/src/app/session/hooks/use-prompt-actions`, `runReload`). Its Cancel drops
+the timer: nothing goes on the wire. It does not retry a reset more than a timer's limit away (2^31 ms), nor once a newer
+message, a manual Retry or a running turn makes it no longer the last.
+
 # 2. Read in code, not run
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
@@ -452,7 +478,8 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. The tables above give the parameters the probe sent and the shape of each answer.
+behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
+and the shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -596,6 +623,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
 14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
 14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+--- 15. a rate limit's reset
+15.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+15.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+15.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+15.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+15.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+15.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)

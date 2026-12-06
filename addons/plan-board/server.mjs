@@ -12,7 +12,9 @@ if(!/^postgres(ql)?:\/\//.test(databaseUrl)) { console.error('PLAN_BOARD_DATABAS
 const store=boardStore(databaseUrl);
 const port=Number.parseInt(process.env.PORT??'',10)||8080;
 const host=process.env.HOST||'0.0.0.0';
-const server=planBoardServer({key,store});
+// The domain the install receives email at, once its owner sets receiving (#1396): until then no card shows an address.
+const receiving=/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(process.env.PLAN_BOARD_RECEIVING_DOMAIN??'')?process.env.PLAN_BOARD_RECEIVING_DOMAIN:undefined;
+const server=planBoardServer({key,store,receiving});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
