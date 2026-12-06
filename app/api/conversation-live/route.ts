@@ -64,7 +64,10 @@ export async function GET(request:NextRequest) {
   // A Company whose Conversations run their Turns on the Engine's socket (#1473, ADR 0046): the open Turn is read from the
   // socket gtmworks holds in this process (lib/engine/turns.mjs), never from the Engine and never by the page itself.
   // A Run its row still holds, started before the switch was turned on, is followed as a Run until it ends.
+  // A Turn the Engine runs that this process did not see begin (it started again since, #1486) is resumed first, and
+  // read from its start.
   if(onSocket&&!found.open_runs?.length&&!found.unseen_run) {
+   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
    const {data:may}=await db.rpc('permission_choices',{c:company});
    return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],
     ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
