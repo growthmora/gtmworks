@@ -1,0 +1,35 @@
+/* Board features and Custom Fields (#1386, spec #1365 stories 20 and 48): the board features panel, the Custom Fields
+   panel, the open card's Custom Fields and their badges on a card's front. gtmworks's values only (tokens.css); app.css
+   holds the rest of the board. */
+
+/* The board features panel: each feature with what it does, and its switch. */
+.features { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-sm); }
+.feature { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pb-space-md); padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-sm); }
+.feature p { margin: 2px 0 0; }
+.feature [role="switch"] { flex: none; min-width: 64px; border-radius: var(--pb-radius-full); }
+.feature [role="switch"][aria-checked="true"] { background: var(--pb-colour-green); color: var(--pb-on-primary); }
+
+/* The Custom Fields panel: the board's fields, a field's form and a dropdown's options. */
+.fields-list, .options-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
+.field-row, .option-row { display: flex; align-items: center; gap: var(--pb-space-xs); }
+.field-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.option-row input[type="text"] { flex: 1; min-width: 0; }
+.option-row select, .new-option select { width: auto; }
+.new-option input { flex: 1; min-width: 0; }
+.board-fields .icon { min-width: 28px; padding: 0 var(--pb-space-xs); }
+.option-swatch { flex: none; display: inline-block; width: 16px; height: 16px; border-radius: var(--pb-radius-sm); background-color: var(--label); }
+.option-swatch.none { background: none; border: 1px dashed var(--pb-text-3); }
+.board-fields .confirm { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-sm); border: 1px solid var(--pb-danger); border-radius: var(--pb-radius-sm); }
+
+/* The open card's Custom Fields: each field's name above what sets its value. */
+.card-custom-fields h3 { margin: 0 0 var(--pb-space-xs); font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
+.custom-fields-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--pb-space-sm) var(--pb-space-md); }
+.custom-field { display: grid; gap: 2px; align-content: start; }
+.custom-field label { font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
+.custom-field.checkbox input { width: auto; justify-self: start; }
+.custom-field .field-value { margin: 0; font-size: var(--pb-fs-sm); }
+
+/* A field's badge on a card's front: its name and value, a dropdown's option in its colour, a ticked checkbox. */
+.badge.field-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--pb-fw-medium); }
+.badge.field-badge .field-name { color: var(--pb-text-2); }
+.badge.field-badge.coloured { background-color: var(--label); color: var(--ink); }

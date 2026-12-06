@@ -38,6 +38,7 @@ import { CommandLine } from '@/app/conversation/command-line';
 import { CutNote, LimitLine, RetryLine, StopNote } from '@/app/conversation/notes';
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
+import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
@@ -100,7 +101,9 @@ const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||mess
 // `branching` (#1491): a person's own Conversation on the Engine's socket offers to branch from a reply, and draws where it
 // parts from its person's other Conversations: the line after the reply it goes on from, and the quiet line under a reply
 // another was branched from.
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void}) {
+// `rerun` (#1504): a person's own Conversation on the Engine's socket offers Regenerate under the latest reply and Edit
+// under their messages, each run again from the Engine's row of the message (app/conversation/rerun.tsx).
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching,subagentsEnded,rerun}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching,subagentsEnded?:()=>void,rerun?:Rerun}) {
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
@@ -155,6 +158,13 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const reactable=(message:ConversationMessage)=>writer&&message.reaction?.row!==undefined;
  useEffect(()=>{ reacting.settle(messages); },[messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const isOn=(index:number)=>row.open===drawn[index].element;
+ // Regenerate and edit (#1504): only someone who may write here, on a message the Engine names by its row. Regenerate is
+ // the latest reply's alone, once it is done, and asks again for the person's last message; an edit of any message of the
+ // person's goes on from its new words, a Turn still running stopped first.
+ const [editing,setEditing]=useState<number|null>(null);
+ const lastSaid=messages.findLastIndex(message=>message.author==='person');
+ const editable=(message:ConversationMessage)=>writer&&!!rerun&&message.row!==undefined&&!message.kind&&!message.posting;
+ const regenerable=(message:ConversationMessage,index:number)=>writer&&!!rerun&&!working&&message.id===newest&&index>lastSaid&&messages[lastSaid]?.row!==undefined&&!messages[lastSaid].kind;
  // The open Run's face, on the page and in a Card's sheet alike (#184, #700): thinking until its first step, working
  // after it, done once it ended well in front of the reader. A Run waiting on its person's answer (#138) has ended for
  // the face, as the reference's has when its question card is drawn, and waits on them; one that failed or was stopped
@@ -238,7 +248,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
        showed them (design-reference-conversation: "above the bubble in a sent message"). */}
    {(()=>{ const {references,words}=leadingReferences(message.body); return <>
     {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
-    {!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
+    {editing===message.id&&rerun?<EditBox c={c} message={message} time={clock(message.created_at)} agent={conversation.agent_name}
+      later={messages.slice(index+1).some(later=>later.author!=='engine')} close={()=>setEditing(null)} say={setSaid} rerun={words=>rerun.edit(message,words)}/>
+    :!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
    {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
@@ -258,8 +270,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* The Agent's own reaction to the person's message (#1492), with its face. */}
    <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
    {/* Copy under a person's message (#1477), once it is sent: their own, or in a team chat a Member's, named. */}
-   {!!message.body.trim()&&!message.posting&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
-    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}/>}
+   {!!message.body.trim()&&!message.posting&&editing!==message.id&&<MessageActions user text={message.body} c={c} say={setSaid} open={isOn(index)}
+    label={names&&message.author_name?c('messageActsTheirs',message.author_name,clock(message.created_at)):c('messageActsYours',clock(message.created_at))}>
+    {editable(message)&&<EditButton c={c} message={message.id} open={()=>setEditing(message.id)}/>}</MessageActions>}
    {queuedBehind(message)&&<span className="queued"><ShellIcon name="clock"/>{c('conversationQueued')}</span>}
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
@@ -289,8 +302,9 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
        parts, Read aloud after them in a person's own Conversation (#1482), React where its reply can take one (#1492), and
        ⋯ with Branch (#1491). */}
-   {(!!message.body.trim()||!!message.parts?.length||reactable(message))&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
+   {(!!message.body.trim()||!!message.parts?.length||reactable(message)||regenerable(message,index))&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
     latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}
+    regenerate={regenerable(message,index)&&rerun?()=>{ setSaid(c('messageRerunningSay',message.author_name)); rerun.regenerate(messages[lastSaid]); }:undefined}
     react={reactable(message)?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}
     branch={writer&&branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest)?{label:c('conversationMoreForReply',message.author_name,clock(message.created_at)),run:()=>branching.ask(message)}:undefined}/>}
    {/* The reply another of its person's Conversations was branched from (#1491; design: .bnote): one quiet line. */}

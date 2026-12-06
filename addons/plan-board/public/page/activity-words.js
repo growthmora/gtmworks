@@ -1,4 +1,4 @@
-import { colourWords, t } from './shared.js';
+import { colourWords, locale, t } from './shared.js';
 
 // An entry of a board's activity told as a sentence (#1381, #1395), in the person's words: the board's Activity panel
 // (activity.js) and a person's My activity (me.js) read it. It reads nothing of a board's page, so a page without a board
@@ -20,6 +20,30 @@ export const settingWords = {
   cardCounts: ['settingCardCounts'],
   cardAging: ['settingCardAging', { off: 'agingOff', fade: 'agingFade', wear: 'agingWear' }],
 };
+/** A board feature's name and what it does (#1386), in the person's words, by its name. */
+export const featureWords = {
+  customFields: ['featureCustomFields', 'featureCustomFieldsSaid'], voting: ['featureVoting', 'featureVotingSaid'],
+  cardAging: ['featureCardAging', 'featureCardAgingSaid'], calendarSync: ['featureCalendarSync', 'featureCalendarSyncSaid'], map: ['featureMap', 'featureMapSaid'],
+};
+/** The name of a feature in the person's language. */
+export const featureWord = feature => t(featureWords[feature]?.[0] ?? 'boardFeatures');
+export const when = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+export const day = iso => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+/**
+ * A Custom Field's value as a person reads it (#1386): a text as written, a number in their language's digits, a date
+ * (with its time, unless `short`), a dropdown's option by its name; a ticked checkbox says nothing more than its field's
+ * name. `option` is the option an activity entry recorded, for one since renamed or deleted.
+ */
+export function valueWords(field, value, { short = false, option } = {}) {
+  if (value === null || value === undefined) return '';
+  switch (field.kind) {
+    case 'number': return new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(Number(value));
+    case 'date': return short ? day(value) : when(value);
+    case 'dropdown': return option?.name ?? field.options?.find(one => one.id === value)?.name ?? '…';
+    case 'checkbox': return '';
+    default: return String(value);
+  }
+}
 export const settingValue = (name, value) => typeof value === 'boolean' ? t(value ? 'settingOn' : 'settingOff') : t(settingWords[name]?.[1]?.[value] ?? 'settingOn');
 
 const sentenceKeys = {
@@ -49,6 +73,9 @@ const sentenceKeys = {
   'board.background': 'didBoardBackground',
   // Board templates (#1383).
   'board.template': 'didBoardTemplate',
+  // Board features and Custom Fields (#1386).
+  'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
+  'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
 };
 /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
 const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -59,8 +86,10 @@ export function sentenceOf(entry) {
   // A checklist's or an item's entry names the checklist or item (#1374), not the Plan card.
   const ofChecklist = /^(checklist|item)\./.test(entry.kind);
   // An attachment's, a cover's or a sticker's entry (#1375) names its Plan card by the card alone.
-  const ofCardPart = /^card\.(attachment|cover|sticker)_/.test(entry.kind);
-  const named = labelKinds.includes(entry.kind) || ofChecklist || ofCardPart ? '…' : after.name ?? before.name ?? '…';
+  const ofCardPart = /^card\.(attachment|cover|sticker|field)_/.test(entry.kind);
+  // A board feature's entry (#1386) names the feature; a Custom Field's, the field.
+  const ofBoardPart = /^(field|board\.feature)/.test(entry.kind);
+  const named = labelKinds.includes(entry.kind) || ofChecklist || ofCardPart || ofBoardPart ? '…' : after.name ?? before.name ?? '…';
   const card = entry.cardName ?? named, list = entry.listName ?? (entry.card ? '…' : named), subject = entry.subjectName ?? '…';
   let key = sentenceKeys[entry.kind] ?? 'didSomething', detail = '', extra = '';
   if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
@@ -91,6 +120,20 @@ export function sentenceOf(entry) {
     else if (ground.colour) detail = groundWords(ground.colour);
     else if (ground.photo) { key = 'didBoardBackgroundPhoto'; detail = ground.photo.by ?? '…'; }
     else key = 'didBoardBackgroundImage';
+  }
+  else if (entry.kind === 'board.feature') { key = after.on ? 'didFeatureOn' : 'didFeatureOff'; detail = featureWord(after.feature); }
+  else if (entry.kind === 'field.changed') {
+    detail = before.name ?? after.name ?? '…';
+    if (after.name !== before.name && before.name && after.name) extra = after.name;
+    else if ('onFront' in after) key = after.onFront ? 'didFieldOnFront' : 'didFieldOffFront';
+    else key = 'didFieldOptions';
+  }
+  else if (/^field\./.test(entry.kind)) detail = after.name ?? before.name ?? '…';
+  // A card's value of a Custom Field (#1386): the field, and the value as it was set; a checkbox ticked or not.
+  else if (/^card\.field_/.test(entry.kind)) {
+    detail = after.name ?? before.name ?? '…';
+    if ((after.kind ?? before.kind) === 'checkbox') key = entry.kind === 'card.field_cleared' ? 'didCardFieldUnchecked' : 'didCardFieldChecked';
+    else extra = valueWords({ kind: after.kind }, after.value, { option: after.option });
   }
   else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
   const person = entry.person?.name ?? '…';

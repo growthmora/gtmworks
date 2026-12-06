@@ -1,0 +1,23 @@
+{
+  "boardFeatures": "مميزات البورد",
+  "featuresAdminsOnly": "أدمن البورد بس هو اللي يقدر يشغّلها ويقفلها.",
+  "featuresBuiltIn": "المميزات دي جوه gtmworks نفسه. مفيش حاجة تانية تتضاف للبورد.",
+  "featureOn": "شغّالة",
+  "featureOff": "مقفولة",
+  "featureTurnedOn": "{0} اشتغلت.",
+  "featureTurnedOff": "{0} اتقفلت.",
+  "featureCustomFields": "الحقول الخاصة",
+  "featureCustomFieldsSaid": "ضيف حقول بتاعتك للكروت: نص، أرقام، تواريخ، صناديق تعليم وقوايم اختيار.",
+  "featureVoting": "التصويت",
+  "featureVotingSaid": "اللي على البورد يصوّتوا على الكروت.",
+  "featureCardAging": "قِدم الكروت",
+  "featureCardAgingSaid": "الكروت اللي محدش غيّرها من أسبوع أو أكتر تبهت أو شكلها يقدم. اختار الشكل من الإعدادات.",
+  "featureCalendarSync": "المزامنة مع التقويم",
+  "featureCalendarSyncSaid": "كل واحد يقدر يضيف كروت البورد اللي ليها مواعيد للتقويم بتاعه.",
+  "featureMap": "الخريطة",
+  "featureMapSaid": "الكروت يبقى ليها مكان، يبان على خريطة البورد.",
+  "featureOffSaid": "الميزة دي مقفولة على البورد ده.",
+  "calendarSyncOff": "المزامنة مع التقويم مقفولة على البورد ده.",
+  "didFeatureOn": "{0} شغّل {3}",
+  "didFeatureOff": "{0} قفل {3}"
+}

@@ -40,7 +40,7 @@ type Entry={id:number,kind:string,list:string|null,card:string|null,before:Recor
 const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
 type Card={id:string,name:string|null,number:number,position:number,template:boolean,mirrorOf:string|null,members:string[],labels:string[],voters:string[],due:string|null,
  mirror?:{hidden:boolean,name?:string,boardName?:string,labels?:{name:string,colour:string}[]}};
-type Read={lists:{id:string,name:string,cards:Card[]}[],archivedCards:(Card&{archivedAt:string})[],labels:{id:string,name:string,colour:string}[],voting:boolean};
+type Read={lists:{id:string,name:string,cards:Card[]}[],archivedCards:(Card&{archivedAt:string})[],labels:{id:string,name:string,colour:string}[],features:{voting:boolean}};
 const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
 const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards).find(card=>card.id===id);
 
@@ -217,7 +217,7 @@ test('through the gate, a Plan card is archived, sent back and deleted from the 
   await call(request,'POST',`cards/${twin.id}/labels`,{label:yellow.id});
   await call(request,'PATCH',`cards/${twin.id}`,{dates:{start:'2027-02-01T00:00:00.000Z',due:'2027-02-03T10:00:00.000Z',repeat:null,reminder:null}});
   // Voting: on for every board until the board features panel switches it (#1386); one vote each, given and taken back.
-  expect((await contents(request,board)).voting).toBe(true);
+  expect((await contents(request,board)).features.voting).toBe(true);
   expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`))).toEqual({status:403,body:{error:'readOnly'}});
   expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
   expect((await call(other.page.request,'PUT',`cards/${twin.id}/vote`)).body.voters).toEqual([manager]);

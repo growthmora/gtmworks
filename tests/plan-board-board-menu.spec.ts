@@ -139,7 +139,12 @@ test('through the gate, each board setting changes what every role may do, and a
    .toContainEqual([people.agent1,'member']);
 
   // What card fronts and list heads show is each board's, read by everyone on it.
-  for(const body of [{showComplete:false},{covers:false},{cardCounts:true},{cardAging:'wear'}]) expect((await call(admin.request,'PATCH',`boards/${board}`,body)).status).toBe(200);
+  for(const body of [{showComplete:false},{covers:false},{cardCounts:true}]) expect((await call(admin.request,'PATCH',`boards/${board}`,body)).status).toBe(200);
+  // Card aging is a board feature (#1386): its style is set only while it is on, and it is turned off as a feature.
+  expect(await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'wear'})).toEqual({status:403,body:{error:'featureOff'}});
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'cardAging',on:true})).status).toBe(200);
+  expect(await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'off'})).toEqual({status:400,body:{error:'settingInvalid'}});
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{cardAging:'wear'})).status).toBe(200);
   expect((await call(viewer.request,'GET',`boards/${board}`)).body.settings)
    .toEqual({commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:false,covers:false,cardCounts:true,cardAging:'wear'});
   // A setting set to what it is writes nothing.
@@ -149,8 +154,9 @@ test('through the gate, each board setting changes what every role may do, and a
 
   // Every change is an entry, newest first, with the names the Activity panel writes it with.
   const entries=(await activity(admin.request,board)).map(entry=>[entry.kind,entry.before,entry.after]);
-  expect(entries.slice(0,5)).toEqual([
-   ['board.setting',{cardAging:'off'},{cardAging:'wear'}],['board.setting',{cardCounts:false},{cardCounts:true}],
+  expect(entries.slice(0,6)).toEqual([
+   ['board.setting',{cardAging:'fade'},{cardAging:'wear'}],['board.feature',{feature:'cardAging',on:false},{feature:'cardAging',on:true,cardAging:'fade'}],
+   ['board.setting',{cardCounts:false},{cardCounts:true}],
    ['board.setting',{covers:true},{covers:false}],['board.setting',{showComplete:true},{showComplete:false}],
    ['member.joined',null,{person:people.agent1,role:'member'}],
   ]);
@@ -412,13 +418,24 @@ for(const language of ['en','ar'] as const) {
    expect((await call(member.request,'PATCH',`boards/${board}`,{description:'What we post in December, and when.'})).status).toBe(200);
    await expect(description).toHaveValue('What we post in December, and when.');
 
-   // Settings: card counts on, the complete status off, card aging set to fade.
+   // Settings: card counts on, the complete status off, card aging set to fade. Card aging is a board feature (#1386):
+   // its style is offered in Settings once the board features panel turns it on, and fade is the style it starts with.
    await openPanel(inner,t,'settings');
    await inner.locator('#setting-cardCounts').check();
    await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
    await inner.locator('#setting-showComplete').uncheck();
    await expect(card('Finished').locator('.front-complete')).toHaveCount(0);
+   await expect(inner.locator('#setting-cardAging')).toHaveCount(0);
+   await openPanel(inner,t,'features');
+   await inner.locator('#feature-cardAging').click();
+   await expect(inner.locator('#feature-cardAging')).toHaveAttribute('aria-checked','true');
+   await openPanel(inner,t,'settings');
+   await expect(inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade})).toBeChecked();
+   // Its style chosen in Settings: wear, then fade again, each an entry.
+   await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingWear}).check();
+   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('wear');
    await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
+   await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings.cardAging).toBe('fade');
    await expect(card('Stale')).toHaveAttribute('data-age','2');
    // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
    const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
@@ -451,6 +468,7 @@ for(const language of ['en','ar'] as const) {
    await expect(shown.first()).toHaveText(fill(t.didBoardWatched,'مراجع'));
    await expect(shown.filter({hasText:fill(t.didBoardRenamed,'مراجع','','',name)})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didCardCreated,'مراجع','Fresh','Ideas')})).toHaveCount(1);
+   await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCardAging)})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didBoardSetting,'مراجع','','',t.settingCardAging,t.agingFade)})).toHaveCount(1);
    await inner.getByRole('tab',{name:t.activityComments}).click();
    await expect(inner.getByText(t.noComments)).toBeVisible();
