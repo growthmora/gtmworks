@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachedLink, attachmentHeaders, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
+import { attachedLink, attachmentHeaders, engineImagePath, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
 
 test('a raster image is shown in the page; any other type is downloaded as opaque bytes', () => {
  for(const type of ['image/png','image/jpeg','image/gif','image/webp']) {
@@ -117,4 +117,13 @@ test('a large paste is named as Hermes Desktop names one, and read back by that 
  assert.equal(name,'pasted_content_20261205_105203_ab12.txt');
  assert.match(`attachments/${name}`,pastedContent);
  assert.doesNotMatch('attachments/notes.txt',pastedContent);
+});
+
+// #1696 review: a person's row ends in `@image:` lines the Engine wrote (probe line 11.18); only a path of the Engine's
+// own staged images is read as one, so words that happen to end in such a line stay words.
+test('an image line is the Engine\'s only when it names an image the Engine staged in a profile\'s images folder', () => {
+ for(const path of ['/opt/data/images/upload_a1b2c3d4.png','/opt/data/profiles/chat/images/upload_x9_Q.jpeg','/opt/data/profiles/chat/images/upload_k2.webp'])
+  assert.equal(engineImagePath(path),true,path);
+ for(const path of ['hello','/etc/passwd','/opt/data/profiles/chat/images/notes.png','/opt/data/profiles/chat/images/upload_a.txt','/opt/data/profiles/chat/images/../secret/upload_a.png','images/upload_a.png'])
+  assert.equal(engineImagePath(path),false,path);
 });

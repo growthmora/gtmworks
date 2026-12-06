@@ -21,3 +21,4 @@ export const referencePattern:string;
 export const referenceValue:(value:string)=>string;
 export function pastedContentName(at:Date,tag:string):string;
 export const pastedContent:RegExp;
+export function engineImagePath(path:string):boolean;

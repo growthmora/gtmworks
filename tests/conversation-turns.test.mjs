@@ -440,6 +440,25 @@ test('a file the Engine refuses sends nothing, and the images staged for that me
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
 
+// #1696 review: the pinned Engine cannot take back a file file.attach wrote (it has no file.detach), so a message that was
+// not sent and is sent again names the copy already written, rather than writing a second.
+test('a file written for a message that was not sent is named again when that message is sent again, not written twice',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const sheet=fileOf('week1.csv','text/csv','Shop,Cans\nREPLY read it once\n');
+ const tooLarge={name:'huge.png',type:'image/png',base64:Buffer.alloc(25*1024*1024+1,1).toString('base64')};
+ assert.equal((await sendTurn({conversation,text:'the sheet',files:[sheet,tooLarge]})).state,'fileRefused');
+ await sendTurn({conversation,text:'the sheet',files:[sheet]});
+ await ended(conversation);
+ const live=liveOf(session).live;
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===live&&each.kind==='file').map(each=>each.name),['week1.csv']);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['@file:attachments/week1.csv\n\nthe sheet']);
+ // Once sent, the same file in a later message is that message's own copy.
+ await sendTurn({conversation,text:'again',files:[sheet]});
+ await ended(conversation,2);
+ assert.deepEqual(fake.settings.chat.attached.filter(each=>each.live===live&&each.kind==='file').map(each=>each.name),['week1.csv','week1-2.csv']);
+});
+
 // #1696 review: an image the Engine staged but whose answer came after the holder stopped waiting is taken back when the
 // answer comes, so the next message does not carry it.
 test('an image whose answer comes too late is taken back when it comes, and the next message goes without it',async()=>{

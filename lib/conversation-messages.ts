@@ -8,7 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile, readReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
-import { pastedContent, referencePattern, referenceValue } from './attachments.mjs';
+import { engineImagePath, pastedContent, referencePattern, referenceValue } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -67,7 +67,8 @@ const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 11) keeps the person's row as it
 // was sent: each file's `@file:` line and each link's `@url:` line at its head, a blank line, then the words; and each
-// image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py). Those lines are taken
+// image the Engine took with it as an `@image:` line after them (tui_gateway/session_history.py), its path one the Engine
+// staged (engineImagePath). Those lines are taken
 // out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
 const refLine=new RegExp(`^@(file|url):${referencePattern}$`);
@@ -76,7 +77,7 @@ const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url',value:string,line:string};
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
- for(let found=socketImage.exec(lines.at(-1)??'');found;found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
+ for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
  for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { refs.push({kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
