@@ -268,7 +268,9 @@ to arm it owns it until `wake.stop`, its own close or a failed stream; any other
 
 **What gtmworks takes from this.** The ear is built on the Engine's own listener (`lib/engine/wake.mjs`,
 `lib/wake-stream.mjs`): gtmworks's web server holds one connection per listening page and feeds it what that page's
-microphone hears, and nothing is detected or kept by gtmworks. What the Engine lacks for a team is written on #1506 for
+microphone hears, and nothing is detected or kept by gtmworks. The phrase is the Engine's label for what its detector hears
+(`wake_phrase`: "purely cosmetic"); its bundled "hey hermes" names the Engine, which no page shows (#286), so the ear
+says "the wake word" then, and shows a phrase only when it does not name the Engine. What the Engine lacks for a team is written on #1506 for
 Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
 one person of a Company listens at a time.
 

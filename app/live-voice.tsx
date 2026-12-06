@@ -29,7 +29,8 @@ type Language='en'|'ar';
 
 type Phase='connecting'|'listening'|'muted'|'thinking'|'speaking';
 type Options=LiveVoiceOptions;
-// `woke`: the phrase of the wake word that started it (#1506), shown over what is said.
+// `woke`: the phrase of the wake word that started it (#1506), shown over what is said; empty when the phrase is not
+// shown (lib/engine/wake.mjs), undefined when no wake word started it.
 type View={phase:Phase,muted:boolean,you:string,agent:string,heard:boolean,seconds:number,sound:Options['thinkingSound'],woke?:string};
 const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
 
@@ -386,7 +387,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  const finishNow=useRef(finish);
  useEffect(()=>{ sendNow.current=send; startingNow.current=starting; finishNow.current=finish; });
  async function start(woke?:string) {
-  if(!where||!target||call.current) { if(woke) put({declined:store.declined+1}); return; }
+  if(!where||!target||call.current) { if(woke!==undefined) put({declined:store.declined+1}); return; }
   startingNow.current(); stopReading({quiet:true});
   seconds.current=0;
   setView({phase:'connecting',muted:false,you:'',agent:'',heard:false,seconds:0,sound:'none',woke});
@@ -442,7 +443,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  let caption:ReactNode;
  if(phase==='connecting') caption=<p className="lv__hint">{c('liveStarting',name)}</p>;
  else caption=<>
-  {view.woke&&<p className="lv__heard"><ShellIcon name="ear"/><span>{c('liveHeard',view.woke)}</span></p>}
+  {view.woke!==undefined&&<p className="lv__heard"><ShellIcon name="ear"/><span>{view.woke?c('liveHeard',view.woke):c('liveHeardAny')}</span></p>}
   {phase==='speaking'?<>{view.you&&line(c('liveYou'),view.you,true)}{line(name,view.agent)}</>
    :view.you?line(c('liveYou'),view.you)
    :<p className="lv__hint">{muted?c('liveUnmuteHint',name):c('liveTalk',name)}</p>}

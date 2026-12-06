@@ -6,7 +6,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
 import { wakeStreams, wakeStreamPath, wakeCloseCodes } from '../lib/wake-stream.mjs';
 
-// #1506: the wake word "hey hermes" on gtmworks's own web server, against the fake Engine's listener (wake.* on /api/ws)
+// #1506: the wake word on gtmworks's own web server, against the fake Engine's listener (wake.* on /api/ws)
 // through the Engine contract. The person is the stream's `people` seam (in the app, the session cookie and the database):
 // who they are when the socket opens, and whether the Conversation is still theirs at each periodic check.
 const company='10000000-0000-0000-0000-000000000001', conversation='c1000000-0000-0000-0000-000000001506';
@@ -51,7 +51,8 @@ test('the ear arms the Engine\'s listener, feeds it the page\'s microphone, says
  const s=await streams();
  try {
   const page=s.open();
-  assert.deepEqual(await page.heard('listening','listening'),{listening:'hey hermes'});
+  // The Engine's bundled phrase, "hey hermes", names the Engine, which no page shows (#286): no phrase reaches the page.
+  assert.deepEqual(await page.heard('listening','listening'),{listening:''});
   // Armed as Desktop's click arms it: the gesture, client capture; the Engine owns it for this page's connection only.
   assert.equal(s.wake.starts,1); assert.ok(s.wake.owner);
   const calls=s.fake.settings.screenCalls.filter(call=>call.method==='wake.start');
@@ -62,12 +63,12 @@ test('the ear arms the Engine\'s listener, feeds it the page\'s microphone, says
   assert.ok(Math.max(...s.wake.fed)<=10240,'no feed holds more than a third of a second');
 
   assert.ok(s.wake.hear());
-  assert.deepEqual(await page.heard('heard','heard'),{heard:'hey hermes'});
+  assert.deepEqual(await page.heard('heard','heard'),{heard:''});
   // While the voice conversation runs nothing more reaches the Engine.
   page.pcm(2560);
   page.send({resume:true});
   const at=page.said.length;
-  assert.deepEqual(await page.heard('listening again','listening',at),{listening:'hey hermes'});
+  assert.deepEqual(await page.heard('listening again','listening',at),{listening:''});
   assert.equal(s.fed(),6400);
   assert.equal(s.wake.paused,false);
   page.pcm(2560);
@@ -99,6 +100,17 @@ test('an Engine with no listener to give, and one whose listener another page ho
   const third=s.open();
   assert.deepEqual(await third.heard('refused','refused'),{refused:'unavailable'});
   assert.equal(await third.closed(),wakeCloseCodes.refused);
+ } finally { await s.close(); }
+});
+
+test('a phrase that does not name the Engine reaches the page as the Engine says it',async()=>{
+ const s=await streams();
+ try {
+  s.wake.phrase='hey lead';
+  const page=s.open();
+  assert.deepEqual(await page.heard('listening','listening'),{listening:'hey lead'});
+  assert.ok(s.wake.hear());
+  assert.deepEqual(await page.heard('heard','heard'),{heard:'hey lead'});
  } finally { await s.close(); }
 });
 

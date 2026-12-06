@@ -142,7 +142,8 @@ export type ScreenViewer={
  close():Promise<void>,
 };
 export type ScreenViewerOpen={state:'open',viewer:ScreenViewer}|{state:'asleep'|'missing'|'unreachable'};
-// The wake word's listener (#1506): armed for this connection with the phrase it listens for, or refused (unavailable on
+// The wake word's listener (#1506): armed for this connection with the phrase it listens for (empty when the Engine's
+// label names the Engine), or refused (unavailable on
 // this Engine, owned by another connection, failed); fed the page's 16 kHz mono PCM (false when the Engine refused it,
 // null when it did not answer); resumed after a voice conversation; stopped; closed.
 export type WakeStart={state:'listening',phrase:string}|{state:'unavailable'|'owned'|'failed'};

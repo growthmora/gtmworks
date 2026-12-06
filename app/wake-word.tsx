@@ -18,8 +18,6 @@ import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-vo
 
 type Ear='off'|'arming'|'on'|'heard'|'hidden'|'back';
 type Held={socket:WebSocket|null,capture:WakeCapture|null,listening:boolean,closing:boolean,renewed:boolean};
-// The phrase the Engine listens for until it says its own (tools/wake_word.py's default).
-const enginePhrase='hey hermes';
 const backFor=2500;
 // The wake socket's close for a session whose access token ran out (lib/wake-stream.mjs wakeCloseCodes).
 const signedOut=4401;
@@ -29,7 +27,9 @@ export function WakeEar() {
  const where=useReadAloudPlace(); const c=textOf(useI18n().language);
  const conversation=where?.conversation;
  const live=useLiveHeld(conversation); const dictatingNow=useDictating();
- const [ear,setEar]=useState<Ear>('off'); const [phrase,setPhrase]=useState(enginePhrase); const [said,setSaid]=useState('');
+ const [ear,setEar]=useState<Ear>('off'); const [phrase,setPhrase]=useState(''); const [said,setSaid]=useState('');
+ // A line about the phrase, or about "the wake word" when the Engine's label for it may not be shown (lib/engine/wake.mjs).
+ const about=(key:'wakeListen'|'wakeStop'|'wakeOn'|'wakeBack'|'wakeHeard'|'wakeSaidOn'|'wakeSaidHeard',words:string)=>words?c(key,words):c(`${key}Any`);
  const held=useRef<Held|null>(null);
  // What `sending` reads from the microphone's callback, kept current.
  const pausedBy=useRef({live,dictating:dictatingNow}); useEffect(()=>{ pausedBy.current={live,dictating:dictatingNow}; });
@@ -68,16 +68,16 @@ export function WakeEar() {
    if(held.current!==mine||typeof event.data!=='string') return;
    let message:{listening?:string,heard?:string,refused?:string}; try { message=JSON.parse(event.data); } catch { return; }
    if(typeof message.listening==='string') {
-    const words=message.listening||enginePhrase;
+    const words=message.listening;
     mine.listening=true; mine.renewed=false; setPhrase(words);
-    setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); setSaid(c('wakeSaidOn',words));
+    setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); setSaid(about('wakeSaidOn',words));
    } else if(typeof message.heard==='string') {
-    const words=message.heard||enginePhrase;
+    const words=message.heard;
     mine.listening=false;
     // Heard in what was sent before the box began dictating or the tab was hidden: nothing starts, and the Engine listens
     // again once the page sends again.
     if(pausedBy.current.dictating||document.hidden) { socket.send(JSON.stringify({resume:true})); return; }
-    setEar('heard'); setSaid(c('wakeSaidHeard',words));
+    setEar('heard'); setSaid(about('wakeSaidHeard',words));
     wakeHeard(place.conversation,words);
    } else if(typeof message.refused==='string') {
     mine.closing=true;
@@ -105,14 +105,14 @@ export function WakeEar() {
   if(ended&&now?.socket?.readyState===WebSocket.OPEN&&!now.listening) now.socket.send(JSON.stringify({resume:true}));
  },[live,declined]);
  // A hidden tab sends nothing; shown again, the ear says it listens again.
- const shownNow=useRef({ear,phrase,c}); useEffect(()=>{ shownNow.current={ear,phrase,c}; });
+ const shownNow=useRef({ear,phrase,about}); useEffect(()=>{ shownNow.current={ear,phrase,about}; });
  useEffect(()=>{
   const changed=()=>{
    clearTimeout(backTimer.current);
    const now=shownNow.current;
    if(document.hidden) { if(now.ear==='on'||now.ear==='back') setEar('hidden'); return; }
    if(now.ear!=='hidden') return;
-   setEar('back'); setSaid(now.c('wakeBack',now.phrase));
+   setEar('back'); setSaid(now.about('wakeBack',now.phrase));
    backTimer.current=setTimeout(()=>setEar(later=>later==='back'?'on':later),backFor);
   };
   document.addEventListener('visibilitychange',changed);
@@ -125,14 +125,14 @@ export function WakeEar() {
  // The live voice conversation has its own status; the ear's last words stay for a screen reader.
  if(live) return <p className="sr-only" aria-live="polite">{said}</p>;
  const listening=ear!=='off';
- const name=listening?c('wakeStop',phrase):c('wakeListen',phrase);
+ const name=about(listening?'wakeStop':'wakeListen',phrase);
  const shown:Ear|'dictating'=dictatingNow&&(ear==='on'||ear==='back')?'dictating':ear;
- const words=shown==='arming'?c('wakeArming'):shown==='on'?c('wakeOn',phrase):shown==='back'?c('wakeBack',phrase):shown==='heard'?c('wakeHeard',phrase)
+ const words=shown==='arming'?c('wakeArming'):shown==='on'?about('wakeOn',phrase):shown==='back'?about('wakeBack',phrase):shown==='heard'?about('wakeHeard',phrase)
   :shown==='dictating'?c('wakeDictating'):shown==='hidden'?c('wakeHidden'):'';
  const mark=shown==='on'||shown==='back'||shown==='arming'?<span className="dot dot--run" aria-hidden="true"/>:shown==='heard'?<ShellIcon name="check"/>:<ShellIcon name="pause"/>;
  return <>
   {listening&&<p className={`ear-pill ear-pill--${shown}`} role="status" data-ear={shown}>{mark}<span dir="auto">{words}</span></p>}
-  <button type="button" className={`circle-btn ear-btn${listening?' is-on':''}`} aria-pressed={listening} aria-label={c('wakeButton',name)} title={name}
+  <button type="button" className={`circle-btn ear-btn${listening?' is-on':''}`} aria-pressed={listening} aria-label={phrase?c('wakeButton',name):name} title={name}
    onClick={()=>{ if(listening) { off(); setSaid(c('wakeSaidOff')); } else void on(); }}><ShellIcon name={listening?'ear':'earOff'}/></button>
   <p className="sr-only" aria-live="polite">{said}</p>
  </>;
