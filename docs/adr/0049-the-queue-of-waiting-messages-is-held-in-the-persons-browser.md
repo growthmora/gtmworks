@@ -41,7 +41,9 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    already started. A message whose hand-off got no answer, or one left on its way by a page now gone, is asked again
    under its key, with how long ago its hand-off began by the browser's clock (`ago`). The server answers the Turn it
    started, marked `again`, and the page draws it from the session; or, when its memory of send keys (the process's own,
-   kept ten minutes) is older than the hand-off and never saw the key, sends it now. The same words sent meanwhile from
+   kept ten minutes) is older than the hand-off and never saw the key, sends it now. Both ends are judged with the time
+   a request may take on its way (30 seconds) counted against the server, so an asking that arrives after a restart or
+   after its key went is unknown, never a second Turn. The same words sent meanwhile from
    another device never stand for it. When the server cannot say, because it restarted since the hand-off began or let
    the key go, it refuses the message as unknown (`queueUnknown`): the Engine's socket carries no send key, and the same
    words in its session may be another device's, so nothing else can say either. The message is then neither sent nor
