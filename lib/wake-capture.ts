@@ -3,7 +3,7 @@
 // wake-client-capture.ts): the browser's microphone, with its echo cancelling, brought down to 16 kHz mono and cut into
 // the Engine detector's 80 ms frames of 16-bit PCM. A frame of digital silence is not sent (Desktop's own floor); each
 // other frame goes to `frame`, which the page sends on gtmworks's wake socket (lib/wake-stream.mjs) while `sending` says
-// so. Null when the microphone cannot be opened: the browser refused it, or has none to give.
+// so. Null when the microphone cannot be opened: the browser refused it, has none to give, or cannot run its audio.
 const RATE=16000;
 const FRAME=1280;
 // -60 dBFS: a live microphone's noise floor is far above it; exact zeros are not.
@@ -35,31 +35,39 @@ export async function startWakeCapture({frame,sending}:{frame:(pcm:ArrayBuffer)=
   stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
  } catch { return null; }
  if(!stream.getAudioTracks().some(track=>track.readyState==='live')) { for(const track of stream.getTracks()) track.stop(); return null; }
- const context=new AudioContext();
- const source=context.createMediaStreamSource(stream);
- // ScriptProcessor, as Desktop's capture: plain PCM out, with no worklet module to load.
- const processor=context.createScriptProcessor(4096,1,1);
- const mute=context.createGain(); mute.gain.value=0;
- let pending=new Float32Array(0); let stopped=false;
- processor.onaudioprocess=event=>{
-  if(stopped) return;
-  if(!sending()) { pending=new Float32Array(0); return; }
-  const at16k=downsample(event.inputBuffer.getChannelData(0),context.sampleRate);
-  const joined=new Float32Array(pending.length+at16k.length); joined.set(pending,0); joined.set(at16k,pending.length);
-  let offset=0;
-  for(;offset+FRAME<=joined.length;offset+=FRAME) {
-   const one=joined.subarray(offset,offset+FRAME);
-   let peak=0; for(const sample of one) peak=Math.max(peak,Math.abs(sample));
-   if(peak>=SILENCE_PEAK) frame(pcmOf(one));
-  }
-  pending=joined.slice(offset);
- };
- source.connect(processor); processor.connect(mute); mute.connect(context.destination);
- if(context.state==='suspended') await context.resume().catch(()=>undefined);
- return {stop() {
+ let context:AudioContext|null=null;
+ const nodes:AudioNode[]=[]; let stopped=false;
+ const stop=()=>{
   if(stopped) return; stopped=true;
-  try { processor.disconnect(); source.disconnect(); mute.disconnect(); } catch { /* already apart */ }
-  void context.close().catch(()=>undefined);
+  for(const node of nodes) { try { node.disconnect(); } catch { /* already apart */ } }
+  void context?.close().catch(()=>undefined);
   for(const track of stream.getTracks()) track.stop();
- }};
+ };
+ // An audio graph that cannot be made, or a context that will not run, gives no frames: the microphone is let go, and the
+ // page says so as for a refused one.
+ try {
+  const audio=new AudioContext(); context=audio;
+  const source=audio.createMediaStreamSource(stream);
+  // ScriptProcessor, as Desktop's capture: plain PCM out, with no worklet module to load.
+  const processor=audio.createScriptProcessor(4096,1,1);
+  const mute=audio.createGain(); mute.gain.value=0;
+  nodes.push(processor,source,mute);
+  let pending=new Float32Array(0);
+  processor.onaudioprocess=event=>{
+   if(stopped) return;
+   if(!sending()) { pending=new Float32Array(0); return; }
+   const at16k=downsample(event.inputBuffer.getChannelData(0),audio.sampleRate);
+   const joined=new Float32Array(pending.length+at16k.length); joined.set(pending,0); joined.set(at16k,pending.length);
+   let offset=0;
+   for(;offset+FRAME<=joined.length;offset+=FRAME) {
+    const one=joined.subarray(offset,offset+FRAME);
+    let peak=0; for(const sample of one) peak=Math.max(peak,Math.abs(sample));
+    if(peak>=SILENCE_PEAK) frame(pcmOf(one));
+   }
+   pending=joined.slice(offset);
+  };
+  source.connect(processor); processor.connect(mute); mute.connect(audio.destination);
+  if(audio.state==='suspended') await audio.resume();
+ } catch { stop(); return null; }
+ return {stop};
 }

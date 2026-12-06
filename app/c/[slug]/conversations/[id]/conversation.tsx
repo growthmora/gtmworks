@@ -81,7 +81,6 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
-  <WakeEar/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
@@ -108,7 +107,7 @@ function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:D
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<ProjectHead conversation={conversation.id}/>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/></>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),

@@ -73,7 +73,11 @@ export function WakeEar() {
     setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); setSaid(c('wakeSaidOn',words));
    } else if(typeof message.heard==='string') {
     const words=message.heard||enginePhrase;
-    mine.listening=false; setEar('heard'); setSaid(c('wakeSaidHeard',words));
+    mine.listening=false;
+    // Heard in what was sent before the box began dictating or the tab was hidden: nothing starts, and the Engine listens
+    // again once the page sends again.
+    if(pausedBy.current.dictating||document.hidden) { socket.send(JSON.stringify({resume:true})); return; }
+    setEar('heard'); setSaid(c('wakeSaidHeard',words));
     wakeHeard(place.conversation,words);
    } else if(typeof message.refused==='string') {
     mine.closing=true;
@@ -126,10 +130,10 @@ export function WakeEar() {
  const words=shown==='arming'?c('wakeArming'):shown==='on'?c('wakeOn',phrase):shown==='back'?c('wakeBack',phrase):shown==='heard'?c('wakeHeard',phrase)
   :shown==='dictating'?c('wakeDictating'):shown==='hidden'?c('wakeHidden'):'';
  const mark=shown==='on'||shown==='back'||shown==='arming'?<span className="dot dot--run" aria-hidden="true"/>:shown==='heard'?<ShellIcon name="check"/>:<ShellIcon name="pause"/>;
- return <div className="chat__end">
+ return <>
   {listening&&<p className={`ear-pill ear-pill--${shown}`} role="status" data-ear={shown}>{mark}<span dir="auto">{words}</span></p>}
   <button type="button" className={`circle-btn ear-btn${listening?' is-on':''}`} aria-pressed={listening} aria-label={c('wakeButton',name)} title={name}
    onClick={()=>{ if(listening) { off(); setSaid(c('wakeSaidOff')); } else void on(); }}><ShellIcon name={listening?'ear':'earOff'}/></button>
   <p className="sr-only" aria-live="polite">{said}</p>
- </div>;
+ </>;
 }

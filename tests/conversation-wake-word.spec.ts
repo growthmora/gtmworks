@@ -73,6 +73,13 @@ const panel=(page:Page)=>page.getByRole('region',{name:'Live voice conversation 
 
 test('with the ear on and the page open, saying the phrase starts the voice conversation, and the status says it listens',async({page})=>{
  test.setTimeout(120000);
+ // What passes on the page's wake socket, in order: the page's frames, and what the server says.
+ const passed:string[]=[];
+ await page.routeWebSocket(/\/api\/wake\/ws/,socket=>{
+  const server=socket.connectToServer();
+  socket.onMessage(message=>{ if(typeof message!=='string') passed.push('pcm'); server.send(message); });
+  server.onMessage(message=>{ if(typeof message==='string') passed.push(Object.keys(JSON.parse(message))[0]??''); socket.send(message); });
+ });
  await openConversation(page);
  // Off whenever the page opens: nothing listens and nothing reaches the Engine.
  await expect(ear(page)).toHaveAccessibleName('Wake word: Listen for “hey hermes”');
@@ -94,25 +101,46 @@ test('with the ear on and the page open, saying the phrase starts the voice conv
  await expect(panel(page)).toBeVisible({timeout:20000});
  await expect(panel(page).getByText('Heard “hey hermes”')).toBeVisible();
  await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
- // The ear makes way while the conversation runs, and nothing more is fed to the Engine.
+ // The ear makes way while the conversation runs.
  await expect(ear(page)).toHaveCount(0);
- // The microphone's tone is still up: had the page sent while the conversation runs, it would show by the time the
- // conversation's own turn below was heard.
  const during=fed();
- await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible();
- expect(fed()).toBe(during);
+ const live=passed.length;
 
  // The conversation ends: the ear listens again, and what the microphone hears reaches the Engine again.
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
  await expect(earStatus(page)).toHaveText('Listening for “hey hermes”',{timeout:20000});
  await expect.poll(()=>fake.settings.wake.paused).toBe(false);
  await expect.poll(fed,{timeout:20000}).toBeGreaterThan(during);
+ // The microphone's tone stayed up the whole time, yet from the live conversation's start until the Engine listened
+ // again the page sent nothing.
+ const again=passed.indexOf('listening',live);
+ expect(again).toBeGreaterThan(-1);
+ expect(passed.slice(live,again)).not.toContain('pcm');
 
  // Pressed again, it is off: the Engine's listener is let go.
  await ear(page).click();
  await expect(ear(page)).toHaveAttribute('aria-pressed','false');
  await expect(earStatus(page)).toHaveCount(0);
  await expect.poll(()=>fake.settings.wake.owner).toBeNull();
+});
+
+test('the phrase heard in what was sent before the box began dictating starts nothing, and the ear listens again',async({page})=>{
+ test.setTimeout(120000);
+ await openConversation(page);
+ await ear(page).click();
+ await expect(earStatus(page)).toHaveText('Listening for “hey hermes”',{timeout:20000});
+ await page.getByRole('button',{name:/^Voice dictation/}).click();
+ await expect(page.locator('.composer.is-rec')).toBeVisible();
+ await expect(earStatus(page)).toHaveText('Paused while you dictate');
+ // The Engine hears the phrase late, in audio sent before the dictation began.
+ expect(fake.settings.wake.hear()).toBe(true);
+ await expect.poll(()=>fake.settings.wake.paused,{timeout:20000}).toBe(false);
+ await expect(page.locator('.composer.is-rec')).toBeVisible();
+ await expect(panel(page)).toHaveCount(0);
+ await expect(earStatus(page)).toHaveText('Paused while you dictate');
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.composer.is-rec')).toHaveCount(0);
+ await expect(earStatus(page)).toHaveText('Listening for “hey hermes”');
 });
 
 test('a wake socket closed because the session\'s token ran out is opened again once a read refreshed it, and the ear stays on',async({page})=>{

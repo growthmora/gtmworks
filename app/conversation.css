@@ -234,8 +234,7 @@
 .gw .lv__heard { color: var(--gw-text-1); }
 .gw :is(.lv__heard, .lv__sound) .gw-icon { width: 14px; height: 14px; }
 
-/* ---------- the head: the wake word's ear button and its status (#1506; 4-voice.html) ---------- */
-.gw .chat__end { position: absolute; inset-inline-end: 12px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; }
+/* ---------- the head: the wake word's ear button and its status (#1506; 4-voice.html), in the head's end slot ---------- */
 .gw .ear-btn.is-on { background: var(--gw-bg-active); box-shadow: var(--gw-ring-control); }
 .gw .ear-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0; padding-inline: 10px 12px; border-radius: var(--gw-r-full);
