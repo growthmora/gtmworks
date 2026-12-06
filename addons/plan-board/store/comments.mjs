@@ -19,7 +19,10 @@ const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'
  * written and last edited, and each emoji people reacted with, with who, in the order they were first put on. A comment an
  * Agent wrote (#1384) names the Agent beside the person it acted for, the mention its Run answered, and the files it handed.
  */
-const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",${personNamed('c.person_id')} as person,
+// A comment brought in with its board (#1398) from someone matched to a name only, or a Guest yet to arrive, names them by
+// that name, with no person.
+const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",
+ case when c.person_id is null then json_build_object('id',null,'name',c.author_name) else ${personNamed('c.person_id')} end as person,
  case when c.agent_id is null then null else ${agentNamed('c.agent_id')} end as agent,c.mention_id as mention,
  coalesce((select json_agg(${agentNamed('u.agent')} order by u.n) from unnest(c.agents) with ordinality u(agent,n)),'[]') as agents,
  coalesce((select json_agg(json_build_object('id',f.id,'name',f.name,'file',f.file,'type',f.type,'size',f.size) order by f.created_at,f.id)

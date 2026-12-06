@@ -17,8 +17,9 @@ const FILE_HEADER = '| File | Promise | Runtime | Also guarded by | Decision |';
 const CASE_HEADER = '| Case | Decision | Why, and what guards it now |';
 const FILE_RULE = '|---|---|---|---|---|';
 const CASE_RULE = '|---|---|---|';
-// Rows for a folder are data for a test, like the failed job logs: the folder keeps one row, not each file.
-const folders = ['ci-logs/'];
+// Rows for a folder are data for a test, like the failed job logs and the files a test reads as its input (#1398): the
+// folder keeps one row, not each file.
+const folders = ['ci-logs/', 'fixtures/'];
 
 const title = text => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 

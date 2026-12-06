@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { areaRoutes } from './areas.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, here, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
@@ -145,12 +145,15 @@ export function planBoardServer({key,store,receiving}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
   // An Agent acting for the person in a mention's Run (#1384) reaches its own routes alone; who may do what there is the
   // store's to say, from the person it acts for and their right to comment.
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
+  // What a board brought in holds of whoever claimed its Guest link (#1398) becomes theirs, a Guest's or, made a Member
+  // before they came, a Member's.
+  if(by.person&&store.importedArrived) await store.importedArrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
   // A person's calendar link to a board (#1383): the board's dated cards and items, for a calendar that asks with no
@@ -222,6 +225,8 @@ export function planBoardServer({key,store,receiving}) {
    const removed=new URL(request.url??'/','http://plan-board').searchParams.get('removed');
    return send(guestsPage(at,await store.guests(by),removed?wordsOf(at.language)('guestRemoved',removed.slice(0,120)):''));
   }
+  // Bringing a board in from another product's export (#1398), for a Company Administrator alone, as the Guests page is.
+  if(path==='/import'&&reading&&store.importBoard) return at.role==='owner'?send(importPage(at)):missing(response);
   const removing=request.method==='POST'&&/^\/guests\/([^/]+)\/remove$/.exec(path);
   if(removing&&store.removeGuest&&store.guests) {
    if(at.role!=='owner') return missing(response);
