@@ -1720,7 +1720,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(url.pathname.startsWith('/api/fs/')&&settings.sandboxDown) return send(response,503,{detail:'SSH workspace unavailable'});
    if(/^\/api\/(fs\/(read-text|download)|files\/download)$/.test(url.pathname)&&settings.filesRefused.has(url.searchParams.get('path')||'')) return send(response,403,{detail:'Access denied'});
    if(url.pathname==='/api/files/upload'&&request.method==='POST') {
-    const path=typeof body?.path==='string'?body.path:'';
+    // A relative path is under the locked root, /opt/data (web_server_files.py _resolve_managed_path).
+    const asked=typeof body?.path==='string'?body.path:'';
+    const path=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
     if(!path.startsWith('/opt/data/')||path.split('/').includes('..')) return send(response,403,{detail:'Path outside managed files root'});
     const data=/^data:[^;,]*;base64,(.*)$/.exec(typeof body?.data_url==='string'?body.data_url:'');
     if(!data) return send(response,400,{detail:'Invalid data URL'});
@@ -1748,9 +1750,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     const asked=typeof body?.path==='string'?body.path.replace(/\/+$/,''):'';
     settings.deleted.push({path:asked,recursive:body?.recursive===true});
     if(asked.split('/').includes('..')) return send(response,400,{detail:"Path cannot contain '..'"});
-    if(!asked.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
-    const cut=asked.lastIndexOf('/'), listed=(entriesAt(asked.slice(0,cut))||[]).find(entry=>entry.name===asked.slice(cut+1));
-    const path=listed?.resolves&&!listed.broken?listed.resolves:asked;
+    // A relative path is under the locked root, as for an upload (web_server_files.py _resolve_managed_path).
+    const rooted=asked&&!asked.startsWith('/')?`/opt/data/${asked}`:asked;
+    if(!rooted.startsWith('/opt/data/')) return send(response,403,{detail:'Path outside managed files root'});
+    const cut=rooted.lastIndexOf('/'), listed=(entriesAt(rooted.slice(0,cut))||[]).find(entry=>entry.name===rooted.slice(cut+1));
+    const path=listed?.resolves&&!listed.broken?listed.resolves:rooted;
     const parent=path.slice(0,path.lastIndexOf('/')), name=path.slice(path.lastIndexOf('/')+1);
     const entry=(entriesAt(parent)||[]).find(item=>item.name===name);
     const folder=settings.files.has(path)||!!entriesAt(path)||entry?.isFolder===true, file=settings.fileBytes.has(path)||(!!entry&&entry.isFolder!==true);
@@ -2928,7 +2932,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // A Skill's file and its description, as the catalogue and a Skill's run read them (#1490).
   skillContent:(profile,name)=>skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'',
   skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
-  // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 12.29).
+  // A held Skill write approved in a chat (/skills approve, #1502): the profile's own Skill from then on (line 15.29).
   addSkill:(profile,name,content)=>{ if(!settings.skills.has(profile)) settings.skills.set(profile,new Map()); settings.skills.get(profile).set(name,content); },
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),

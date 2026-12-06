@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and the lines of section 12 it plays (#1502; not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, and the lines of section 15 it plays (#1502; not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -316,6 +316,38 @@ so a web client that does not load the plugin's code runs none. What a plugin do
 hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
 turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
 
+## 14. A session from another app (#1498)
+
+Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
+`tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
+
+**It reads the logs on the Engine's own disk, never the client's.** `session.foreign.list` walks the home folder of the
+process that serves the socket, the dashboard (`HOME=/opt/data` in the pinned image): Claude Code's
+`~/.claude/projects/*/*.jsonl` and Codex's `~/.codex/sessions/**/rollout-*.jsonl` (or `CLAUDE_CONFIG_DIR`/`CODEX_HOME`,
+which an install sets for neither). A request names no path: the list hands out a handle, `sha256("<source>:<path>")`,
+and `session.foreign.preview` and `session.foreign.import` take only that. Desktop runs beside its backend, so the
+person's own logs are there; a browser of gtmworks is on another machine, and no method takes a file's bytes.
+
+**So the person uploads the file, and the Engine imports it.** The Engine's own files route writes a file under its
+managed root, which is that same home (`/api/files/upload`, `/opt/data` locked): put in a folder of its own under
+`.claude/projects/` or `.codex/sessions/`, the file is listed, and imported by its handle with the Engine's own parser.
+Nothing of Hermes is changed and gtmworks parses nothing.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| List | `session.foreign.list {source?, offset?, limit?}` | `{sessions, next_offset, host, unreadable}`; each row `{id, source, label, title, cwd, mtime, turn_count, excerpt}`. Empty on a fresh Engine. |
+| Put the file | `POST /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url, overwrite: false}` on the management listener | `{ok, entry, path}`: `path` is the file's absolute path on the Engine, under the dashboard's home. Read in code: the decoded file may be up to 100 MiB (`web_routers/files.py` `_decode_data_url`, `_MANAGED_FILE_MAX_BYTES`), so the importer's 32 MB is the limit a person meets. |
+| Preview | `session.foreign.preview {id, profile}` | `{messages, total, truncated, already_imported, cwd}`: the last 40 turns. |
+| Import | `session.foreign.import {id, profile}` | `{session_id, already_imported}`: a stored session of the profile, `source: claude-code` or `codex-cli`, titled from the log. Its messages read with the session routes as any other's: the person's words and the assistant's, a tool call written as `[ran tool: <name>]`, tool answers and thinking left out. Without `profile` it goes to the default profile. |
+| Continue | `session.resume {session_id, profile}`, then `prompt.submit` | The turn runs on the imported history. **A Run on it is refused**, `409 permission_denied`, as on a session the socket made. |
+| Again | the same file, or the same Claude Code or Codex session (its own id) from another file, into the same profile | `already_imported: true` and the first import's session. Into another profile: a new session. |
+| Not a session | a Codex log where Claude Code logs go, plain text, an empty file | error `-32602` "This session has no readable conversation messages". A log over 32 MB: "This log exceeds the 32 MB preview and import limit" (read in code). A handle of no file: "Session no longer available. Refresh the list and try again". |
+| Tidy up | `DELETE /api/files {path: <folder>, recursive: true}` | 200; the imported session stays. |
+
+What this means for gtmworks: a session is imported only into a Conversation whose Turns run on the socket. The Engine
+keeps one import of a foreign session per profile, so a second person bringing the same session to the same Agent is
+given the first one's session: gtmworks, which knows whose each session is, refuses it to them.
+
 # 2. Read in code, not run
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
@@ -545,6 +577,25 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
 12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
 12.9 the launch profile's wake_word.enabled after the gesture: true
+
+
+--- 14. a session from another app
+14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+14.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+14.9 a Run on the imported session: 409 permission_denied
+14.10 the same file imported again: already_imported true, the same session: true
+14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+14.12 the same file into another profile: already_imported false, another session: true
+14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 ```
 
 # 5. The load (#1473)
@@ -681,49 +732,49 @@ itself"). Run on 2026-12-06, twice, with the same lines; no container, volume or
 
 | Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
 | --- | --- | --- |
-| `/bg <prompt>` | `prompt.background {session_id, text}` (12.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (12.3 to 12.5); `background.complete` brings its answer to the asking session (12.2). A socket resumes that session and goes on in it (12.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
-| `/btw <question>` | `prompt.btw {session_id, text}` (12.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (12.10), and with no row added (12.11). The answer is `btw.complete {task_id, question, text}` (12.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
-| `/agents` | `subagent.list` and `process.list` on the session (12.13, 12.14). `slash.exec /agents` answers the slash worker's own idle agent (12.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
-| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (12.16, 12.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
-| `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (12.18 to 12.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
-| `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (12.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
-| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (12.22) and `slash.exec` answers "Unknown command" (12.23, 12.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
-| `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (12.25 to 12.34). An approved Skill is the profile's at once (12.29); a rejected one is gone (12.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
+| `/bg <prompt>` | `prompt.background {session_id, text}` (15.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (15.3 to 15.5); `background.complete` brings its answer to the asking session (15.2). A socket resumes that session and goes on in it (15.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
+| `/btw <question>` | `prompt.btw {session_id, text}` (15.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (15.10), and with no row added (15.11). The answer is `btw.complete {task_id, question, text}` (15.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
+| `/agents` | `subagent.list` and `process.list` on the session (15.13, 15.14). `slash.exec /agents` answers the slash worker's own idle agent (15.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
+| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (15.16, 15.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
+| `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (15.18 to 15.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
+| `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (15.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
+| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (15.22) and `slash.exec` answers "Unknown command" (15.23, 15.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
+| `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (15.25 to 15.34). An approved Skill is the profile's at once (15.29); a rejected one is gone (15.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
-12.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
-12.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
-12.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
-12.4 its stored messages: user "probe <id> | REPLY done in the background", assistant "done in the background"
-12.5 the profile's session list holds it: yes
-12.6 session.resume of it, then prompt.submit: "the background session goes on"; it holds user "probe <id> | REPLY done in the background", assistant "done in the background", user "probe <id> | REPLY the background session goes on", assistant "the background session goes on"
-12.7 prompt.background with no text: error 4012: text required
-12.8 prompt.btw {session_id, text} during a Turn answers: task_id; task_id btw_<id>
-12.9 the btw.complete event carries: question, task_id, text; question "What did you reply first?"; text "fake reply"
-12.10 the Turn it ran beside: ends "the main reply", status complete; btw.complete then message.complete
-12.11 rows the side question added to the session: 0
-12.12 prompt.btw with no text: error 4012: text required
-12.13 subagent.list {session_id} answers: subagents, delegations; 0 sub-agents
-12.14 process.list {session_id} answers: processes; 0 processes
-12.15 slash.exec {command: /agents} answers: Running processes: 0 | Agent: idle
-12.16 slash.exec {command: /plan a launch week} answers: type send; type, message; message "[/plan — plan mode] | For this turn, you are in PLAN MODE — planning only. | - Do not implement code…"
-12.17 slash.exec {command: /moa which headline is better} answers: type send; type, notice, message; message "which headline is better"; notice "MoA one-shot queued with preset default; previous model will be restored after this turn."
-12.18 slash.exec {command: /bundles} answers: output "No skill bundles installed. | Create one with: hermes bundles create <name> --skill <s1> --skill <s2> | Directory: /opt/data/profiles/chat/skill-bundles"
-12.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
-12.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
-12.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
-12.22 commands.catalog lists /pause: no
-12.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
-12.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
-12.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
-12.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
-12.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
-12.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
-12.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
-12.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
-12.31 the rejected Skill afterwards: GET /api/skills lists it: no
-12.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
-12.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
-12.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
+15.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
+15.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
+15.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
+15.4 its stored messages: user "probe <id> | REPLY done in the background", assistant "done in the background"
+15.5 the profile's session list holds it: yes
+15.6 session.resume of it, then prompt.submit: "the background session goes on"; it holds user "probe <id> | REPLY done in the background", assistant "done in the background", user "probe <id> | REPLY the background session goes on", assistant "the background session goes on"
+15.7 prompt.background with no text: error 4012: text required
+15.8 prompt.btw {session_id, text} during a Turn answers: task_id; task_id btw_<id>
+15.9 the btw.complete event carries: question, task_id, text; question "What did you reply first?"; text "fake reply"
+15.10 the Turn it ran beside: ends "the main reply", status complete; btw.complete then message.complete
+15.11 rows the side question added to the session: 0
+15.12 prompt.btw with no text: error 4012: text required
+15.13 subagent.list {session_id} answers: subagents, delegations; 0 sub-agents
+15.14 process.list {session_id} answers: processes; 0 processes
+15.15 slash.exec {command: /agents} answers: Running processes: 0 | Agent: idle
+15.16 slash.exec {command: /plan a launch week} answers: type send; type, message; message "[/plan — plan mode] | For this turn, you are in PLAN MODE — planning only. | - Do not implement code…"
+15.17 slash.exec {command: /moa which headline is better} answers: type send; type, notice, message; message "which headline is better"; notice "MoA one-shot queued with preset default; previous model will be restored after this turn."
+15.18 slash.exec {command: /bundles} answers: output "No skill bundles installed. | Create one with: hermes bundles create <name> --skill <s1> --skill <s2> | Directory: /opt/data/profiles/chat/skill-bundles"
+15.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
+15.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
+15.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
+15.22 commands.catalog lists /pause: no
+15.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+15.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+15.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+15.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
+15.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
+15.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
+15.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
+15.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
+15.31 the rejected Skill afterwards: GET /api/skills lists it: no
+15.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+15.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
+15.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
 ```

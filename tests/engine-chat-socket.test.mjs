@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { engineSocket, forgetListeners } from '../lib/engine/transport.mjs';
 
@@ -373,7 +374,7 @@ test('11. a branch answers as the pinned Engine did, and leaves its parent as it
 });
 
 
-test('12. Hermes\'s own commands answer as the pinned Engine did', async()=>{
+test('15. Hermes\'s own commands answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const live=(await create(socket)).session_id;
  // The probe's own shortening (own-commands.mjs `plain`, `short`).
@@ -386,60 +387,60 @@ test('12. Hermes\'s own commands answer as the pinned Engine did', async()=>{
 
  const bg=await socket.call('prompt.background',{session_id:live,text:`${mark()}\nREPLY done in the background`});
  const task=bg.result.task_id;
- line('12.1','prompt.background {session_id, text} answers',`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
+ line('15.1','prompt.background {session_id, text} answers',`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
  const done=await event('background.complete',payload=>payload.task_id===task);
- line('12.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${cut(done.text)}"`);
+ line('15.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${cut(done.text)}"`);
  const listed=await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`);
- line('12.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
+ line('15.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
  const resumed=await socket.must('session.resume',{session_id:task,profile:PROFILE});
  const again=await turn(socket,resumed.session_id,`${mark()}\nREPLY the background session goes on`);
  assert.equal(again.complete.text,'the background session goes on');
  assert.deepEqual((await storedMessages(task)).filter(message=>typeof message.content==='string'&&message.content.trim()).map(message=>message.content.split('\n').at(-1)),
   ['REPLY done in the background','done in the background','REPLY the background session goes on','the background session goes on']);
- line('12.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''})));
+ line('15.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''})));
 
  const btw=await socket.call('prompt.btw',{session_id:live,text:'What did you reply first?'});
- line('12.8','prompt.btw {session_id, text} during a Turn answers',`${Object.keys(btw.result).join(', ')}; task_id ${plain(btw.result.task_id)}`);
+ line('15.8','prompt.btw {session_id, text} during a Turn answers',`${Object.keys(btw.result).join(', ')}; task_id ${plain(btw.result.task_id)}`);
  const side=await event('btw.complete',payload=>payload.task_id===btw.result.task_id);
- line('12.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${cut(side.question)}"; text "${cut(side.text)}"`);
- line('12.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''})));
+ line('15.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${cut(side.question)}"; text "${cut(side.text)}"`);
+ line('15.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''})));
 
  const subagents=await socket.must('subagent.list',{session_id:live});
- line('12.13','subagent.list {session_id} answers',`${Object.keys(subagents).join(', ')}; ${subagents.subagents.length} sub-agents`);
+ line('15.13','subagent.list {session_id} answers',`${Object.keys(subagents).join(', ')}; ${subagents.subagents.length} sub-agents`);
  const processes=await socket.must('process.list',{session_id:live});
- line('12.14','process.list {session_id} answers',`${Object.keys(processes).join(', ')}; ${processes.processes.length} processes`);
+ line('15.14','process.list {session_id} answers',`${Object.keys(processes).join(', ')}; ${processes.processes.length} processes`);
 
  const exec=async(id,command)=>{
   const result=await socket.must('slash.exec',{session_id:live,command});
   line(id,`slash.exec {command: ${plain(command)}} answers`,result.type?`type ${result.type}; ${Object.keys(result).join(', ')}; message "${cut(result.message,100)}"${result.notice?`; notice "${cut(result.notice,120)}"`:''}`:`output "${cut(result.output,240)}"`);
  };
- await exec('12.17','/moa which headline is better');
+ await exec('15.17','/moa which headline is better');
  const catalog=await socket.must('commands.catalog',{session_id:live});
- line('12.22','commands.catalog lists /pause',catalog.pairs.some(pair=>pair[0]==='/pause')?'yes':'no');
- await exec('12.23','/pause');
- await exec('12.24','/pause off');
+ line('15.22','commands.catalog lists /pause',catalog.pairs.some(pair=>pair[0]==='/pause')?'yes':'no');
+ await exec('15.23','/pause');
+ await exec('15.24','/pause off');
 
  // A held Skill write, as tools/write_approval.py stage_write keeps it in the profile's pending/skills.
- await exec('12.25','/skills pending');
+ await exec('15.25','/skills pending');
  const stage=(id,name,description)=>{
   const content=`---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nA Skill held for approval by the probe.\n`;
   fake.settings.chat.pendingSkills.set(id,{profile:PROFILE,name,content,summary:`create '${name}' — ${description} (${content.length} chars)`});
  };
  stage('0a1b2c3d','probe-held-skill','A Skill the probe held for approval.');
  stage('4e5f6a7b','probe-rejected-skill','A second held Skill the probe rejects.');
- await exec('12.26','/skills pending');
- await exec('12.27','/skills diff 0a1b2c3d');
- await exec('12.28','/skills approve 0a1b2c3d');
+ await exec('15.26','/skills pending');
+ await exec('15.27','/skills diff 0a1b2c3d');
+ await exec('15.28','/skills approve 0a1b2c3d');
  const after=await socket.must('commands.catalog',{session_id:live});
  const skillNames=async()=>{ const got=await manage(`/api/skills?profile=${PROFILE}`); return (Array.isArray(got)?got:got.skills??[]).map(skill=>skill.name); };
  const skills=await skillNames();
- line('12.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
- await exec('12.30','/skills reject 4e5f6a7b');
+ line('15.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
+ await exec('15.30','/skills reject 4e5f6a7b');
  const later=await skillNames();
- line('12.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
- await exec('12.32','/skills pending');
- await exec('12.33','/memory pending');
- await exec('12.34','/skills approve nothing-held');
+ line('15.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
+ await exec('15.32','/skills pending');
+ await exec('15.33','/memory pending');
+ await exec('15.34','/skills approve nothing-held');
  await socket.close();
 });
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
@@ -512,5 +513,59 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
   await turn(socket,made.session_id,`${mark()}\nCALL tool_call {"name":"probe_guarded","arguments":{"note":"silent"}}\nREPLY ok`);
   assert.match(JSON.parse((await storedMessages(made.stored_session_id)).findLast(row=>row.role==='tool').content).error,/^BLOCKED: Action timed out without user response\..* Silence is not consent\.$/);
  } finally { fake.settings.chat.approvalTimeout=limit; }
+ await socket.close();
+});
+
+test('a session from another app is put on the Engine\'s disk through its files route and imported by its handle (#1498)', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const listedFirst=await socket.must('session.foreign.list',{});
+ assert.equal(recorded('14.1','session.foreign.list answers').split(';')[0],Object.keys(listedFirst).join(', '));
+ const handleOf=(source,path)=>createHash('sha256').update(`${source}:${path}`).digest('hex');
+ const put=async(path,text)=>(await fetch(`${fake.managementAddress}/api/files/upload`,{method:'POST',headers:{authorization:`Bearer ${KEY}`,'content-type':'application/json'},
+  body:JSON.stringify({path,data_url:`data:application/octet-stream;base64,${Buffer.from(text).toString('base64')}`,overwrite:false})})).json();
+ const lines=rows=>rows.map(row=>JSON.stringify(row)).join('\n')+'\n';
+ // The probe's own two logs (probe.mjs section 14).
+ const claudeLog=lines([{type:'summary',summary:'Pricing page review'},
+  {type:'user',sessionId:'probe-claude-1',cwd:'/Users/someone/site',message:{role:'user',content:'Review the pricing page copy'}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:[{type:'text',text:'Here is my review.'},{type:'tool_use',name:'Read',input:{}}]}},
+  {type:'user',sessionId:'probe-claude-1',message:{role:'user',content:[{type:'tool_result',content:'…'}]}},
+  {type:'assistant',sessionId:'probe-claude-1',message:{role:'assistant',content:'Shorten the headline.'}}]);
+ const codexLog=lines([{type:'session_meta',payload:{id:'probe-codex-1',cwd:'/home/someone/app'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+  {type:'response_item',payload:{type:'function_call',name:'shell'}},
+  {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+ const placed=await put(`.claude/projects/gtmworks-${mark()}/one.jsonl`,claudeLog);
+ const handle=handleOf('claude',placed.path);
+ const row=(await socket.must('session.foreign.list',{})).sessions.find(one=>one.id===handle);
+ line('14.4','session.foreign.list then lists it, by sha256("<source>:<path>")',`${Object.keys(row).join(', ')}; source ${row.source}, title "${row.title}", turn_count ${row.turn_count}`);
+ const preview=await socket.must('session.foreign.preview',{id:handle,profile:PROFILE});
+ line('14.5','session.foreign.preview {id, profile} answers',`${Object.keys(preview).join(', ')}; ${preview.messages.map(one=>`${one.role} "${short(one.content)}"`).join(', ')}`);
+ const imported=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.6','session.foreign.import {id, profile} answers',`${Object.keys(imported).join(', ')}; already_imported ${imported.already_imported}`);
+ assert.deepEqual((await storedMessages(imported.session_id)).map(message=>`${message.role} "${short(message.content)}"`),
+  recorded('14.7','the imported session, read with the session routes').split('; its messages ')[1].split(/, (?=user|assistant)/));
+ const resumed=await socket.must('session.resume',{session_id:imported.session_id,profile:PROFILE});
+ const goOn=await turn(socket,resumed.session_id,`${mark()}\nREPLY continued here`);
+ line('14.8','session.resume of it, then prompt.submit',`"${goOn.complete.text}"; the session holds ${(await storedMessages(imported.session_id)).map(message=>message.role).join(', ')}`);
+ const run=await runOn(imported.session_id,'REPLY by a Run');
+ line('14.9','a Run on the imported session',`${run.status} ${(await run.json())?.error?.code??''}`.trim());
+ const again=await socket.must('session.foreign.import',{id:handle,profile:PROFILE});
+ line('14.10','the same file imported again',`already_imported ${again.already_imported}, the same session: ${again.session_id===imported.session_id}`);
+ const elsewhere=await put(`.claude/projects/gtmworks-${mark()}/two.jsonl`,claudeLog);
+ const second=await socket.must('session.foreign.import',{id:handleOf('claude',elsewhere.path),profile:PROFILE});
+ line('14.11','the same Claude Code session (its own sessionId) from another file, into the same profile',`already_imported ${second.already_imported}, the same session: ${second.session_id===imported.session_id}`);
+ const other=await socket.must('session.foreign.import',{id:handle,profile:'default'});
+ line('14.12','the same file into another profile',`already_imported ${other.already_imported}, another session: ${other.session_id!==imported.session_id}`);
+ const codexPlaced=await put(`.codex/sessions/gtmworks-${mark()}/rollout-one.jsonl`,codexLog);
+ const codex=await socket.must('session.foreign.import',{id:handleOf('codex',codexPlaced.path),profile:PROFILE});
+ assert.equal(codex.already_imported,false);
+ const refusedAs=async(label,path,text,source)=>{ const at=await put(path,text); const got=await socket.call('session.foreign.import',{id:handleOf(source,at.path),profile:PROFILE});
+  return `${label}: ${got.error?`error ${got.error.code} ${got.error.message}`:'imported'}`; };
+ line('14.14','files that are not a session',[
+  await refusedAs('a Codex log put where Claude Code logs go',`.claude/projects/gtmworks-${mark()}/codex.jsonl`,codexLog,'claude'),
+  await refusedAs('plain text',`.claude/projects/gtmworks-${mark()}/notes.jsonl`,'hello\nnot a session\n','claude'),
+  await refusedAs('an empty file',`.codex/sessions/gtmworks-${mark()}/rollout-empty.jsonl`,'','codex')].join('; '));
+ const unknown=await socket.call('session.foreign.import',{id:'0'.repeat(64),profile:PROFILE});
+ line('14.15','a handle of no file',`error ${unknown.error?.code} ${unknown.error?.message}`);
  await socket.close();
 });

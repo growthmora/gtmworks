@@ -99,18 +99,18 @@ await main(async()=>{
  const fromBg=socket.events.length;
  const bg=await socket.call('prompt.background',{session_id:live,text:`${mark()}\nREPLY done in the background`});
  const task=bg.result?.task_id;
- answer('12.1','prompt.background {session_id, text} answers',errorOf(bg)??`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
+ answer('15.1','prompt.background {session_id, text} answers',errorOf(bg)??`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
  const done=await socket.event('background.complete',live,{from:fromBg,match:payload=>payload.task_id===task});
- answer('12.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${short(done.text)}"`);
+ answer('15.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${short(done.text)}"`);
  const bgRow=await storedRow(task);
- answer('12.3','GET /api/sessions/<task_id>?profile= reads a stored session',bgRow.status===200?`${bgRow.status}; source ${bgRow.json?.source}; title ${bgRow.json?.title?`"${short(bgRow.json.title,60)}"`:'none'}; parent_session_id ${bgRow.json?.parent_session_id?(bgRow.json.parent_session_id===parent.stored_session_id?"the parent's":'another'):'none'}`:`${bgRow.status} ${short(bgRow.text,120)}`);
- answer('12.4','its stored messages',rowsOf(await storedMessages(task)));
+ answer('15.3','GET /api/sessions/<task_id>?profile= reads a stored session',bgRow.status===200?`${bgRow.status}; source ${bgRow.json?.source}; title ${bgRow.json?.title?`"${short(bgRow.json.title,60)}"`:'none'}; parent_session_id ${bgRow.json?.parent_session_id?(bgRow.json.parent_session_id===parent.stored_session_id?"the parent's":'another'):'none'}`:`${bgRow.status} ${short(bgRow.text,120)}`);
+ answer('15.4','its stored messages',rowsOf(await storedMessages(task)));
  const listed=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
- answer('12.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
+ answer('15.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
  const resumed=await socket.must('session.resume',{session_id:task,profile:PROFILE});
  const again=await turn(socket,resumed.session_id,`${mark()}\nREPLY the background session goes on`);
- answer('12.6','session.resume of it, then prompt.submit',`"${short(again.text)}"; it holds ${rowsOf(await storedMessages(task))}`);
- answer('12.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''}))??'answered');
+ answer('15.6','session.resume of it, then prompt.submit',`"${short(again.text)}"; it holds ${rowsOf(await storedMessages(task))}`);
+ answer('15.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''}))??'answered');
 
  // 2. /btw: a side question answered from a snapshot of the Conversation, while a Turn runs, which it does not stop.
  const rowsBefore=(await storedMessages(parent.stored_session_id)).length;
@@ -119,22 +119,22 @@ await main(async()=>{
  await sleep(1500);
  const btw=await socket.call('prompt.btw',{session_id:live,text:'What did you reply first?'});
  const btwTask=btw.result?.task_id;
- answer('12.8','prompt.btw {session_id, text} during a Turn answers',errorOf(btw)??`${Object.keys(btw.result).join(', ')}; task_id ${plain(btwTask)}`);
+ answer('15.8','prompt.btw {session_id, text} during a Turn answers',errorOf(btw)??`${Object.keys(btw.result).join(', ')}; task_id ${plain(btwTask)}`);
  const side=await socket.event('btw.complete',live,{from:fromBtw,match:payload=>payload.task_id===btwTask});
  const main_=await socket.event('message.complete',live,{from:fromBtw});
  const order=socket.events.slice(fromBtw).filter(each=>each.session_id===live&&['btw.complete','message.complete'].includes(each.type)).map(each=>each.type).join(' then ');
- answer('12.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${short(side.question)}"; text "${short(side.text)}"`);
- answer('12.10','the Turn it ran beside',`ends "${short(main_.text)}", status ${main_.status??'none'}; ${order}`);
- answer('12.11','rows the side question added to the session',String((await storedMessages(parent.stored_session_id)).length-rowsBefore-2));
- answer('12.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''}))??'answered');
+ answer('15.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${short(side.question)}"; text "${short(side.text)}"`);
+ answer('15.10','the Turn it ran beside',`ends "${short(main_.text)}", status ${main_.status??'none'}; ${order}`);
+ answer('15.11','rows the side question added to the session',String((await storedMessages(parent.stored_session_id)).length-rowsBefore-2));
+ answer('15.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''}))??'answered');
 
  // 3. /agents: the Desktop reads the session's sub-agents and its background processes.
  const subagents=await socket.call('subagent.list',{session_id:live});
- answer('12.13','subagent.list {session_id} answers',errorOf(subagents)??`${Object.keys(subagents.result).join(', ')}; ${subagents.result.subagents?.length??'no'} sub-agents`);
+ answer('15.13','subagent.list {session_id} answers',errorOf(subagents)??`${Object.keys(subagents.result).join(', ')}; ${subagents.result.subagents?.length??'no'} sub-agents`);
  const processes=await socket.call('process.list',{session_id:live});
- answer('12.14','process.list {session_id} answers',errorOf(processes)??`${Object.keys(processes.result).join(', ')}; ${processes.result.processes?.length??'no'} processes`);
+ answer('15.14','process.list {session_id} answers',errorOf(processes)??`${Object.keys(processes.result).join(', ')}; ${processes.result.processes?.length??'no'} processes`);
  const agentsExec=await socket.call('slash.exec',{session_id:live,command:'/agents'},90000);
- answer('12.15','slash.exec {command: /agents} answers',errorOf(agentsExec)??short(agentsExec.result.output??JSON.stringify(agentsExec.result)));
+ answer('15.15','slash.exec {command: /agents} answers',errorOf(agentsExec)??short(agentsExec.result.output??JSON.stringify(agentsExec.result)));
 
  // 4. The commands that run in slash.exec (the Desktop's `exec` surface).
  const exec=async(id,command)=>{
@@ -143,36 +143,36 @@ await main(async()=>{
   answer(id,`slash.exec {command: ${plain(command)}} answers`,errorOf(got)??(result.type?`type ${result.type}; ${Object.keys(result).join(', ')}; message "${short(result.message,100)}"${result.notice?`; notice "${short(result.notice,120)}"`:''}`:`output "${short(result.output,240)}"`));
   return got;
  };
- await exec('12.16','/plan a launch week');
- await exec('12.17','/moa which headline is better');
- await exec('12.18','/bundles');
- await exec('12.19','/suggestions');
- await exec('12.20','/blueprint');
- await exec('12.21','/whoami');
+ await exec('15.16','/plan a launch week');
+ await exec('15.17','/moa which headline is better');
+ await exec('15.18','/bundles');
+ await exec('15.19','/suggestions');
+ await exec('15.20','/blueprint');
+ await exec('15.21','/whoami');
 
  // 5. /pause: the global emergency stop.
  const catalog=await socket.must('commands.catalog',{session_id:live});
  const names=new Set((catalog.pairs??[]).map(pair=>pair[0]));
- answer('12.22','commands.catalog lists /pause',names.has('/pause')?'yes':'no');
- await exec('12.23','/pause');
- await exec('12.24','/pause off');
+ answer('15.22','commands.catalog lists /pause',names.has('/pause')?'yes':'no');
+ await exec('15.23','/pause');
+ await exec('15.24','/pause off');
 
  // 6. /skills and /memory: the write approvals' review, on a held Skill write.
- await exec('12.25','/skills pending');
+ await exec('15.25','/skills pending');
  const first=stageSkill('probe-held-skill','A Skill the probe held for approval.');
  const second=stageSkill('probe-rejected-skill','A second held Skill the probe rejects.');
- await exec('12.26','/skills pending');
- await exec('12.27',`/skills diff ${first}`);
- await exec('12.28',`/skills approve ${first}`);
+ await exec('15.26','/skills pending');
+ await exec('15.27',`/skills diff ${first}`);
+ await exec('15.28',`/skills approve ${first}`);
  const after=await socket.must('commands.catalog',{session_id:live});
  const skills=await must('list the profile\'s Skills',manage(`/api/skills?profile=${PROFILE}`));
  const skillNames=(Array.isArray(skills)?skills:skills.skills??[]).map(skill=>skill.name);
- answer('12.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skillNames.includes('probe-held-skill')?'yes':'no'}`);
- await exec('12.30',`/skills reject ${second}`);
+ answer('15.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skillNames.includes('probe-held-skill')?'yes':'no'}`);
+ await exec('15.30',`/skills reject ${second}`);
  const later=await must('list the profile\'s Skills',manage(`/api/skills?profile=${PROFILE}`));
- answer('12.31','the rejected Skill afterwards',`GET /api/skills lists it: ${(Array.isArray(later)?later:later.skills??[]).some(skill=>skill.name==='probe-rejected-skill')?'yes':'no'}`);
- await exec('12.32','/skills pending');
- await exec('12.33','/memory pending');
- await exec('12.34','/skills approve nothing-held');
+ answer('15.31','the rejected Skill afterwards',`GET /api/skills lists it: ${(Array.isArray(later)?later:later.skills??[]).some(skill=>skill.name==='probe-rejected-skill')?'yes':'no'}`);
+ await exec('15.32','/skills pending');
+ await exec('15.33','/memory pending');
+ await exec('15.34','/skills approve nothing-held');
  await socket.close();
 });

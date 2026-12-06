@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { turnLines } from '../lib/conversation-live.mjs';
-import { answerTurnRequest, backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, recoverTurns, runCommand, runSide, runningSessions, sendTurn, stopTurn, stoppableTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, backgroundOf, branchTurns, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readAgents, readCommands, recoverTurns, runCommand, runSide, runningSessions, sendTurn, stopTurn, stoppableTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -733,7 +733,7 @@ test('a Skill run gives the message its Turn sends, a built-in its words, and th
 });
 
 // #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md
-// section 12).
+// section 15).
 test('a /btw is answered beside a running Turn, which it neither stops nor adds to, and a /bg runs in a session of its own',async()=>{
  const conversation=randomUUID();
  assert.deepEqual(await runSide({conversation,kind:'btw',text:'What did you reply first?'}),{state:'notOpen'});
@@ -1090,6 +1090,61 @@ test('a Turn that ended while the socket was away, past what the Engine plays ba
   liveOf(session).ring.length=0;
   assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
  } finally { fake.settings.chat.fallbackFor=null; }
+});
+
+// A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into
+// the Agent's profile, its folder removed, and the imported session then takes the Conversation's next Turn.
+const logOf=rows=>new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+const claudeLog=(id='claude-1')=>logOf([{type:'summary',summary:'Pricing page review'},
+ {type:'user',sessionId:id,message:{role:'user',content:'Review the pricing page copy'}},
+ {type:'assistant',sessionId:id,message:{role:'assistant',content:'Shorten the headline.'}}]);
+const codexLog=()=>logOf([{type:'session_meta',payload:{id:'codex-1'}},
+ {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'Draft a launch email'}]}},
+ {type:'response_item',payload:{type:'message',role:'assistant',content:[{type:'output_text',text:'Subject: We are live'}]}}]);
+const leftOnDisk=()=>[...fake.settings.fileBytes.keys()].filter(path=>/^\/opt\/data\/\.(claude|codex)\//.test(path));
+
+test('a Claude Code or Codex log is imported into the Agent\'s profile by the Engine, and its Conversation goes on as a Turn',async()=>{
+ const imported=await importSession(connection,{source:'claude',data:claudeLog(`c-${randomUUID()}`)});
+ assert.equal(imported.state,'imported');
+ assert.equal(imported.again,false);
+ const stored=fake.settings.sessions.get(imported.session);
+ assert.equal(stored.profile,PROFILE,'into the Agent\'s own profile');
+ assert.deepEqual(stored.messages.map(row=>`${row.role} ${row.content}`),['user Review the pricing page copy','assistant Shorten the headline.']);
+ assert.deepEqual(leftOnDisk(),[],'the uploaded log is not left where the Engine lists it');
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:imported.session});
+ assert.deepEqual(opened,{state:'open',session:imported.session,made:false});
+ await sendTurn({conversation,text:'REPLY Carried on.'});
+ await ended(conversation);
+ assert.deepEqual(read(conversation).at(-1),'end done');
+ assert.equal(fake.settings.sessions.get(imported.session).messages.at(-1).content,'Carried on.');
+ const codex=await importSession(connection,{source:'codex',data:codexLog()});
+ assert.equal(codex.state,'imported');
+ assert.equal(fake.settings.sessions.get(codex.session).source,'codex-cli');
+});
+
+test('the same foreign session imported again is the profile\'s first import, said as again',async()=>{
+ const id=`c-${randomUUID()}`;
+ const first=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ const second=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ assert.deepEqual(second,{state:'imported',session:first.state==='imported'?first.session:'',again:true});
+});
+
+test('an import whose answer comes back unreadable is unknown, not unreachable, and the same log again is the import it made',async()=>{
+ const id=`c-${randomUUID()}`;
+ fake.settings.foreignAnswerLost=true;
+ assert.deepEqual(await importSession(connection,{source:'claude',data:claudeLog(id)}),{state:'unknown'});
+ const again=await importSession(connection,{source:'claude',data:claudeLog(id)});
+ assert.equal(again.state==='imported'&&again.again,true,'the retry is given the import the lost answer made');
+ assert.deepEqual(leftOnDisk(),[]);
+});
+
+test('a file that is not a session is refused as such, and nothing is left on the Engine\'s disk',async()=>{
+ assert.deepEqual(await importSession(connection,{source:'claude',data:new TextEncoder().encode('just some notes\n')}),{state:'notSession'});
+ assert.deepEqual(await importSession(connection,{source:'claude',data:codexLog()}),{state:'notSession'},'a Codex log said to be Claude Code\'s');
+ assert.deepEqual(await importSession(connection,{source:'codex',data:new Uint8Array()}),{state:'notSession'});
+ assert.deepEqual(leftOnDisk(),[]);
+ assert.deepEqual(await importSession({...connection,managementAddress:'http://127.0.0.1:9'},{source:'claude',data:claudeLog()}),{state:'unreachable'});
 });
 
 // #1475: what a Step opens to, live: its arguments as it starts, then its answer and how long it took as it ends, and for a

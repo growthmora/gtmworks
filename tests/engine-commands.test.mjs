@@ -28,7 +28,7 @@ test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
  for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
  assert.equal(commandRoles['/cron'].role,'manager');
- // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 12.22 to 12.24),
+ // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 15.22 to 15.24),
  // so it is hidden and written on #1460 (#1502).
  assert.equal(commandRoles['/pause'].role,'locked');
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);

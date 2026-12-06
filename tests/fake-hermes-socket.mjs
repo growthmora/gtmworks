@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 // The Engine's own chat on the management listener's JSON-RPC socket (/api/ws, tui_gateway/ in the pinned v0.23.0), as
@@ -41,13 +41,51 @@ const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
 const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
-// The notice a built-in's `send` comes with (line 12.17: /moa's model for this one turn).
+// The notice a built-in's `send` comes with (line 15.17: /moa's model for this one turn).
 const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
-// The slash worker's progress line before a /skills answer (lines 12.25 to 12.34), and the write-approval review's words
-// (hermes_cli/write_approval_commands.py, lines 12.25 to 12.34).
+// The slash worker's progress line before a /skills answer (lines 15.25 to 15.34), and the write-approval review's words
+// (hermes_cli/write_approval_commands.py, lines 15.25 to 15.34).
 const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
+
+// The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
+// dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
+const foreignLabels={claude:'Claude Code',codex:'Codex CLI'};
+const foreignPlaces={claude:/^\/opt\/data\/\.claude\/projects\/[^/]+\/[^/]+\.jsonl$/,codex:/^\/opt\/data\/\.codex\/sessions\/.+\/rollout-[^/]*\.jsonl$/};
+const foreignLimit=32*1024*1024;
+// A log's turns as the Engine reads them (foreign_sessions.py parse_claude_session, parse_codex_session): the person's
+// words and the assistant's, a tool call as "[ran tool: <name>]", the rest left out, turns of one role in a row joined.
+function foreignTurns(raw) {
+ const turns=[];
+ for(const [role,text] of raw) {
+  const said=String(text).trim(); if(!said) continue;
+  if(turns.at(-1)?.role===role) turns.at(-1).content+=`\n\n${said}`; else turns.push({role,content:said});
+ }
+ if(turns[0]?.role==='assistant') turns.unshift({role:'user',content:'(imported conversation begins with an assistant reply)'});
+ return turns;
+}
+const blockText=block=>typeof block==='string'?block:!block||typeof block!=='object'?''
+ :['text','input_text','output_text'].includes(block.type)?(typeof block.text==='string'?block.text:'')
+ :block.type==='tool_use'?`[ran tool: ${block.name||'tool'}]`:block.type==='image'?'[image]':'';
+const flatten=content=>typeof content==='string'?content:Array.isArray(content)?content.map(block=>blockText(block).trim()).filter(Boolean).join('\n\n'):'';
+function parseForeignText(source,text) {
+ const objects=String(text).split('\n').flatMap(line=>{ try { const one=JSON.parse(line); return one&&typeof one==='object'&&!Array.isArray(one)?[one]:[]; } catch { return []; } });
+ const raw=[]; let id=null, cwd=null, summary=null;
+ const turnOf=message=>{ const role=message?.role; if(role!=='user'&&role!=='assistant') return; const said=flatten(message.content); if(said&&!(role==='user'&&said.trimStart().startsWith('<'))) raw.push([role,said]); };
+ for(const one of objects) {
+  if(source==='claude') {
+   if(one.type==='summary'&&typeof one.summary==='string') summary=one.summary.trim();
+   else if((one.type==='user'||one.type==='assistant')&&!one.isSidechain&&!one.isMeta) { id??=typeof one.sessionId==='string'?one.sessionId:null; cwd??=typeof one.cwd==='string'?one.cwd:null; turnOf(one.message); }
+  } else if(one.payload&&typeof one.payload==='object') {
+   if(one.type==='session_meta') { cwd=typeof one.payload.cwd==='string'?one.payload.cwd:cwd; id=one.payload.session_id??one.payload.id??id; }
+   else if(one.type==='response_item'&&one.payload.type==='message') turnOf(one.payload);
+   else if(one.type==='response_item'&&['custom_tool_call','function_call','local_shell_call'].includes(one.payload.type)) raw.push(['assistant',`[ran tool: ${one.payload.name||one.payload.tool||'tool'}]`]);
+  }
+ }
+ const turns=foreignTurns(raw);
+ return {turns,id,cwd,title:summary??turns.find(turn=>turn.role==='user')?.content.split('\n')[0].slice(0,120)??null};
+}
 
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -163,9 +201,9 @@ export function chatSocket(settings,engine) {
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
-  // Hermes's own commands (#1502, section 12 of the probe): what a /btw's side question answers (the fake model's
-  // default, line 12.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
-  // processes /agents reads (12.13, 12.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
+  // Hermes's own commands (#1502, section 15 of the probe): what a /btw's side question answers (the fake model's
+  // default, line 15.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
+  // processes /agents reads (15.13, 15.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
   // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
   btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
   subagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
@@ -201,6 +239,12 @@ export function chatSocket(settings,engine) {
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
  const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
+  // The logs of another app under the dashboard's home, each by its handle.
+  const foreignLogs=()=>[...settings.fileBytes].flatMap(([path,file])=>Object.entries(foreignPlaces).filter(([,place])=>place.test(path)).map(([source])=>{
+   const bytes=typeof file.body==='string'?Buffer.from(file.body):Buffer.from(file.body);
+   return {source,path,bytes,handle:createHash('sha256').update(`${source}:${path}`).digest('hex')};
+  }));
+  const parseForeign=log=>parseForeignText(log.source,log.bytes.toString('utf8'));
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
    steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:''};
@@ -348,9 +392,9 @@ export function chatSocket(settings,engine) {
  }
 
 
- // The write approvals' review in a chat (/skills pending|approve|reject|diff, /memory pending; lines 12.25 to 12.34), as
+ // The write approvals' review in a chat (/skills pending|approve|reject|diff, /memory pending; lines 15.25 to 15.34), as
  // hermes_cli/write_approval_commands.py answers it for the session's profile. A Skill approved is the profile's from
- // then on (12.29); one rejected is gone (12.31). Any other /skills word is the slash worker's: null.
+ // then on (15.29); one rejected is gone (15.31). Any other /skills word is the slash worker's: null.
  function pendingReview(chat,name,words) {
   const [sub='',target='']=words.map(word=>word.toLowerCase());
   if(name==='memory') return ['','pending'].includes(sub)?'No pending memory writes.':null;
@@ -603,14 +647,14 @@ export function chatSocket(settings,engine) {
    if(Object.hasOwn(sendingCommands,name)) return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
-   // The gateway's emergency stop is no command of the socket's (12.22 to 12.24).
+   // The gateway's emergency stop is no command of the socket's (15.22 to 15.24).
    if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
    if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,rest); if(review!==null) return ok({output:review}),true; }
    return ok({output:state.outputs.get(name)??''}),true;
   }
-  // A side task (section 12): its id at once, its answer later on the asking session (_spawn_side_agent). /bg runs the
-  // prompt in a stored session of its own, `bg_<6 hex>`, of the same profile, which any socket may resume (12.1 to 12.7);
-  // /btw answers from the session as it is, adds no row to it and leaves its turn running (12.8 to 12.12).
+  // A side task (section 15): its id at once, its answer later on the asking session (_spawn_side_agent). /bg runs the
+  // prompt in a stored session of its own, `bg_<6 hex>`, of the same profile, which any socket may resume (15.1 to 15.7);
+  // /btw answers from the session as it is, adds no row to it and leaves its turn running (15.8 to 15.12).
   case 'prompt.background': case 'prompt.btw': {
    const chat=chatOf(); if(!chat) return true;
    const text=typeof params.text==='string'?params.text:'';
@@ -635,7 +679,7 @@ export function chatSocket(settings,engine) {
    }
    return true;
   }
-  // What runs beside the session (/agents, 12.13 and 12.14).
+  // What runs beside the session (/agents, 15.13 and 15.14).
   case 'subagent.list': { const chat=chatOf(); if(!chat) return true; return ok({subagents:state.subagents,delegations:[]}),true; }
   case 'process.list': { const chat=chatOf(); if(!chat) return true; return ok({processes:state.processes}),true; }
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).
@@ -714,6 +758,40 @@ export function chatSocket(settings,engine) {
    return ok({text:state.oneshot}),true;
   }
   // The pinned Engine lacks these (line 9.1).
+  // A session from another app (#1498, the probe's section 14): the Claude Code and Codex logs on the Engine's own disk,
+  // under the dashboard's home (/opt/data), listed by a handle, sha256("<source>:<path>"), and imported by it into a
+  // profile as a stored session the socket continues and a Run refuses (14.9). One foreign session is imported once per
+  // profile (14.10, 14.11).
+  case 'session.foreign.list': {
+   const rows=foreignLogs().map(log=>{ const parsed=parseForeign(log); return parsed.turns.length?{id:log.handle,source:log.source,label:foreignLabels[log.source],
+    title:parsed.title??foreignLabels[log.source],cwd:parsed.cwd,mtime:at(),turn_count:parsed.turns.length,excerpt:parsed.turns[0].content.slice(0,200)}:null; });
+   return ok({sessions:rows.filter(Boolean),next_offset:null,host:'fake-engine',unreadable:rows.filter(row=>!row).length}),true;
+  }
+  case 'session.foreign.preview': case 'session.foreign.import': {
+   const log=foreignLogs().find(one=>one.handle===params.id);
+   if(typeof params.id!=='string'||params.id.length!==64) return fail(-32602,'Unknown session. Refresh the list and try again'),true;
+   if(!log) return fail(-32602,'Session no longer available. Refresh the list and try again'),true;
+   if(log.bytes.length>foreignLimit) return fail(-32602,'This log exceeds the 32 MB preview and import limit'),true;
+   const parsed=parseForeign(log);
+   if(!parsed.turns.length) return fail(-32602,'This session has no readable conversation messages'),true;
+   const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   const tool=log.source==='claude'?'claude-code':'codex-cli';
+   const sameAs=(origin)=>origin.tool===tool&&(parsed.id?origin.foreign===parsed.id:origin.path===log.path);
+   const existing=[...settings.sessions].find(([,row])=>row.profile===profile&&row.importedFrom&&sameAs(row.importedFrom))?.[0]??null;
+   if(method==='session.foreign.preview') return ok({messages:parsed.turns.slice(-40),total:parsed.turns.length,truncated:parsed.turns.length>40,already_imported:existing,cwd:parsed.cwd}),true;
+   if(existing) return ok({session_id:existing,already_imported:true}),true;
+   const now=new Date(); const pad=n=>String(n).padStart(2,'0');
+   const stored=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}_${hex(12)}`;
+   settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:tool,model:engine.modelOf(profile),importedFrom:{tool,path:log.path,foreign:parsed.id}});
+   for(const turn of parsed.turns) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({role:turn.role,content:turn.content,id:rowId,row_id:rowId,timestamp:at()}); }
+   if(parsed.title) settings.sessionTitles?.set(`${profile}:${stored}`,parsed.title);
+   state.made.add(stored);
+   // A test sets foreignAnswerLost to have the next import done but its answer come back without its session.
+   if(settings.foreignAnswerLost) { settings.foreignAnswerLost=false; return ok({}),true; }
+   ok({session_id:stored,already_imported:false});
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
+  }
   case 'session.model': case 'session.rewind':
    return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;
   default:
