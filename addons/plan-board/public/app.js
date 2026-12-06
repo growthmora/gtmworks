@@ -1761,6 +1761,8 @@
       const turn = ++historyTurn;
       api('GET', `cards/${id}/history`).then(read => {
         if (turn !== historyTurn || opened !== id) return;
+        // A read that brings nothing new draws nothing: drawing the same history again under a press would lose it.
+        if (!historyFailed && JSON.stringify(read) === JSON.stringify(cardHistory)) return;
         cardHistory = read; historyFailed = false;
         drawHistory();
       }, () => { if (turn !== historyTurn) return; historyFailed = true; drawHistory(); });
