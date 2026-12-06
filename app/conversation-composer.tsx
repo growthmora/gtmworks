@@ -78,8 +78,10 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // (lib/composer-undo.mjs): Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl+Y step through typing (a burst at a time), a paste, a
 // picked entry, a sentence put in, a recalled message and an emoji; a sent message starts it over. A `:shortcode:` turns
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
+// `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
+// suggestion pressed while it sends is left, as ever.
 // `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500).
-export type MessageBoxHandle={insert:(sentence:string)=>void,fill:(sentence:string)=>void,read:()=>string};
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -303,9 +305,6 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
  const clash=(files.length>0||links.length>0)&&clashes(slashList,leading);
  const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0)&&!stillBlocked&&!clash;
- // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
- // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
- const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!chips.length&&!references.length&&!stillBlocked;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
  // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
@@ -349,6 +348,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // would go without them, and they would come back after it as a new draft. Send shows it is not yet available
  // (CodeRabbit on #1575); the ref stops an Enter pressed before that draw.
  const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
+ // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
+ // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
+ const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
@@ -430,8 +432,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
- useImperativeHandle(ref,()=>({insert(sentence) {
-  if(busy) return;
+ const insertLater=useRef<string[]>([]);
+ useImperativeHandle(ref,()=>({insert(sentence,later=false) {
+  if(busy) { if(later) insertLater.current=[...insertLater.current,sentence]; return; }
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
   put(next,next.length);
  },fill(sentence) {
@@ -440,6 +443,12 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
  },read:()=>text}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ useEffect(()=>{
+  if(busy||!insertLater.current.length) return;
+  const words=insertLater.current.join('\n'); insertLater.current=[];
+  const next=text.trim()?`${text.trimEnd()}\n${words}`:words;
+  put(next,next.length);
+ },[busy]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free, with its words then
  // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
  function dropReference(reference:Reference) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references});
@@ -765,14 +774,16 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  }
  // The words steered into the running Turn leave the box once the Engine took them; refused, they stay, with the reason.
  async function steerWords() {
-  if(!steer||!steerable||busy||flying.current) return;
+  if(!steer||!steerable||busy||flying.current||reading.current) return;
   if(dictation.recording) dictation.finish(false);
   const said=text.trim();
   flying.current=true; setBusy(true); setError(''); setList(null); touched();
   const failure=await steer.run(said).finally(()=>{ flying.current=false; });
   setBusy(false);
   if(failure) { setError(failure); return; }
-  setText(''); undo.reset(); refused.current=null; field.current?.focus();
+  // The words typed after an early Enter whose message was refused come back, as a send's would (#1837).
+  const rest=heldAfter.current; heldAfter.current='';
+  setText(rest); undo.reset(); refused.current=null; field.current?.focus();
  }
  // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
  // Conversation only; any other box gets none.

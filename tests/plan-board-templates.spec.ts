@@ -263,22 +263,29 @@ test('through the gate, a board an Administrator asked to delete is neither copi
  };
  query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
  const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
- // The Add-on deletes a waiting request's boards within seconds: while this session holds the boards table, it waits.
+ // The Add-on deletes a waiting request's boards within seconds. Its eraser (store/erase.mjs) takes a request with
+ // `for update skip locked`, so a request held here `for key share` is passed by while the store still reads it as pending
+ // (#1807): it is made done, held, then made pending; before letting go it is made done again, so the eraser never takes it.
  const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ let erasure='';
  try {
-  holding.stdin.write("begin;\nlock table plan_board.boards in row exclusive mode;\nselect 'held';\n");
-  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
   const going=(await there(request,'POST','boards',{name:'Going'})).body.id;
   await there(request,'POST',`boards/${going}/lists`,{name:'Its list'});
   expect((await there(request,'PUT',`boards/${going}/template`,{template:true})).status).toBe(200);
-  query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleemId}','plan-board',made_at+interval '1 microsecond' from plan_board.boards where id='${going}'`);
+  erasure=query(`insert into public.addon_erasures(company_id,addon,requested_at,erased_at) select '${aleemId}','plan-board',made_at+interval '1 microsecond',now() from plan_board.boards where id='${going}' returning id`).trim().split('\n')[0];
+  holding.stdin.write(`begin;\nselect 1 from public.addon_erasures where id=${erasure} for key share;\nselect 'held';\n`);
+  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
+  query(`update public.addon_erasures set erased_at=null where id=${erasure}`);
   const boards=query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim();
   expect(await there(request,'POST',`boards/${going}/from-template`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   expect(await there(request,'POST',`boards/${going}/copy`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
   // Refused whole: no board is left behind outside the erasure's reach.
   expect(query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim()).toBe(boards);
  } finally {
+  if(erasure) query(`update public.addon_erasures set erased_at=now() where id=${erasure}`);
+  holding.stdin.end('rollback;\n');
   holding.kill();
+  if(erasure) query(`delete from public.addon_erasures where id=${erasure}`);
   await context.close();
  }
 });
@@ -340,7 +347,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(home.locator('.boards-title')).toHaveText(`Reels ${language}`);
    await expect(home.getByText(t.noBoardsInCollection)).toBeVisible();
    await member.page.goto(frame);
-   await home.getByRole('link',{name:new RegExp(`Reel week 2 ${language}`)}).click();
+   // From the Company's boards: Home lists it among the recently viewed too (#1395).
+   await home.locator('ul.boards').getByRole('link',{name:new RegExp(`Reel week 2 ${language}`)}).click();
    await theirs.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await theirs.locator('#menu-collections').click();
    await theirs.getByRole('dialog',{name:t.collections}).getByLabel(`Reels ${language}`).check();
