@@ -1494,7 +1494,8 @@ ln "$incomplete/.env.install" "$incomplete/var/lib/storage/hard-link" || fail 'm
 if sh scripts/install.sh restore "$RUNNER_TEMP/hard-link.tgz" > hard-link.log 2>&1; then
   cat hard-link.log >&2; fail 'an archive with a hard link member must be refused'
 fi
-grep -Fq 'Unsafe backup path.' hard-link.log || { cat hard-link.log >&2; fail 'the hard link is refused as an unsafe path'; }
+grep -Fq 'Unsafe backup path. The first refused entry: ' hard-link.log && grep -Fq 'hard-link' hard-link.log \
+  || { cat hard-link.log >&2; fail 'the hard link is refused as an unsafe path, named in the refusal'; }
 [[ $(compose ps -q web) == "$web" ]] || fail 'the refused hard-link restore replaced the web container'
 [[ $(docker ps -q --filter 'name=^gtmworks-engine-first$') == "$engine" ]] || fail 'the refused hard-link restore stopped no Engine'
 # An archive holding the work folder of one Company and not the other's cannot be fully restored (#399): it is refused
@@ -3181,6 +3182,23 @@ if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose
   || fail_update 'the release that serves keeps its Engine and sandbox, started again, when the backup fails its check'
 [[ $(health_of gtmworks-engine-first) == healthy ]] || fail_update 'the Engine is healthy again after the backup that failed its check'
 probe 'after the update whose backup fails its check'
+# What an Engine that ran Agents holds (#1803, ADR 0048): its uv cache with a relative link inside it, the dependency
+# environment its install committed with an absolute link into the Engine's image and a file uv hard-linked from the
+# cache, and, elsewhere in its volume, a link inside it, one that climbs out of it and an absolute one. The backup leaves
+# all of these out, passes its check, and holds no link member, so its restore writes nothing outside the volumes.
+docker run --rm -v "$(engine_value .engines/first VOLUME):/opt/data" alpine:3.21 sh -ec '
+  cd /opt/data
+  mkdir -p cache/uv/archive-v0/abc cache/uv/wheels installs/0123456789abcdef/environments/gen1/venv/bin links-1803
+  echo cached > cache/uv/archive-v0/abc/file
+  ln -s ../archive-v0/abc cache/uv/wheels/abc
+  echo "{}" > installs/0123456789abcdef/facts.json
+  ln -s /opt/hermes/tools/python-3.14.9/bin/python3 installs/0123456789abcdef/environments/gen1/venv/bin/python
+  ln cache/uv/archive-v0/abc/file installs/0123456789abcdef/environments/gen1/venv/file
+  echo kept > links-1803/kept.md
+  ln -s kept.md links-1803/inside.md
+  ln -s ../../../etc links-1803/climbs
+  ln -s /opt/hermes/tools links-1803/absolute
+' || fail "seed links in the first Engine's volume"
 # The update itself: the backup, its check and its path, then the migrations, then the cutover once this release answers.
 sh install.sh update > update.log 2>&1 || fail_update 'the update whose cutover drops a table'
 grep -Fq 'The backup passed its check.' update.log || fail_update 'the update checks its backup'
@@ -3195,6 +3213,11 @@ tar -tzf "$archive" > backup.list || fail 'list the backup taken before the drop
 for entry in var/lib/postgresql/data/PG_VERSION .env.install engines.list engines/first/ .engines/first/.env work/first/; do
   grep -Fxq "$entry" backup.list || fail "the backup taken before the drop holds $entry"
 done
+grep -Fxq engines/first/links-1803/kept.md backup.list || fail "the backup taken before the drop keeps the Engine's files beside its links"
+if grep -Eq '^engines/first/(cache|installs)(/|$)|^engines/first/links-1803/(inside\.md|climbs|absolute)$' backup.list; then
+  fail "the backup taken before the drop leaves out the Engine's rebuildable content and every link"
+fi
+if tar -tvzf "$archive" | grep -Eq '^(l|h)| -> | link to '; then fail 'the backup taken before the drop holds no link member'; fi
 sh install.sh check-restore "$archive" | grep -Fxq 'The backup can be restored.' || fail 'the backup taken before the drop can be restored'
 probe 'after the update whose cutover drops a table'
 }

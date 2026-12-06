@@ -803,6 +803,23 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  for(const path of paths) writeFileSync(join(directory,'volumes',path,'saved'),'original',{mode:0o640});
  writeFileSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),'the team says this',{mode:0o600});
  writeFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'the second team says this',{mode:0o600});
+ // What an Engine rebuilds by itself (#1803, ADR 0048): its uv cache, with a relative link inside it, the dependency
+ // environment its own install committed, with an absolute link into the Engine's image and a file hard-linked from the
+ // cache as uv links it, and an isolated tool environment. None of it is archived.
+ for(const folder of ['cache/uv/archive-v0/abc/pkg','cache/uv/wheels','installs/0123456789abcdef/environments/gen1/venv/bin',
+  'installs/0123456789abcdef/environments/gen1/venv/lib/pkg','environments/tool/venv/bin']) mkdirSync(join(directory,'volumes',firstVolume,folder),{recursive:true});
+ writeFileSync(join(directory,'volumes',firstVolume,'cache/uv/archive-v0/abc/pkg/__init__.py'),'cached');
+ symlinkSync('../archive-v0/abc',join(directory,'volumes',firstVolume,'cache/uv/wheels/pkg'));
+ writeFileSync(join(directory,'volumes',firstVolume,'installs/0123456789abcdef/facts.json'),'{}');
+ symlinkSync('/opt/hermes/tools/python-3.14.9/bin/python3',join(directory,'volumes',firstVolume,'installs/0123456789abcdef/environments/gen1/venv/bin/python'));
+ linkSync(join(directory,'volumes',firstVolume,'cache/uv/archive-v0/abc/pkg/__init__.py'),join(directory,'volumes',firstVolume,'installs/0123456789abcdef/environments/gen1/venv/lib/pkg/__init__.py'));
+ symlinkSync('/opt/hermes/tools/python-3.14.9/bin/python3',join(directory,'volumes',firstVolume,'environments/tool/venv/bin/python'));
+ // Links anywhere else in an Engine's volume are left out as a work folder's are: one inside it, one that climbs out of
+ // it and one to an absolute path; a file with two names keeps its first.
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/latest.md'));
+ symlinkSync('../../../etc',join(directory,'volumes',firstVolume,'agents/climbs'));
+ symlinkSync('/etc/passwd',join(directory,'volumes',firstVolume,'agents/absolute'));
+ linkSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),join(directory,'volumes',firstVolume,'agents','SOUL.md.copy'));
  // Each Company's work folder (#399), with a file its Agent made and the tool caches its commands left.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),'the first brief',{mode:0o644});
  // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
@@ -930,6 +947,12 @@ if(args[0]==='compose') {
  assert.equal(entries.filter(entry=>/^work\/first\/co-first\/brief(-again)?\.md$/.test(entry)).length,1,'a file with two names is archived once, by one of them');
  assert.ok(entries.includes('work/first/co-first/report.md'),'a file also linked into a cache keeps its name outside it');
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
+ // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
+ assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)(\/|$)/.test(entry)),'the archive holds nothing an Engine rebuilds');
+ for(const name of ['latest.md','climbs','absolute','SOUL.md.copy']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
+ assert.equal(members.status,0,members.stderr);
+ assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');
  // The archive names the Engines its Companies name, so a restore knows every one it must hold (#378, C4).
  assert.ok(entries.includes('engines.list'),'the archive holds the Engines manifest');
  const manifest=spawnSync('tar',['-xzOf',join(directory,archive),'engines.list'],{encoding:'utf8'});
@@ -1065,7 +1088,8 @@ esac
  ]) {
   const refused=run(`${base}\nvar/lib/storage/link`,{listing});
   assert.equal(refused.status,1,`${label}: ${refused.stderr}`);
-  assert.match(refused.stderr,/Unsafe backup path\./,label);
+  // The refusal names the first refused entry, so it reads without opening the archive (#1803).
+  assert.ok(refused.stderr.includes(`Unsafe backup path. The first refused entry: ${listing}\n`),`${label}: ${refused.stderr}`);
   refusedBefore(refused,label);
  }
  // A key folder or key the installer will not trust is refused the same way, before anything stops or changes (#378,

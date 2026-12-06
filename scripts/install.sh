@@ -1561,19 +1561,36 @@ backup_archive() {
   # Every Company's work folder goes in too, under work/ by its Engine folder's name (#399), without the tool caches an
   # Agent's commands leave in it (`.cache`, `node_modules`, `__pycache__`): each one found under work/ is excluded by its
   # own path, so a file of the same name anywhere else in the archive (an upload in Storage) is kept. Caches outside the
-  # work folder live on the sandbox's own disk, which nothing keeps. A restore refuses an archive with a link member, so
-  # the links an Agent makes in a work folder stay out too: each symbolic link, and every name of a file with several
-  # but its first, which keeps the file itself. A name inside a cache counts for none, so a file linked from a cache keeps
-  # its name outside it.
+  # work folder live on the sandbox's own disk, which nothing keeps. Each Engine's volume goes in without what the Engine
+  # rebuilds by itself (#1803, ADR 0048): its uv cache (`cache/`), the dependency environments its install committed
+  # with their records (`installs/`) and its isolated tool environments (`environments/`), whose venvs link into the
+  # Engine's image. A restore refuses an archive with a link member, so the links an Agent makes in a work folder, and
+  # any left in an Engine's volume, stay out too: each symbolic link, and every name of a file with several but its
+  # first, which keeps the file itself. A name inside what is left out counts for none, so a file linked from a cache
+  # keeps its name outside it. A file is one by its device and inode, as each volume numbers its own.
   mkdir -p .engines || return 1
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
       cd /
       {
+        find engines -mindepth 2 -maxdepth 2 \( -name cache -o -name installs -o -name environments \) -print
         find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%i %n" {} + \
-          | sort -n | awk "seen[\$1]++ { sub(/^[0-9]+ /, \"\"); print }"
+      } > /tmp/rebuilt
+      # The lines (a path, or a file number and its path) outside every folder /tmp/rebuilt names.
+      cat > /tmp/outside.awk <<"AWK"
+FILENAME == ARGV[1] { skip[$0]; next }
+{ path = $0; sub(/^[0-9]+:[0-9]+ /, "", path); for (folder in skip) if (path == folder || index(path, folder "/") == 1) next; print }
+AWK
+      {
+        cat /tmp/rebuilt
+        {
+          find engines -mindepth 1 -type l -print
+          find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
+        } | awk -f /tmp/outside.awk /tmp/rebuilt -
+        {
+          find engines -mindepth 1 -type f -links +1 -exec stat -c "%d:%i %n" {} +
+          find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} +
+        } | awk -f /tmp/outside.awk /tmp/rebuilt - | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }"
       } > /tmp/caches
       tar -czf - -X /tmp/caches -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
     ' > .install-lock/backup.tgz || return 1
@@ -1673,10 +1690,13 @@ check_backup() {
   docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
     tar -tvzf /backup/backup.tgz > .install-lock/listing || { echo 'Could not read the backup.' >&2; return 1; }
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
-  # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused.
-  if grep -Eq '^(l|h)| -> | link to ' .install-lock/listing; then echo 'Unsafe backup path.' >&2; return 1; fi
+  # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
+  # refusal reads without opening the archive (#1803).
+  if refused=$(grep -Em1 '^(l|h)| -> | link to ' .install-lock/listing); then
+    echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
+  fi
   while IFS= read -r entry; do
-    case "$entry" in /*|*../*|../*|*/..) echo 'Unsafe backup path.' >&2; return 1;; esac
+    case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
   done < .install-lock/entries
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do
