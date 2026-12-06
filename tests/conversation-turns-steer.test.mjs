@@ -127,6 +127,10 @@ test('a steer the Engine refuses after its Turn ended names no Turn that never b
  assert.deepEqual(steers(conversation),['next REPLY refused']);
  assert.ok(turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===carried&&event.outcome==='failed'&&event.cause==='refused'));
  assert.equal(openTurn(conversation),null);
+ // A read that opens now, with no Turn open, is told it was refused (#1855): a page that drew it but read again before its
+ // end was told lets its message go.
+ const later=[]; for await(const line of turnLines(conversation,new AbortController().signal)) later.push(line);
+ assert.deepEqual(later,[{steer:{id:carried,text:'REPLY refused',state:'refused'}},{end:'none'}]);
  // A message sent after it is a Turn of its own, never named by the refused steer.
  const next=await sendTurn({conversation,text:'REPLY after'});
  await ended(conversation);

@@ -29,10 +29,11 @@ function remembered(conversation:string|undefined):Sending[] {
  } catch { return []; }
 }
 // In a Conversation (`place`), the time from the press until the message is drawn is reported once (#762).
-// `release` (#876) lets go of the drawn messages a read already holds, by their drawn ids, and of no other.
+// `release` (#876) lets go of the drawn messages a read already holds, by their drawn ids, and of no other. `unbegun`
+// (#1855) lets go of the messages kept under a Run the Engine never began, from the list as it is now.
 // `end` (#1101) marks the messages a Run of this page carried as ended: whatever the Engine kept or dropped, they are the
 // person's, never the Agent working, once their Run is over; a send answered after its Run's end is ended as it is answered.
-export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void} {
+export function useSending(place?:{company:string;conversation:string}):{list:Sending[],start:Send,reading:()=>()=>void,release:(ids:readonly number[])=>void,unbegun:(run:string)=>void,end:(run:string|null)=>void,claim:(run:string)=>void,handed:(key:string,body:string,run?:string,files?:readonly string[])=>void} {
  const conversation=place?.conversation;
  // What this tab sent is read here, before the first drawn transcript: the page draws the placeholder until the
  // Engine's read lands, so what this browser kept of its own sends changes no streamed HTML.
@@ -85,6 +86,9 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    if(!ids.length) return;
    change(current=>{ const gone=current.filter(sending=>ids.includes(sending.id)); for(const sending of gone) accepted.delete(sending.key); return current.filter(sending=>!ids.includes(sending.id)); });
   };
+  const unbegun=(run:string)=>{
+   change(current=>{ const gone=current.filter(sending=>sending.run===run); for(const sending of gone) accepted.delete(sending.key); return gone.length?current.filter(sending=>sending.run!==run):current; });
+  };
   const end=(run:string|null)=>{
    if(!run) return;
    over.add(run);
@@ -102,7 +106,7 @@ export function useSending(place?:{company:string;conversation:string}):{list:Se
    const id=++sent;
    change(current=>[...current.filter(sending=>sending.key!==key),{id,key,body,files:[...files],at:new Date().toISOString(),posting:false,handed:true as const,...(run?{run}:{})}]);
   };
-  return {start,reading,release,end,claim,handed};
+  return {start,reading,release,unbegun,end,claim,handed};
  });
  const company=place?.company;
  useEffect(()=>{

@@ -47,7 +47,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
- const {record,sending,release,end,claim,handed}=useConversationRecord({company,initial});
+ const {record,sending,release,unbegun,end,claim,handed}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
@@ -67,8 +67,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const steersMoved=useRef(new Set<string>());
  const steerMoved=(steer:MovedSteer)=>{
   // Refused after its Turn's end carried it on (#1837, #1847): the Turn it named never begins, so the message drawn for it
-  // goes, on every page that drew it.
-  if(steer.state==='refused') { release(record.messages.filter(message=>message.kind==='sending'&&message.run===steer.id).map(message=>Number(message.id))); return; }
+  // goes, on every page that drew it: from the list as it is now, as it may have been drawn in this same moment (#1855).
+  if(steer.state==='refused') { unbegun(steer.id); return; }
   if(steersMoved.current.has(steer.id)) return;
   steersMoved.current.add(steer.id);
   if(steer.state==='next') handed(`steer:${steer.id}`,steer.text,steer.id);
