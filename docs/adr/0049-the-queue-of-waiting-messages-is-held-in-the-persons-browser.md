@@ -38,10 +38,15 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    reset, whichever tab or device started it (`idle`, `queueBusy`). Two never reach the Engine together, so the Engine
    never merges them. One tab hands each message (a Web Lock per Conversation), and the message stays kept until the
    Engine took it: a reload meanwhile sends it again under the same send key, which the server answers with the Turn it
-   already started. A message whose hand-off got no answer, or one left on its way by a page now gone, is first matched
-   against the session's own messages: the same words in a row of the Engine's after the newest one there as the
-   hand-off began. Once the Engine holds it, it is never sent again, whatever the server still remembers of its key; the
-   same words said earlier never stand for it.
+   already started. A message whose hand-off got no answer, or one left on its way by a page now gone, is asked again
+   under its key while the server still remembers it (ten minutes; the browser trusts eight from the hand-off's start):
+   the server answers the Turn it started, marked `again`, and the page draws it from the session, or sends it now if it
+   never arrived. The same words sent meanwhile from another device never stand for it. Past that memory the session's
+   own messages decide: the same words in a row of the Engine's after the newest one there as the hand-off began are
+   taken as the message, and the same words said earlier never are. The Engine's socket carries no send key, so two
+   double failures stay open: a server restarted after it took the message and before the answer reached the page runs
+   it twice, and, past the key's memory, the same words sent from another device after a hand-off that never arrived
+   stand for it, so it is not sent.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
    running Turn itself. Those are drawn "It'll read this after the current reply", also after a reload, until their Turn
    runs or a Stop lets them go.

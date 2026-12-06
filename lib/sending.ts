@@ -16,7 +16,8 @@ import { reportWait } from './waits';
 // After a reload (#1500) a send the Engine queued behind another Turn is still drawn as waiting its turn (`kept`): it is
 // ended only by its own Run's end, a Stop that let it go, or a live read that finds no Turn open (`settle`).
 export type Sending={id:number,key:string,body:string,files:string[],at:string,posting:boolean,run?:string,queued?:true,ended?:true,handed?:true,kept?:true};
-export type Accepted={run?:string,queued?:boolean,row?:number};
+// `again` (#1500): the server had taken this send already, and answered the Turn it started then.
+export type Accepted={run?:string,queued?:boolean,row?:number,again?:boolean};
 // The answer to a send says whether the Run it names had already ended (true): its end can reach the page first.
 export type Send=(key:string,body:string,files:readonly {name:string}[])=>(failure:string|null,accepted?:Accepted|null)=>boolean;
 // The messages this tab sent to one Conversation, as it keeps them: every accepted send, until a read of the session
