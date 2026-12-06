@@ -5,6 +5,10 @@
    "group": "people",
    "why": "Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045)."
   },
+  "plan_board_file_drops": {
+   "group": "people",
+   "why": "A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."
@@ -518,6 +522,10 @@
    "kind": "serves the Activity log",
    "does": "Logs once a memory or Skill change whose log the app could not write (#370)."
   },
+  "Plan board files": {
+   "kind": "checks and corrects",
+   "does": "Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367)."
+  },
   "Agent key waits": {
    "kind": "pushes to the Engine",
    "does": "Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057)."
@@ -589,6 +597,15 @@
     },
     "board_watchers": {
      "why": "Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it."
+    },
+    "attachments": {
+     "why": "The files and links people attach to a Plan card, with who attached each and when (#1375); a file's bytes are in the install's storage, under the Company."
+    },
+    "sticker_uploads": {
+     "why": "The stickers a person uploaded to place on Plan cards, theirs alone to place and delete (#1375); the image is in the install's storage, under the Company."
+    },
+    "card_stickers": {
+     "why": "The stickers people placed on a Plan card's front, where each stands and how it is turned, and who placed it (#1375)."
     },
     "checklists": {
      "why": "A Plan card's checklists, named and ordered by the people who use them (#1374)."

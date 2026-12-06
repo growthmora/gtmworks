@@ -539,7 +539,7 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
 });
 
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
- const migrations=readFileSync('addons/plan-board/migrations/0010_guests.sql','utf8');
+ const migrations=readFileSync('addons/plan-board/migrations/0011_attachments.sql','utf8');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';
