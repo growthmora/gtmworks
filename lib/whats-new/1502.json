@@ -1,0 +1,6 @@
+{
+ "issue": 1502,
+ "date": "2026-12-06",
+ "en": { "title": "More of the Agent's own commands in a Conversation", "body": "Type /bg to run a request in a new Conversation of yours while you keep going, /btw to ask a side question without adding to the thread, /agents to see what runs beside it, and /whoami for your Role; Managers can review and approve the Skills an Agent is waiting to add with /skills." },
+ "ar": { "title": "أوامر أكتر من أوامر الوكيل في المحادثة", "body": "اكتب /bg عشان طلب يشتغل في محادثة جديدة ليك وإنت مكمّل، و/btw عشان تسأل سؤال جانبي من غير ما يتضاف للمحادثة، و/agents عشان تشوف إيه اللي شغال جنبها، و/whoami عشان تعرف دورك؛ والمديرين يقدروا يراجعوا ويوافقوا على المهارات اللي الوكيل مستني يضيفها بـ /skills." }
+}
