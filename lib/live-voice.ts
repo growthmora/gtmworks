@@ -66,13 +66,14 @@ export async function openLiveVoice(db:Database,where:{company:string,person:str
  const read=await agent.engine.speech.conversing();
  if(read.state!=='found') return {state:'notNow'};
  if(read.mode!=='gpt-live'||!read.liveReady) return {state:'off'};
- const history=await historyOf(db,where.company,agent.row);
  // The Company's switch is read and the Engine asked with no switch under way (openingLiveVoice), so Off pressed before
- // the session is asked for reaches no Engine.
+ // the session is asked for reaches no Engine. The Agent's options are the last read before it, and the Conversation's
+ // words are read only once the Company allows the session.
  return await openingLiveVoice(where.company,async():Promise<LiveVoiceOpened>=>{
   const company=await companyLive(db,where.company);
   if(company===null) return {state:'notNow'};
   if(!company) return {state:'off'};
+  const history=await historyOf(db,where.company,agent.row);
   const opened=await agent.engine.speech.openLive({sdp:offer.sdp,history});
   // Read again once the Engine answers, for a switch made by another web process: its Off keeps the session's answer
   // from the page, so the call never connects.
