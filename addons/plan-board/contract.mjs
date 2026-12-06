@@ -33,7 +33,7 @@ export const visitor='visitor';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined']);
 /**
- * Every kind of a board's activity entry, as its database checks them (migrations/0008_board_menu.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (migrations/0009_board_menu.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -46,7 +46,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
- 'card.restored','card.deleted']);
+ 'card.restored','card.deleted','card.described','card.file_added']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -67,9 +67,10 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, and the page's own files.
+ * the card open, #1644), the board's read, the page's own files, and the files its Plan cards show (#1373), which the
+ * Add-on serves a visitor for a public board alone.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards)/${id}|app\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|files)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 

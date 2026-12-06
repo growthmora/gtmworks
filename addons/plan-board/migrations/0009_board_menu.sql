@@ -67,4 +67,4 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
- 'card.restored','card.deleted'));
+ 'card.restored','card.deleted','card.described','card.file_added'));
