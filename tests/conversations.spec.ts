@@ -18,12 +18,14 @@ const other='10000000-0000-0000-0000-000000000002';
 const manager='20000000-0000-0000-0000-000000000002';
 
 // Two agents, each on its own profile of the lane's fake Hermes, the install's one Hermes (#342): Mona is the company's default.
+// The Company's own profile, confirmed: the Engine handle serves a Company's Agents once it has one (company_app_agents).
+// Each test that reads an Agent writes it on its own lane, as the file's tests run in parallel on the lanes (#1870).
+const companyProfile=()=>query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
+  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
 function attachAgents(fake:Awaited<ReturnType<typeof laneHermes>>) {
  const agents:Record<string,{id:string,profile:string,connection:string}>={};
  query(`update public.hermes_agents set is_default=false where company_id='${company}' and is_default`);
- // The Company's own profile, confirmed: the Engine handle serves a Company's Agents once it has one (company_app_agents).
- query(`insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-${company.replaceAll('-','')}',true)
-  on conflict (company_id) do update set tools_confirmed=true,tools_pending=false`);
+ companyProfile();
  for(const [name,makeDefault] of [['Mona',true],['Nour',false]] as const) {
   const id=randomUUID(), connection=randomUUID(), profile=makeDefault?`co-${company.replaceAll('-','')}`:`ag-${id.replaceAll('-','')}`;
   // The main Agent on the Company's profile; every other on its own profile, confirmed, as the worker leaves one it made (#121).
@@ -254,6 +256,7 @@ test('a Conversation whose messages are slow shows the placeholder in its transc
  const [agent,conversation]=[randomUUID(),randomUUID()]; const profile=`ag-${agent.replaceAll('-','')}`; const session=`gtmworks-${conversation}`;
  const path=`/c/rs-learning/conversations/${conversation}`;
  const start=Math.floor(Date.now()/1000)-3600;
+ companyProfile();
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  fake.settings.sessions.set(session,{profile,messages:Array.from({length:6},(_,at)=>[
   {role:'user',content:`Turn ${at+1}\n${'About the launch week. '.repeat(30)}`,timestamp:start+at*120},

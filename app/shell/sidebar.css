@@ -198,3 +198,6 @@
 .gw .mobile-menu { position: relative; }
 .gw .mobile-menu__dot { position: absolute; top: 6px; inset-inline-end: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--gw-accent); outline: 2px solid var(--gw-bg-chrome); pointer-events: none; }
 @media (max-width: 767px) { .gw .lhead { min-height: 44px; } .gw .lhead .link-btn { min-height: 44px; } }
+/* A row dragged to link it in the open Conversation's message (#1505; design-reference-conversation: the row being
+   dragged, faded to .5 with a dashed outline). */
+.gw .thread-item.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
