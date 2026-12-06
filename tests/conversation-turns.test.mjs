@@ -453,6 +453,20 @@ test('an image whose answer comes too late is taken back when it comes, and the 
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
 
+// One whose answer has not come after a second wait is not sent past it: it is refused, unsent, until that answer comes.
+test('a message sent while an image\'s late answer has still not come is not sent, and goes once that image is taken back',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=31000;
+ assert.equal((await sendTurn({conversation,text:'one image',files:[pixel]})).state,'unreachable');
+ assert.equal((await sendTurn({conversation,text:'REPLY too soon'})).state,'unreachable');
+ assert.equal(liveOf(session).images.length,1,'the image the Engine staged waits');
+ await until(()=>liveOf(session).images.length===0,'the late image taken back');
+ await sendTurn({conversation,text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
+});
+
 test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
