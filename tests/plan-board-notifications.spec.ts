@@ -115,6 +115,10 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'PATCH',`cards/${card}`,{name:'The brief'}),followers.map(one=>`${one} cardRenamed`));
   await step(call(admin.request,'PATCH',`cards/${card}`,{name:'Brief'}),followers.map(one=>`${one} cardRenamed`));
   await step(call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}),followers.map(one=>`${one} dueRemoved`));
+  // Copied with its members: they are put on the copy; whoever watches its list or the board, of a card added.
+  expect((await call(admin.request,'POST',`cards/${card}/copy`,{name:'Brief again',keep:['members'],list:doing,position:65536})).status).toBe(201);
+  expect(toldSince(at)).toEqual(['manager addedToCard','viewer cardAdded']);
+  at=lastNote();
   // Taken off the card: them, and whoever else follows it, of someone taken off (the Member still watches its list).
   await step(call(admin.request,'DELETE',`cards/${card}/members/${people.manager}`),['manager removedFromCard','multi memberRemovedFromCard','viewer memberRemovedFromCard']);
   // A list added, archived and restored: whoever watches the board (or the list).
@@ -134,9 +138,10 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'POST',`boards/${board}/members`,{person:people.layla,role:'member'}),['layla addedToBoard']);
   await step(call(admin.request,'PATCH',`boards/${board}/members/${people.layla}`,{role:'observer'}),['layla boardRole']);
   await step(call(admin.request,'DELETE',`boards/${board}/members/${people.layla}`),['layla removedFromBoard']);
-  // Reacting to a comment tells its author; editing one, no one.
+  // Reacting to a comment tells its author; an edit, whoever it newly mentions (no one, when it mentions no one new).
   const comment=laneRows(`select id from plan_board.comments where card_id='${card}'`)[0].id as string;
   await step(call(member.request,'PUT',`comments/${comment}/reactions`,{emoji:'👍',on:true}),['reviewer reacted']);
+  await step(call(admin.request,'PATCH',`comments/${comment}`,{body:`Ready [@مدير](mention:${people.manager}) [@عضو](mention:${people.multi})?`}),['multi mentioned']);
   await step(call(admin.request,'PATCH',`comments/${comment}`,{body:'Ready?'}),[]);
 
   // A due date coming: its reminder reaches the card's members and watchers who read the board, as a notification.
@@ -160,7 +165,7 @@ test('through the gate, each notification reaches the people it is about and no 
   // The Member's own: newest first, with who did it, the card and board by name now, and the comment as it is now.
   const mine=(await call(member.request,'GET','notifications')).body;
   expect(mine.unread).toBe(mine.notifications.length);
-  expect(mine.notifications.map((one:{kind:string})=>one.kind)).toEqual(['commented','boardVisibility','dueSoon','dueChanged','addedToCard','boardReopened','boardClosed','removedFromCard','dueRemoved',
+  expect(mine.notifications.map((one:{kind:string})=>one.kind)).toEqual(['commented','boardVisibility','dueSoon','dueChanged','addedToCard','boardReopened','boardClosed','removedFromCard','addedToCard','dueRemoved',
    'cardRenamed','cardRenamed','cardDescribed','cardDescribed','itemDueChanged','itemUnchecked','itemChecked','itemAssigned','attachmentAdded','cardRestored',
    'cardArchived','cardCompleted','dueChanged','cardAdded','mentioned','addedToCard','addedToBoard']);
   const mention=mine.notifications.find((one:{kind:string})=>one.kind==='mentioned');
@@ -168,7 +173,7 @@ test('through the gate, each notification reaches the people it is about and no 
   // Filtered, and only the unread.
   expect((await call(member.request,'GET','notifications?filter=mentions')).body.notifications.map((one:{id:number})=>one.id)).toEqual([mention.id]);
   expect((await call(member.request,'GET','notifications?filter=dates')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['dueSoon','dueChanged','dueRemoved','itemDueChanged','dueChanged']);
-  expect((await call(member.request,'GET','notifications?filter=assigned')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['addedToCard','removedFromCard','itemAssigned','addedToCard']);
+  expect((await call(member.request,'GET','notifications?filter=assigned')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['addedToCard','removedFromCard','addedToCard','itemAssigned','addedToCard']);
   expect((await call(member.request,'GET','notifications?filter=comments')).body.notifications.map((one:{about:{text:string}})=>one.about.text)).toEqual(['Private now']);
   expect((await call(member.request,'GET','notifications?filter=nothing')).status).toBe(400);
   // One marked read, and unread again; another's is not theirs to mark, nor to read.

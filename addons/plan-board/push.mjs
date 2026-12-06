@@ -1,5 +1,6 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { request } from 'node:https';
 import { BlockList, isIP } from 'node:net';
 
 // The browser's own push (#1377, spec #1365 story 89): a notification sent to a browser its person allowed to show the
@@ -54,19 +55,45 @@ for(const [address,prefix] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['
 for(const [address,prefix] of [['::',127],['fc00::',7],['fe80::',10],['ff00::',8],['64:ff9b::',96]]) inside.addSubnet(address,prefix,'ipv6');
 /** An IPv6 address that carries an IPv4 one (::ffff:a.b.c.d), as that IPv4 address. @param {string} address */
 const carried=address=>/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+/** @typedef {(host:string)=>Promise<Array<{address:string,family:number}>>} Resolve */
+/** @type {Resolve} */
+const resolved=host=>lookup(host,{all:true,verbatim:true});
 /**
- * Whether a push address's host is on the public internet: every address it resolves to now is outside the install's
- * own networks. Checked before each message is sent, as a host may resolve elsewhere later.
- * @param {string} endpoint @param {(host:string)=>Promise<Array<{address:string,family:number}>>} [resolve]
+ * The addresses a host resolves to now, when every one is outside the install's own networks; null when any is inside,
+ * or it resolves to none. @param {string} host @param {Resolve} resolve
  */
-export async function publicHost(endpoint,resolve=host=>lookup(host,{all:true,verbatim:true})) {
- try {
-  const addresses=await resolve(new URL(endpoint).hostname);
-  return addresses.length>0&&addresses.every(({address,family})=>{
-   const four=family===6?carried(address):address;
-   return four?!inside.check(four,'ipv4'):!inside.check(address,'ipv6');
-  });
- } catch { return false; }
+async function publicAddresses(host,resolve) {
+ const addresses=await resolve(host.replace(/^\[|\]$/g,''));
+ return addresses.length>0&&addresses.every(({address,family})=>{
+  const four=family===6?carried(address):address;
+  return four?!inside.check(four,'ipv4'):!inside.check(address,'ipv6');
+ })?addresses:null;
+}
+/** Whether a push address's host is on the public internet now. @param {string} endpoint @param {Resolve} [resolve] */
+export async function publicHost(endpoint,resolve=resolved) {
+ try { return Boolean(await publicAddresses(new URL(endpoint).hostname,resolve)); } catch { return false; }
+}
+/**
+ * A message sent to a push service (pushRequest): over https, connecting only to an address its host resolves to on the
+ * public internet. The check is the connection's own lookup, so the address checked is the one connected to, and the
+ * certificate is still checked against the host's name. A redirect is not followed. Answers the push service's status.
+ * @param {string} url @param {{method:string,headers:Record<string,string>,body:Buffer,signal?:AbortSignal}} message
+ * @param {Resolve} [resolve] @returns {Promise<{status:number}>}
+ */
+export function pushSend(url,{method,headers,body,signal},resolve=resolved) {
+ return new Promise((done,failed)=>{
+  const sent=request(url,{method,headers:{...headers,'Content-Length':String(body.length)},signal,
+   lookup:(host,options,callback)=>{
+    publicAddresses(host,resolve).then(addresses=>{
+     if(!addresses) return callback(Object.assign(new Error(`${host} is not on the public internet`),{code:'ENOTPUBLIC'}),'',0);
+     if(options.all) return callback(null,/** @type {any} */(addresses));
+     callback(null,addresses[0].address,addresses[0].family);
+    },error=>callback(error,'',0));
+   }},
+   answer=>{ answer.resume(); answer.on('end',()=>done({status:answer.statusCode??0})); answer.on('error',failed); });
+  sent.on('error',failed);
+  sent.end(body);
+ });
 }
 /** A browser's keys as it gave them: its P-256 public key and its 16-byte auth secret, base64url. @param {unknown} p256dh @param {unknown} auth */
 export function browserKeys(p256dh,auth) {

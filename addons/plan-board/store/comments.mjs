@@ -95,7 +95,7 @@ export const commentsStore=({inCompany})=>({
    const said=await commentBody(db,card.board,body.body,comment.mentions);
    if(said.body!==comment.body) {
     await db.query('update plan_board.comments set body=$2,mentions=$3,edited_at=now() where id=$1',[comment.id,said.body,said.mentions]);
-    await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',after:{comment:comment.id}});
+    await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',before:{mentions:comment.mentions},after:{comment:comment.id}});
    }
    return commentRead(db,comment.id);
   }),

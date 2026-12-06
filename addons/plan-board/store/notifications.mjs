@@ -123,13 +123,20 @@ export async function notifyOf(db,by,entry) {
    tell(await followers(),'commented',{comment:after.comment});
    break;
   }
+  // An edit tells whoever it newly mentions, once: the comment's mentions before it are on its entry.
+  case 'comment.edited': {
+   const had=new Set(Array.isArray(before.mentions)?before.mentions:[]);
+   const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
+   tell((comment?.mentions??[]).filter((/** @type {string} */ person)=>!had.has(person)),'mentioned',{comment:after.comment});
+   break;
+  }
   case 'card.described': {
    const had=new Set(mentionsIn(String(before.description??'')));
    tell(mentionsIn(String(after.description??'')).filter(person=>!had.has(person)),'mentioned',{description:true});
    tell(await followers(),'cardDescribed');
    break;
   }
-  case 'card.renamed': tell(await followers(),'cardRenamed',{from:before.name??''}); break;
+  case 'card.renamed': tell(await followers(),'cardRenamed',{from:before.name??'',into:after.name??''}); break;
   case 'card.member_added': {
    tell([after.person],'addedToCard');
    tell(await followers(),'memberAddedToCard',{member:await personName(db,by.company,after.person)});
@@ -156,7 +163,12 @@ export async function notifyOf(db,by,entry) {
    tell([comment?.person_id],'reacted',{comment:after.comment,emoji:after.emoji});
    break;
   }
-  case 'card.created': tell(await listWatchers(),'cardAdded',{list:await listName(db,entry.list)}); break;
+  // A card made with its members (a copy, an item made a card): they are put on it; whoever watches its list or board.
+  case 'card.created': {
+   tell(await people('select person_id from plan_board.card_members where card_id=$1',[card]),'addedToCard');
+   tell(await listWatchers(),'cardAdded',{list:await listName(db,entry.list)});
+   break;
+  }
   case 'list.created': tell(await boardWatchers(),'listAdded',{list:after.name??await listName(db,entry.list)}); break;
   case 'list.archived': case 'list.restored':
    tell(await listWatchers(),entry.kind==='list.archived'?'listArchived':'listRestored',{list:await listName(db,entry.list)}); break;
@@ -284,13 +296,18 @@ export const notificationsStore=({inCompany,noticers})=>({
   }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
-   * notification is committed. @param {string} company @param {string} person
+   * notification is committed, while the person still reads its board (who no longer does is sent nothing of it).
+   * @param {string} company @param {string} person @param {string} board
    * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar'}>>}
    */
-  browsersOf:(company,person)=>inCompany({company},db=>db.query('select endpoint,p256dh,auth,language from plan_board.push_subscriptions where company_id=$1 and person_id=$2',
-   [company,person]),{snapshot:true}),
-  /** A browser its push service says is gone (404 or 410): it shows nothing more. @param {string} company @param {string} endpoint */
-  browserGone:(company,endpoint)=>inCompany({company},async db=>{ await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2',[company,endpoint]); },{fenced:false}),
+  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language from plan_board.push_subscriptions s
+   where s.company_id=$1 and s.person_id=$2 and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf('$3::uuid')})`,
+   [company,person,board]),{snapshot:true}),
+  /**
+   * A browser its push service says is gone (404 or 410): it shows nothing more. Only the subscription that was sent to,
+   * by its keys: one the browser made again since is kept. @param {string} company @param {{endpoint:string,p256dh:string}} browser
+   */
+  browserGone:(company,{endpoint,p256dh})=>inCompany({company},async db=>{ await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2 and p256dh=$3',[company,endpoint,p256dh]); },{fenced:false}),
   /** Whoever sends every notification on to its person's browsers (the push). @param {(note:Note)=>void} told */
   noticeAll:told=>{ const set=noticers.get('*')??new Set(); noticers.set('*',set); set.add(told); return ()=>set.delete(told); },
 });

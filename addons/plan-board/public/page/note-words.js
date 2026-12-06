@@ -25,7 +25,8 @@ const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: '
 export function noteSaid(note, t) {
   const about = note.about ?? {};
   const who = note.actor ? note.actor.name || t('noteSomeone') : '';
-  const card = note.card ? note.card.name || '' : note.board.name;
+  // A mirror has no name of its own: it is said as one, whatever card it shows.
+  const card = note.card ? note.card.name || t('mirrorOf') : note.board.name;
   const more = {
     itemAssigned: [about.item ?? ''], cardAdded: [about.list ?? ''], cardMoved: [about.to ?? ''], attachmentAdded: [about.name ?? ''],
     addedToBoard: [t(roleWords[about.role] ?? 'roleMember')], boardRole: [t(roleWords[about.role] ?? 'roleMember')], itemDueSoon: [about.item ?? ''],
@@ -36,8 +37,9 @@ export function noteSaid(note, t) {
   }[note.kind] ?? [];
   // Put on a board as a Member is said plainly; as its Admin or an Observer, with the role.
   const sentence = note.kind === 'addedToBoard' && about.role && about.role !== 'member' ? 'noteAddedToBoardAs' : noteSentences[note.kind] ?? 'noteSomething';
+  // A rename says the name it was given then, not the card's name now.
   return {
-    text: t(sentence, who, card, ...more),
+    text: t(sentence, who, note.kind === 'cardRenamed' && about.into ? about.into : card, ...more),
     path: note.card ? `c/${note.card.id}` : `b/${note.board.id}`,
   };
 }

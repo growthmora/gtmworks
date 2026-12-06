@@ -18,8 +18,11 @@ const desktopSaid = document.getElementById('bell-desktop-said');
 const when = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 const pageSize = 50;
 
-/** What the panel holds: its notifications as read, newest first, whether more are left, and how many are unread in all. */
-const held = { notes: [], more: false, unread: 0, loading: 0 };
+/**
+ * What the panel holds: its notifications as read, newest first, whether more are left, and how many are unread in all;
+ * the read it waits for, and how many notifications the socket has brought (a read they overtake is read again).
+ */
+const held = { notes: [], more: false, unread: 0, loading: 0, heard: 0 };
 
 function showCount() {
   count.textContent = held.unread > 99 ? '99+' : String(held.unread);
@@ -30,8 +33,8 @@ function showCount() {
 const shown = note => (!onlyUnread.checked || !note.read) && (!filter.value || (filter.selectedOptions[0]?.dataset.kinds ?? '').split(' ').includes(note.kind));
 
 /** The panel's notifications read again from the start, or the next page of them (`more`). */
-async function read(more = false) {
-  const asked = ++held.loading;
+async function read(more = false, again = 2) {
+  const asked = ++held.loading, heard = held.heard;
   const query = new URLSearchParams();
   if (onlyUnread.checked) query.set('unread', '1');
   if (filter.value) query.set('filter', filter.value);
@@ -40,6 +43,8 @@ async function read(more = false) {
     const answer = await api('GET', `notifications?${query}`);
     // A read the panel asked for since takes its place.
     if (asked !== held.loading) return;
+    // A notification the socket brought while this was read may be missing from it: the panel is read again.
+    if (held.heard !== heard && again > 0) { void read(more, again - 1); return; }
     held.notes = more ? [...held.notes, ...answer.notifications] : answer.notifications;
     held.more = answer.notifications.length >= pageSize;
     held.unread = answer.unread;
@@ -60,10 +65,10 @@ async function mark(note, read) {
 async function markAll(card = null) {
   try {
     held.unread = (await api('POST', 'notifications/read', card ? { card } : {})).unread;
-    for (const note of held.notes) if (!card || note.card?.id === card) note.read = true;
     showCount();
-    draw();
-  } catch { say(t('saveFailed')); }
+  } catch { say(t('saveFailed')); return; }
+  // Read again as they are now: one that came while they were marked may be unread still.
+  await read();
 }
 
 /** The panel's groups: a notification's card, or its board for a board's own, in the order their newest came. */
@@ -134,11 +139,12 @@ function connect() {
       // Told another Role than the page was drawn for: the gate let another person in, or none (live.js says so too).
       if (message.role !== document.body.dataset.role) { over = true; socket.close(); return; }
       if (message.beat > 0) silenceAfter = message.beat * 2 + 10000;
-      // Anything made while the socket was away is read again.
-      if (tries > 0) void read();
+      // Anything made before the socket listened, the first time or while it was away, is read again.
+      void read();
       tries = 0;
     } else if (message.kind === 'notification') {
       const note = message.notification;
+      held.heard += 1;
       if (held.notes.some(one => one.id === note.id)) return;
       held.unread += note.read ? 0 : 1;
       held.notes.unshift(note);
@@ -200,8 +206,9 @@ async function turnDesktop() {
   desktop.disabled = true;
   try {
     if (desktop.dataset.state === 'on') {
+      // The browser stops first, so a reply that is lost cannot leave it subscribed and told again on the next page.
       const made = await subscription();
-      if (made) { await api('DELETE', 'push', { endpoint: made.endpoint }); await made.unsubscribe(); }
+      if (made) { const { endpoint } = made; await made.unsubscribe(); await api('DELETE', 'push', { endpoint }); }
       await showDesktop(t('desktopTurnedOff'));
       return;
     }

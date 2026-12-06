@@ -4,7 +4,7 @@ import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, v
 import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
-import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest } from '../addons/plan-board/push.mjs';
+import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
 import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
 import { noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
@@ -121,9 +121,10 @@ test('each notification goes to every browser its person allowed, in the languag
  const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...english.keys,language:'en'},{endpoint:'https://push.example.com/ar',...arabic.keys,language:'ar'},
   {endpoint:'https://push.example.com/gone',...gone.keys,language:'en'}]};
  let told=null; const removed=[]; const sent=[];
- const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person)=>browsers[`${company} ${person}`]??[],
-  browserGone:async(company,endpoint)=>{ removed.push([company,endpoint]); }};
- const stop=pushOut({store,install,resolve:async()=>[{address:'142.250.1.1',family:4}],send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
+ const asked=[];
+ const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
+  browserGone:async(company,browser)=>{ removed.push([company,browser.endpoint,browser.p256dh]); }};
+ const stop=pushOut({store,install,send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
  told({...noteOf('mentioned'),company:'c1',person:'p1'});
  // Someone else's notification reaches none of these browsers.
  told({...noteOf('commented'),company:'c1',person:'p2'});
@@ -133,7 +134,10 @@ test('each notification goes to every browser its person allowed, in the languag
  assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en'});
  assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar'});
  assert.ok(sent[0].init.signal instanceof AbortSignal);
- assert.deepEqual(removed,[['c1','https://push.example.com/gone']]);
+ // Only to the browsers of a person who still reads the notification's board (the store reads them by it), and a
+ // browser gone is the one sent to, by its keys.
+ assert.deepEqual(asked,[board.id,board.id]);
+ assert.deepEqual(removed,[['c1','https://push.example.com/gone',gone.keys.p256dh]]);
  stop();
  assert.equal(told,null);
 });
@@ -218,20 +222,26 @@ test('a comment quoted in a notification shows each person it mentions by name, 
  assert.equal(noteQuote('A [link](https://example.com) stays as written'), 'A [link](https://example.com) stays as written');
 });
 
-test('a push is sent only to a push service on the public internet, and never where it redirects', async () => {
+test('a push is sent only to a push service on the public internet: the address its host is checked at is the one connected to', async () => {
  const resolving=addresses=>async()=>addresses.map(address=>({address,family:address.includes(':')?6:4}));
  assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1'])),true);
  assert.equal(await publicHost('https://push.example.com/x',resolving(['2607:f8b0::1'])),true);
  for(const inside of ['127.0.0.1','10.1.2.3','172.16.0.9','192.168.1.1','169.254.169.254','100.64.0.1','0.0.0.0','::1','fd00::1','fe80::1','::ffff:10.0.0.1'])
   assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1',inside])),false,inside);
  assert.equal(await publicHost('https://push.example.com/x',async()=>{ throw new Error('ENOTFOUND'); }),false);
+ // The connection's own lookup checks: a host that resolved to the public internet before and to the install's network
+ // when the message is sent is not connected to.
+ let asked=0;
+ const rebinding=async()=>{ asked+=1; return asked===1?[{address:'142.250.1.1',family:4}]:[{address:'10.0.0.5',family:4}]; };
+ assert.equal(await publicHost('https://push.example.com/x',rebinding),true);
+ const message={method:'POST',headers:{TTL:'60'},body:Buffer.from('x'),signal:AbortSignal.timeout(5000)};
+ await assert.rejects(pushSend('https://push.test/x',message,rebinding),{code:'ENOTPUBLIC'});
+ assert.equal(asked,2);
+});
 
- const told=[];
- const store={noticeAll:fn=>{ told.push(fn); return ()=>{}; },browsersOf:async()=>[{endpoint:'https://inside.example.com/x',...aBrowser().keys,language:'en'},{endpoint:'https://push.example.com/y',...aBrowser().keys,language:'en'}],browserGone:async()=>{}};
- const sent=[];
- pushOut({store,install:pushKeys('k'.repeat(64)),resolve:async host=>host==='inside.example.com'?[{address:'10.0.0.5',family:4}]:[{address:'142.250.1.1',family:4}],
-  send:async(url,init)=>{ sent.push({url,redirect:init.redirect}); return {status:201}; }});
- told[0]({...noteOf('mentioned'),company:'c1',person:'p1'});
- await new Promise(resolve=>setTimeout(resolve,50));
- assert.deepEqual(sent,[{url:'https://push.example.com/y',redirect:'manual'}]);
+test('a mirror is said as one, and a rename by the name it was given then', () => {
+ const t=(name,...values)=>en[name].replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+ assert.equal(noteSaid({...noteOf('commented'),card:{...card,name:null}},t).text,'Sara commented on A mirror of a card');
+ assert.equal(noteSaid({...noteOf('cardRenamed',{from:'Draft',into:'Review'}),card:{...card,name:'Published'}},t).text,'Sara renamed Draft to Review');
+ assert.equal(noteSaid({...noteOf('cardRenamed',{from:'Draft'}),card:{...card,name:'Published'}},t).text,'Sara renamed Draft to Published');
 });
