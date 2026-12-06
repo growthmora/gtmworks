@@ -1,12 +1,14 @@
 # Bring the app up and use it, in a cloud session
 
-Every Claude Code cloud session that builds a ticket brings the whole app up inside its VM and uses it as a person
-would before it pushes (Omar, 2026-11-21; #485). The repo owns every step, so it works on any Claude account with no
+Every Claude Code cloud session that builds a ticket brings the whole app up inside its VM and uses its own change in it
+as a person would before it pushes (Omar, 2026-11-21, #485; once per session since 2026-12-06, #1702). The repo owns every step, so it works on any Claude account with no
 setup of the account's own. Only the local stack's credentials are used: no production key, no outside call.
 
 CI walks the same journey too, in its own `cloud-verify` job (`./ci.sh cloud-verify`, #1221); when it runs and what it
-proves is in `docs/testing.md`, "What runs when". That does not replace the walk here: a session still runs it before
-every push.
+proves is in `docs/testing.md`, "What runs when". So a session runs `cloud:up` once, and again only when a migration or
+the seed changed or the stack stopped, and it walks its own change (step 3) before it pushes. It runs the fixed journey
+(step 2) itself only when its change touches a screen or step the journey walks: CI walks it on every run that needs it
+(Omar, 2026-12-06, #1702; one session had run `cloud:up` 15 times, 44 minutes, before this rule).
 
 ## What already happened when the session started
 
