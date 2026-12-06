@@ -69,9 +69,6 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   if(steersMoved.current.has(steer.id)) return;
   steersMoved.current.add(steer.id);
   if(steer.state==='next') handed(`steer:${steer.id}`,steer.text,steer.id);
-  // Refused after its Turn's end carried it on (#1837): the Turn it named never begins, so the message drawn for it goes;
-  // the words are still in the box, which the refusal left them in.
-  else if(steer.state==='refused') release(record.messages.filter(message=>message.kind==='sending'&&message.run===steer.id).map(message=>Number(message.id)));
   else if(writer) suggest(steer.text,true);
  };
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim,steerMoved);
@@ -220,7 +217,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // Steer (#1499): only into the Turn the page follows while it runs, never a /bg's task or a retry waiting for its reset.
-   ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:(text:string)=>post({intent:'steer',text})}:{}),
+   ...(run.working&&run.view&&!run.view.background&&!run.retry?{steer:async(text:string)=>{
+    const {failure,answer}=await postMessageAnswer({company,conversation:conversation.id,run:followed,intent:'steer',text});
+    // Let go by a Stop before this answer came (#1847): its words go back into the box once it is free.
+    const steered=(answer as {steered?:unknown}|null)?.steered;
+    const back=typeof steered==='string'?run.steerSent(steered):null;
+    if(back!==null&&writer) { steersMoved.current.add(steered as string); suggest(back,true); }
+    return failure;
+   }}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
    ...(waiting?.kind==='question'&&!waiting.parts?{answer:async(text:string)=>{
     try {
