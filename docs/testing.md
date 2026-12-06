@@ -123,7 +123,7 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   (#697). A change to it runs it with the browser suite's own area,
   on a draft as on a ready pull request, and `check` is red when its job failed or was cancelled or was skipped while
   the browser suite was asked for (`scripts/ci-verdict.mjs`).
-- `cloud-verify` is the walk a cloud session runs before a push (`npm run cloud:verify`,
+- `cloud-verify` is the product's main journey, walked as a cloud session would (`npm run cloud:verify`,
   `docs/agents/cloud-verify.md`), as a stage of its own (#1221, vault decision 0100): `./ci.sh cloud-verify` brings the cloud
   stack up (`npm run cloud:up`: the local stack with its seed, the fake Engine `scripts/cloud-hermes.mjs`, the app and
   its self-hosted worker under `next dev`) and walks first run, sign-in, a message to Lead, Numbers, the board and Apps.
@@ -131,8 +131,8 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   which no browser spec walks whole. Its screenshots are kept with the run as `cloud-verify-screenshots`, passed or
   failed, and the stack's logs as `cloud-verify-logs` when it fails. It runs with the browser suite's own area (the
   cloud scripts are in it), on `main` whenever every suite runs and on a manual run with `-f e2e=true`, and `check` is
-  red when its job failed or was cancelled or was skipped while the browser suite was asked for. A cloud session still
-  runs it before every push.
+  red when its job failed or was cancelled or was skipped while the browser suite was asked for. A cloud session runs it
+  itself only when its change touches a screen or step the journey walks (#1702).
 - `budgets` is the measured navigation budgets (project `measured`, `tests/navigation.spec.ts`, #224), on `main` and
   on a manual run only, with a machine no other job shares: `./ci.sh budgets` starts one lane's stack, builds the app
   and runs `npx playwright test --project=measured --no-deps`. `check` does not wait for it (Omar, 2026-11-17, #257). A

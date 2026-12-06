@@ -75,6 +75,13 @@ A red group is read by where its run failed:
   - Red again on the retry and green on `main`: the failure is the pull request's own. Find what it changed under the
     test and fix it on its branch.
 
+## Review findings: one push per round
+
+A review (CodeRabbit, `code-review`, Codex or Claude) comes as a round of findings. Read every finding of the round,
+fix the real ones together, answer each in its thread, run your checks once and push once (#1702). Each push starts a
+full CI run and can start a new review round, so a finding fixed and pushed on its own costs a run and a review: #1587
+took 39 commits for 25 threads. A finding that arrives while you are still fixing the round joins it.
+
 ## A review that lands after a pull request is queued
 
 The queue checks review threads when the pull request enters it and, as seen on #1345, not again: #1345 entered at

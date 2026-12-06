@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import { counted } from '@/lib/i18n.mjs';
-import { stepName, type StepsBidiText, type StepsText } from '@/app/run-steps';
+import { rawLine, type StepsBidiText, type StepsText } from '@/app/run-steps';
 import type { ChangedFile, SubagentCard as Subagent, SubagentLine } from '@/lib/conversations';
 
 // The cards a Turn leaves under its reply (#1488, spec #1460 B10, B13 and B61; design-reference-conversation/
@@ -30,7 +30,7 @@ const doneTag=(sub:View,c:Text)=>{
 function Relay({id,lines,from,now,c,cb}:{id:string,lines:SubagentLine[],from:number,now:boolean,c:Text,cb:StepsBidiText}) {
  return <ol className="relay" id={id} aria-label={c('subagentRelay')}>{lines.slice(from).map((line,at)=>{
   const newest=now&&from+at===lines.length-1;
-  return <li key={from+at} className={newest?'is-now':undefined}>{line.preview?cb('stepLine',stepName(line.tool,c as StepsText),line.preview):<bdi>{stepName(line.tool,c as StepsText)}</bdi>}
+  return <li key={from+at} className={newest?'is-now':undefined}>{rawLine(line,c as StepsText,cb)}
    {newest&&<span className="relay__caret" aria-hidden="true"/>}</li>;
  })}</ol>;
 }
