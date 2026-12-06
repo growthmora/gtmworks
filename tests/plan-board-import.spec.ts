@@ -31,6 +31,9 @@ type SourcePerson={id:string,fullName:string};
 const sourcePeople=[...new Map([...exported.members as SourcePerson[],...(exported.actions as Array<{memberCreator?:SourcePerson}>).flatMap(action=>action.memberCreator?[action.memberCreator]:[])]
  .map(one=>[one.id,{id:one.id,name:one.fullName}])).values()];
 const personNamed=(name:string)=>sourcePeople.find(one=>one.name===name)!.id;
+/** How the export's people are matched: one to a Company person, one invited as a Guest, two by their name. */
+const matches={[personNamed('Nour Adel')]:{person:people.manager},[personNamed('Karim Fawzy')]:{guest:'karim.import@example.com',role:'member'},
+ [personNamed('Salma Reda')]:{name:true},[personNamed('Hady Samir')]:{name:true}};
 const key='e2e-import-key-1398', token='e2e-import-token-1398';
 const password='guest-password-1398';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
@@ -95,8 +98,6 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(boards()).toBe(before);
 
   // A person left unmatched, a Guest's bad email or someone of the Company named as a Guest refuse the whole import.
-  const matches={[personNamed('Nour Adel')]:{person:people.manager},[personNamed('Karim Fawzy')]:{guest:'karim.import@example.com',role:'member'},
-   [personNamed('Salma Reda')]:{name:true},[personNamed('Hady Samir')]:{name:true}};
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Hady Samir')]:undefined},name:'Lab'})).toEqual({status:400,body:{error:'matchMissing'}});
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Karim Fawzy')]:{guest:'not an email',role:'member'}},name:'Lab'})).toEqual({status:400,body:{error:'emailInvalid'}});
   expect(await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Karim Fawzy')]:{guest:'MANAGER@example.com',role:'member'}},name:'Lab'})).toEqual({status:409,body:{error:'personInCompany'}});
@@ -186,6 +187,40 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(laneRows(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`))
    .toEqual([{person:guest,name:null,link:null}]);
   expect(count(`plan_board.card_members m join plan_board.cards c on c.id=m.card_id where c.board_id='${board}' and c.name='Ramadan series' and m.person_id='${guest}'`)).toBe(1);
+  expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(0);
+ } finally {
+  for(const context of contexts) await context.close();
+ }
+});
+
+test('a Guest the import invited who is made a Member before their first request takes over what they wrote, and the cards they were on once they are on the board (#1398)',async({browser})=>{
+ const owner=await signedIn(browser,'omar@example.com');
+ const contexts=[owner.context];
+ try {
+  const email='karim.member@example.com';
+  const made=await call(owner.request,'POST','imports',{exported,matches:{...matches,[personNamed('Karim Fawzy')]:{guest:email,role:'member'}},name:'Lab for a Member'});
+  expect(made.status).toBe(201);
+  const board=made.body.board as string;
+  const secret=/^\/join#code=([a-f0-9]{64})$/.exec(made.body.guests[0].link)?.[1]??'';
+  const {context,answer}=await claimed(browser,secret,'Karim Fawzy',email);
+  contexts.push(context);
+  expect(answer.status()).toBe(303);
+  const person=String(laneRows(`select id from auth.users where email='${email}'`)[0].id);
+  const company=String(laneRows(`select company_id from plan_board.boards where id='${board}'`)[0].company_id);
+  // Made a Member before they ever reach the Plan board: no invitation puts them on the board.
+  query(`insert into public.members(company_id,person_id,role) values('${company}','${person}','contributor')`);
+  const ramadan=`plan_board.card_members m join plan_board.cards c on c.id=m.card_id where c.board_id='${board}' and c.name='Ramadan series' and m.person_id='${person}'`;
+  expect((await call(context.request,'GET','boards')).status).toBe(200);
+  // What they wrote is theirs at once; the card they were on waits, as a card holds only people on its board.
+  expect(laneRows(`select person_id as person,author_name as name,author_link as link from plan_board.comments where board_id='${board}' and made_at='2026-11-12T10:15:00Z'`))
+   .toEqual([{person,name:null,link:null}]);
+  expect(count(`plan_board.members where board_id='${board}' and person_id='${person}'`)).toBe(0);
+  expect(count(ramadan)).toBe(0);
+  expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(1);
+  // Added to the board, their next request puts them on that card.
+  query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values('${company}','${board}','${person}','member','${people.owner}')`);
+  expect((await call(context.request,'GET',`boards/${board}`)).status).toBe(200);
+  expect(count(ramadan)).toBe(1);
   expect(count(`plan_board.import_card_guests where board_id='${board}'`)).toBe(0);
  } finally {
   for(const context of contexts) await context.close();

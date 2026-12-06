@@ -331,12 +331,17 @@ export const boardImportStore=({inCompany})=>({
    if(!pending.any) return;
    const ids=(await db.query('select id from plan_board.guest_links where used_by=$1',[by.person])).map(one=>one.id);
    if(!ids.length) return;
-   await db.query('update plan_board.comments set person_id=$2,author_name=null,author_link=null where author_link=any($1::uuid[]) and company_id=$3',[ids,by.person,by.company]);
-   const boards=await db.query(`select distinct g.board_id as board from plan_board.import_card_guests g
-    join plan_board.members m on m.board_id=g.board_id and m.person_id=$2 where g.link_id=any($1::uuid[]) order by g.board_id`,[ids,by.person]);
+   // Each board they wrote on, or are on with a card held for them, is taken in turn under its lock: their comments
+   // become theirs wherever the card is now; a card holds them only on a board they are a member of, and waits otherwise
+   // (a Guest made a Member before arriving is on no board until added to it).
+   const boards=await db.query(`select board from (
+     select c.board_id as board from plan_board.comments c where c.author_link=any($1::uuid[]) and c.company_id=$3
+     union select g.board_id from plan_board.import_card_guests g join plan_board.members m on m.board_id=g.board_id and m.person_id=$2
+      where g.link_id=any($1::uuid[])) b order by board`,[ids,by.person,by.company]);
    for(const {board} of boards) {
     await db.query('select id from plan_board.boards where id=$1 for update',[board]);
     db.took(board);
+    await db.query('update plan_board.comments set person_id=$2,author_name=null,author_link=null where author_link=any($1::uuid[]) and board_id=$3',[ids,by.person,board]);
     await db.query(`with waiting as (delete from plan_board.import_card_guests g where g.link_id=any($1::uuid[]) and g.board_id=$3
       and exists(select 1 from plan_board.members m where m.board_id=g.board_id and m.person_id=$2) returning company_id,board_id,card_id)
      insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by) select company_id,board_id,card_id,$2,$2 from waiting on conflict do nothing`,[ids,by.person,board]);
