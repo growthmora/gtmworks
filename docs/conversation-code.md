@@ -70,4 +70,36 @@ The stylesheets beside the parts are pulled in by `app/shell.css` with `@import`
 
 ## The tests
 
-<!-- tests -->
+The Turns' tests run the socket holder on the Hermes wire fake, a file per concern of a Turn; each calls `onTheFakeEngine()` from `tests/conversation-turns-helpers.mjs`, which also holds the helpers they share. A ticket adds its tests to its concern's file, or a new `tests/conversation-turns-<concern>.test.mjs` with its row in `tests/rows/`.
+
+| Concern | Test file |
+|---|---|
+| Sending and queueing | `conversation-turns-send.test.mjs` |
+| Readers, a drop and its playback | `conversation-turns-readers.test.mjs` |
+| Stop | `conversation-turns-stop.test.mjs` |
+| The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
+| The Engine's requests | `conversation-turns-requests.test.mjs` |
+| Sub-agents | `conversation-turns-subagents.test.mjs` |
+| The rate limit's retry | `conversation-turns-retry.test.mjs` |
+| The Engine's restart | `conversation-turns-restart.test.mjs` |
+| A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
+| Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |
+| The Agent's work and the served model | `conversation-turns-served.test.mjs` |
+| Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
+| Staged images and "@" references | `conversation-turns-attachments.test.mjs` |
+
+The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a module per family of methods under `tests/fake-hermes-socket/`, each answering its own methods (two that claim one method fail at once):
+
+| Family | Module |
+|---|---|
+| Sessions: the state, events, rows and requests; create, resume, list, missed events, usage, history | `sessions.mjs` |
+| Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `turns.mjs` |
+| The Engine's requests answered | `requests.mjs` |
+| Commands | `commands.mjs` |
+| Side tasks | `side-tasks.mjs` |
+| Attachments | `attachments.mjs` |
+| A message's rows: react and branch | `rows.mjs` |
+| Projects and a side model's one answer | `projects.mjs` |
+| Foreign sessions imported | `foreign.mjs` |
+| The fake model, labels and a diff | `model.mjs` |
+| The Engine's own words and the commands' catalogue | `words.mjs` |
