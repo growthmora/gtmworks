@@ -5,7 +5,7 @@ import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
 import { downloadAgentFile, listAgentFiles } from '../lib/engine/files.mjs';
 import { prepareReferences } from '../lib/conversation-references.mjs';
-import { answerTurnRequest, attachReference, branchTurns, detachImage, followTurns, forgetTurns, heldSession, importSession, openTurn, openTurns, openTurnsOf, reactTurn, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, scheduledRetry, sendTurn, stopTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { answerTurnRequest, attachReference, branchTurns, detachImage, followTurns, forgetTurns, heldSession, importSession, letRetryGo, openTurn, openTurns, openTurnsOf, reactTurn, readCommands, readToolsets, recoverTurns, runCommand, runningSessions, scheduledRetry, sendTurn, stopTurn, thoughtTime, turnEvents, turnRequests, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -453,6 +453,19 @@ test('a rate-limited first message is retried too, the session cut to nothing be
  await ended(conversation,2);
  assert.deepEqual(read(conversation),['turn','end failed','turn','first ','try','end done']);
  assert.deepEqual(rows(session),['user REPLY first try','assistant first try']);
+});
+
+test('a message staging an image lets the scheduled retry go first, so the retry never carries its image (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
+ await ended(conversation);
+ const retry=turnEvents(conversation,0).at(-1).retry.turn;
+ assert.equal(letRetryGo({conversation}),true);
+ const let_=turnEvents(conversation,0).at(-1);
+ assert.deepEqual([let_.turn,let_.outcome,let_.cause],[retry,'stopped','rateLimit']);
+ assert.equal(scheduledRetry(conversation),null);
+ assert.equal(letRetryGo({conversation}),false);
 });
 
 test('Cancel stops the retry before it is sent, and leaves the person\'s message to send again',async()=>{

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReferences, letImagesGo, oneSendAtATime, prepareReferences, toolsOf, workEntries } from '../lib/conversation-references.mjs';
+import { checkReferences, letImagesGo, oneSendAtATime, prepareReferences, referenceEngine, toolsOf, workEntries } from '../lib/conversation-references.mjs';
 import { leadingReferences, referenceText, referenceWords, referencesIn, sameSentWords } from '../lib/reference-text.mjs';
 import { conversationTitle } from '../lib/conversation-title.mjs';
 
@@ -60,6 +60,20 @@ test('a file and a folder are staged on the Engine and named by the reference it
  staged.length=0;
  assert.equal((await prepareReferences({files:files(tree),attach,detach},'@image:plans/a.png @file:plans/gone.md')).state,'missing');
  assert.deepEqual(staged,[]);
+ // A retry scheduled at a rate limit's reset is let go before an image is staged, so it never carries the message's
+ // image (#1501, Codex); a message with no image leaves it scheduled.
+ const order=[]; const held={...files(tree)};
+ const holding=async item=>{ order.push(item.name); return attach(item); };
+ await prepareReferences({files:held,attach:holding,detach,hold:()=>{ order.push('hold'); }},'@file:plans/brief.md @image:plans/a.png look');
+ assert.deepEqual(order,['brief.md','hold','a.png']);
+ order.length=0;
+ await prepareReferences({files:held,attach:holding,detach,hold:()=>{ order.push('hold'); }},'@file:plans/brief.md look');
+ assert.deepEqual(order,['brief.md']);
+ // The Conversation's staging lets go of its own Conversation's retry.
+ const asked=[];
+ referenceEngine({files:{list:async()=>null,download:async()=>null},turns:{attach:async()=>null,detach:async()=>null,letRetryGo:held=>{ asked.push(held); }}},'c-1').hold();
+ assert.deepEqual(asked,[{conversation:'c-1'}]);
+ staged.length=0;
  // An image the Engine would not take lets go of those it took for the same message.
  const letGo=[]; let images=0;
  const half=async item=>item.image&&++images>1?{state:'refused'}:attach(item);
