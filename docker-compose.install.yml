@@ -169,6 +169,8 @@ services:
     environment:
       PLAN_BOARD_KEY: ${PLAN_BOARD_KEY:-}
       PLAN_BOARD_DATABASE_URL: postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres
+      # The install's own address, which its desktop notifications name to browsers' push services as whom to ask (#1377).
+      PLAN_BOARD_ORIGIN: ${APP_ORIGIN:-}
 volumes:
   database:
   database-config:
