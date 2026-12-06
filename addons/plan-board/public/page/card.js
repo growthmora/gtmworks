@@ -148,7 +148,7 @@ export function redrawFront(card) {
   if (held.dragging) return;
   // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
   // each list's count and the banner follow (#1876). draw() keeps the focused card.
-  if (filterOn(held.filter)) { draw(); return; }
+  if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
   if (!was) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);

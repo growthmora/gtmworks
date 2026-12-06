@@ -38,10 +38,10 @@ const boardRow = board => el('li', { class: 'search-board', 'data-board': board.
   board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
 
 // ---------- the box at the top ----------
-let boxTurn = 0, typing = 0, dismissed = false;
+let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
 // Closed, an answer or a wait still pending does not open them again (#1878); closed by Escape, neither does the focus
 // coming back to the box, only typing does.
-function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; dismissed = escaped; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
+function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
 async function suggest() {
   const q = box.value.trim(), turn = ++boxTurn;
   if (!q) { closeSuggestions(); suggestions.replaceChildren(); return; }
@@ -49,6 +49,7 @@ async function suggest() {
   try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(offered) })}`); }
   catch (error) { found = { error }; }
   if (turn !== boxTurn) return;
+  offeredFor = q;
   const all = el('a', { href: searchHref(q), class: 'search-all', text: t('searchAll') });
   suggestions.replaceChildren(...(found.error ? [el('p', { class: 'note', text: failure(found.error) })] : [
     found.cards.length ? el('section', {}, el('h2', { text: t('searchCardsHeading') }), el('ul', { class: 'search-cards' }, found.cards.map(cardRow))) : null,
@@ -62,7 +63,12 @@ export function focusSearch() { box?.focus(); box?.select(); }
 
 if (box && suggestions) {
   box.addEventListener('input', () => { dismissed = false; clearTimeout(typing); typing = setTimeout(suggest, 200); });
-  box.addEventListener('focus', () => { if (!dismissed && box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); } });
+  // Back in the box, what it offered is shown again when it was offered for what the box holds; else it is looked up (#1888).
+  box.addEventListener('focus', () => {
+    if (dismissed || !box.value.trim()) return;
+    if (offeredFor === box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); }
+    else suggest();
+  });
   // The arrows walk the links offered; Escape closes them, back in the box.
   document.getElementById('search-box').addEventListener('keydown', event => {
     const links = [...suggestions.querySelectorAll('a')];
@@ -143,8 +149,9 @@ if (searchPage) {
     results.replaceChildren(...[
       found.cards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
         el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)),
-        found.cards.length < limit ? null : limit >= found.most ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
-          : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most); read(); } })) : null,
+        // An answer without `most` (an Add-on before #1888) pages on as before.
+        found.cards.length < limit ? null : limit >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
+          : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
         el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));
   };

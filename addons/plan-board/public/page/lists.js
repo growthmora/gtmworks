@@ -15,7 +15,12 @@ import { listMatches, shown } from './filter.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
-export function draw(focus) {
+/**
+ * @param {string} [focus] what to focus once drawn
+ * @param {{keepCard?:boolean}} [options] `keepCard`: the open card's window is left as it is, so a title being written or
+ * a button being pressed in it is not drawn over (#1888)
+ */
+export function draw(focus, { keepCard = false } = {}) {
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
@@ -29,7 +34,7 @@ export function draw(focus) {
   holdPinned();
   drawHead();
   drawBar();
-  redraw();
+  if (!keepCard) redraw();
   if (focus) canvas.querySelector(focus)?.focus();
   onFront?.();
   if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);

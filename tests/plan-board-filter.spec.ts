@@ -223,10 +223,26 @@ for(const language of ['en','ar'] as const) {
    // Renamed back into the keyword in its card window, the hidden card is shown again at once, with its list's count.
    await page.goto(`${frame}/c/${plain}?filter=keyword:plain`);
    const opened=inner.locator('.card-window');
+   const titleSave=()=>page.waitForResponse(answer=>answer.url().endsWith(`/cards/${plain}`)&&answer.request().method()==='PATCH');
+   const titleSaved=titleSave();
    await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain ${language}`);
    await opened.getByRole('textbox',{name:t.cardTitle}).press('Enter');
    await expect(names).toHaveText([`Plain ${language}`]);
+   // Its answer draws the card window again: the next title is written in the window drawn then.
+   await titleSaved;
    await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatch,'1')]);
+   // A title written and left for a button of the card window: the board follows, and the window is not drawn over the
+   // press (#1888), so the button opens what it offers.
+   const againSaved=titleSave();
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain again ${language}`);
+   await opened.getByRole('button',{name:t.addMembers}).click();
+   await expect(opened.getByRole('dialog',{name:t.members})).toBeVisible();
+   await expect(names).toHaveText([`Plain again ${language}`]);
+   await againSaved;
+   await opened.getByRole('dialog',{name:t.members}).press('Escape');
+   await opened.getByRole('textbox',{name:t.cardTitle}).fill(`Plain ${language}`);
+   await opened.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(names).toHaveText([`Plain ${language}`]);
    await opened.press('Escape');
    await rename(`Plain ${language}`,`إعلانُ ${language}`);
    await expect(fronts).toHaveCount(0);
@@ -347,6 +363,17 @@ for(const language of ['en','ar'] as const) {
    await page.keyboard.press('Escape');
    await expect(box).toBeFocused();
    await expect(offered).toBeHidden();
+   // A click away after Escape does not undo it: back in the box, still closed (#1888).
+   await inner.locator('h1').first().click();
+   await box.focus();
+   await expect(offered).toBeHidden();
+   // Something else typed and left before it was looked up is looked up when the box has the focus again (#1888).
+   await box.fill(`labelled ${language}`);
+   await inner.locator('h1').first().click();
+   await box.focus();
+   await expect(offered.locator('.search-card-name')).toHaveText([`Labelled ${language}`]);
+   await box.fill(`mine ${language}`);
+   await expect(offered.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
    await box.press('Enter');
    await expect(inner.getByRole('heading',{level:1,name:t.searchTitle})).toBeVisible();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/search`);

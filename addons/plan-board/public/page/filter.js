@@ -154,8 +154,10 @@ export function start() {
   // A due-date or activity filter changes what it shows as time passes: each minute the board is drawn again when the
   // cards it shows are no longer those drawn, so the fronts, the counts and the arrows agree (#1878).
   setInterval(() => {
-    if (!held.board || held.dragging || !(held.filter.due.length || held.filter.active.length)) return;
-    if (shownNow() !== drawn) draw();
+    // Not while a card or list is dragged or a list renamed: a later minute draws it (#1888).
+    if (!held.board || held.dragging || held.renaming != null || !(held.filter.due.length || held.filter.active.length)) return;
+    // The open card's window is left as it is: a title being written there is the person's (#1888).
+    if (shownNow() !== drawn) draw(undefined, { keepCard: true });
   }, 60_000);
   // Back and forward reach an address with its own filter.
   addEventListener('popstate', () => {
