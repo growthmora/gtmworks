@@ -1,0 +1,221 @@
+import { randomBytes } from 'node:crypto';
+import { uuid } from '../contract.mjs';
+import { Refused } from '../refused.mjs';
+import { boardFor, idOf, notFound, readBoard } from './access.mjs';
+import { addOne, changeOne } from './cards.mjs';
+import { commentOne } from './comments.mjs';
+import { emailEventKinds, noteColumns, noteFrom, noteOf, stillReads } from './notifications.mjs';
+
+// The Plan board's email (#1396, spec #1365 stories 90 and 98, #1701).
+//
+// Email out. Each person chooses how often they are sent their notifications by email: never, periodically (all that
+// came since in one email, the first of them waiting at most `period`, about an hour) or instantly (each within moments);
+// and of which events (store/notifications.mjs emailEventKinds, as the REA reading records them, and mentions). A person with
+// no choice yet is sent them periodically, of every event. A notification is marked to be sent when it is made
+// (store/notifications.mjs), while the install sends email; it is sent while it is still unread and its person still
+// reads its board, and is not sent once read, once its board is no longer theirs to read, or a day late. The sending
+// itself is ../mail-out.mjs's.
+//
+// Email in. Each person has their own address for each board they may add Plan cards to: a message sent to it is a
+// card in the list and at the place (top or bottom) they chose, named by its subject and described by its text, made by
+// them. It is taken only from their own email address: a message from anyone else to it is refused, and nothing is
+// written. Each person also has their own address for each Plan card (routes/card-actions.mjs cardEmail): a message sent
+// to it from their own email is a comment by them on the card, when they may comment on it; anyone else's is refused.
+// A refused message is dropped (app.mjs). The gate passes each message on (contract.mjs).
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Note} Note */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+
+/** How often a person is sent their notifications by email. */
+const frequencies=Object.freeze(/** @type {const} */(['never','periodically','instantly']));
+/** The events a person chooses whether they are emailed of (store/notifications.mjs emailEventKinds). */
+const emailEvents=Object.freeze(Object.keys(emailEventKinds));
+/** Where a card emailed into a board lands in its list. */
+const places=Object.freeze(['top','bottom']);
+/** A board address's secret part: 24 letters and digits of base32 (120 bits), lower case. */
+const tokenPattern=/^[a-z2-7]{24}$/;
+const newToken=()=>[...randomBytes(24)].map(byte=>'abcdefghijklmnopqrstuvwxyz234567'[byte&31]).join('');
+/** A message's subject as a card's name when it has none: the first line of its text. @param {string} subject @param {string} text */
+const cardName=(subject,text)=>(subject.replace(/^(?:(?:re|fwd?|aw|wg|رد|إعادة توجيه)\s*:\s*)+/i,'').trim()||text.split('\n').find(line=>line.trim())?.trim()||'').slice(0,16384);
+
+/**
+ * What a sender emailed in, written as them; refused as a sender the address does not take (422 unknownSender) when they
+ * no longer read the board or may not add cards to it or comment on the card. @template T @param {()=>Promise<T>} work
+ */
+async function takenAs(work) {
+ try { return await work(); }
+ catch(error) {
+  if(error instanceof Refused&&(error.status===403||error.status===404)) throw new Refused(422,'unknownSender');
+  throw error;
+ }
+}
+/**
+ * A person's way of being told by email, as their row says, or the default.
+ * @param {import('./frame.mjs').Connection} db @param {Asker} by
+ */
+async function settingsOf(db,by) {
+ const [row]=await db.query('select frequency,events from plan_board.email_settings where company_id=$1 and person_id=$2',[by.company,by.person]);
+ return {frequency:row?.frequency??'periodically',events:row?.events??[...emailEvents]};
+}
+
+/** @param {StoreFrame} frame */
+export const emailStore=({inCompany,pool,mailing})=>({
+
+  /**
+   * How often the person is sent their notifications by email and of which events, and whether the install sends email
+   * at all (until it does, nothing of it is offered). @param {Asker} by
+   */
+  emailSettings:by=>inCompany(by,async db=>{
+   if(!by.person) throw notFound();
+   return {sending:mailing,...await settingsOf(db,by)};
+  },{snapshot:true}),
+  /**
+   * The person's choice of how often and of which events: their notifications still to be sent that the choice no longer
+   * sends are not sent. @param {Asker} by @param {{frequency?:unknown,events?:unknown}} body
+   */
+  setEmailSettings:(by,body)=>inCompany(by,async db=>{
+   if(!by.person) throw notFound();
+   if(!mailing) throw new Refused(404,'noEmail');
+   const now=await settingsOf(db,by);
+   const frequency=body.frequency===undefined?now.frequency:frequencies.includes(/** @type {any} */(body.frequency))?body.frequency:(()=>{ throw new Refused(400,'frequencyInvalid'); })();
+   const events=body.events===undefined?now.events:Array.isArray(body.events)&&body.events.every(event=>emailEvents.includes(event))
+    ?emailEvents.filter(event=>/** @type {unknown[]} */(body.events).includes(event)):(()=>{ throw new Refused(400,'eventsInvalid'); })();
+   await db.query(`insert into plan_board.email_settings(company_id,person_id,frequency,events) values ($1,$2,$3,$4)
+    on conflict (company_id,person_id) do update set frequency=excluded.frequency,events=excluded.events,changed_at=now()`,[by.company,by.person,frequency,events]);
+   // Those of an event no longer chosen, or every one when they are emailed none.
+   const dropped=emailEvents.filter(event=>!events.includes(event)).flatMap(event=>emailEventKinds[/** @type {keyof typeof emailEventKinds} */(event)]);
+   await db.query(`update plan_board.notifications set mail_pending=false where company_id=$1 and person_id=$2 and mail_pending and ($3 or kind=any($4::text[]))`,
+    [by.company,by.person,frequency==='never',dropped]);
+   return {sending:mailing,frequency,events};
+  }),
+
+  // ---------- a person's address for emailing cards into a board ----------
+
+  /**
+   * The person's own address for emailing Plan cards into the board, made the first time it is asked for, with the list
+   * and place they land in: its secret part (`token`), which the routes write at the install's receiving domain. For a
+   * Member or an Admin of the board, who add cards to it.
+   * @param {Asker} by @param {string} boardId @param {{renew?:boolean,list?:unknown,position?:unknown}} [change]
+   */
+  boardEmail:(by,boardId,change={})=>inCompany(by,async db=>{
+   if(!by.person) throw notFound();
+   const board=await boardFor(db,by,boardId,'member');
+   if(board.drawer) throw notFound();
+   if(change.list!==undefined&&change.list!==null&&(typeof change.list!=='string'||!uuid.test(change.list))) throw new Refused(400,'listInvalid');
+   if(change.position!==undefined&&!places.includes(/** @type {any} */(change.position))) throw new Refused(400,'positionInvalid');
+   if(typeof change.list==='string'&&!(await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2 and archived_at is null',[change.list.toLowerCase(),board.id])).length) throw new Refused(400,'listInvalid');
+   await db.query(`insert into plan_board.board_emails(company_id,board_id,person_id,token) values ($1,$2,$3,$4) on conflict (board_id,person_id) do nothing`,
+    [by.company,board.id,by.person,newToken()]);
+   const [row]=await db.query(`update plan_board.board_emails set token=case when $3 then $4 else token end,
+    list_id=case when $5 then $6::uuid else list_id end,position=coalesce($7,position)
+    where board_id=$1 and person_id=$2 returning token,list_id as list,position`,
+   [board.id,by.person,Boolean(change.renew),newToken(),change.list!==undefined,typeof change.list==='string'?change.list.toLowerCase():null,change.position??null]);
+   return {token:row.token,list:row.list,position:row.position};
+  }),
+
+  // ---------- email in ----------
+
+  /**
+   * A message emailed to a board's address (its secret part, `token`) or to a Plan card's (its id): a card in the
+   * person's chosen list and place, or a person's address for a card (its id and theirs): a comment by them on the card.
+   * Each Company is asked in turn for the address, as it names none. Refused (404 noSuchAddress) for an address that is
+   * nobody's, and (422 unknownSender) for a sender it does not take; nothing is written then.
+   * @param {{token?:string,card?:string,person?:string}} to
+   * @param {{from:string,subject:string,text:string}} message
+   * @returns {Promise<{card:string}|{comment:string,card:string}>}
+   */
+  async emailIn(to,message) {
+   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>/** @type {string} */(row.company_id));
+   if(to.token&&tokenPattern.test(to.token)) {
+    for(const company of companies) {
+     const [found]=await inCompany({company},db=>db.query(`select e.board_id as board,e.list_id as list,e.position,p.person_id as person,p.role,p.email
+      from plan_board.board_emails e join plan_board.people p on p.company_id=e.company_id and p.person_id=e.person_id where e.token=$1`,[to.token]),{snapshot:true});
+     if(!found) continue;
+     // Only from the address's own person: anyone else's message to it is refused.
+     if(!found.email||found.email!==message.from.toLowerCase()) throw new Refused(422,'unknownSender');
+     /** @type {Asker} */
+     const by={person:found.person,company,role:found.role,onSince:null};
+     return takenAs(()=>inCompany(by,async db=>{
+      // Their list while it is open on the board, or else the board's first open list.
+      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,[found.board,found.list]);
+      if(!list) throw new Refused(422,'noList');
+      const name=cardName(message.subject,message.text);
+      if(!name) throw new Refused(422,'nameNeeded');
+      const card=await addOne(db,by,list.id,{name,at:found.position==='top'?'top':'end'},{emailed:true});
+      if(message.text) await changeOne(db,by,card.id,{description:message.text});
+      return {card:card.id};
+     }));
+    }
+   }
+   const card=to.card&&uuid.test(to.card)?to.card.toLowerCase():null, person=to.person&&uuid.test(to.person)?to.person.toLowerCase():null;
+   if(card&&person) {
+    for(const company of companies) {
+     const [found]=await inCompany({company},db=>db.query(`select c.id,p.person_id as person,p.role,p.email from plan_board.cards c
+      left join plan_board.people p on p.company_id=c.company_id and p.person_id=$2 where c.id=$1`,[card,person]),{snapshot:true});
+     if(!found) continue;
+     // Only from the address's own person, while they are of the Company: anyone else's message to it is refused.
+     if(!found.person||!found.email||found.email!==message.from.toLowerCase()) throw new Refused(422,'unknownSender');
+     /** @type {Asker} */
+     const by={person:found.person,company,role:found.role,onSince:null};
+     return takenAs(()=>inCompany(by,async db=>({comment:(await commentOne(db,by,card,{body:message.text})).id,card})));
+    }
+   }
+   throw new Refused(404,'noSuchAddress');
+  },
+
+  // ---------- email out ----------
+
+  /**
+   * The emails due now (../mail-out.mjs), for each Company: each person's notifications still to be sent, unread, of a
+   * board they still read, that are due — instantly, or periodically once the first of them is `period` old — with the
+   * person's address and language and the Company's address. A notification read, of a board no longer theirs to read,
+   * of a person with no address, or a day old is not sent, and is no longer to be.
+   * @param {{period:number}} options milliseconds
+   * @returns {Promise<Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>>}
+   */
+  async mailDue({period}) {
+   if(!mailing) return [];
+   const companies=(await pool.query('select company_id from plan_board.companies')).rows.map(row=>/** @type {string} */(row.company_id));
+   /** @type {Array<{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
+   const due=[];
+   for(const company of companies) {
+    try {
+     due.push(...await inCompany({company},async db=>{
+      await db.query(`update plan_board.notifications n set mail_pending=false where n.company_id=$1 and n.mail_pending
+       and (n.read_at is not null or n.made_at<now()-interval '1 day' or not ${stillReads}
+        or not exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and p.email is not null))`,[company]);
+      const rows=await db.query(`select ${noteColumns},p.email,p.language as "personLanguage" from ${noteFrom}
+       join plan_board.people p on p.company_id=n.company_id and p.person_id=n.person_id
+       left join plan_board.email_settings s on s.company_id=n.company_id and s.person_id=n.person_id
+       where n.company_id=$1 and n.mail_pending and (coalesce(s.frequency,'periodically')='instantly'
+        or (select min(m.made_at) from plan_board.notifications m where m.company_id=n.company_id and m.person_id=n.person_id and m.mail_pending)<=now()-$2*interval '1 millisecond')
+       order by n.person_id,n.id`,[company,period]);
+      if(!rows.length) return [];
+      const [address]=await db.query('select slug from plan_board.company_address');
+      /** @type {Map<string,{company:string,slug:string,person:string,email:string,language:'en'|'ar',notes:Note[]}>} */
+      const byPerson=new Map();
+      for(const {email,personLanguage,...row} of rows) {
+       const one=byPerson.get(row.person)??{company,slug:address?.slug??'',person:row.person,email,language:personLanguage==='ar'?'ar':'en',notes:[]};
+       one.notes.push(noteOf(row));
+       byPerson.set(row.person,one);
+      }
+      return [...byPerson.values()];
+     },{fenced:false}));
+    } catch(error) { console.error(`Reading the emails due failed for a Company: ${/** @type {Error} */(error).message}`); }
+   }
+   return due;
+  },
+  /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
+  mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
+  /**
+   * The person's own email address, to send them their board's address (Email me this address), when they read the
+   * board. @param {Asker} by @param {string} boardId
+   */
+  ownEmail:(by,boardId)=>inCompany(by,async db=>{
+   if(!by.person) throw notFound();
+   const board=await readBoard(db,by,idOf(boardId));
+   const [row]=await db.query('select email,language from plan_board.people where company_id=$1 and person_id=$2',[by.company,by.person]);
+   if(!row?.email) throw new Refused(409,'noOwnEmail');
+   return {email:/** @type {string} */(row.email),language:/** @type {'en'|'ar'} */(row.language==='ar'?'ar':'en'),board:board.name};
+  },{snapshot:true}),
+});

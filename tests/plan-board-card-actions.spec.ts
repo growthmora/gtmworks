@@ -386,7 +386,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(sharing.getByRole('textbox',{name:t.cardLink})).toHaveValue(link);
    await expect(sharing.getByRole('img',{name:t.qrCode}).locator('svg path.qr-dark')).toHaveCount(1);
    await expect(sharing.getByText(fill(t.cardNumber,'1'))).toBeVisible();
-   await expect(sharing.getByRole('textbox',{name:t.cardEmail})).toHaveCount(0);
+   // The person's own address for the card, as the lane's install receives email (#1396): the card's id, theirs, and a mark.
+   await expect(sharing.getByRole('textbox',{name:t.cardEmail})).toHaveValue(/^[a-z2-7]{26}\.[a-z2-7]{26}\.[a-z2-7]{10}@in\.e2e\.example\.com$/);
    const download=page.waitForEvent('download');
    await sharing.getByRole('link',{name:t.exportJson}).click();
    const exported=JSON.parse(readFileSync(await (await download).path(),'utf8'));

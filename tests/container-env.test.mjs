@@ -39,7 +39,8 @@ test('the web and worker containers name each value they get, and none of the ho
  // (which its desktop notifications name to push services, #1377) alone, is reached only through the app (no port), and
  // starts only once an Administrator installs it (#1367).
  assert.deepEqual(compose.services['plan-board'].environment,{PLAN_BOARD_KEY:'${PLAN_BOARD_KEY:-}',
-  PLAN_BOARD_DATABASE_URL:'postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres',PLAN_BOARD_ORIGIN:'${APP_ORIGIN:-}'});
+  PLAN_BOARD_DATABASE_URL:'postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres',PLAN_BOARD_ORIGIN:'${APP_ORIGIN:-}',
+  PLAN_BOARD_EMAIL_SMTP:'${PLAN_BOARD_EMAIL_SMTP:-}',PLAN_BOARD_EMAIL_FROM:'${PLAN_BOARD_EMAIL_FROM:-}'});
  assert.deepEqual(compose.services['plan-board'].profiles,['addons']);
  for(const service of ['web','worker']) assert.doesNotMatch(JSON.stringify(compose.services[service].environment),/PLAN_BOARD_DATABASE/);
  assert.equal(compose.services['plan-board'].ports,undefined);

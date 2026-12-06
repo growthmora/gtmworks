@@ -9,6 +9,7 @@ import { start as boardExport } from './board-export.js';
 import { start as templates } from './templates.js';
 import './collections.js';
 import './calendar.js';
+import './board-email.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
 

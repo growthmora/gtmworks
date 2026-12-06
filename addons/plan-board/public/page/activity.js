@@ -62,6 +62,7 @@ function sentenceOf(entry) {
   if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
   if (entry.kind === 'board.created' && after.fromTemplate) key = 'didBoardFromTemplate';
   if (entry.kind === 'board.template' && after.template === false) key = 'didBoardUntemplated';
+  if (entry.kind === 'card.created' && after.emailed) key = 'didCardEmailed';
   if (['list.renamed', 'card.renamed', 'board.renamed'].includes(entry.kind)) detail = before.name ?? '';
   else if (entry.kind === 'list.copied') detail = before.name ?? '';
   else if (entry.kind === 'board.visibility') detail = visibilityWord(after.visibility);

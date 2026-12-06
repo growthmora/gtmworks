@@ -12027,6 +12027,28 @@ $$;
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
 
 --
+-- Name: companies; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.companies (
+    id uuid NOT NULL,
+    slug text NOT NULL,
+    name text NOT NULL,
+    work_mode text DEFAULT 'team'::text,
+    engine_id uuid,
+    conversation_socket boolean DEFAULT false NOT NULL,
+    CONSTRAINT companies_work_mode_check CHECK ((work_mode = ANY (ARRAY['alone'::text, 'team'::text])))
+);
+
+ALTER TABLE public.companies OWNER TO postgres;
+
+--
+-- Name: COLUMN companies.conversation_socket; Type: COMMENT; Schema: public; Owner: postgres
+--
+
+COMMENT ON COLUMN public.companies.conversation_socket IS 'Whether its private Conversations'' Turns run on the Engine''s socket (#1473, ADR 0046): the test Company first.';
+
+--
 -- Name: company_links; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12734,28 +12756,6 @@ CREATE TABLE public.channels (
 );
 
 ALTER TABLE public.channels OWNER TO postgres;
-
---
--- Name: companies; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.companies (
-    id uuid NOT NULL,
-    slug text NOT NULL,
-    name text NOT NULL,
-    work_mode text DEFAULT 'team'::text,
-    engine_id uuid,
-    conversation_socket boolean DEFAULT false NOT NULL,
-    CONSTRAINT companies_work_mode_check CHECK ((work_mode = ANY (ARRAY['alone'::text, 'team'::text])))
-);
-
-ALTER TABLE public.companies OWNER TO postgres;
-
---
--- Name: COLUMN companies.conversation_socket; Type: COMMENT; Schema: public; Owner: postgres
---
-
-COMMENT ON COLUMN public.companies.conversation_socket IS 'Whether its private Conversations'' Turns run on the Engine''s socket (#1473, ADR 0046): the test Company first.';
 
 --
 -- Name: company_addons; Type: TABLE; Schema: public; Owner: postgres
@@ -21665,6 +21665,20 @@ GRANT SELECT ON TABLE public.conversation_messages TO authenticated;
 REVOKE ALL ON FUNCTION public.written_message(m public.conversation_messages) FROM PUBLIC;
 
 --
+-- Name: TABLE companies; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT ALL ON TABLE public.companies TO anon;
+GRANT ALL ON TABLE public.companies TO authenticated;
+GRANT ALL ON TABLE public.companies TO service_role;
+
+--
+-- Name: COLUMN companies.id; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT REFERENCES(id) ON TABLE public.companies TO plan_board;
+
+--
 -- Name: TABLE company_links; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22017,20 +22031,6 @@ GRANT SELECT(started) ON TABLE public.channel_runs TO authenticated;
 --
 
 GRANT SELECT ON TABLE public.channels TO authenticated;
-
---
--- Name: TABLE companies; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT ALL ON TABLE public.companies TO anon;
-GRANT ALL ON TABLE public.companies TO authenticated;
-GRANT ALL ON TABLE public.companies TO service_role;
-
---
--- Name: COLUMN companies.id; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT REFERENCES(id) ON TABLE public.companies TO plan_board;
 
 --
 -- Name: TABLE company_app_sign_ins; Type: ACL; Schema: public; Owner: postgres

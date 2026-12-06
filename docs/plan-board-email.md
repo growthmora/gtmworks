@@ -1,0 +1,134 @@
+# The Plan board's email
+
+The Plan board can send its notifications by email, and take Plan cards and comments by email (#1396). Each is an
+install-wide setting of **the install owner**, optional and off until set:
+
+- **Sending.** Until it is set, nobody is offered email notifications.
+- **Receiving.** Until it is set, no board or card shows an email address, and every message is refused.
+
+Every key is kept on the server in `.env.install`. No screen shows it, and none is shown again.
+
+## Sending: your own sending service
+
+Email goes out over SMTP through a sending service you choose: Resend, Postmark, Amazon SES, Mailgun, or a mailbox of
+your own. In the service, verify the domain you send from, then copy its SMTP settings. On the install's server, in the
+install directory, add to `.env.install`:
+
+```
+PLAN_BOARD_EMAIL_SMTP=smtps://<user>:<password>@<host>
+PLAN_BOARD_EMAIL_FROM=Plan board <plan@your-domain.com>
+```
+
+- `smtps://` connects with TLS from the start, on port 465 unless another port follows the host (`smtps://…@host:2465`).
+- `smtp://` connects on port 587 unless another port is given, and then requires STARTTLS.
+- A user or password with `@`, `:` or `/` in it is written URL-encoded (`%40`, `%3A`, `%2F`).
+- For Resend, for example, the user is `resend` and the password is an API key:
+  `PLAN_BOARD_EMAIL_SMTP=smtps://resend:re_xxxxxxxx@smtp.resend.com`.
+
+Then start the Plan board again so it reads them:
+
+```
+docker compose --env-file .env.install -f docker-compose.install.yml --profile addons up -d plan-board
+```
+
+Only the Plan board's container is given these two settings.
+
+Each person then sets **Email notifications** in the Plan board's bell:
+
+- **Email notification frequency:** Never, Periodically (hourly, one email with everything since), or Instantly.
+  Periodically is the default.
+- **Email notification preferences:** which events they are emailed about: Mentions, Comments, Due dates, You're
+  removed from a card, Attachments added, Cards created, Cards moved, and Cards archived. All are on at first. Any
+  other notification, such as being added to a card or a board, is emailed whenever they are emailed at all.
+
+Email goes only to people who may still see the card or board it is about. A notification is not emailed once it has
+been read in the bell, or once it is a day old.
+
+## Receiving: a domain and your mail service
+
+Mail for the Plan board goes to a domain of its own, for example `in.your-domain.com`:
+
+- each person's address for a board is `<secret>@in.your-domain.com`;
+- each person's address for a card is `<card>.<person>.<mark>@in.your-domain.com`.
+
+Your mail service receives the domain's mail and hands each message to the install. Add to `.env.install`:
+
+```
+PLAN_BOARD_RECEIVING_DOMAIN=in.your-domain.com
+PLAN_BOARD_RECEIVING_SECRET=<at least 32 characters you make, e.g. openssl rand -hex 32>
+```
+
+Then start the web app again:
+
+```
+docker compose --env-file .env.install -f docker-compose.install.yml up -d web
+```
+
+Only gtmworks's web server reads these two settings.
+
+The mail service posts each message whole, as it arrived (`message/rfc822`), to:
+
+```
+https://<your install>/api/plan-board-email?to=<the address it was delivered to>
+```
+
+It sends the secret in one of two ways:
+
+- as `Authorization: Bearer <secret>`;
+- as the password of the address's sign-in: `https://plan:<secret>@<your install>/api/plan-board-email`.
+
+The install answers:
+
+| Answer | What it means |
+| --- | --- |
+| `201` | Taken. |
+| `202` | Dropped: a sender the address does not take. Nothing is written, and nothing is sent back. |
+| `404` | An address that is nobody's. |
+| `413` | Larger than 1 MiB. |
+
+Have the service bounce a message answered with `404` to its sender. A message answered with `202` is not bounced:
+a reply would tell whoever sent it that the address is one.
+
+The install reads a message's sender from its `From` line, which a sender can write as anything. The address itself is
+the secret ("Anyone with this email can add cards as you"), and the mail service should check the sender too: have it
+refuse a message that fails its sender's SPF, DKIM or DMARC check before posting it to the install.
+
+### With Cloudflare Email Routing
+
+Route the domain's mail (a catch-all rule) to an Email Worker. Give the Worker the secret as a secret named
+`PLAN_BOARD_SECRET`, with this code:
+
+```js
+export default {
+  async email(message, env) {
+    const answer = await fetch(`https://your-install.example.com/api/plan-board-email?to=${encodeURIComponent(message.to)}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.PLAN_BOARD_SECRET}`, 'content-type': 'message/rfc822' },
+      body: message.raw,
+    });
+    if (answer.status === 404) message.setReject('No such address.');
+    else if (!answer.ok) throw new Error(`The install answered ${answer.status}`);
+  },
+};
+```
+
+## What a message becomes
+
+**A message to a person's board address** (board menu, **Email-to-board**) becomes a Plan card in the list and place
+that person chose (the top or the bottom of the list):
+
+- its subject is the card's name;
+- its text is the card's description.
+
+Anyone with the address can add cards as that person, so it is taken only from that person's own email address. The
+address can be reset at any time (**Reset email address**), and the old one then stops working. The board's activity
+says the person emailed the card to the list.
+
+**A message to a person's card address** (the card's **Share**, **Email for this card**) becomes a comment by that
+person on the card:
+
+- it is taken only from that person's own email address, and only while they may comment on the card;
+- what the sender quoted from an earlier message, and their signature, are left out.
+
+A message from anyone else is dropped, with a line in the Plan board's log, and nothing is written on the board. A
+message's attachments are not taken yet (#1834).

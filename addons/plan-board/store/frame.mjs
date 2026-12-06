@@ -41,15 +41,17 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
  * on each board it locked, the boards with a mirror of a card it changed (#1379), and the notifications it made, sent to
- * their people once it has committed (#1377).
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>,notes:Note[]}} Connection
+ * their people once it has committed (#1377); and whether the install sends email (#1396), so a notification made is
+ * marked to be sent by email to whoever asked for it.
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>,notes:Note[],mailing:boolean}} Connection
  */
 
 /**
  * The store's frame: its pool of connections, who watches each board, who is told of each person's notifications, and
  * its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
+ * @param {{mailing?:boolean}} [options] whether the install sends email (#1396, ../smtp.mjs mailSettings)
  */
-export function storeFrame(url) {
+export function storeFrame(url,{mailing=false}={}) {
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
  pool.on('error',()=>{});
@@ -127,7 +129,7 @@ export function storeFrame(url) {
    }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors,notes});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors,notes,mailing});
    committing=true;
    await client.query('commit');
    committed=true;
@@ -149,5 +151,5 @@ export function storeFrame(url) {
    }
   }
  };
- return {pool,watchers,noticers,inCompany};
+ return {pool,watchers,noticers,inCompany,mailing};
 }

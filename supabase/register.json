@@ -588,6 +588,12 @@
     "push_subscriptions": {
      "why": "The browsers a person allowed to show their Plan board notifications on their desktop or phone, by the browser's own push, and the language they allowed it in (#1377)."
     },
+    "email_settings": {
+     "why": "How often a person is sent their Plan board notifications by email, never, periodically or instantly, and of which events (#1396): how a person asked to be told, about people (ADR 0045)."
+    },
+    "board_emails": {
+     "why": "A person's own address for emailing Plan cards into a board, and the list and place they land in (#1396): what a person sends in and where, about people (ADR 0045)."
+    },
     "person_settings": {
      "why": "A person's own choices on the Plan board: colour-blind mode (#1372)."
     },

@@ -53,6 +53,20 @@ const commentBody=async(db,board,value,kept=[])=>{
  return {body,mentions};
 };
 
+/**
+ * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board. In the
+ * transaction it is given (a comment emailed into a card, #1396, is written in one that found its sender).
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
+ */
+export async function commentOne(db,by,cardId,body) {
+ const card=await lockedCard(db,by,cardId,{may:'comment'});
+ const said=await commentBody(db,card.board,body.body);
+ const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions) values ($1,$2,$3,$4,$5,$6) returning id`,
+  [by.company,card.board,card.id,by.person,said.body,said.mentions]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
+ return commentRead(db,made.id);
+}
+
 /** @param {StoreFrame} frame */
 export const commentsStore=({inCompany})=>({
 
@@ -87,14 +101,7 @@ export const commentsStore=({inCompany})=>({
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
    * @param {Asker} by @param {string} cardId @param {{body?:unknown}} body
    */
-  addComment:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId,{may:'comment'});
-   const said=await commentBody(db,card.board,body.body);
-   const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [by.company,card.board,card.id,by.person,said.body,said.mentions]);
-   await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
-   return commentRead(db,made.id);
-  }),
+  addComment:(by,cardId,body)=>inCompany(by,db=>commentOne(db,by,cardId,body)),
   /**
    * A comment's text changed by its author, marked edited; the people it already mentioned may stay mentioned though no
    * longer on the board. The same text writes nothing. @param {Asker} by @param {string} commentId @param {{body?:unknown}} body

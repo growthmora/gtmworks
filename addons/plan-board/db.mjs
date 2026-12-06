@@ -26,6 +26,7 @@ import { templatesStore } from './store/templates.mjs';
 import { collectionsStore } from './store/collections.mjs';
 import { calendarStore } from './store/calendar.mjs';
 import { notificationsStore } from './store/notifications.mjs';
+import { emailStore } from './store/email.mjs';
 
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -58,6 +59,10 @@ import { notificationsStore } from './store/notifications.mjs';
 // item, a change of a card they follow, a due date coming. Each notification is made from the activity entry in the same
 // transaction, and reaches the person's open pages and the browsers they allowed once it has committed.
 //
+// A person is sent their notifications by email too, as often as they chose and of the events they chose, once the
+// install owner set a sending service (#1396); and a person emails a Plan card into a board, or a comment into a card,
+// once the install receives email.
+//
 // This file is the store's one entry (#1701): it puts the store together from its areas under store/, one file per
 // area, and says nothing else. addons/plan-board/README.md says which area lives where; a change of one area edits its
 // file alone.
@@ -66,9 +71,12 @@ export { mayAdd, mayComment } from './store/access.mjs';
 /** @typedef {import('./store/boards.mjs').Board} Board */
 /** @typedef {import('./store/access.mjs').Access} Access */
 
-/** @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
-export function boardStore(url) {
- const frame=storeFrame(url);
+/**
+ * @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
+ * @param {{mailing?:boolean}} [options] whether the install sends email (#1396)
+ */
+export function boardStore(url,options={}) {
+ const frame=storeFrame(url,options);
  const {pool}=frame;
  return {
   ...migrationsStore(frame),
@@ -98,6 +106,7 @@ export function boardStore(url) {
   ...collectionsStore(frame),
   ...calendarStore(frame),
   ...notificationsStore(frame),
+  ...emailStore(frame),
   end:()=>pool.end(),
  };
 }

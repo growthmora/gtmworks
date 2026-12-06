@@ -191,30 +191,38 @@ export async function changeOne(db,by,cardId,body) {
  return spreadOut?{...moved,spreadOut}:moved;
 }
 
+/**
+ * A new Plan card in an open list: at its end (the default), at its top, or at the position between two of its cards
+ * that the composer below a card sends. In the transaction it is given: a card emailed into a board (#1396) is made and
+ * given its description in one, and its activity says it was emailed (`emailed`).
+ * @param {Connection} db @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown}} body
+ * @param {{emailed?:boolean}} [how]
+ */
+export async function addOne(db,by,listId,body,{emailed=false}={}) {
+ const list=await lockedList(db,by,listId,undefined,{cards:'added'});
+ if(list.archivedAt) throw notFound();
+ const name=nameOf(body.name,16384);
+ if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
+ if(body.at!==undefined&&body.position!==undefined) throw new Refused(400,'oneChange');
+ const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[list.id]);
+ const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
+ const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,by.person]);
+ const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...emailed?{emailed:true}:{}}});
+ const spreadOut=await spreadAfter(db,change,'cards',list.id);
+ // A link to a board comes with that board as the person may see it (#1378).
+ if(!spreadOut) return (await linked(db,by,[card]))[0];
+ const [made]=await linked(db,by,await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]));
+ return {...made,spreadOut};
+}
+
 /** @param {StoreFrame} frame */
 export const cardsStore=({inCompany})=>({
 
   /**
-   * A new Plan card in an open list: at its end (the default), at its top, or at the position between two of its cards
-   * that the composer below a card sends.
+   * A new Plan card in an open list (addOne, above), in a transaction of its own.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown}} body
    */
-  addCard:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,undefined,{cards:'added'});
-   if(list.archivedAt) throw notFound();
-   const name=nameOf(body.name,16384);
-   if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
-   if(body.at!==undefined&&body.position!==undefined) throw new Refused(400,'oneChange');
-   const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[list.id]);
-   const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
-   const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,by.person]);
-   const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position}});
-   const spreadOut=await spreadAfter(db,change,'cards',list.id);
-   // A link to a board comes with that board as the person may see it (#1378).
-   if(!spreadOut) return (await linked(db,by,[card]))[0];
-   const [made]=await linked(db,by,await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]));
-   return {...made,spreadOut};
-  }),
+  addCard:(by,listId,body)=>inCompany(by,db=>addOne(db,by,listId,body)),
 
   /**
    * One change to a Plan card (changeOne, above), in a transaction of its own.

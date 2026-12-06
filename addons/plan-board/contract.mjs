@@ -29,6 +29,11 @@ export const gateHeaders=Object.freeze({
  // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
  // links back to gtmworks's pages.
  origin:'x-gtmworks-origin',
+ // The domain the install receives email at, once its owner set receiving (#1396): the Add-on shows a board's and a
+ // card's addresses only then. The secret its mail service hands messages over with stays with the gate.
+ receiving:'x-gtmworks-receiving',
+ // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
+ mailTo:'x-gtmworks-mail-to',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -178,6 +183,26 @@ const originOf=value=>{ try { const url=new URL(value); return url.protocol==='h
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
 
+/** A domain as the install receives email at: names of letters, digits and hyphens. */
+export const mailDomain=/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+/**
+ * The path the gate passes a message the install received on at (#1396): from the install's mail service, with the
+ * secret it holds, to the Add-on, with the gate key, the receiving domain and the addresses the message was delivered
+ * to, and nothing of any person or Company; the Add-on finds which board or card the address is.
+ */
+export const emailInPath='/email-in';
+/**
+ * Whether a message received came through the gate (`emailInPath`): the receiving domain and the addresses it was
+ * delivered to, or null. @param {Record<string,string|string[]|undefined>} headers @param {string} key
+ */
+export function cameWithMail(headers,key) {
+ const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
+ if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ const domain=read(gateHeaders.receiving).toLowerCase();
+ if(!mailDomain.test(domain)) return null;
+ return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50)};
+}
+
 /** @param {string} a @param {string} b */
 const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
 
@@ -187,8 +212,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
- * and `origin` the install's address or '' when the gate named none (#1382).
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string}|null}
+ * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
+ * receives email at, or '' while its owner set none (#1396).
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,receiving:string}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -200,5 +226,6 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin))};
+ return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),
+  receiving:mailDomain.test(read(gateHeaders.receiving).toLowerCase())?read(gateHeaders.receiving).toLowerCase():''};
 }
