@@ -4,6 +4,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { AgentFace } from '@/components/agent-face';
 import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
 import { Greeting } from '@/components/face-moments';
+import { ProjectHead, ProjectTitle } from '@/app/projects';
 import { AgentDetails, HeadPill, useDetailsPanel, type DetailsAgent, type DetailsPanel } from '@/app/agent-details';
 import type { AgentDetailsView } from '@/app/agent-details-server';
 import type { DetailsTab } from '@/lib/agent-details.mjs';
@@ -106,7 +107,7 @@ function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:D
  const state=useAgentState(conversation.agent_id??'');
  // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
  const named=record&&!live?.engine&&!titled;
- return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<ProjectHead conversation={conversation.id}/>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
 }
 
 // The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
