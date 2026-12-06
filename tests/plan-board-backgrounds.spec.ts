@@ -295,7 +295,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await share.getByRole('button',{name:t.printBoard}).click();
    expect(await pageInside.evaluate(()=>(window as unknown as {printed:number}).printed)).toBe(1);
    await expect(share).toBeHidden();
+   // A list longer than the screen prints whole, through its last card.
+   for(let n=1;n<=30;n++) await call(request,'POST',`lists/${list}/cards`,{name:`Long ${n}`});
+   await expect(again.locator('#canvas .card',{hasText:'Long 30'})).toHaveCount(1);
    await page.emulateMedia({media:'print'});
+   const cards=again.locator('#canvas .list',{hasText:'Ideas'}).locator('.cards');
+   expect(await cards.evaluate(element=>element.scrollHeight<=element.clientHeight+1)).toBe(true);
+   expect(await again.locator('#canvas .list',{hasText:'Ideas'}).evaluate(element=>element.getBoundingClientRect().height>window.innerHeight)).toBe(true);
    await expect(again.locator('#board-name')).toBeVisible();
    await expect(again.locator('#canvas .list-name',{hasText:'Ideas'})).toBeVisible();
    await expect(again.locator('#canvas .card',{hasText:'Teaser'})).toBeVisible();
