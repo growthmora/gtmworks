@@ -62,3 +62,9 @@ test('a part longer than the Engine\'s answer is read is cut, and a call with no
  assert.ok(output.endsWith('…'));
  assert.deepEqual(stepDetail({tool:'clock',args:null,ended:false,failed:false}),{fields:[],links:[],args:null,answer:null,error:null,seconds:null});
 });
+
+test('a private key is left out whole, not its first line alone',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'id_rsa'},answer:{content:'before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1x\nQk9Cc2VjcmV0\n-----END RSA PRIVATE KEY-----\nafter'},ended:true,failed:false});
+ assert.deepEqual(detail.fields,[{name:'path',text:'id_rsa'},{name:'output',text:'before\n\nafter'}]);
+ assert.ok(!JSON.stringify(detail).includes('MIIEowIBAAKCAQEA1x'));
+});

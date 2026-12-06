@@ -1395,7 +1395,7 @@ dialog.gw.modal:not([open]) { display: none; }
 .gw .fld .code {
   display: block; max-height: 220px; overflow: auto; margin: 0; padding: 8px 10px; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary);
   font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-1);
-  white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; unicode-bidi: plaintext;
+  white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: start; unicode-bidi: plaintext;
 }
 .gw .fld .code.term { white-space: pre; overflow-wrap: normal; overflow-x: auto; background: var(--gw-bg-sidebar); box-shadow: var(--gw-ring-hairline); }
 .gw .links { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

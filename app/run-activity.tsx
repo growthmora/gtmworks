@@ -83,9 +83,11 @@ export function LiveTurn({view,agent,face,c,cb,open,toggled,reply,before,details
  // is a bare path in an Agent's work folder (#1319). The page holds no profile, and this view serves nothing, so a path
  // in any Agent's work folder is hidden here.
  const written=reply?takeFileTags(reply,anyAgent).body:'';
+ // The call made now, drawn running at the end of the list where its view names it (#1475).
+ const running=details&&view?.now?.call?view.now:null;
  return <li className="turn turn--agent msg" data-author="agent" data-live>
   <div className="sender"><span aria-hidden="true"><AgentFace agent={face} size={24} state={state} live/></span><bdi>{agent}</bdi></div>
-  {(!!view?.steps.length||!!details&&!!view?.now?.call)&&<StepsList steps={{list:details&&view?.now?.call?[...view.steps,{...view.now,state:'started'}]:view.steps,seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
+  {(!!view?.steps.length||!!running)&&<StepsList steps={{list:running?[...view?.steps??[],{...running,state:'started'}]:view?.steps??[],seconds:null}} c={c} cb={cb} opened={open} toggled={toggled}
    opening={details?{live:step=>step.call?details.get(step.call):undefined}:undefined}/>}
   {/* Drawn as Markdown as it is written (#1474), never folded while it is. */}
   {!!written&&<AgentBubble text={written} c={c} writing before={before}/>}
