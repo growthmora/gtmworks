@@ -173,7 +173,7 @@ async function repeatOn(db,by,board,entries,target) {
  * @param {Connection} db @param {() => Promise<unknown>} work @returns {Promise<import('./frame.mjs').Change[]|null>}
  */
 async function tried(db,work) {
- const mark=db.changes.length, turns=new Set(db.turns.keys());
+ const mark=db.changes.length, noted=db.notes.length, turns=new Set(db.turns.keys());
  await db.query('savepoint undo_try');
  try {
   await work();
@@ -182,6 +182,8 @@ async function tried(db,work) {
  } catch(error) { if(!(error instanceof Refused)) throw error; }
  await db.query('rollback to savepoint undo_try');
  db.changes.length=mark;
+ // The notifications it made are rolled back with it (#1377).
+ db.notes.length=noted;
  // A board the try locked is unlocked by the rollback: its place in the board's line goes too, so a change made on it
  // meanwhile is not sent after this transaction's.
  for(const board of db.turns.keys()) if(!turns.has(board)) db.gaveBack(board);
