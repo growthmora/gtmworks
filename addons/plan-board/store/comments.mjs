@@ -105,6 +105,15 @@ export const commentsStore=({inCompany})=>({
    * interleaves with the comments when Show details is on. Who watches the card is no one's history but their own.
    * @param {Asker} by @param {string} cardId
    */
+  /**
+   * How many comments each Plan card of a board has, for whoever reads the board (its CSV export, #1382).
+   * @param {Asker} by @param {string} boardId @returns {Promise<Map<string,number>>}
+   */
+  commentCounts:(by,boardId)=>inCompany(by,async db=>{
+   const access=await readBoard(db,by,boardId);
+   const rows=await db.query('select card_id as card,count(*)::int as n from plan_board.comments where board_id=$1 group by card_id',[access.id]);
+   return new Map(rows.map(row=>[row.card,row.n]));
+  },{snapshot:true}),
   history:(by,cardId)=>inCompany(by,async db=>{
    const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();

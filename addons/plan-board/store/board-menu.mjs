@@ -110,7 +110,8 @@ export const boardMenuStore=({inCompany})=>({
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
-   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns)],
+   // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774).
+   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),'background_colour','background_photo'],
     after:{name,visibility,copiedFrom:source.id,cards:keepCards},eachList:async(from,copy,board)=>{
      if(!keepCards) return;
      for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
@@ -130,9 +131,11 @@ export const boardMenuStore=({inCompany})=>({
    if(!access.closed) throw new Refused(409,'notClosed');
    // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
    await recordActivity(db,by,{board:access.id,kind:'board.deleted',before:{name:access.name}});
-   // Its attachments' files go with it, and those its Agents' comments handed (#1384): listed for gtmworks's worker to
-   // delete from storage, in this transaction (#1375).
-   const files=await db.query('select file from plan_board.attachments where board_id=$1 and file is not null union all select file from plan_board.comment_files where board_id=$1',[access.id]);
+   // Its attachments' files go with it, its uploaded background (#1382) and those its Agents' comments handed (#1384):
+   // listed for gtmworks's worker to delete from storage, in this transaction (#1375).
+   const files=await db.query(`select file from plan_board.attachments where board_id=$1 and file is not null
+    union select background_file from plan_board.boards where id=$1 and background_file is not null
+    union select file from plan_board.comment_files where board_id=$1`,[access.id]);
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:access.id};

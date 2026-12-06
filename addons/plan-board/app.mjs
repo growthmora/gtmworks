@@ -8,7 +8,9 @@ import { Refused } from './refused.mjs';
 import { activityRoutes } from './routes/activity.mjs';
 import { agentToolRoutes, mentionableAgentsRoutes } from './routes/agent.mjs';
 import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
+import { backgroundsRoutes } from './routes/backgrounds.mjs';
 import { boardMenuRoutes } from './routes/board-menu.mjs';
+import { boardExportRoutes } from './routes/board-export.mjs';
 import { boardName, boardsRoutes } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarRoutes, calendarText } from './routes/calendar.mjs';
 import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.mjs';
@@ -56,7 +58,7 @@ export { boardName, cardEmail, version };
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
 // app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -88,6 +90,8 @@ const routes=[
  ...attachmentsRoutes,
  ...stickersRoutes,
  ...mentionableAgentsRoutes,
+ ...backgroundsRoutes,
+ ...boardExportRoutes,
  ...templatesRoutes,
  ...collectionsRoutes,
  ...calendarRoutes,
@@ -138,7 +142,9 @@ export function planBoardServer({key,store,receiving}) {
      const {link}=/** @type {{link:string|null}} */(body);
      body={link:link?calendarPath(key,link):null};
     }
-    json(response,status,request.method==='HEAD'?undefined:body);
+    // A file the route made (a board's CSV export, #1382) is sent as it is, with the type the route wrote.
+    if(Buffer.isBuffer(body)) response.writeHead(status,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(request.method==='HEAD'?undefined:body);
+    else json(response,status,request.method==='HEAD'?undefined:body);
     return true;
    } catch(error) {
     if(error instanceof Refused) {

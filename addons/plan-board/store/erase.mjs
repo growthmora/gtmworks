@@ -51,6 +51,10 @@ export const eraseStore=({pool})=>({
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select a.company_id,a.file from plan_board.attachments a
       join plan_board.boards b on b.id=a.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
       where a.file is not null on conflict do nothing`,[id]);
+     // A board's uploaded background (#1382) goes with it as well.
+     await client.query(`insert into public.plan_board_file_drops(company_id,file) select b.company_id,b.background_file from plan_board.boards b
+      join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
+      where b.background_file is not null on conflict do nothing`,[id]);
      // The files the boards' Agents' comments handed (#1384) go with them.
      await client.query(`insert into public.plan_board_file_drops(company_id,file) select f.company_id,f.file from plan_board.comment_files f
       join plan_board.boards b on b.id=f.board_id join public.addon_erasures e on e.id=$1 and b.company_id=e.company_id and b.made_at<=e.requested_at
