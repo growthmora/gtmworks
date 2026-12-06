@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { commandRoles, commandsFor, typedCommand } from '../lib/engine-commands.mjs';
+import { commandRoles, commandsFor, typedCommand, writesMessage } from '../lib/engine-commands.mjs';
 
 // The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
 // (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run
@@ -122,6 +122,16 @@ test('a name the profile\'s own quick command holds is neither listed nor run, w
   assert.ok(![...names(listed.plugins),...names(listed.skills)].some(name=>name.toLowerCase()==='/report'),role);
   assert.deepEqual(typedCommand(role,'/report march',held),{kind:'refused',name:'/report',who:'hidden'},role);
  }
+});
+
+// #1501: the built-ins whose answer is a message sent as the next Turn (the probe's section 5) have what their words
+// reference with "@" staged first, as a Skill's are; one that answers with its own words stages nothing.
+test('the built-ins that write a message are the ones the pinned Engine answers with one',()=>{
+ for(const name of ['/plan','/queue','/learn','/init']) {
+  assert.ok(pinned.commands.some(command=>command.name===name),name);
+  assert.equal(writesMessage(name),true,name);
+ }
+ for(const name of ['/title','/history','/help','/btw']) assert.equal(writesMessage(name),false,name);
 });
 
 // #1507: the pinned Engine draws the mascot only in its own terminal's status bar and Desktop's window (`cli_only` in

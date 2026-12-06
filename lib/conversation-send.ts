@@ -45,8 +45,8 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  // A Company whose Conversations run their Turns on the Engine's socket (#1473): the message is the next Turn, its files
  // of any kind and its links with it (#1494), each file's own bytes, as the route checked them.
  if(socket??await turnsOnSocket(db,company)) {
-  const files=await Promise.all(images.map(async file=>({name:file.name,type:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')})));
-  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs,project});
+  const files=await Promise.all(images.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
+  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs,project,kept:rerun});
  }
  if(links.length) return {state:'refused',error:'conversationFailed',status:400};
  // A project's folder is a session's working folder on the socket alone (#1497): a Run has none.

@@ -45,8 +45,11 @@ test('a session\'s preview leaves out the attachment lines its first message ope
   fake.settings.sessions.set('link',{profile,messages:[user(2000,'@url:https://tidewater.example/launch')]});
   fake.settings.sessions.set('file',{profile,messages:[user(1000,'@file:attachments/brief.pdf')]});
   fake.settings.sessions.set('words',{profile,messages:[user(500,'Email @file:attachments/a.txt to Omar')]});
+  // A staged file's whole path is longer than the preview: the reference cut short is left out, and so is the preview.
+  fake.settings.sessions.set('long',{profile,messages:[user(250,'@file:/opt/data/profiles/co-10000000000000000000000000000001/attachments/brief.pdf\n\nWhich shop?')]});
+  fake.settings.sessions.set('long-then',{profile,messages:[user(125,'@url:https://a.example/x @file:/opt/data/profiles/co-10000000000000000000000000000001/attachments/brief.pdf')]});
   const read=await readSessionList(connection(fake));
-  assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['Top shop?','Which s...','tidewater.example/launch','brief.pdf','Email @file:attachments/a.txt to Omar']);
+  assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['Top shop?','Which s...','tidewater.example/launch','brief.pdf','Email @file:attachments/a.txt to Omar','','a.example/x']);
  } finally { await fake.close(); }
 });
 

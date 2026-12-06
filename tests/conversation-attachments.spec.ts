@@ -83,15 +83,18 @@ test('a PDF and a spreadsheet go with the message: each previews first, the Agen
  // for its tools (line 18.6); on the pinned Engine the Agent reads it with pypdf (line 18.15).
  const pdfAttached=fake.settings.chat.attached.find(each=>each.name==='brief.pdf');
  expect(pdfAttached).toMatchObject({kind:'file',bytes:brief.length});
- expect(personRows(conversation).at(-1)).toBe('@file:attachments/brief.pdf\n@file:attachments/week1.csv\n\nWhich shop sold the most?');
+ // Each is named by the path the Engine staged it at, in the profile's own attachments (probe lines 18.5, 18.7).
+ expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/brief(-\d+)?\.pdf\n@file:\/opt\/data\/profiles\/co-\w+\/attachments\/week1(-\d+)?\.csv\n\nWhich shop sold the most\?$/);
  // Sent, they are named under the message; after a reload too.
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Which shop sold the most?',{timeout:20000});
  await expect(sent.locator('.msg-files .file-chip')).toHaveText(['brief.pdf','week1.csv']);
  expect(await sent.innerHTML()).not.toMatch(/@file:|attachments\//);
- // The recent chats name it by its words, not by its attachment lines (the Engine's preview is cut at 60 characters).
- await expect(page.locator('#sb-recent .thread-row').first()).toContainText('Which s');
+ // The recent chats never name it by its attachment lines: the Engine's preview is cut short inside the first one (a
+ // staged file's whole path), so it is named as an untitled Conversation is, by its Agent.
+ await expect(page.locator('#sb-recent .thread-row').first()).toContainText('Mira');
+ await expect(page.locator('#sb-recent .thread-row').first()).not.toContainText('...');
  await expect(page.locator('#sb-recent')).not.toContainText('@file:');
  expect(kept()).toEqual(before);
 });
@@ -114,7 +117,7 @@ test('a pasted image is attached, and a 4,000-character paste becomes one attach
  await box.press('Enter');
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Three posts from the pasted plan\./,{timeout:30000});
  // The paste went as a file the Engine inlined for its model, the picture as the Engine's own image of the message.
- expect(personRows(conversation).at(-1)).toMatch(/^@file:attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ expect(personRows(conversation).at(-1)).toMatch(/^@file:\/opt\/data\/profiles\/co-\w+\/attachments\/pasted_content_\d{8}_\d{6}_[0-9a-f]{4}\.txt\n\nTurn this into three posts\.\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.msg-files .file-chip')).toHaveText(['Pasted content'],{timeout:20000});
