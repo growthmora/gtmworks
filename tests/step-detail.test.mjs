@@ -116,12 +116,20 @@ for(const [form,value] of [
  ['a value set in under a name whose line ends in a comment','password: # the shop\'s login\n  lone-secret-line'],
  ['a sign-in header whose value is a block','Authorization: |\n  Basic c2VjcmV0LXVzZXI6c2VjcmV0\n  secret-second-line'],
  ['a cookie whose quoted value runs over lines','Cookie: "session=secret-first\n  secret-second"'],
+ ['a tagged block','password: !!str |\n  first-secret-line\n  second-secret-line'],
+ ['an anchored and tagged quoted value split over lines','password: &db !!str "first-secret-half\n  second-secret-half"'],
+ ['a plain value that runs on over the lines set in under it','password: first-secret-half\n  second-secret-half'],
  ['a triple-quoted value with an escaped quote run inside','password = """first-secret-half\nescaped \\""" secret\nstill-secret"""'],
 ]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
  const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:`name: shop\n${value}\nmode: live`},ended:true,failed:false});
  const output=detail.fields.find(field=>field.name==='output')?.text??'';
  for(const part of [output,detail.answer??'']) assert.ok(!part.includes('secret'),`${part} keeps no secret`);
  assert.ok(output.startsWith('name: shop\n')&&output.endsWith('\nmode: live'),output);
+});
+
+test('a secret in a list item takes the lines set in under its name, not its siblings\' keys',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'users.yaml'},answer:{content:'users:\n  - password: !!str |\n      first-secret-line\n    name: bob\n  - name: ann'},ended:true,failed:false});
+ assert.equal(detail.fields.find(field=>field.name==='output')?.text,'users:\n    name: bob\n  - name: ann');
 });
 
 test('a run of a token\'s start is read once along it',()=>{
