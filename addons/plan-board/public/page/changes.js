@@ -125,7 +125,8 @@ function apply({ entry, spreadOut }) {
       if (source?.description?.includes('](files/')) return false;
       // Its number comes with the board read next; until then the card's Share reads it. A card made from a checklist
       // item (#1374) has the item's member and due date.
-      if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [], comments: 0,
+      // Its Custom Fields' values come with a copy on the board (#1386).
+      if (!cardOf(entry.card)) list.cards.push({ fields: source ? { ...source.fields } : {}, start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [], comments: 0,
         ...(kept('dates') && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
         template: Boolean(source && !after.kept && source.template),
         members: kept('members') ? [...source.members] : source ? [] : [...(after.members ?? [])], labels: kept('labels') ? [...source.labels] : [],
@@ -288,6 +289,22 @@ function apply({ entry, spreadOut }) {
     case 'board.closed': case 'board.reopened': location.reload(); return true;
     // A board made a template or turned back (#1383): its banner and its menu follow.
     case 'board.template': held.board.template = after.template; break;
+    // A feature turned on or off (#1386): everything of it on the board follows; Card aging's is its setting's too.
+    case 'board.feature':
+      held.board.features = { ...held.board.features, [after.feature]: after.on };
+      if (after.cardAging) held.board.settings = { ...held.board.settings, cardAging: after.cardAging };
+      break;
+    // A board's Custom Fields changed (#1386): read with the board, their options' ids among them.
+    case 'field.created': case 'field.changed': case 'field.moved': case 'field.deleted': return false;
+    // A card's value of a field set, changed or cleared (#1386).
+    case 'card.field_set': case 'card.field_changed': case 'card.field_cleared': {
+      const found = cardOf(entry.card);
+      if (!found) return false;
+      const fields = { ...found.card.fields };
+      if (entry.kind === 'card.field_cleared') delete fields[after.field]; else fields[after.field] = after.value;
+      found.card.fields = fields;
+      break;
+    }
     case 'board.deleted': gone(); return true;
     // Someone's own watch of the board is theirs.
     case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;

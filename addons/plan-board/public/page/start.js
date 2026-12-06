@@ -9,6 +9,8 @@ import { start as boardExport } from './board-export.js';
 import { start as templates } from './templates.js';
 import './collections.js';
 import './calendar.js';
+import { start as features } from './features.js';
+import { start as customFields } from './custom-fields.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
 import { start as shortcuts } from './shortcuts.js';
@@ -47,6 +49,9 @@ sharing();
 // A board's background and its Print and export panel (#1382) add theirs to the board menu before it is first drawn.
 background();
 boardExport();
+// Board features and Custom Fields (#1386) add theirs too.
+features();
+customFields();
 boardMenu();
 bulk();
 // Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.

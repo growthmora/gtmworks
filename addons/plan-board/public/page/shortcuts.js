@@ -139,7 +139,7 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
     case 'm': if (mirror) return false; popover('members'); return true;
     case '-': if (!open || mirror) return false; popover('checklist'); return true;
     case 't': if (mirror) return false; editTitle(card); return true;
-    case 'v': if (mirror || !held.board.voting) return false; vote(card); return true;
+    case 'v': if (mirror || !held.board.features?.voting) return false; vote(card); return true;
     case 'n': if (open) closeCard(); openComposer(list.id, card.id); return true;
     case 'r': undoAct('repeat', { card: card.id }); return true;
     case ',': case '.': case 'shift+,': case 'shift+.':

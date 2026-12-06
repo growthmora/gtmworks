@@ -25,6 +25,9 @@ export const ordered=Object.freeze({
  // A card's checklists, and a checklist's items (#1374).
  checklists:{table:'plan_board.checklists',owner:'card_id',open:'true'},
  items:{table:'plan_board.checklist_items',owner:'checklist_id',open:'true'},
+ // A board's Custom Fields, and a dropdown's options (#1386).
+ fields:{table:'plan_board.custom_fields',owner:'board_id',open:'true'},
+ options:{table:'plan_board.custom_field_options',owner:'field_id',open:'true'},
 });
 /**
  * After a list or a Plan card took a position, the ones beside it are spread out again, in the same order, when two came

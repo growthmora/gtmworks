@@ -1,0 +1,23 @@
+{
+  "boardFeatures": "Board features",
+  "featuresAdminsOnly": "Only a board Admin can turn these on and off.",
+  "featuresBuiltIn": "These features are built into gtmworks. Nothing else can be added to a board.",
+  "featureOn": "On",
+  "featureOff": "Off",
+  "featureTurnedOn": "{0} is on.",
+  "featureTurnedOff": "{0} is off.",
+  "featureCustomFields": "Custom Fields",
+  "featureCustomFieldsSaid": "Add your own fields to cards: text, numbers, dates, checkboxes and dropdowns.",
+  "featureVoting": "Voting",
+  "featureVotingSaid": "People on the board vote on cards.",
+  "featureCardAging": "Card aging",
+  "featureCardAgingSaid": "Cards nobody changed for a week or more fade or look worn. Choose the style in Settings.",
+  "featureCalendarSync": "Calendar sync",
+  "featureCalendarSyncSaid": "Each person can add the board's dated cards to their own calendar.",
+  "featureMap": "Map",
+  "featureMapSaid": "Cards can have a place, shown on the board's map.",
+  "featureOffSaid": "This feature is off on this board.",
+  "calendarSyncOff": "Calendar sync is off on this board.",
+  "didFeatureOn": "{0} turned on {3}",
+  "didFeatureOff": "{0} turned off {3}"
+}
