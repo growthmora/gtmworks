@@ -13,7 +13,10 @@ test('agent work glossary defines every agreed term in English and Arabic', () =
 test('the glossary says what the Engine\'s board is and holds none of the old board\'s terms', () => {
  const glossary=readFileSync('GLOSSARY.md','utf8');
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
- for(const gone of ['Version','Approval','Handed to you','Handover','Project']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ for(const gone of ['Version','Approval','Handed to you','Handover']) assert.ok(!glossary.includes(`**${gone} /`),`${gone} has left the glossary`);
+ // The old board's Project (a group of Cards) left with it; the word came back for a folder an Agent works in (#1497).
+ assert.doesNotMatch(entry('Project'),/Card/);
+ assert.match(entry('Project'),/folder of one Agent's own folder of the Work sandbox/);
  assert.match(entry('Card'),/Kanban task/);
  assert.match(entry('Card'),/archived, never deleted/);
  assert.match(entry('Business line'),/`tenant`/);

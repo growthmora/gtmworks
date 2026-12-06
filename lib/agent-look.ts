@@ -19,7 +19,7 @@ export const shapePaths:Record<LookShape,string>={
 const eyeAt:Record<LookShape,{x:number,dy:number}>={circle:{x:50,dy:0},squircle:{x:50,dy:0},blob:{x:48,dy:1.5}};
 
 // Eight fixed colours, light to deep; none is orange, which means "waiting on you".
-const lookColours:Record<LookColour,readonly [string,string,string,string]>={
+export const lookColours:Record<LookColour,readonly [string,string,string,string]>={
  indigo:['#8670F0','#5A58DE','#2C44B4','#18236E'],
  violet:['#B062DE','#8443D0','#4E2B9C','#2A165C'],
  sky:['#2F8FE0','#2A6AD8','#2A3FA8','#162464'],
