@@ -14,7 +14,9 @@ test('the Numbers page lists what waits on its reader from their own list',async
  await wholePages(page,url=>url.pathname===numbersPath);
  await signIn(page,'omar@example.com',numbersPath);
  const tr=await t(page);
- const panel=page.locator('.panel--wait');
+ // The page's own panel: a part of the page still on its way waits, hidden, outside <main> until React puts it in
+ // place, and a count read there would be read twice.
+ const panel=page.getByRole('main').locator('.panel--wait');
  await expect(panel.getByRole('heading',{name:tr('numbersWaitingYou')})).toBeVisible();
  const rows=panel.locator('.panel-row');
  const empty=panel.locator('.wait-empty');
