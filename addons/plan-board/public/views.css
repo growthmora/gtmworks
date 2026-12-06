@@ -9,7 +9,7 @@
 .view-button[aria-pressed="true"] { background: var(--pb-surface); box-shadow: var(--pb-shadow-card); font-weight: var(--pb-fw-semibold); }
 
 /* The controls inside a view are bare: its rows' and days' own words, not buttons standing out. */
-.board-table .sort-button, .row-name, .row-handle, .day-add, .day-more, .cal-item { border: 0; }
+.board-table .sort-button, .row-name, .row-handle, .day-add, .day-more { border: 0; }
 
 /* Another view than the Board scrolls up and down in the board's place. */
 .canvas[data-view="table"], .canvas[data-view="calendar"] { overflow-y: auto; }
@@ -56,20 +56,28 @@
 .day-add { margin: 0; padding: 0 6px; background: none; color: var(--pb-text-2); opacity: 0; }
 .day:hover .day-add, .day-add:focus-visible { opacity: 1; }
 .day-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.cal-card, .cal-item { display: block; width: 100%; margin: 0; padding: 2px var(--pb-space-xs); border-radius: var(--pb-radius-sm); background: var(--pb-btn2); text-align: start;
-  font-size: var(--pb-fs-xs); color: var(--pb-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cal-card { box-shadow: var(--pb-shadow-card); background: var(--pb-pane); cursor: pointer; touch-action: none; }
-.cal-item { background: none; color: var(--pb-text-2); }
-.cal-card.done, .cal-item.done { text-decoration: line-through; color: var(--pb-text-2); }
-.cal-labels { display: flex; gap: 2px; margin-block-end: 2px; }
+.cal-card, .cal-item { display: grid; gap: 2px; min-width: 0; padding: 2px var(--pb-space-xs); border-radius: var(--pb-radius-sm); font-size: var(--pb-fs-xs); color: var(--pb-text-1); }
+.cal-card { background: var(--pb-pane); box-shadow: var(--pb-shadow-card); cursor: grab; }
+.cal-item { display: flex; align-items: center; gap: var(--pb-space-xs); color: var(--pb-text-2); }
+.cal-card-row { display: flex; align-items: center; gap: var(--pb-space-xs); min-width: 0; }
+.cal-complete, .cal-tick { flex: none; width: auto; margin: 0; }
+.cal-open { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: start; font: inherit; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-open:hover { text-decoration: underline; }
+.cal-of { display: block; color: var(--pb-text-3); overflow: hidden; text-overflow: ellipsis; }
+.cal-card.done .cal-open, .cal-item.done .cal-item-name { text-decoration: line-through; color: var(--pb-text-2); }
+.cal-faces .face { width: 20px; height: 20px; }
+.cal-faces .face::before { content: attr(data-initials); }
+.cal-labels { display: flex; gap: 2px; }
 .cal-label { width: 16px; height: 4px; border-radius: var(--pb-radius-full); background: var(--label); }
+.calendar-empty { padding: var(--pb-space-sm); text-align: center; }
+.calendar-empty-title { margin: 0; font-weight: var(--pb-fw-semibold); }
+.calendar-empty .note { margin: 0; }
 .day-more { margin: 0; padding: 0 var(--pb-space-xs); background: none; font-size: var(--pb-fs-xs); color: var(--pb-text-2); text-align: start; }
 .day-composer { display: grid; gap: var(--pb-space-xs); }
 .day-composer input, .day-composer select { width: 100%; font-size: var(--pb-fs-xs); }
-.ghost.cal-card { width: auto; }
 
 /* On a phone the month's days stay seven across and the Table scrolls sideways. */
 @media (max-width: 640px) {
   .day { min-height: 64px; }
-  .cal-card, .cal-item { white-space: normal; }
+  .cal-open { white-space: normal; }
 }

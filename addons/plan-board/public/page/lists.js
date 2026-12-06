@@ -220,11 +220,18 @@ function completeBox(card, name) {
   box.addEventListener('click', event => {
     event.stopPropagation();
     if (held.dragged || card.id.startsWith('pending-')) return;
-    card.complete = !card.complete;
-    draw();
-    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
+    toggleComplete(card);
   });
   return box;
+}
+/**
+ * A card marked complete or not, from its front, its row of the Table or its day of the Calendar (#1387): drawn at once,
+ * then saved. A card with a due date is marked naming it, as its dates are; one with none is marked complete itself.
+ */
+export function toggleComplete(card) {
+  card.complete = !card.complete;
+  draw();
+  saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
 }
 /** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
 const namesKey = 'plan-board:label-names';

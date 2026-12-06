@@ -69,6 +69,12 @@ export function start() {
  * on the control of the same `data-key`, or the switcher's own. Returns what puts it back.
  */
 export function keepViewFocus() {
-  const key = document.activeElement?.closest?.('#canvas [data-key]')?.dataset.key;
-  return () => { if (key) canvas.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus(); };
+  const active = document.activeElement, key = active?.closest?.('#canvas [data-key]')?.dataset.key;
+  // Typing in a box goes on where the caret was.
+  const caret = active?.matches?.('input[type="text"]') ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+  return () => {
+    const again = key ? canvas.querySelector(`[data-key="${CSS.escape(key)}"]`) : null;
+    again?.focus();
+    if (again && caret) again.setSelectionRange(...caret);
+  };
 }

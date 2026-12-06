@@ -1,7 +1,7 @@
 import { canChange, colourOf, el, locale, rtl, say, t } from './shared.js';
 import { idle, write } from './board.js';
-import { draw, warnPast } from './lists.js';
-import { localDate, openCard, saveCard, zone } from './card.js';
+import { draw, toggleComplete, warnPast } from './lists.js';
+import { initials, localDate, openCard, personOf, saveCard, zone } from './card.js';
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { held } from './state.js';
@@ -10,7 +10,9 @@ import { held } from './state.js';
 // on theirs, by month or by week, with Previous, Next and Today. A Member drags a card to another day, or presses Alt and
 // an arrow on it, and its due date moves there at the same time of day, its start by as much; a card opens from its day,
 // and an item opens its card. A Member adds a card on a day: named, put at the end of the list chosen, due that day at
-// noon. Days are the person's own, in their time zone, and a week starts on the day their language's region starts it.
+// noon. Days are the person's own, in their time zone, and a week starts on Sunday, in Arabic as in English. A card on its
+// day shows its labels, name, a box marking it complete and its members' faces; an item its tick box, its text, its card's
+// name and its member. A day of a month with more than three shows three, and Show all.
 /** What the Calendar shows: a month or a week, the day it is shown around, the day whose every card is shown, and the day a card is being added on. */
 Object.assign(held, { calendar: { mode: 'month', around: new Date(), expanded: null, adding: null, draft: '', addList: null, focusComposer: false } });
 /** How many entries a day of a month shows before "+ n more". */
@@ -18,8 +20,8 @@ const shownInMonth = 3;
 /** The noon of a day, the time a card added on it is due. */
 const noon = 12;
 
-/** The weekday a week starts on (0 Sunday … 6 Saturday), as the person's language's region starts it. */
-const firstDay = (() => { try { const info = new Intl.Locale(locale); const week = info.getWeekInfo?.() ?? info.weekInfo; return week?.firstDay ? week.firstDay % 7 : 0; } catch { return 0; } })();
+/** The weekday a week starts on: Sunday, as the reading records it and as the Egyptian week starts. */
+const firstDay = 0;
 const atMidnight = at => new Date(at.getFullYear(), at.getMonth(), at.getDate());
 const addDays = (at, days) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + days);
 const weekStart = at => addDays(atMidnight(at), -((at.getDay() - firstDay + 7) % 7));
@@ -67,6 +69,9 @@ function moveDue(card, key) {
   const by = moved.getTime() - due.getTime();
   if (!by || card.id.startsWith('pending-')) return;
   card.due = moved.toISOString();
+  // The Calendar follows the card to its new day, so the keyboard stays on it there.
+  if (!daysShown().some(at => localDate(at) === key)) held.calendar.around = moved;
+  if (held.calendar.mode === 'month') held.calendar.expanded = key;
   if (card.start) card.start = new Date(Date.parse(card.start) + by).toISOString();
   card.complete = false;
   draw();
@@ -153,27 +158,39 @@ function drawComposer(key) {
       el('button', { type: 'button', class: 'close', 'aria-label': t('cancel'), text: '×', onclick: close })));
 }
 
-/** An entry of a day: a card, which opens and a Member moves, or a checklist item, which opens its card. */
+/** A person's face, by the initials of their name. */
+const face = id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); };
+/**
+ * An entry of a day: a card, which opens, is marked complete and a Member moves, or a checklist item, which is ticked
+ * and opens its card.
+ */
 function drawEntry({ card, item }) {
   if (item) {
-    return el('li', {}, el('button', { type: 'button', class: `cal-item${item.checked ? ' done' : ''}`, 'data-key': `item-${item.id}`, dir: 'auto',
-      'aria-label': t('itemOfCard', item.name, card.name), title: t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
-    el('span', { 'aria-hidden': 'true', text: item.checked ? '☑ ' : '☐ ' }), item.name));
+    const ticks = canChange && !card.id.startsWith('pending-') && !item.id.startsWith('pending-');
+    return el('li', { class: `cal-item${item.checked ? ' done' : ''}` },
+      el('input', { type: 'checkbox', class: 'cal-tick', 'data-key': `tick-${item.id}`, checked: item.checked, disabled: !ticks, 'aria-label': item.name,
+        onchange: event => { item.checked = event.target.checked; saveCard(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }, { front: true }); } }),
+      el('button', { type: 'button', class: 'cal-open', 'data-key': `item-${item.id}`, dir: 'auto', 'aria-label': t('itemOfCard', item.name, card.name), onclick: () => openCard(card.id) },
+        el('span', { class: 'cal-item-name', text: item.name }), el('span', { class: 'cal-of', text: card.name })),
+      item.member ? el('ul', { class: 'faces cal-faces' }, face(item.member)) : null);
   }
   const labels = held.board.labels.filter(label => card.labels?.includes(label.id));
-  const chip = el('button', { type: 'button', class: `cal-card${card.complete ? ' done' : ''}`, 'data-key': `card-${card.id}`, 'data-card-id': card.id, dir: 'auto',
-    'aria-label': t('openCard', card.name), title: canChange ? t('dayMoveHint') : undefined,
-    onclick: () => { if (!held.dragged) openCard(card.id); },
-    onkeydown: event => {
-      if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-      event.preventDefault();
-      const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
-      moveDue(card, localDate(addDays(new Date(card.due), days)));
-    } },
-  labels.length ? el('span', { class: 'cal-labels', 'aria-hidden': 'true' }, labels.map(label => el('span', { class: 'cal-label', style: `--label: ${colourOf(label.colour).value}` }))) : null,
-  el('span', { text: card.name }));
-  if (canChange) chip.addEventListener('pointerdown', event => dragCard(event, card, chip));
-  return el('li', {}, chip);
+  const entry = el('li', { class: `cal-card${card.complete ? ' done' : ''}`, 'data-card-id': card.id, title: canChange ? t('dayMoveHint') : undefined },
+    labels.length ? el('span', { class: 'cal-labels', 'aria-hidden': 'true' }, labels.map(label => el('span', { class: 'cal-label', style: `--label: ${colourOf(label.colour).value}` }))) : null,
+    el('span', { class: 'cal-card-row' },
+      canChange && el('input', { type: 'checkbox', class: 'cal-complete', 'data-key': `complete-${card.id}`, checked: card.complete, disabled: card.id.startsWith('pending-'),
+        'aria-label': t('markComplete', card.name), onchange: () => toggleComplete(card) }),
+      el('button', { type: 'button', class: 'cal-open', 'data-key': `card-${card.id}`, dir: 'auto', 'aria-label': t('openCard', card.name), text: card.name,
+        onclick: () => { if (!held.dragged) openCard(card.id); },
+        onkeydown: event => {
+          if (!canChange || !event.altKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          const days = { ArrowUp: -7, ArrowDown: 7, ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1 }[event.key];
+          moveDue(card, localDate(addDays(new Date(card.due), days)));
+        } })),
+    card.members?.length ? el('ul', { class: 'faces cal-faces', 'aria-label': t('members') }, card.members.map(face)) : null);
+  if (canChange) entry.addEventListener('pointerdown', event => { if (!event.target.closest('input')) dragCard(event, card, entry); });
+  return entry;
 }
 
 /** The board as a calendar. */
@@ -187,26 +204,28 @@ export function drawCalendar() {
   const cells = days.map(at => {
     const key = localDate(at), entries = byDay.get(key) ?? [];
     const all = calendar.mode === 'week' || calendar.expanded === key || entries.length <= shownInMonth;
-    const shown = all ? entries : entries.slice(0, shownInMonth - 1);
+    const shown = all ? entries : entries.slice(0, shownInMonth);
     return el('li', { class: `day${key === today ? ' today' : ''}${calendar.mode === 'month' && at.getMonth() !== month ? ' other-month' : ''}`, 'data-day': key, 'aria-label': fullDay(at) },
       el('div', { class: 'day-head' },
         el('span', { class: 'day-number', 'aria-current': key === today ? 'date' : undefined, text: new Intl.DateTimeFormat(locale, { day: 'numeric' }).format(at) }),
         adds && el('button', { type: 'button', class: 'day-add', 'data-key': `add-${key}`, 'aria-label': t('addOnDay', fullDay(at)), title: t('addOnDay', fullDay(at)), text: '+',
           onclick: () => { calendar.adding = key; calendar.draft = ''; calendar.focusComposer = true; draw(); } })),
       entries.length ? el('ul', { class: 'day-entries' }, shown.map(drawEntry)) : null,
-      !all ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('moreOnDay', String(entries.length - shown.length)), onclick: () => { calendar.expanded = key; draw(); } })
+      !all ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('showAllOnDay', String(entries.length)), onclick: () => { calendar.expanded = key; draw(); } })
         : calendar.expanded === key && calendar.mode === 'month' ? el('button', { type: 'button', class: 'day-more', 'data-key': `more-${key}`, text: t('fewerOnDay'), onclick: () => { calendar.expanded = null; draw(); } }) : null,
       calendar.adding === key && adds ? drawComposer(key) : null);
   });
   return el('section', { class: `calendar-view ${calendar.mode}`, 'aria-labelledby': 'calendar-title' },
     el('div', { class: 'calendar-head' },
       el('div', { class: 'row' },
-        el('button', { type: 'button', 'data-key': 'previous', text: t('previous'), onclick: () => step(-1) }),
+        el('button', { type: 'button', 'data-key': 'previous', text: t(calendar.mode === 'month' ? 'previousMonth' : 'previousWeek'), onclick: () => step(-1) }),
         el('button', { type: 'button', 'data-key': 'today', text: t('plannerToday'), onclick: () => step(0) }),
-        el('button', { type: 'button', 'data-key': 'next', text: t('next'), onclick: () => step(1) })),
+        el('button', { type: 'button', 'data-key': 'next', text: t(calendar.mode === 'month' ? 'nextMonth' : 'nextWeek'), onclick: () => step(1) })),
       el('h2', { id: 'calendar-title', 'aria-live': 'polite', text: titleOf(days) }),
       el('div', { class: 'row calendar-modes', role: 'group', 'aria-label': t('calendarShows') }, modes)),
     canChange && !held.board.lists.length ? el('p', { class: 'note', text: t('addListFirst') }) : null,
+    // Nothing on the board has a date: the Calendar says so above its empty days.
+    !byDay.size ? el('div', { class: 'calendar-empty', role: 'status' }, el('p', { class: 'calendar-empty-title', text: t('calendarEmpty') }), el('p', { class: 'note', text: t('calendarEmptySaid') })) : null,
     el('ol', { class: 'weekdays', 'aria-hidden': 'true' }, days.slice(0, 7).map(at => el('li', { text: weekday.format(at) }))),
     el('ol', { class: 'calendar-days' }, cells));
 }

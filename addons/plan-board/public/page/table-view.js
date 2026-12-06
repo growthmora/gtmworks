@@ -1,7 +1,7 @@
 import { canChange, el, locale, say, t } from './shared.js';
-import { draw } from './lists.js';
+import { draw, toggleComplete } from './lists.js';
 import { idle } from './board.js';
-import { cardOf, initials, openCard, personOf, saveCard } from './card.js';
+import { cardOf, initials, openCard, personOf } from './card.js';
 import { moveCardTo } from './drag.js';
 import { chip, datesBadge } from './front-parts.js';
 import { fieldsShown } from './custom-fields.js';
@@ -18,11 +18,13 @@ import { held } from './state.js';
 /** The column the rows are sorted by, and whether down (Z to A, the latest first); null in the board's order. */
 Object.assign(held, { tableSort: null });
 
+/** What a mirror shows (#1379), as its front reads it: its card, or that it is hidden; null for any other card. */
+const mirrorOf = card => card.mirrorOf ? card.mirror ?? { hidden: true } : null;
 /** A card's name as its row says it: a mirror's card's, a separator's word, or its own. */
-const nameOf = card => card.mirrorOf ? (card.mirror?.hidden ? t('mirrorHidden') : card.mirror?.name ?? '')
+const nameOf = card => mirrorOf(card) ? (mirrorOf(card).hidden ? t('mirrorHidden') : mirrorOf(card).name)
   : roleOf(card.name, location.origin)?.role === 'separator' ? t('separatorCard') : card.name;
 /** The due date a row shows and sorts by: a mirror's card's, or its own. */
-const dueOf = card => card.mirrorOf ? card.mirror?.due ?? null : card.due;
+const dueOf = card => mirrorOf(card) ? mirrorOf(card).due ?? null : card.due;
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 /** The rows of the board's open cards, in the board's order. */
 const rowsOf = () => held.board.lists.flatMap((list, at) => list.cards.map((card, index) => ({ card, list, at, index })));
@@ -61,6 +63,19 @@ function moveRow(card, to) {
   const target = held.board.lists.find(list => list.cards.includes(beside));
   const index = order.slice(0, to).filter(one => target.cards.includes(one)).length;
   if (moveCardTo(card, target, index)) say(t('rowMoved', nameOf(card), target.name, String(index + 1)));
+}
+/**
+ * A row moved one step up or down with the keyboard: past its neighbour in its list, or, from the top or the end of its
+ * list, to the end of the list before or the top of the list after, an empty one too.
+ */
+function stepRow(card, by) {
+  const lists = held.board.lists, from = lists.find(list => list.cards.includes(card));
+  const index = from.cards.indexOf(card) + by;
+  const [target, at] = index >= 0 && index < from.cards.length ? [from, index]
+    : by < 0 ? [lists[lists.indexOf(from) - 1], 'end'] : [lists[lists.indexOf(from) + 1], 0];
+  if (!target) return;
+  const place = at === 'end' ? target.cards.length : at;
+  if (moveCardTo(card, target, place)) say(t('rowMoved', nameOf(card), target.name, String(place + 1)));
 }
 /** A row dragged by its handle: carried under the pointer among the rows, and moved where it is let go. */
 function dragRow(event, card, row) {
@@ -113,17 +128,18 @@ export function drawTable() {
       el('th', { scope: 'col', text: t('labels') }), el('th', { scope: 'col', text: t('members') }),
       head('due', 'dueDate'),
       fields.map(field => el('th', { scope: 'col' }, el('bdi', { text: field.name }))))),
-    el('tbody', {}, rows.map(({ card, list }, at) => drawRow(card, list, at, fields, movable))));
+    el('tbody', {}, rows.map(({ card, list }) => drawRow(card, list, fields, movable))));
   return el('div', { class: 'table-view' },
     sort && el('p', { class: 'table-tools' }, el('button', { type: 'button', 'data-key': 'board-order', text: t('boardOrder'), onclick: () => { held.tableSort = null; draw(); } })),
     el('div', { class: 'table-scroll' }, table));
 }
 
-function drawRow(card, list, at, fields, movable) {
+function drawRow(card, list, fields, movable) {
   const name = nameOf(card);
   const mine = !card.mirrorOf && !card.id.startsWith('pending-');
-  const complete = !card.mirrorOf && card.complete;
-  const labels = card.mirrorOf ? card.mirror?.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id));
+  const shown = mirrorOf(card);
+  const complete = !shown && card.complete;
+  const labels = shown ? shown.labels ?? [] : held.board.labels.filter(label => card.labels?.includes(label.id));
   const row = el('tr', { class: complete ? 'complete' : undefined, 'data-row': card.id },
     movable && el('td', { class: 'row-handle-cell' }, mine && el('button', { type: 'button', class: 'row-handle', 'data-key': `move-${card.id}`,
       'aria-label': t('moveRow', name), title: t('moveRowHint'), text: '⋮⋮',
@@ -131,12 +147,12 @@ function drawRow(card, list, at, fields, movable) {
       onkeydown: event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();
-        moveRow(card, at + (event.key === 'ArrowUp' ? -1 : 1));
+        stepRow(card, event.key === 'ArrowUp' ? -1 : 1);
       } })),
     el('th', { scope: 'row' }, el('span', { class: 'row-card' },
       !card.mirrorOf && canChange && el('input', { type: 'checkbox', class: 'row-complete', 'data-key': `complete-${card.id}`, checked: complete, disabled: !mine,
-        'aria-label': t('markComplete', name), onchange: () => markComplete(card) }),
-      el('button', { type: 'button', class: 'row-name', 'data-key': `open-${card.id}`, dir: 'auto', text: name, disabled: card.mirror?.hidden,
+        'aria-label': t('markComplete', name), onchange: () => toggleComplete(card) }),
+      el('button', { type: 'button', class: 'row-name', 'data-key': `open-${card.id}`, dir: 'auto', text: name, disabled: shown?.hidden,
         onclick: () => { if (!held.dragged) open(card); } }))),
     el('td', {}, el('bdi', { text: list.name })),
     el('td', {}, labels.length ? el('ul', { class: 'front-labels named', 'aria-label': t('labels') }, labels.map(label => el('li', {}, chip(label)))) : null),
@@ -144,7 +160,7 @@ function drawRow(card, list, at, fields, movable) {
       const person = personOf(id);
       return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) }));
     })) : null),
-    el('td', { class: 'row-due' }, dueOf(card) || card.start ? datesBadge({ start: card.mirrorOf ? null : card.start, due: dueOf(card), complete: card.mirrorOf ? card.mirror?.complete : card.complete }) : null),
+    el('td', { class: 'row-due' }, dueOf(card) || card.start ? datesBadge({ start: shown ? null : card.start, due: dueOf(card), complete: shown ? shown.complete : card.complete }) : null),
     fields.map(field => {
       const value = card.fields?.[field.id];
       if (value === undefined) return el('td', {});
@@ -156,12 +172,7 @@ function drawRow(card, list, at, fields, movable) {
 /** A card opened from its row; a mirror's, the card it shows: on this board in place, on another as its page (lists.js). */
 function open(card) {
   if (!card.mirrorOf) return openCard(card.id);
-  if (card.mirror?.hidden) return;
-  if (cardOf(card.mirror.id)) openCard(card.mirror.id); else location.assign(new URL(`c/${card.mirror.id}`, document.baseURI));
-}
-/** A card marked complete from its row, or not, as its front's box marks it (lists.js). */
-function markComplete(card) {
-  card.complete = !card.complete;
-  draw();
-  saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
+  const shown = mirrorOf(card);
+  if (shown.hidden) return;
+  if (cardOf(shown.id)) openCard(shown.id); else location.assign(new URL(`c/${shown.id}`, document.baseURI));
 }

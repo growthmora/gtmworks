@@ -59,9 +59,9 @@ test('through the gate, the view a person leaves a board in is theirs alone, and
   expect(await call(viewer.request,'PUT',`boards/${board}/view`,{view:'calendar'})).toEqual({status:200,body:{id:board,view:'calendar'}});
   expect((await boardOf(viewer.request,board)).you.view).toBe('calendar');
   expect((await boardOf(member.request,board)).you.view).toBe('table');
-  // The Board view again is the board as every board opens; a view the board has not got is refused.
+  // The Board view again, kept by its name; a view the board has not got is refused.
   expect((await call(member.request,'PUT',`boards/${board}/view`,{view:'board'})).status).toBe(200);
-  expect(query(`select coalesce(view,'none') from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('none');
+  expect(query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
   for(const view of ['timeline','map','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
   // A view is chosen writing no activity.
   expect(query(`select count(*) from plan_board.activity where board_id='${board}'`)).toBe('1');
@@ -161,9 +161,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(table.getByRole('button',{name:fill(t.moveRow,'Reel')})).toHaveCount(0);
    await inner.getByRole('button',{name:t.boardOrder}).click();
    await expect(names).toHaveText(['Reel','Carousel','Webinar']);
-   // Moved with the keyboard: Webinar up into Ideas between Reel and Carousel, and on the board too.
+   // Moved with the keyboard, a step at a time: Webinar, first of Doing, up to the end of Ideas, then above Carousel.
    const handle=table.getByRole('button',{name:fill(t.moveRow,'Webinar')});
    await handle.focus();
+   await handle.press('ArrowUp');
+   await expect(names).toHaveText(['Reel','Carousel','Webinar']);
+   await expect(rowOf('Webinar').locator('td').nth(1)).toHaveText('Ideas');
+   await expect(inner.locator('#status')).toHaveText(fill(t.rowMoved,'Webinar','Ideas',3));
+   await expect.poll(()=>namesIn(request,board,ideas)).toEqual(['Reel','Carousel','Webinar']);
    await handle.press('ArrowUp');
    await expect(names).toHaveText(['Reel','Webinar','Carousel']);
    await expect(rowOf('Webinar').locator('td').nth(1)).toHaveText('Ideas');
@@ -205,25 +210,30 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(dayCell(today).getByRole('button',{name:fill(t.itemOfCard,'Book the room','Webinar')})).toBeVisible();
    await expect(dayCell(today)).toHaveAttribute('class',/today/);
    // Previous, Next and Today step through the months.
-   await calendar.getByRole('button',{name:t.next}).click();
+   await calendar.getByRole('button',{name:t.nextMonth}).click();
    await expect(title).not.toHaveText(monthTitle);
-   await calendar.getByRole('button',{name:t.previous}).click();
-   await calendar.getByRole('button',{name:t.previous}).click();
+   await calendar.getByRole('button',{name:t.previousMonth}).click();
+   await calendar.getByRole('button',{name:t.previousMonth}).click();
    await expect(title).not.toHaveText(monthTitle);
    await calendar.getByRole('button',{name:t.plannerToday}).click();
    await expect(title).toHaveText(monthTitle);
    // The week: seven days, today's among them.
    await calendar.getByRole('button',{name:t.calendarWeek}).click();
    await expect(calendar.locator('.calendar-days > li')).toHaveCount(7);
-   await expect(dayCell(today).locator('.cal-card')).toHaveText(['Reel']);
-   // Moved a week on with Alt and the down arrow, at the same time of day: Next shows it there.
+   // The week starts on Sunday, in Arabic as in English.
+   await expect(calendar.locator('.weekdays li').first()).toHaveText(new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'short',timeZone:'UTC'}).format(new Date('2026-12-06T12:00:00Z')));
+   // A card on its day: its name, a box marking it complete and its members' faces.
+   const reelEntry=dayCell(today).locator('.cal-card');
+   await expect(reelEntry).toHaveText(['Reel']);
+   await expect(reelEntry.getByRole('img',{name:'مراجع'})).toBeVisible();
+   await expect(reelEntry.getByRole('checkbox',{name:fill(t.markComplete,'Reel')})).not.toBeChecked();
+   // Moved a week on with Alt and the down arrow, at the same time of day: the Calendar follows it, the keyboard on it.
    const reelChip=dayCell(today).getByRole('button',{name:fill(t.openCard,'Reel')});
    await reelChip.focus();
    await reelChip.press('Alt+ArrowDown');
-   await expect(dayCell(today).locator('.cal-card')).toHaveCount(0);
-   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(7)} 10:00`);
-   await calendar.getByRole('button',{name:t.next}).click();
    await expect(dayCell(dayIn(7)).locator('.cal-card')).toHaveText(['Reel']);
+   await expect(dayCell(dayIn(7)).getByRole('button',{name:fill(t.openCard,'Reel')})).toBeFocused();
+   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(7)} 10:00`);
    // Dragged to another day of that week, its due date with it.
    const target=calendar.locator('.calendar-days > li').filter({hasNot:inner.locator('.cal-card')}).first();
    const targetDay=(await target.getAttribute('data-day'))!;
@@ -245,15 +255,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect(cairo(story)).toBe(`${today} 12:00`);
    await nameBox.press('Escape');
    await expect(nameBox).toHaveCount(0);
-   // A month day with more than three shows two and how many more, all once opened.
+   // A month day with more than three shows three and Show all, all once opened.
    for(const name of ['One','Two','Three']) await card(doing,name,`${today}T11:00:00.000Z`);
    await calendar.getByRole('button',{name:t.calendarMonth}).click();
-   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(2);
-   await dayCell(today).getByRole('button',{name:fill(t.moreOnDay,3)}).click();
+   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(3);
+   await dayCell(today).getByRole('button',{name:fill(t.showAllOnDay,5)}).click();
    await expect(dayCell(today).locator('.cal-card')).toHaveText(['Story','One','Two','Three']);
-   await expect(dayCell(today).locator('.cal-item')).toHaveCount(1);
+   // The checklist item: its tick box, its text and its card's name; ticked from its day.
+   const itemEntry=dayCell(today).locator('.cal-item');
+   await expect(itemEntry).toHaveText('Book the roomWebinar');
+   await itemEntry.getByRole('checkbox',{name:'Book the room'}).check();
+   await expect(itemEntry).toHaveClass(/done/);
+   await expect.poll(()=>query(`select checked from plan_board.checklist_items where id='${item}'`)).toBe('t');
    await dayCell(today).getByRole('button',{name:t.fewerOnDay}).click();
-   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(2);
+   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(3);
    // A card opens from its day.
    await dayCell(today).getByRole('button',{name:fill(t.openCard,'Story')}).click();
    await expect(inner.locator('.card-window')).toBeVisible();
@@ -264,7 +279,13 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('.calendar-view')).toBeVisible();
    await switcher.getByRole('button',{name:t.viewBoard}).click();
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
-   await expect.poll(()=>query(`select coalesce(view,'none') from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('none');
+   await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
+   // A board with no dates says so in the Calendar.
+   const empty=(await call(request,'POST','boards',{name:`Empty ${language}`})).body.id as string;
+   await page.goto(`${frame}/b/${empty}`);
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
+   await expect(inner.locator('.calendar-empty')).toContainText(t.calendarEmpty);
+   await expect(inner.locator('.calendar-empty')).toContainText(t.calendarEmptySaid);
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}')`);
    await context.close();
