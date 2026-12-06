@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
+import type { WebSocketRoute } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -95,19 +96,47 @@ test('with the ear on and the page open, saying the phrase starts the voice conv
  await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible({timeout:20000});
  // The ear makes way while the conversation runs, and nothing more is fed to the Engine.
  await expect(ear(page)).toHaveCount(0);
+ // The microphone's tone is still up: had the page sent while the conversation runs, it would show by the time the
+ // conversation's own turn below was heard.
  const during=fed();
+ await expect(panel(page).getByText('Listening',{exact:true})).toBeVisible();
+ expect(fed()).toBe(during);
 
- // The conversation ends: the ear listens again.
+ // The conversation ends: the ear listens again, and what the microphone hears reaches the Engine again.
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
  await expect(earStatus(page)).toHaveText('Listening for “hey hermes”',{timeout:20000});
  await expect.poll(()=>fake.settings.wake.paused).toBe(false);
- expect(fed()).toBe(during);
  await expect.poll(fed,{timeout:20000}).toBeGreaterThan(during);
 
  // Pressed again, it is off: the Engine's listener is let go.
  await ear(page).click();
  await expect(ear(page)).toHaveAttribute('aria-pressed','false');
  await expect(earStatus(page)).toHaveCount(0);
+ await expect.poll(()=>fake.settings.wake.owner).toBeNull();
+});
+
+test('a wake socket closed because the session\'s token ran out is opened again once a read refreshed it, and the ear stays on',async({page})=>{
+ test.setTimeout(120000);
+ // The page's sockets pass through; the test closes one as the server does when the access token runs out (4401).
+ const sockets:{page:WebSocketRoute,server:ReturnType<WebSocketRoute['connectToServer']>}[]=[];
+ await page.routeWebSocket(/\/api\/wake\/ws/,socket=>{ const server=socket.connectToServer(); sockets.push({page:socket,server}); });
+ await openConversation(page);
+ await ear(page).click();
+ await expect(earStatus(page)).toHaveText('Listening for “hey hermes”',{timeout:20000});
+ expect(sockets).toHaveLength(1);
+
+ const refreshed=page.waitForRequest(request=>request.url().includes('/api/live-voice?'));
+ await sockets[0].server.close();
+ await sockets[0].page.close({code:4401,reason:'signed out'});
+ await refreshed;
+ await expect.poll(()=>sockets.length,{timeout:20000}).toBe(2);
+ await expect.poll(()=>fake.settings.wake.starts,{timeout:20000}).toBe(2);
+ await expect(earStatus(page)).toHaveText('Listening for “hey hermes”');
+ await expect(ear(page)).toHaveAttribute('aria-pressed','true');
+ // What the microphone hears reaches the Engine through the new socket.
+ await talk(page);
+ await expect.poll(fed,{timeout:20000}).toBeGreaterThan(0);
+ await ear(page).click();
  await expect.poll(()=>fake.settings.wake.owner).toBeNull();
 });
 

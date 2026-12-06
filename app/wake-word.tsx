@@ -17,10 +17,12 @@ import { textOf, useReadAloudPlace } from './read-aloud';
 import { useDictating, useLiveHeld, useWakeDeclined, wakeHeard } from './live-voice';
 
 type Ear='off'|'arming'|'on'|'heard'|'hidden'|'back';
-type Held={socket:WebSocket|null,capture:WakeCapture|null,listening:boolean,closing:boolean};
+type Held={socket:WebSocket|null,capture:WakeCapture|null,listening:boolean,closing:boolean,renewed:boolean};
 // The phrase the Engine listens for until it says its own (tools/wake_word.py's default).
 const enginePhrase='hey hermes';
 const backFor=2500;
+// The wake socket's close for a session whose access token ran out (lib/wake-stream.mjs wakeCloseCodes).
+const signedOut=4401;
 const refusals:Record<string,'wakeUnavailable'|'wakeOwned'|'wakeFailed'>={unavailable:'wakeUnavailable',owned:'wakeOwned'};
 
 export function WakeEar() {
@@ -43,7 +45,7 @@ export function WakeEar() {
 
  async function on() {
   if(!where||held.current) return;
-  const mine:Held={socket:null,capture:null,listening:false,closing:false};
+  const mine:Held={socket:null,capture:null,listening:false,closing:false,renewed:false};
   held.current=mine;
   setEar('arming'); setSaid(c('wakeSaidArming'));
   // The microphone first: a browser that refuses it never arms the Engine.
@@ -54,25 +56,40 @@ export function WakeEar() {
   if(held.current!==mine) { capture?.stop(); return; }
   if(!capture) { off(c('liveMicDenied')); return; }
   mine.capture=capture;
-  const socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/wake/ws?${new URLSearchParams({company:where.company,conversation:where.conversation})}`);
+  connect(mine,where);
+ }
+ // The socket for a page that listens. One the server closed because the session's access token ran out (4401) is
+ // opened again once an ordinary read has refreshed the session, as the Screen's socket is (app/screen-live.ts); the
+ // microphone stays open meanwhile and nothing is sent until the Engine listens again.
+ function connect(mine:Held,place:{company:string,conversation:string}) {
+  const socket=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/wake/ws?${new URLSearchParams(place)}`);
   socket.binaryType='arraybuffer'; mine.socket=socket;
   socket.addEventListener('message',event=>{
    if(held.current!==mine||typeof event.data!=='string') return;
    let message:{listening?:string,heard?:string,refused?:string}; try { message=JSON.parse(event.data); } catch { return; }
    if(typeof message.listening==='string') {
     const words=message.listening||enginePhrase;
-    mine.listening=true; setPhrase(words);
+    mine.listening=true; mine.renewed=false; setPhrase(words);
     setEar(now=>now==='hidden'||document.hidden?'hidden':'on'); setSaid(c('wakeSaidOn',words));
    } else if(typeof message.heard==='string') {
     const words=message.heard||enginePhrase;
     mine.listening=false; setEar('heard'); setSaid(c('wakeSaidHeard',words));
-    wakeHeard(where.conversation,words);
+    wakeHeard(place.conversation,words);
    } else if(typeof message.refused==='string') {
     mine.closing=true;
     off(c(refusals[message.refused]??'wakeFailed'));
    }
   });
-  socket.addEventListener('close',()=>{ if(held.current===mine&&!mine.closing) off(c('wakeFailed')); });
+  socket.addEventListener('close',async event=>{
+   if(held.current!==mine||mine.closing) return;
+   mine.socket=null; mine.listening=false;
+   // Once for each time the Engine listened: a session the read could not refresh is signed out, and the ear goes off.
+   if(event.code!==signedOut||mine.renewed) { off(c('wakeFailed')); return; }
+   mine.renewed=true;
+   const read=await fetch(`/api/live-voice?${new URLSearchParams(place)}`,{cache:'no-store'}).catch(()=>null);
+   if(held.current!==mine) return;
+   if(read?.ok) connect(mine,place); else off(c('wakeFailed'));
+  });
  }
 
  // The voice conversation the phrase started ended, or none could start: the ear listens again.

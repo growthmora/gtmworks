@@ -115,6 +115,27 @@ test('an Engine that refuses every feed tells the page its ear is deaf',async()=
  } finally { await s.close(); }
 });
 
+test('feeds the Engine never answers count as refused ones, and an answered feed starts the count again',async()=>{
+ /** @type {(boolean|null)[]} */
+ const answers=[null,null,true,null,null,null,null,null];
+ let fed=0;
+ const s=await streams({listener:async()=>({state:'open',listener:{
+  start:async()=>({state:'listening',phrase:'hey hermes'}),
+  // A timeout or an error answer is null.
+  feed:async()=>answers[fed++]??null,
+  resume:async()=>true,stop:async()=>{},close:()=>{},
+ }})});
+ try {
+  const page=s.open();
+  await page.heard('listening','listening');
+  for(let n=0;n<8;n+=1) { page.pcm(2560); await until(`feed ${n+1}`,()=>fed>n||page.said.some(message=>message.refused)); }
+  assert.deepEqual(await page.heard('deaf','refused'),{refused:'deaf'});
+  // Two failures, one answered feed, then five failures in a row.
+  assert.equal(fed,8);
+  assert.equal(await page.closed(),wakeCloseCodes.refused);
+ } finally { await s.close(); }
+});
+
 test('a person signed out, or whose Conversation is no longer theirs, is closed at the next check',async()=>{
  const s=await streams({recheck:50});
  try {
@@ -154,4 +175,26 @@ test('one feed at a time, at most two seconds waiting, the oldest dropped first'
   assert.equal(feeds[1].bytes.length,10240);
   assert.equal(feeds[1].bytes[0],2);
  } finally { await s.close(); }
+});
+
+test('a bad frame while the Engine is still being reached closes that socket and leaves the server serving',async()=>{
+ let reach=()=>{};
+ let slow=true;
+ const s=await streams({listener:async()=>{
+  if(slow) await new Promise(resolve=>{ reach=resolve; });
+  return {state:'open',listener:{start:async()=>({state:'listening',phrase:'hey hermes'}),feed:async()=>true,resume:async()=>true,stop:async()=>{},close:()=>{}}};
+ }});
+ const uncaught=[]; const caught=error=>uncaught.push(error);
+ process.on('uncaughtException',caught);
+ try {
+  const page=s.open();
+  await until('open',()=>page.ws.readyState===page.ws.OPEN);
+  // A frame with a reserved opcode (0x3), masked as a browser's: the server's receiver errors on it.
+  /** @type {any} */(page.ws)._socket.write(Buffer.from([0x83,0x80,0,0,0,0]));
+  await page.closed();
+  slow=false; reach();
+  const again=s.open();
+  await again.heard('listening','listening');
+  assert.deepEqual(uncaught,[]);
+ } finally { process.off('uncaughtException',caught); await s.close(); }
 });
