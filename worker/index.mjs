@@ -12,6 +12,7 @@ import { keepConversationRows } from '../lib/conversation-drift.mjs';
 import { keepHeldConversationRuns } from '../lib/conversation-held-runs.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
+import { dropForgottenFiles } from '../lib/plan-board-files.mjs';
 checkSettings();
 // The worker's elevated database client; every loop uses it.
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
@@ -94,4 +95,7 @@ await Promise.all([
  // the next is logged once (#621).
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
- loop('Held changes',()=>logHeldAgentChanges(db),60000)]);
+ loop('Held changes',()=>logHeldAgentChanges(db),60000),
+ // Plan board files no row names go from the install's storage: a deleted or erased attachment's or sticker's, and one
+ // sent that no row took within ten minutes (#1375, lib/plan-board-files.mjs).
+ loop('Plan board files',()=>dropForgottenFiles(db),5000)]);

@@ -45,7 +45,7 @@ export const visitor='visitor';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (migrations/0011_card_actions.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (migrations/0012_card_actions.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -60,6 +60,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
  'card.restored','card.deleted','guest.invited',
+ 'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
+ 'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'card.template','card.merged','card.voted','card.unvoted']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
@@ -81,10 +83,43 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, the page's own files, and the files its Plan cards show (#1373), which the
- * Add-on serves a visitor for a public board alone.
+ * the card open, #1644), the board's read, the page's own files, the images its Plan cards' descriptions show (#1373),
+ * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
+ * #1375), which the Add-on serves a visitor for a public board alone.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|files)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+
+// The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
+// the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
+// store and read of a file; the Add-on keeps who may read each and tells the gate, by these headers, what to do.
+//
+// - A page sends a file as the body of a POST, its name in `uploadHeader` (URI-encoded) and its type as the request's
+//   type. The gate lists the file on public.plan_board_file_drops under a new id, stores it in the Company's folder, at
+//   most `largestFile`, then passes the request on with no body and the file's id, size and type in `fileHeaders`. The
+//   Add-on takes the file off that list in the transaction that makes its row (`takeFile` in db.mjs); a file it does not
+//   take is deleted (by the gate at once when the Add-on refuses it, else by gtmworks's worker ten minutes later).
+// - An answer of the Add-on that names a file in `fileHeaders.send` is that file: the gate sends it from the Company's
+//   folder in the answer's place, with the type and disposition the Add-on wrote.
+// - A row that names a file, deleted, lists its file on public.plan_board_file_drops in the same transaction, and
+//   gtmworks's worker deletes it from the Company's folder.
+/** The header a page names the file it sends in. */
+export const uploadHeader='x-plan-board-upload';
+/**
+ * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
+ * else for no one, so it refuses it before keeping anything.
+ */
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers)$`,'i');
+/** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
+export const fileHeaders=Object.freeze({
+ stored:'x-gtmworks-file',
+ size:'x-gtmworks-file-size',
+ type:'x-gtmworks-file-type',
+ send:'x-plan-board-send-file',
+});
+/** The largest file a page may send: 10 MiB, as the bucket holds (supabase/migrations/20270617013750_plan_board_files.sql). */
+export const largestFile=10*1024*1024;
+/** The storage bucket the Plan board's files are kept in, each in its Company's folder. */
+export const fileBucket='plan-board';
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 
