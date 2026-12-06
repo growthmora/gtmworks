@@ -35,6 +35,7 @@ import { CompactedLine, FilesChanged, SubagentCard, useSubagentRelay, withRelay 
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
 import type { ConversationRecord } from '@/lib/conversation-frame';
+import type { StepDetail } from '@/lib/step-detail.mjs';
 import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
@@ -141,8 +142,9 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 // (#878): its person stopped it, mid-reply or before it wrote any. `card` is what the Run waits on its person for,
 // drawn in its live turn. `retry` (#1408): Try again under the last turn when it was cut off before it replied and no Run
 // was seen to end here.
+// `details` (#1475): what each call of the open Turn opens to, by its `call` (a Turn on the Engine's socket only).
 // `question`: the Run whose open question waits on the person.
-export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
+export type EngineLive={view:LiveRun|null,reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 // `subagentsEnded` (#1488): told once every sub-agent a Turn handed work to ended while the page relayed them, so the page
@@ -156,6 +158,14 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // The sub-agents' cards fill as they work (#1488), from the live route's relay while the page shows one.
  const subagents=useMemo(()=>messages.flatMap(message=>message.subagents??[]),[messages]);
  const relay=useSubagentRelay(company,conversation.id,subagents,()=>subagentsEnded?.());
+ // A Step of a reply opened (#1475) is read from the Engine's session (app/api/conversation-step); the Team chat's are
+ // not its reader's own Conversation, and open to their raw line as before (`names`).
+ const stepOf=(reply:number)=>async(step:number):Promise<StepDetail|null>=>{
+  const response=await fetch(`/api/conversation-step?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation.id)}&reply=${reply}&step=${step}`,{cache:'no-store'});
+  if(!response.ok) return null;
+  const read=await response.json() as {state?:string,detail?:StepDetail};
+  return read.state==='found'&&read.detail?read.detail:null;
+ };
  const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
  // What a Copy under a message last said, on one polite line a screen reader reads (#1477).
  const [said,setSaid]=useState('');
@@ -230,7 +240,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
   for(const line of lines) if(line.at>=turns.length) out.push(line.node);
   return out;
  };
- const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} thought={engineLive?.thought} thinking={engineLive?.thinking} before={artifacts.at(-1)}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
+ const withLiveTurn=(turns:ReactNode[])=>!working?turns:[...turns.slice(0,liveShown),<LiveTurn key={`live${live?.run??''}`} view={live} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb} open={landing.open} toggled={landing.toggled} reply={engineLive?.reply} thought={engineLive?.thought} thinking={engineLive?.thinking} before={artifacts.at(-1)} details={engineLive?.details}>{engineLive?.card}</LiveTurn>,...turns.slice(liveShown)];
  // A question the Agent asked (#1328) is drawn from the session once its live card was, or as the chat opens: it never
  // rises in again, nor does its card.
  const rise=(index:number)=>rises(drawn[index])&&!isAsked(messages[index])&&!(messages[index].author==='agent'&&landing.landed(messages[index].id))?' msg-in':'';
@@ -292,7 +302,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {message.kind==='routine'&&message.to&&<span className="sender__to"><bdi dir="auto">{t('teamChatRoutineResult',message.to)}</bdi></span>}<ReaderTime at={message.created_at} className="sender__time"/></div>
    {/* The Turn's thinking (#1487), above its Steps, as the Engine kept it. */}
    {message.thought&&<ThinkingBlock thought={message.thought} c={c}/>}
-   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)}/>}
+   {!!message.steps?.list.length&&<StepsList steps={message.steps} c={c} cb={cb} opened={landing.opened(message.id)} opening={names?undefined:{load:stepOf(message.id)}}/>}
    {/* The reply's words as Markdown (#1474), a link the Agent says still one its person can open (#1133); a long one
        folds, unless it landed while its person watched it being written. */}
    {(!!message.body||!!message.files?.length)&&<AgentBubble text={message.body} c={c} files={message.files} href={fileHref} open={landing.landed(message.id)||landing.kept(message.id)} before={artifacts[index]} agent={message.author_name}/>}

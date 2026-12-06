@@ -33,6 +33,11 @@ const copyLook:Record<CopyState,{icon:ShellIconName,className:string,label:strin
 // Copy, then "Copied" with a tick for two seconds, or "Not copied" in red when the browser refuses (NOTES: Steps,
 // Copy; PROPOSALS 4 and 20). Its name says what it copies.
 function CopyButton({text,what,c}:{text:string,what:BlockKind,c:Text}) {
+ const names=blockKinds[what].copy;
+ return <CopyPill text={text} names={{idle:c(names.idle),done:c(names.done),fail:c(names.fail)}} c={c}/>;
+}
+// The same Copy for any part (an opened Step's fields too, #1475): `names` is what it says it copies, in each state.
+export function CopyPill({text,names,c}:{text:string,names:Record<CopyState,string>,c:Text}) {
  const [state,setState]=useState<CopyState>('idle');
  const timer=useRef<ReturnType<typeof setTimeout>>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
@@ -41,7 +46,7 @@ function CopyButton({text,what,c}:{text:string,what:BlockKind,c:Text}) {
   clearTimeout(timer.current); timer.current=setTimeout(()=>setState('idle'),2000);
  };
  const look=copyLook[state];
- return <button type="button" className={look.className} onClick={()=>void copy()} aria-label={c(blockKinds[what].copy[state])}>
+ return <button type="button" className={look.className} onClick={()=>void copy()} aria-label={names[state]}>
   <ShellIcon name={look.icon}/><span>{c(look.label)}</span></button>;
 }
 

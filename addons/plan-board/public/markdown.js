@@ -1,11 +1,11 @@
-// A Plan card's description, as the page reads it (#1373, spec #1365 story 42). The description is kept as the Markdown a
+// A Plan card's description and its comments, as the page reads them (#1373, #1376, spec #1365 stories 42 and 50). The description is kept as the Markdown a
 // person typed, byte for byte; this reads it into blocks and inline pieces the page draws as elements, so nothing in it
 // is ever read as HTML. It reads what the description editor writes: headings, bulleted and numbered lists (nested by
 // indent), quotes, code blocks, dividers, bold, italic, struck-through and code text, links, images the card holds
 // (`files/<id>`, under the Add-on's own address), and mentions of the board's people
 // (`[@Name](mention:<person id>)`). A link to anything but the web or mail, and an image that is not one of the card's
-// own files, are kept as the text they were. Beside it, the emoji the editor offers by name. A plain script, read by the page and by
-// the Add-on's node tests alike.
+// own files, are kept as the text they were. Beside it, the emoji the editor offers by name, and a comment box's mentions
+// (`mentions`). A plain script, read by the page and by the Add-on's node tests alike.
 (() => {
   const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
   const fileAddress = new RegExp(`^files/${uuid}$`, 'i');
@@ -227,5 +227,42 @@
     plus: '➕', minus: '➖', arrow_right: '➡️', arrow_left: '⬅️', arrow_up: '⬆️', arrow_down: '⬇️', repeat: '🔁', recycle: '♻️',
     red_circle: '🔴', orange_circle: '🟠', yellow_circle: '🟡', green_circle: '🟢', blue_circle: '🔵', purple_circle: '🟣', flag: '🚩',
   }).map(([name, character]) => Object.freeze({ name, character })));
-  globalThis.planBoardMarkdown = Object.freeze({ read, emoji });
+
+  /**
+   * The mentions in one comment box (#1376): written as @ and the person's name while typed, kept as a mention of the
+   * person, `[@Name](mention:<id>)`, when saved, as a description keeps one. When two people mentioned have one name,
+   * the later is written with a number, "Name (2)", so each mention stays its own person. `nameOf` is a person's name
+   * by their id.
+   */
+  function mentions(nameOf) {
+    /** Each mention written, by what follows its @, and the person it is. */
+    const picked = new Map();
+    /** What follows the @ of a person's mention (the same each time they are mentioned in the box). */
+    const handle = person => {
+      for (const [written, id] of picked) if (id === person.id) return written;
+      let written = person.name;
+      for (let n = 2; picked.has(written); n++) written = `${person.name} (${n})`;
+      picked.set(written, person.id);
+      return written;
+    };
+    const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const stored = new RegExp(`\\[@[^\\]\\n]*\\]\\(mention:(${uuid})\\)`, 'gi');
+    return {
+      handle,
+      /** A saved comment's text as the box shows it. */
+      written: body => String(body).replace(stored, (_, id) => `@${handle({ id: id.toLowerCase(), name: nameOf(id.toLowerCase()) })}`),
+      /** The box's text as kept: each mention whose name is still written after an @, as a mention of the person. */
+      kept: text => {
+        let out = String(text).trim();
+        for (const [written, id] of [...picked].sort((one, other) => other[0].length - one[0].length)) {
+          // A mention starts a word: the @ of an address (team@Sara.example) is not one.
+          out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}_.+\\-\\[])@${escape(written)}(?![\\p{L}\\p{N}_])`, 'gu'),
+            () => `[@${nameOf(id).replace(/[[\]]/g, '')}](mention:${id})`);
+        }
+        return out;
+      },
+      clear: () => picked.clear(),
+    };
+  }
+  globalThis.planBoardMarkdown = Object.freeze({ read, emoji, mentions });
 })();

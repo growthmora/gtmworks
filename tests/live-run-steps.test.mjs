@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeHermes } from './fake-hermes.mjs';
 import { hermesEngine as engineFor } from '../lib/engine/contract.mjs';
-import { liveLines, liveView, mostLiveSteps, withStep } from '../lib/live-steps.mjs';
+import { detailLine, liveLines, liveView, mostLiveSteps, withStep } from '../lib/live-steps.mjs';
 
 // #646 on the fake Engine server, which streams a Run's events as the pinned release does (api_server_runs.py
 // _handle_run_events): the Run's tool calls as they happen, folded into what its reader sees, and nothing kept.
@@ -125,4 +125,16 @@ test('a live call keeps Hermes\'s label from its start to its end, and a call wi
  assert.deepEqual(liveView('r',started.slice(0,1)).now,{tool:'connectors__gmail__send_email',preview:'Hello Mona',label:'Gmail · send email'});
  const ended=withStep(withStep(started,{call:'a',tool:'connectors__gmail__send_email',preview:null,state:'done'}),{call:'b',tool:'terminal',preview:null,state:'failed'});
  assert.deepEqual(liveView('r',ended).steps,[{tool:'connectors__gmail__send_email',preview:'Hello Mona',state:'done',label:'Gmail · send email'},{tool:'terminal',preview:'whoami',state:'failed'}]);
+});
+
+// #1475: a Turn on the socket names each call in its view, and what a call opens to is a line of its own beside it, sent
+// each time it changes, so the view stays as small as before; a call the view does not name has none.
+test('what a call opens to is a line of its own, named by the call the view names',()=>{
+ const detail={fields:[{name:/** @type {const} */('command'),text:'ls'}],links:[],args:'{}',answer:null,error:null,seconds:null};
+ const calls=withStep([],{call:'call_1',tool:'terminal',preview:'ls',state:'started',detail});
+ assert.deepEqual(liveView('turn-1',calls,{named:true}),{run:'turn-1',steps:[],now:{call:'call_1',tool:'terminal',preview:'ls'}});
+ assert.deepEqual(liveView('turn-1',calls),{run:'turn-1',steps:[],now:{tool:'terminal',preview:'ls'}},'a Run\'s view names none');
+ assert.deepEqual(detailLine(calls,{call:'call_1',tool:'terminal',preview:'ls',state:'started',detail}),{detail:{call:'call_1',...detail}});
+ assert.equal(detailLine(calls,{call:'call_1',tool:'terminal',preview:'ls',state:'started'}),null);
+ assert.equal(detailLine(calls,{call:'call_9',tool:'terminal',preview:'ls',state:'done',detail}),null);
 });

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { readAloudable, type ChangedFile, type ConversationMessage, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
+import type { StepDetail } from './step-detail.mjs';
 import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
@@ -211,7 +212,8 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // A stopped turn's questions nobody answered are drawn closed in that turn, so not as turns of their own too.
 // Each reply and each stopped or cut turn carries its Turn's thinking (#1487), its time by `thoughtMsOf`.
 /** @param {SessionMessage[]} page @param {SessionMessage[]} prefix @param {SessionMessage[]} suffix @param {string} agentName @param {string} profile @param {boolean} newest */
-export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null):PageMessage[] {
+// `details` (#1475): each Step carries what it opens to, for the read of one Step; a page never asks for them.
+export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:SessionMessage[],agentName:string,profile:string,newest:boolean,thoughtMsOf:(row:number)=>number|null=()=>null,details=false):PageMessage[] {
  const all=[...prefix,...page,...suffix];
  const shown:PageMessage[]=[];
  // A message the Engine archived with no words left (#1488): one line where it was, for each run of them in a row.
@@ -281,7 +283,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const short=cut||closedCut;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
-   const steps=stepsBetween(all,turn,index);
+   const steps=stepsBetween(all,turn,index,{details});
    const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
@@ -294,7 +296,7 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    continue;
   }
   if(message?.role==='assistant'&&lastText.get(turn)===index&&hasReply(message,profile)&&!stoppedLater) {
-   const steps=stepsBetween(all,turn,index);
+   const steps=stepsBetween(all,turn,index,{details});
    const {files,missed}=namedFiles(message,idOf(message),profile);
    shown.push({id:idOf(message),author:'agent',author_name:agentName,body,created_at:atOf(message),turn:turnKey(turn),...replyParts(all.slice(turn,index+1),body,profile),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),steps:{list:(steps?.list??[]).filter(step=>step.tool!==questionTool),seconds:steps?.seconds??null},
     ...(files.length?{files}:{}),...(missed.length?{missed}:{}),...turnCards(all,turn,index,profile,newest),...reactionOn(message,'reply')});
@@ -467,6 +469,33 @@ export async function speakConversationReply(db:Database,{company,person,convers
  if(spoken.state==='spoken') return {state:'spoken',dataUrl:spoken.dataUrl,mimeType:spoken.mimeType,part,parts:parts.length};
  if(spoken.state==='unavailable') return {state:'unavailable'};
  return {state:spoken.state==='unreachable'?'notNow':'failed'};
+}
+
+// One Step of a reply opened (#1475): what it opens to (lib/step-detail.mjs), read from the Engine's session each time, as
+// the thread draws the reply: found page by page from the newest back, with its turn's context, so its Steps are the ones
+// the thread numbers, and only a Conversation's own person reads it, as only they read its replies. Nothing is kept.
+export type OpenedStep={state:'found',detail:StepDetail}|{state:'missing'|'notNow'};
+export async function conversationStep(db:Database,{company,person,conversation,reply,step}:{company:string,person:string,conversation:string,reply:number,step:number}):Promise<OpenedStep> {
+ if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(step)||step<0) return {state:'missing'};
+ const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
+ if(error) return {state:'notNow'};
+ if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
+ const target=await agentEngine(db,{company,agent:found.agent_id});
+ if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing'||target.state==='noEngine') return {state:'missing'};
+ if(target.state!=='found') return {state:'notNow'};
+ const socket=heldSession(conversation);
+ const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
+ let shown:PageMessage|undefined;
+ for(let offset=0;!shown;offset+=replyPage) {
+  const read=await target.engine.sessions.messages(session,{offset,limit:replyPage});
+  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
+  // Each page is read for the reply alone; only the page that holds it is read again for what its Steps open to.
+  const holds=(details:boolean)=>pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0,undefined,details).find(message=>message.id===reply&&message.author==='agent');
+  shown=holds(false)&&holds(true);
+  if(!shown&&!read.more) return {state:'missing'};
+ }
+ const detail=shown.steps?.list[step]?.detail;
+ return detail?{state:'found',detail}:{state:'missing'};
 }
 
 // One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
