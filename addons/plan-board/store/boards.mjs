@@ -3,6 +3,7 @@ import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardOf, mayAdd, mayComment, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { backgroundRead } from './backgrounds.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, mirrored } from './rows.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
@@ -125,6 +126,8 @@ export const boardsStore=({inCompany,watchers})=>({
    const archivedCards=(await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
     where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
    const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[board.id]);
+   // Its background (#1382): a colour, an uploaded image or a library photo with whom it is by.
+   const background=await backgroundRead(db,board.id);
    const [{last}]=await db.query('select coalesce(max(id),0) as last from plan_board.activity where board_id=$1',[board.id]);
    // The Plan cards the asker watches (#1376), and the board's members, whom a comment mentions.
    const watched=new Set(by.person?(await db.query('select card_id from plan_board.card_watchers where board_id=$1 and person_id=$2',[board.id,by.person])).map(row=>row.card_id):[]);
@@ -140,9 +143,18 @@ export const boardsStore=({inCompany,watchers})=>({
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
-   return {...board,drawer:access.drawer,visibility,voting,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
+   return {...board,drawer:access.drawer,visibility,voting,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
+  },{snapshot:true}),
+  /**
+   * The Plan cards of a board's archived lists, for whoever reads the board (its export, #1382): the board's read holds
+   * those lists without their cards. @param {Asker} by @param {string} id
+   */
+  archivedListCards:(by,id)=>inCompany(by,async db=>{
+   const access=await readBoard(db,by,id);
+   return (await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.board_id=$1 and l.archived_at is not null order by l.archived_at desc,l.id,c.position,c.created_at,c.id`,[access.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
   },{snapshot:true}),
   /**
    * Watches a board's changes: `watcher` is handed each one once it is committed, in the order they were made, and told

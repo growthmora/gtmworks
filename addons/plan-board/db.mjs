@@ -5,6 +5,7 @@ import { boardMenuStore } from './store/board-menu.mjs';
 import { activityStore } from './store/activity.mjs';
 import { labelsStore } from './store/labels.mjs';
 import { attachmentsStore } from './store/attachments.mjs';
+import { backgroundsStore } from './store/backgrounds.mjs';
 import { stickersStore } from './store/stickers.mjs';
 import { commentsStore } from './store/comments.mjs';
 import { cardsStore } from './store/cards.mjs';
@@ -70,6 +71,7 @@ export function boardStore(url) {
   ...activityStore(frame),
   ...labelsStore(frame),
   ...attachmentsStore(frame),
+  ...backgroundsStore(frame),
   ...stickersStore(frame),
   ...commentsStore(frame),
   ...cardsStore(frame),

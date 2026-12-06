@@ -7,7 +7,7 @@ import { cardColumns, cardOf, labelColumns, mirrored } from './rows.mjs';
 import { refuseErasingDrawer } from './access.mjs';
 
 // A person's Drawer (#1394, spec #1365 story 83; GLOSSARY.md: Drawer / الدرج): their own private place for Plan cards
-// that have no board yet. It is a board of one list that names its owner (migrations/0015_drawer_planner.sql), so its
+// that have no board yet. It is a board of one list that names its owner (migrations/0016_drawer_planner.sql), so its
 // cards are Plan cards like any other: opened at their own address, given dates, checklists and comments, and moved to a
 // board and a list by the move every Plan card has (store/cards.mjs changeCard). Its owner alone reads and changes it,
 // a Company Administrator included (store/access.mjs), and it is never listed among the Company's boards.

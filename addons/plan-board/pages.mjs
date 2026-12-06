@@ -43,7 +43,7 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css">${split?'<link rel="stylesheet" href="split.css">':''}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="backgrounds.css">${split?'<link rel="stylesheet" href="split.css">':''}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
   +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script></head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${body}`
   +`<script type="application/json" id="words">${said}</script>`
@@ -134,7 +134,7 @@ export function boardPage(at,board,card,settings) {
  const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
-  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true,at.role===visitor?null:{layout:settings.layout??null});

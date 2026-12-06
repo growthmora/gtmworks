@@ -1,6 +1,7 @@
 import { api, el, t } from './shared.js';
 import { boardId } from './board.js';
 import { labelText } from './card.js';
+import { groundWords } from './board-background.js';
 import { roleWord, visibilityWord } from './sharing.js';
 import { drawBoardMenu, settingValue, settingWords } from './board-menu.js';
 import { held } from './state.js';
@@ -40,6 +41,8 @@ const sentenceKeys = {
   'card.cover_changed': 'didCoverChanged', 'card.sticker_placed': 'didStickerPlaced', 'card.sticker_moved': 'didStickerMoved', 'card.sticker_removed': 'didStickerRemoved',
   // The open card's actions (#1379).
   'card.template': 'didCardTemplate', 'card.merged': 'didCardMerged', 'card.voted': 'didCardVoted', 'card.unvoted': 'didCardUnvoted',
+  // A board's background (#1382).
+  'board.background': 'didBoardBackground',
   // Board templates (#1383).
   'board.template': 'didBoardTemplate',
 };
@@ -76,6 +79,14 @@ function sentenceOf(entry) {
   else if (entry.kind === 'member.role') { detail = subject; extra = roleWord(after.role); }
   // A Guest's email keeps its own direction inside the sentence (#1371).
   else if (entry.kind === 'guest.invited') detail = after.email ? `\u2068${after.email}\u2069` : '';
+  // A background (#1382): its colour, an uploaded image, a library photo by whom, or none.
+  else if (entry.kind === 'board.background') {
+    const ground = after.background;
+    if (!ground) key = 'didBoardBackgroundRemoved';
+    else if (ground.colour) detail = groundWords(ground.colour);
+    else if (ground.photo) { key = 'didBoardBackgroundPhoto'; detail = ground.photo.by ?? '…'; }
+    else key = 'didBoardBackgroundImage';
+  }
   else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
   const person = entry.person?.name ?? '…';
   return t(key, person, card, list, detail, extra);

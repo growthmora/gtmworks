@@ -23,6 +23,12 @@ export const gateHeaders=Object.freeze({
  // let through before a turn-off never writes after the Company's data was erased, even once it is installed again. A
  // visitor's request names none.
  onSince:'x-gtmworks-on-since',
+ // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
+ // photos only then; the key itself stays with the gate.
+ photos:'x-gtmworks-photos',
+ // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
+ // links back to gtmworks's pages.
+ origin:'x-gtmworks-origin',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -50,7 +56,7 @@ export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0014_templates_collections_calendar.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0015_backgrounds.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -68,7 +74,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
- 'card.template','card.merged','card.voted','card.unvoted','board.template']);
+ 'card.template','card.merged','card.voted','card.unvoted','board.background','board.template']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -96,7 +102,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|app\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
@@ -117,7 +123,7 @@ export const uploadHeader='x-plan-board-upload';
  * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
  * else for no one, so it refuses it before keeping anything.
  */
-export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers)$`,'i');
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
@@ -125,6 +131,39 @@ export const fileHeaders=Object.freeze({
  type:'x-gtmworks-file-type',
  send:'x-plan-board-send-file',
 });
+
+// The install's photo library (#1382, spec #1365 story 19): photos a board's background is chosen from, found with the
+// install owner's key, which gtmworks's gate alone holds (lib/plan-board-photos.mjs). The gate answers the search itself
+// at `photoSearchPath`, and the Add-on is never asked. A page chooses a photo by a PUT of a board's background naming the
+// photo's id in `photoHeaders.chosen`: the gate reads that photo from the library, tells the library it was used, as its
+// terms ask, and passes the request on with the photo as the library describes it in `photoHeaders.photo` (its JSON,
+// base64url), so the Add-on keeps only a photo the library gave, with whom it is by.
+/** The path the gate answers a search of the photo library at, for a person let in (no visitor). */
+export const photoSearchPath='/api/photos';
+/** The path a photo is chosen at: a board's background. */
+export const backgroundPath=new RegExp(`^/api/boards/(${uuid.source.slice(1,-1)})/background$`,'i');
+/** The gate's headers about a photo: on a page's request (`chosen`, the photo's id) and on the one it passes on (`photo`). */
+export const photoHeaders=Object.freeze({chosen:'x-plan-board-photo',photo:'x-gtmworks-photo'});
+/** A photo's id in the library: letters, digits, `_` and `-`. */
+export const photoId=/^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * A photo as the Add-on keeps it: its id, the address of its image at a board's size and of its thumbnail, its page in
+ * the library, and whom it is by with their page; null for anything else. Every address is http or https.
+ * @param {unknown} value @returns {{id:string,image:string,thumb:string,link:string,by:string,byLink:string}|null}
+ */
+export function photoOf(value) {
+ if(!value||typeof value!=='object') return null;
+ const photo=/** @type {Record<string,unknown>} */(value);
+ const address=(/** @type {unknown} */ one)=>{
+  if(typeof one!=='string'||one.length>2048) return null;
+  try { const url=new URL(one); return url.protocol==='https:'||url.protocol==='http:'?url.href:null; } catch { return null; }
+ };
+ const id=typeof photo.id==='string'&&photoId.test(photo.id)?photo.id:null;
+ const by=typeof photo.by==='string'?photo.by.replace(/\s+/g,' ').trim().slice(0,200):'';
+ const image=address(photo.image), thumb=address(photo.thumb), link=address(photo.link), byLink=address(photo.byLink);
+ return id&&by&&image&&thumb&&link&&byLink?{id,image,thumb,link,by,byLink}:null;
+}
+
 /** The largest file a page may send: 10 MiB, as the bucket holds (supabase/migrations/20270617013750_plan_board_files.sql). */
 export const largestFile=10*1024*1024;
 /** The storage bucket the Plan board's files are kept in, each in its Company's folder. */
@@ -134,6 +173,8 @@ const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 
 /** An instant as Postgres writes a timestamptz (ISO 8601 with its offset, to the microsecond). @param {string} value */
 const isInstant=value=>/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/.test(value);
+/** An address's origin when it is an http or https one, else ''. @param {string} value */
+const originOf=value=>{ try { const url=new URL(value); return url.protocol==='http:'||url.protocol==='https:'?url.origin:''; } catch { return ''; } };
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
 
@@ -145,8 +186,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * key, or any of the gate's values missing or malformed.
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
- * null when it named none (a visitor, or a gate from before #1628).
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null}|null}
+ * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
+ * and `origin` the install's address or '' when the gate named none (#1382).
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -158,5 +200,5 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null};
+ return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin))};
 }

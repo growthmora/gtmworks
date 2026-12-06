@@ -10,11 +10,12 @@ import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
-// labels, archived items, copy, close, delete), and the closed banner.
+// labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
+// export (board-export.js) panels are areas of their own (#1382), added to morePanels like the others.
 export const closed = boardPage.dataset.closed === 'true';
 const makesBoards = !visiting && companyRoleOf() !== 'viewer';
 /**
- * The menu's panels of other areas (#1383): templates, collections and the calendar link each add one, as
+ * The menu's panels of other areas (#1382, #1383): background, print and export, templates, collections and the calendar link each add one, as
  * { name, title, item() (its menu button, or null), draw(body), open() (read what it shows) }, and a drawing of
  * their own beside the board's head (`heads`).
  */
@@ -149,7 +150,7 @@ function openBoardMenu(panelName) {
   // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
   (drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
-function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
+export function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
 export const showPanel = name => { openBoardMenu(name); };
 
 export function drawBoardMenu() {
