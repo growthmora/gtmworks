@@ -705,7 +705,7 @@
   "didBoardTemplate": "{0} made this board a template",
   "didBoardUntemplated": "{0} made this board a board again, not a template",
   "didBoardFromTemplate": "{0} made this board from a template",
-  "calendarLink": "Calendar link",
+  "calendarLink": "Sync to personal calendar",
   "calendarSaid": "Add this board's cards and checklist items that have a due date to your own calendar. The link is yours alone: anyone who has it sees them.",
   "calendarOff": "You have no calendar link to this board.",
   "makeCalendarLink": "Make a calendar link",
