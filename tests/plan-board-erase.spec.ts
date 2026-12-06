@@ -169,6 +169,24 @@ test('a write already under way when its data is asked to be deleted is waited f
  } finally { await Promise.all([holder.close(),deleting.close()]); await at.context.close(); }
 });
 
+test('a mention of an Agent whose board was deleted before is erased with the rest, and one made after the request stays (#1384)',async()=>{
+ const agent='a1384e00-0000-4000-8000-000000000001';
+ query(`insert into public.hermes_agents(id,company_id,name,speciality,is_default,profile) values ('${agent}','${rsLearning}','Nour','Writes the posts.',false,'ag-${agent.replaceAll('-','')}')`);
+ // Mentions keep no board of their own to go with: one on a board deleted before the request, and one dated after it.
+ const mention=(id:string,asked:string)=>`insert into public.plan_board_mentions(id,company_id,board_id,card_id,comment_id,agent_id,person_id,asked_at)
+  values('${id}','${rsLearning}',gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'${agent}','${omar}',${asked})`;
+ const before='b1384e00-0000-4000-8000-000000000001', after='b1384e00-0000-4000-8000-000000000002';
+ query(`${mention(before,"now()-interval '1 minute'")}; ${mention(after,"now()+interval '1 hour'")};`);
+ try {
+  turnOffAndDelete();
+  await expect.poll(erased,{timeout:15000}).toBe(true);
+  expect(query(`select string_agg(id::text,',' order by id) from public.plan_board_mentions where id in ('${before}','${after}')`)).toBe(after);
+ } finally {
+  query(`delete from public.plan_board_mentions where id in ('${before}','${after}'); delete from public.hermes_agents where id='${agent}'`);
+  turnOn();
+ }
+});
+
 test('turned off and its data asked to be deleted in one transaction, writes made in between are erased too',async({browser})=>{
  const at=await signedIn(browser);
  const administrator=session();
