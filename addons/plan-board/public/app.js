@@ -633,9 +633,10 @@
           text: index === here ? t('currentPosition', String(index + 1)) : String(index + 1) })));
       };
       fillPositions();
-      // The Company's other boards, read when the panel opens; another board's lists when it is chosen.
+      // The Company's other boards the person may change lists on (a Member or Admin of it), read when the panel opens;
+      // another board's lists when it is chosen. A board they only read or observe would refuse the move (#1642).
       api('GET', 'boards').then(boards => {
-        for (const one of boards) if (one.id !== board.id) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
+        for (const one of boards) if (one.id !== board.id && (one.role === 'admin' || one.role === 'member')) boardSelect.append(el('option', { value: one.id, dir: 'auto', text: one.name }));
       }, () => {});
       // Until the chosen board's lists are read, there is nothing to move to: Move waits for them.
       boardSelect.addEventListener('change', async () => {
@@ -1378,10 +1379,11 @@
     }
 
     function drawItem(card, checklist, item) {
+      const changes = canChange;
       const person = item.member ? personOf(item.member) : null;
       const overdue = item.due && !item.checked && new Date(item.due) < new Date();
       let name;
-      if (canChange && editingItem?.id === item.id) {
+      if (changes && editingItem?.id === item.id) {
         name = el('textarea', { class: 'item-input', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('itemText'), 'data-focus': `edit-${item.id}` });
         name.value = editingItem.text;
         let left = false;
@@ -1400,7 +1402,7 @@
           else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
         });
         name.addEventListener('blur', () => finish(true));
-      } else if (canChange) {
+      } else if (changes) {
         name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
           onclick: () => {
             if (item.id.startsWith('pending-')) return;
@@ -1409,21 +1411,21 @@
             cardWindow.querySelector(`[data-focus="edit-${item.id}"]`)?.focus();
           } });
       } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
-      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !canChange, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
+      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !changes, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
         onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
-      const due = item.due || canChange ? (canChange
+      const due = item.due || changes ? (changes
         ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), text: item.due ? day(item.due) : '◷', onclick: () => openPopover('item-due', item.id) })
         : el('span', { class: `item-due set${overdue ? ' overdue' : ''}`, title: when(item.due), text: day(item.due) })) : null;
-      const member = person || canChange ? (canChange
+      const member = person || changes ? (changes
         ? el('button', { type: 'button', class: `face small${person ? '' : ' add'}`, 'data-focus': `member-${item.id}`, 'data-anchor': `item-member:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': person ? t('itemMemberIs', item.name, person.name) : t('itemMember', item.name), title: person?.name, text: person ? initials(person.name) : '+', onclick: () => openPopover('item-member', item.id) })
         : el('span', { class: 'face small', role: 'img', 'aria-label': person.name, title: person.name, text: initials(person.name) })) : null;
-      const actions = canChange ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
+      const actions = changes ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
         'aria-label': t('itemActions', item.name), text: '⋯', onclick: () => openPopover('item-actions', item.id) }) : null;
       const row = el('li', { class: `item${item.checked ? ' checked' : ''}`, 'data-item': item.id },
-        canChange ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
-      if (canChange && !item.id.startsWith('pending-')) {
+        changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
+      if (changes && !item.id.startsWith('pending-')) {
         row.draggable = editingItem?.id !== item.id;
         row.addEventListener('dragstart', event => { if (event.target !== row) return; draggedItem = item.id; draggedChecklist = null; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.name); });
         row.addEventListener('dragend', () => { draggedItem = null; });
@@ -1486,7 +1488,7 @@
       const checklist = card.checklists.find(one => one.id === id);
       if (!checklist || id.startsWith('pending-')) return;
       const from = card.checklists.indexOf(checklist);
-      if (from === index) return drawCard();
+      if (index < 0 || from === index) return drawCard();
       card.checklists.splice(from, 1);
       card.checklists.splice(index, 0, checklist);
       // The neighbours it was dropped between, as a card's drop keeps them: a later move must not change where this one goes.
@@ -1499,7 +1501,7 @@
       const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === to);
       if (!from || !target || target.id.startsWith('pending-')) return;
       const item = from.items.find(one => one.id === id);
-      if (from === target && from.items.indexOf(item) === index) return drawCard();
+      if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
       from.items.splice(from.items.indexOf(item), 1);
       target.items.splice(index, 0, item);
       const before = target.items[index - 1], after = target.items[index + 1];
