@@ -1,0 +1,23 @@
+{
+  "boardFilter": "Filter",
+  "boardFilterOn": "Filter, {0} chosen",
+  "filterTitle": "Filter",
+  "filterKeyword": "Keyword",
+  "filterKeywordSaid": "Search cards, members, labels, and more.",
+  "filterNoMembers": "No members",
+  "filterAssignedToMe": "Cards assigned to me",
+  "filterDue": "Due date",
+  "filterDueWeek": "Due in the next week",
+  "filterNoLabels": "No labels",
+  "filterActiveTwoWeeks": "Active in the last two weeks",
+  "filterActiveFourWeeks": "Active in the last four weeks",
+  "filterStale": "Without activity in the last four weeks",
+  "filterMatch": "Match",
+  "filterAnyMatch": "Any match",
+  "filterAnyMatchSaid": "Shows a card that matches any option chosen.",
+  "filterExactMatch": "Exact match",
+  "filterExactMatchSaid": "Shows a card only when it matches every option chosen.",
+  "filterShowing": "Showing {0} of {1} cards",
+  "filterMine": "Showing cards assigned to you.",
+  "filterCleared": "Filter cleared."
+}

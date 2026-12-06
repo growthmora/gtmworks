@@ -11,6 +11,7 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
+import { shown } from './filter.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -101,8 +102,8 @@ function drawList(list) {
   if (held.composer?.list === list.id && held.composer.after === null) cards.append(drawComposer(list));
   for (const card of list.cards) {
     // A card front opens the card at its own address on a press, or Enter once it has focus (#1372); a mirror's front
-    // opens the card it shows (#1379).
-    cards.append(drawFront(card));
+    // opens the card it shows (#1379). A card the board's filter hides is not drawn (#1390).
+    if (shown(card)) cards.append(drawFront(card));
     if (held.composer?.list === list.id && held.composer.after === card.id) cards.append(drawComposer(list));
   }
   item.append(cards);

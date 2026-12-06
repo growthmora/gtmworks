@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../addons/plan-board/public/card-filter.mjs';
+import { folded } from '../addons/plan-board/public/folded.mjs';
+
+// #1390: the board's filter, as the page reads it from the board's address and applies it to each Plan card, and text
+// folded as the filter and search compare it.
+
+const me='20000000-0000-0000-0000-000000000003', other='20000000-0000-0000-0000-000000000002';
+const red='a0000000-0000-0000-0000-000000000001', blue='a0000000-0000-0000-0000-000000000002';
+const now=Date.parse('2026-12-06T12:00:00Z'), hours=(/** @type {number} */ n)=>new Date(now+n*3600000).toISOString();
+const cards=[
+ {id:'late',name:'Late carousel',members:[me],labels:[red],due:hours(-5),complete:false,touched:hours(-1)},
+ {id:'done',name:'Done teaser',members:[other],labels:[red,blue],due:hours(-5),complete:true,touched:hours(-24*10)},
+ {id:'soon',name:'خطة إعلان الأسبوع',description:'Story for the week',members:[me,other],labels:[],due:hours(3),complete:false,touched:hours(-24*20)},
+ {id:'week',name:'Week webinar',members:[],labels:[blue],due:hours(24*5),complete:false,touched:hours(-24*40)},
+ {id:'month',name:'Month newsletter',members:[],labels:[],due:hours(24*20),complete:false,touched:hours(-24*3)},
+ {id:'none',name:'Someday podcast',members:[],labels:[],due:null,complete:false,touched:hours(-2)},
+];
+const names=/** @type {Record<string,string>} */({[red]:'Urgent',[blue]:'Video',[me]:'Mona Reviewer',[other]:'Karim Manager'});
+const context={me,now,labelName:(/** @type {string} */ id)=>names[id]??'',personName:(/** @type {string} */ id)=>names[id]??''};
+const shown=(/** @type {string} */ value)=>cards.filter(card=>shownBy(card,filterOf(value),context)).map(card=>card.id);
+
+test('text is folded: case, Latin accents and Arabic marks, tatweel and the hamza on an alef do not count (#1390)',()=>{
+ assert.equal(folded('Café ÉTÉ'),'cafe ete');
+ assert.equal(folded('إعلانُ الأسبوعِ'),folded('اعلان الاسبوع'));
+ assert.equal(folded('آخر مـــوعد'),'اخر موعد');
+ assert.equal(folded(null),'');
+});
+
+test('no filter shows every card; each option of the reading narrows them (#1390)',()=>{
+ assert.deepEqual(filterChoices,{complete:['yes','no'],due:['none','overdue','day','week','month'],active:['week','twoWeeks','fourWeeks','stale']});
+ assert.deepEqual(shown(''),cards.map(card=>card.id));
+ assert.equal(filterOn(noFilter()),false);
+ for(const [value,expected] of /** @type {Array<[string,string[]]>} */([
+  ['member:none',['week','month','none']],
+  ['member:me',['late','soon']],
+  [`member:${other}`,['done','soon']],
+  ['complete:yes',['done']],
+  ['complete:no',['late','soon','week','month','none']],
+  ['due:none',['none']],
+  ['due:overdue',['late']],
+  ['due:day',['soon']],
+  ['due:week',['soon','week']],
+  ['due:month',['soon','week','month']],
+  ['label:none',['soon','month','none']],
+  [`label:${red}`,['late','done']],
+  ['active:week',['late','month','none']],
+  ['active:twoWeeks',['late','done','month','none']],
+  ['active:fourWeeks',['late','done','soon','month','none']],
+  ['active:stale',['week']],
+ ])) assert.deepEqual(shown(value),expected,value);
+});
+
+test('Any match shows a card matching any option, Exact match one matching every option; the keyword always narrows (#1390)',()=>{
+ assert.deepEqual(shown(`member:me,label:${blue}`),['late','done','soon','week']);
+ assert.deepEqual(shown(`member:me,label:${blue},match:exact`),[]);
+ assert.deepEqual(shown(`label:${red},label:${blue},match:exact`),['done']);
+ assert.deepEqual(shown('member:me,due:overdue,match:exact'),['late']);
+ // The keyword finds a card's name, description, label names and member names, folded, in English and Arabic.
+ assert.deepEqual(shown('keyword:WEEK'),['soon','week']);
+ assert.deepEqual(shown('keyword:urgent'),['late','done']);
+ assert.deepEqual(shown('keyword:karim'),['done','soon']);
+ assert.deepEqual(shown(`keyword:${encodeURIComponent('اعلان')}`),['soon']);
+ assert.deepEqual(shown(`keyword:${encodeURIComponent('الأسبوع')},member:none`),[]);
+ assert.deepEqual(shown('keyword:week,member:none'),['week']);
+});
+
+test('the filter goes to the address and back; what is not understood is left out (#1390)',()=>{
+ const filter={...noFilter(),keyword:'50%, off',members:['me','none'],labels:[red],complete:['no'],due:['overdue'],active:['stale'],exact:true};
+ const value=filterValue(filter);
+ assert.equal(value,`keyword:50%25%2C%20off,member:me,member:none,label:${red},complete:no,due:overdue,active:stale,match:exact`);
+ assert.deepEqual(filterOf(value),filter);
+ assert.equal(filterCount(filter),7);
+ assert.equal(filterValue(noFilter()),'');
+ assert.equal(filterValue({...noFilter(),exact:true}),'');
+ assert.deepEqual(filterOf('due:tomorrow,member:someone,label:,colour:red,keyword:%E0%A4%A,:x,match:any,member:me,member:me'),{...noFilter(),members:['me']});
+});

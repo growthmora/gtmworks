@@ -1,0 +1,23 @@
+{
+  "boardFilter": "فلتر",
+  "boardFilterOn": "فلتر، {0} متختار",
+  "filterTitle": "فلتر",
+  "filterKeyword": "كلمة",
+  "filterKeywordSaid": "دوّر في الكروت والأعضاء والليبلز وغيرهم.",
+  "filterNoMembers": "من غير أعضاء",
+  "filterAssignedToMe": "الكروت اللي عليّا",
+  "filterDue": "الميعاد النهائي",
+  "filterDueWeek": "ميعاده خلال أسبوع",
+  "filterNoLabels": "من غير ليبلز",
+  "filterActiveTwoWeeks": "اتغيّر في آخر أسبوعين",
+  "filterActiveFourWeeks": "اتغيّر في آخر أربع أسابيع",
+  "filterStale": "متغيّرش في آخر أربع أسابيع",
+  "filterMatch": "التطابق",
+  "filterAnyMatch": "أي تطابق",
+  "filterAnyMatchSaid": "بيظهر الكارت اللي يطابق أي اختيار من اللي اخترتهم.",
+  "filterExactMatch": "تطابق كامل",
+  "filterExactMatchSaid": "بيظهر الكارت بس لو طابق كل اللي اخترته.",
+  "filterShowing": "ظاهر {0} من {1} كارت",
+  "filterMine": "ظاهر الكروت اللي عليك.",
+  "filterCleared": "الفلتر اتمسح."
+}

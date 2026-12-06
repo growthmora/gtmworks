@@ -38,6 +38,7 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
 | Separator and link cards, by their name | `rows.mjs` (`linked`, a linked board's name) | | `../card-role.mjs` (read by the store too), `lists.js` |
 | The quick editor over a card's front | | | `quick-editor.js` |
 | Plan cards selected and changed together | `bulk.mjs` | `bulk.mjs` | `bulk.js` |
+| The board's filter: which cards a board shows, kept in its address (`../card-filter.mjs`, text folded by `../folded.mjs`) | | | `filter.js` (its look `../filter.css`); `lists.js`, `card-keys.js` and `drag.js` ask `shown` |
 | Everyone's changes, as they happen | `frame.mjs` (sent once committed), `boards.mjs` (`watch`) | `../live.mjs` (the socket) | `changes.js`, `live.js` |
 | A board's lists and their menu | `lists.mjs` | `lists.mjs` | `list-menu.js` |
 | A Plan card: adding and changing it, its members | `cards.mjs` | `cards.mjs` | `card.js`, `card-keys.js` |
@@ -65,6 +66,7 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
+| Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`); the page is `../pages.mjs` |
 | A person's own pages: Home's recently viewed and starred boards, their cards, their activity and their settings (colour-blind friendly mode) | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`); Home and the pages are `../pages.mjs` |
 | An activity entry told as a sentence, a label's chip and a card's dates, read by a board and by a person's own pages | | | `activity-words.js`, `front-parts.js` |
 | Erasing a Company's boards | `erase.mjs` | | |
