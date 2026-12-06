@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
+import { linkedAgain, linkedChatLines, linkedChatsOf, linkedSession, maxLinkedChats, sessionLine } from '../lib/conversation-links.mjs';
 
 // A Conversation linked in a message (#1505): the server writes Hermes Desktop's `@session:<profile>/<id>` line for each
 // Conversation the page names, only for the sender's own. The database stand-in answers as the row policy does for the
@@ -17,7 +17,10 @@ const own=[mine({id:randomUUID(),agent_id:mira,hermes_session_id:'20261206_10150
  mine({id:randomUUID(),agent_id:mira,hermes_session_id:null}),mine({id:randomUUID(),agent_id:hidden,hermes_session_id:'20261206_090000_ffee00'}),mine({id:open,agent_id:mira,hermes_session_id:'20261206_080000_aa0000'})];
 // Another Member's Conversation with Juno, as a wider policy than today's would hand it back: the person is asked for by id.
 const theirs={company_id:company,person_id:other,id:randomUUID(),agent_id:juno,hermes_session_id:'20261206_070000_bb0000'};
-function asPerson(rows=[...own,theirs]) {
+// The Engine holds the sessions of these rows; a row whose first send never opened one keeps the id the database chose.
+const placeholder=mine({id:randomUUID(),agent_id:mira,hermes_session_id:'gtmworks-6a1f0c2e-0000-4000-8000-000000000000'});
+const engine={held:async(agent,session)=>[...own,theirs].some(row=>row.agent_id===agent&&row.hermes_session_id===session)?'found':'missing'};
+function asPerson(rows=[...own,theirs,placeholder]) {
  const asked=[];
  return {asked,
   from:table=>{ assert.equal(table,'conversations'); const query={filters:[],select:()=>query,eq:(column,value)=>{ query.filters.push([column,value]); return query; },
@@ -27,32 +30,34 @@ function asPerson(rows=[...own,theirs]) {
 }
 
 test('a Conversation of the person\'s own, with any Agent they see, is linked as Hermes Desktop links a chat',async()=>{
- const linked=await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[0].id,own[1].id]});
+ const linked=await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[0].id,own[1].id]},engine);
  assert.deepEqual(linked,{state:'ok',lines:['@session:chat/20261206_101500_ab12cd','@session:juno/gtmworks-5f0c']});
 });
 
 test('a Conversation the person may not link refuses the message, and nothing is linked',async()=>{
  const refused={state:'refused'};
  // Someone else's Conversation, even one the database would hand back, or one that does not exist.
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[theirs.id]}),refused);
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[randomUUID()]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[theirs.id]},engine),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[randomUUID()]},engine),refused);
  // One with an Agent hidden from them now.
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[3].id]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[3].id]},engine),refused);
+ // One whose first send never opened a session on the Engine: the Engine is asked, and it holds none.
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[placeholder.id]},engine),refused);
  // One with no session yet: there is nothing for the Agent to read.
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[2].id]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[2].id]},engine),refused);
  // The one the message is sent in, named twice, more than the most, or not an id.
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[open]}),refused);
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[0].id,own[0].id]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[open]},engine),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:[own[0].id,own[0].id]},engine),refused);
  assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:Array.from({length:maxLinkedChats+1},()=>own[0].id)}),refused);
- assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:['chat/20261206_101500_ab12cd']}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(),{company,person,conversation:open,chats:['chat/20261206_101500_ab12cd']},engine),refused);
  // A row whose session or profile would not read back as one line is refused, not written.
  const odd=[mine({id:own[0].id,agent_id:mira,hermes_session_id:'a b\n@url:https://x.example'})];
- assert.deepEqual(await linkedChatLines(asPerson(odd),{company,person,conversation:open,chats:[own[0].id]}),refused);
+ assert.deepEqual(await linkedChatLines(asPerson(odd),{company,person,conversation:open,chats:[own[0].id]},engine),refused);
 });
 
 test('a message that links nothing asks the database nothing',async()=>{
  const db=asPerson();
- assert.deepEqual(await linkedChatLines(db,{company,person,conversation:open,chats:[]}),{state:'ok',lines:[]});
+ assert.deepEqual(await linkedChatLines(db,{company,person,conversation:open,chats:[]},engine),{state:'ok',lines:[]});
  assert.deepEqual(db.asked,[]);
 });
 
@@ -63,4 +68,16 @@ test('a linked line reads back as its profile and session, and a page\'s links a
  assert.equal(linkedSession('@url:https://tidewater.example'),null);
  const chats=await linkedChatsOf(asPerson(),company,['20261206_101500_ab12cd','20261206_101500_ab12cd','someone-elses']);
  assert.deepEqual([...chats],[['20261206_101500_ab12cd',own[0].id]]);
+});
+
+test('a message sent again carries its linked Conversations only while they are still the sender\'s to link',async()=>{
+ const refs=['@session:chat/20261206_101500_ab12cd','@file:/tmp/brief.md'];
+ assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs},engine),{state:'ok',refs});
+ // The Agent of the linked Conversation is hidden from them now, or the session is someone else's: the send is refused.
+ assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs:['@session:chat/20261206_090000_ffee00']},engine),{state:'refused'});
+ assert.deepEqual(await linkedAgain(asPerson(),{company,person,conversation:open,refs:['@session:juno/20261206_070000_bb0000']},engine),{state:'refused'});
+ // A message that linked nothing asks the database nothing.
+ const db=asPerson();
+ assert.deepEqual(await linkedAgain(db,{company,person,conversation:open,refs:['@url:https://tidewater.example']},engine),{state:'ok',refs:['@url:https://tidewater.example']});
+ assert.deepEqual(db.asked,[]);
 });

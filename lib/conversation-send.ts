@@ -2,7 +2,7 @@ import 'server-only';
 import type { supabase } from './supabase';
 import { conversationMessagesPage } from './conversation-messages';
 import { isAsked, unanswered } from './conversations';
-import { linkedChatLines } from './conversation-links.mjs';
+import { linkedAgain, linkedChatLines } from './conversation-links.mjs';
 import { startConversationRun, startConversationTurn, turnsOnSocket, type ConversationStart } from './conversation-start.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
@@ -42,6 +42,11 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
   // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
   refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
   if(!message.trim()&&!images.length&&!refs.length) return {state:'nothing'};
+  // The Conversations it linked (#1505) are checked again, as a new link would be: one no longer the sender's to link
+  // refuses the send.
+  const again=await linkedAgain(db,{company,person,conversation,refs});
+  if(again.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
+  refs=again.refs;
  }
  // A Company whose Conversations run their Turns on the Engine's socket (#1473): the message is the next Turn, its files
  // of any kind and its links with it (#1494), each file's own bytes, as the route checked them.

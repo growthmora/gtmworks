@@ -3,7 +3,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useI
 import { createPortal } from 'react-dom';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { prefersReducedMotion } from '@/lib/motion';
-import { onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
+import { askComposerFocus, onComposerFocus, takeComposerFocus } from '@/lib/composer-focus';
 import { commandList, insertToken, referenceAtCaret, tokenAtCaret } from '@/lib/composer-mentions.mjs';
 import { referenceText } from '@/lib/reference-text.mjs';
 import { isRedo, isUndo, undoHistory } from '@/lib/composer-undo.mjs';
@@ -300,7 +300,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The refused token is kept as it was typed: an alias or another letter case stays refused too.
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
  const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
- const clash=(files.length>0||links.length>0)&&clashes(slashList,leading);
+ const clash=(files.length>0||links.length>0||linking.chats.length>0)&&clashes(slashList,leading);
  const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0)&&!stillBlocked&&!clash;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
@@ -379,7 +379,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); setLeftOut(null); };
- linkAdded.current=()=>{ touched(); field.current?.focus(); };
+ // Linked from a row's menu in the phone's list sheet, which still covers the page as this runs: the frame gives the field
+ // the focus once the sheet has closed (lib/composer-focus).
+ linkAdded.current=()=>{ touched(); if(field.current?.closest('[inert]')) askComposerFocus(location.pathname+location.search); else field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
   restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
@@ -717,7 +719,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(fromBox&&(stillBlocked||clash)) return;
   // Files or links with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
   // The send is held meanwhile (a second Enter sends nothing, and the box takes no words), and let go if it is refused.
-  if(fromBox&&(carried.length||linked.length)&&slash&&!slashList&&leading.startsWith('/')) {
+  if(fromBox&&(carried.length||linked.length||chats.length)&&slash&&!slashList&&leading.startsWith('/')) {
    flying.current=true; setBusy(true);
    const fresh=await slash.read().catch(()=>null);
    flying.current=false; setBusy(false);
@@ -768,7 +770,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  if(live.panel) return live.panel;
  return <>{openFile&&<FilePreview key={opened} file={openFile} agent={agent} close={closePreview} remove={()=>remove(files.indexOf(openFile))} putBack={words=>putBack(openFile,words)}/>}
   {openLink&&<LinkPreview key={opened} link={openLink} agent={agent} close={closePreview} remove={()=>removeLink(openLink)}/>}
-  {openChat&&<LinkedChatPreview key={opened} chat={openChat} agent={agent} close={closePreview} remove={()=>{ setOpened(null); linking.remove(openChat.id); field.current?.focus(); }}/>}
+  {openChat&&<LinkedChatPreview key={opened} chat={openChat} agent={agent} close={closePreview} remove={()=>{ setOpened(null); linking.remove(openChat.id); touched(); field.current?.focus(); }}/>}
  <div ref={boxRef} className={`composer${dictation.recording?' is-rec':''}${dragging||linking.layer?' is-drag':''}${floated?.className??''}`}>{floated?.head}
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
@@ -783,7 +785,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {(stillBlocked||clash)&&<div className="composer__lines" role="status">{stillBlocked&&blocked?<p className="composer__ctx composer__ctx--block"><ShellIcon name="lock"/><span>{blocked.line}</span>
     <button type="button" className="link-btn" onClick={()=>{ const rest=chips.length?text:text.replace(/^\s*\S+\s*/,''); setChips([]); setBlocked(null); put(rest,0); }}>{t('commandRemove',blocked.name)}</button></p>
    :<p className="composer__ctx composer__ctx--block"><ShellIcon name="alert"/><span>{t('commandWithAttachment')}</span>
-    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); touched(); field.current?.focus(); }}>{t(files.length+links.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
+    <button type="button" className="link-btn" onClick={()=>{ setFiles([]); setLinks([]); linking.clear(); touched(); field.current?.focus(); }}>{t(files.length+links.length+linking.chats.length>1?'commandRemoveFiles':'commandRemoveFile')}</button></p>}</div>}
   {chips.length>0&&<div className="boxchips">{chips.map(chip=><span key={chip} className="rchip-set"><span className="rchip" aria-label={t('slashSkillChip',chip)}><ShellIcon name="spark"/><span className="rchip__n" dir="ltr">{chip}</span></span>
    <button type="button" className="rchip__x" aria-label={t('slashRemoveSkill',chip)} onClick={()=>{ setChips([]); if(blocked) setBlocked(null); field.current?.focus(); }}><ShellIcon name="x"/></button></span>)}</div>}
   {references.length>0&&<div className="boxchips boxchips--refs">{references.map(reference=><ReferenceChip key={`${reference.kind}:${reference.value}`} reference={reference}
@@ -793,7 +795,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {attachAny?(files.length>0||links.length>0||linking.chats.length>0)&&<div ref={tiles} className="att-row" role="list" aria-label={t('attachedList')} onKeyDown={event=>{ if(event.key==='Escape'&&opened) { event.preventDefault(); event.stopPropagation(); closePreview(); } }}>
    {files.map((file,index)=>{ const id=`f:${attachedKey(file)}`; return <div key={id} data-tile={id} className="att-slot"><FileTile file={file} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>remove(index)}/></div>; })}
    {links.map(link=>{ const id=`l:${link}`; return <div key={id} data-tile={id} className="att-slot"><LinkTile link={link} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>removeLink(link)}/></div>; })}
-   {linking.chats.map(chat=>{ const id=`c:${chat.id}`; return <div key={id} data-tile={id} className="att-slot"><LinkedChatTile chat={chat} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>{ if(opened===id) setOpened(null); linking.remove(chat.id); field.current?.focus(); }}/></div>; })}</div>
+   {linking.chats.map(chat=>{ const id=`c:${chat.id}`; return <div key={id} data-tile={id} className="att-slot"><LinkedChatTile chat={chat} open={opened===id} onOpen={()=>setOpened(was=>was===id?null:id)} onRemove={()=>{ if(opened===id) setOpened(null); linking.remove(chat.id); touched(); field.current?.focus(); }}/></div>; })}</div>
   :files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={attachAny?undefined:imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)}/>}
