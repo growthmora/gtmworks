@@ -74,7 +74,7 @@ test('a desktop notification is encrypted to the browser as RFC 8291 writes it, 
  'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
  // The install's key is drawn from its gate key: the same each time, another for another install.
  const gateKey=randomBytes(32).toString('hex');
- const install=pushKeys(gateKey);
+ const install=pushKeys(gateKey,'https://gtmworks.example.com/');
  assert.equal(pushKeys(gateKey).publicKey,install.publicKey);
  assert.notEqual(pushKeys(randomBytes(32).toString('hex')).publicKey,install.publicKey);
  assert.equal(Buffer.from(install.publicKey,'base64url').length,65);
@@ -85,7 +85,7 @@ test('a desktop notification is encrypted to the browser as RFC 8291 writes it, 
  assert.equal(sent.headers.TTL,'86400');
  // Only the browser reads it.
  assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"بورد"}');
- // The token names the push service's origin, gtmworks as whom to ask, and is signed by the install's key, whose public
+ // The token names the push service's origin, the install as whom to ask, and is signed by the install's key, whose public
  // half is the one the browser subscribed with.
  const [, token, key]=/^vapid t=([^,]+), k=(.+)$/.exec(sent.headers.Authorization);
  assert.equal(key,install.publicKey);
@@ -93,7 +93,9 @@ test('a desktop notification is encrypted to the browser as RFC 8291 writes it, 
  assert.deepEqual(JSON.parse(Buffer.from(head,'base64url').toString()),{typ:'JWT',alg:'ES256'});
  const said=JSON.parse(Buffer.from(claims,'base64url').toString());
  assert.equal(said.aud,'https://push.example.com');
- assert.equal(said.sub,'https://github.com/growthmora/gtmworks');
+ assert.equal(said.sub,'https://gtmworks.example.com');
+ // An install not on https names no one to ask: RFC 8292 leaves the contact out.
+ for(const origin of [undefined,'','http://localhost:3000','not an address']) assert.equal(pushKeys(gateKey,origin).contact,undefined);
  assert.ok(said.exp>Date.now()/1000&&said.exp<=Date.now()/1000+24*3600);
  const point=Buffer.from(install.publicKey,'base64url');
  const publicKey=createPublicKey({key:{kty:'EC',crv:'P-256',x:point.subarray(1,33).toString('base64url'),y:point.subarray(33).toString('base64url')},format:'jwk'});

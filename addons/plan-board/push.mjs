@@ -16,13 +16,20 @@ const b64=bytes=>Buffer.from(bytes).toString('base64url');
  * The install's push key pair, drawn from its gate key: the public half as the browser takes it (an uncompressed P-256
  * point, base64url) and the private half to sign with. @param {string} gateKey 64 hexadecimal characters
  */
-export function pushKeys(gateKey) {
+/**
+ * @param {string} gateKey
+ * @param {string} [origin] the install's own address (APP_ORIGIN), named to push services as whom to ask about its
+ * messages when it is on https; RFC 8292 leaves it out otherwise.
+ */
+export function pushKeys(gateKey,origin) {
  const d=Buffer.from(hkdfSync('sha256',Buffer.from(gateKey,'hex'),Buffer.alloc(0),'gtmworks plan board web push',32));
  const ecdh=createECDH('prime256v1');
  ecdh.setPrivateKey(d);
  const point=ecdh.getPublicKey();
  const privateKey=createPrivateKey({key:{kty:'EC',crv:'P-256',d:b64(d),x:b64(point.subarray(1,33)),y:b64(point.subarray(33))},format:'jwk'});
- return {publicKey:b64(point),privateKey};
+ let contact;
+ try { const url=origin?new URL(origin):null; if(url?.protocol==='https:') contact=url.origin; } catch { contact=undefined; }
+ return {publicKey:b64(point),privateKey,contact};
 }
 
 /**
@@ -103,7 +110,7 @@ export function encrypted(text,keys,sender={}) {
 export function pushRequest(endpoint,keys,text,install) {
  const header=b64(JSON.stringify({typ:'JWT',alg:'ES256'}));
  // Who to ask about this install's messages, as the push services require: gtmworks itself, never a person's address.
- const claims=b64(JSON.stringify({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+12*3600,sub:'https://github.com/growthmora/gtmworks'}));
+ const claims=b64(JSON.stringify({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+12*3600,...(install.contact?{sub:install.contact}:{})}));
  const signature=b64(sign('sha256',Buffer.from(`${header}.${claims}`),{key:install.privateKey,dsaEncoding:'ieee-p1363'}));
  return {method:'POST',headers:{TTL:'86400',Urgency:'normal','Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',
   Authorization:`vapid t=${header}.${claims}.${signature}, k=${install.publicKey}`},body:encrypted(text,keys)};

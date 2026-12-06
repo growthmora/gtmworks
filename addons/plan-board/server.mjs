@@ -21,7 +21,8 @@ const server=planBoardServer({key,store,receiving});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
 // Each notification on to the browsers its person allowed to show it (#1377), signed with the install's own push key.
-pushOut({store,install:pushKeys(key)});
+// The install's own address names it to push services (VAPID's contact), when it is on https.
+pushOut({store,install:pushKeys(key,process.env.PLAN_BOARD_ORIGIN)});
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
 // The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
 const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);
