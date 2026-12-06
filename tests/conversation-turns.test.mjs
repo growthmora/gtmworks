@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readCommands, runCommand, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
+import { branchTurns, followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, readAgents, readCommands, runCommand, runSide, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -439,6 +439,59 @@ test('a Skill run gives the message its Turn sends, a built-in its words, and th
  const ranBefore=fake.settings.chat.ran.length;
  assert.deepEqual(await runCommand({conversation,name:'/title',arg:'Launch week'}),{state:'unknown'});
  assert.equal(fake.settings.chat.ran.length,ranBefore+1);
+});
+
+// #1502: Hermes's own side tasks and read-outs, as Hermes Desktop runs them (docs/engine-probes/conversation-socket.md
+// section 12).
+test('a /btw is answered beside a running Turn, which it neither stops nor adds to, and a /bg runs in a session of its own',async()=>{
+ const conversation=randomUUID();
+ assert.deepEqual(await runSide({conversation,kind:'btw',text:'What did you reply first?'}),{state:'notOpen'});
+ const opened=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const sent=await sendTurn({conversation,text:'DELAY 8\nREPLY the main reply'});
+ assert.equal(sent.state,'started');
+ const live=await until(()=>liveOf(opened.session),'the live session');
+ await until(()=>fake.settings.chat.held.has(live.live),'the Turn to be held');
+ // Asked while the Turn runs: its answer comes back, and the Turn goes on to its own reply.
+ assert.deepEqual(await runSide({conversation,kind:'btw',text:'What did you reply first?'}),{state:'answered',text:'fake reply'});
+ assert.ok(openTurn(conversation),'the Turn still runs');
+ fake.settings.chat.release(live.live);
+ await ended(conversation);
+ assert.deepEqual(read(conversation).slice(-2),['reply','end done'],'the Turn ended with its own reply');
+ assert.deepEqual(fake.settings.sessions.get(opened.session).messages.filter(row=>row.role!=='session_meta').map(row=>`${row.role} ${row.content}`),
+  ['user DELAY 8\nREPLY the main reply','assistant the main reply'],'the side question added no row');
+ // An answer that does not come within the wait is still being answered; one with no words is the Engine's refusal.
+ fake.settings.chat.holdBtw=true;
+ assert.deepEqual(await runSide({conversation,kind:'btw',text:'And later?',wait:10}),{state:'asking'});
+ fake.settings.chat.holdBtw=false; fake.settings.chat.release('btw');
+ assert.deepEqual(await runSide({conversation,kind:'btw',text:''}),{state:'refused',message:'text required'});
+ // /bg: a stored session of its own in the same profile, which a Conversation opens and goes on in as any other.
+ const background=await runSide({conversation,kind:'background',text:'REPLY done in the background'});
+ assert.equal(background.state,'background');
+ assert.match(background.session,/^bg_[0-9a-f]{6}$/);
+ const own=fake.settings.sessions.get(background.session);
+ assert.equal(own.profile,PROFILE);
+ assert.deepEqual(own.messages.map(row=>`${row.role} ${row.content}`),['user REPLY done in the background','assistant done in the background']);
+ const other=randomUUID();
+ const reopened=await openTurns(connection,{conversation:other,session:background.session});
+ assert.deepEqual(reopened,{state:'open',session:background.session,made:false});
+ await sendTurn({conversation:other,text:'REPLY the background session goes on'});
+ await ended(other);
+ assert.equal(read(other).slice(1,-1).join(''),'the background session goes on');
+});
+
+test('/agents reads the sub-agents and the running background processes beside the session, and a slash worker\'s progress line is not shown',async()=>{
+ const conversation=randomUUID();
+ assert.deepEqual(await readAgents({conversation}),{state:'notOpen'});
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ assert.deepEqual(await readAgents({conversation}),{state:'agents',agents:[],processes:[]});
+ fake.settings.chat.subagents=[{subagent_id:'sa-1',goal:'Draft the launch posts',status:'running',tool_count:3,depth:1},{subagent_id:'sa-2',status:'completed',depth:2}];
+ fake.settings.chat.processes=[{session_id:'p-1',command:'npm run build',status:'running'},{session_id:'p-2',command:'ls',status:'exited'}];
+ try {
+  assert.deepEqual(await readAgents({conversation}),{state:'agents',
+   agents:[{goal:'Draft the launch posts',status:'running',tools:3,depth:1},{goal:'sa-2',status:'completed',tools:0,depth:2}],processes:[{command:'npm run build'}]});
+ } finally { fake.settings.chat.subagents=[]; fake.settings.chat.processes=[]; }
+ assert.deepEqual(await runCommand({conversation,name:'/skills',arg:'pending'}),{state:'output',output:'No pending skills writes.'});
+ assert.deepEqual(await runCommand({conversation,name:'/memory',arg:'pending'}),{state:'output',output:'No pending memory writes.'});
 });
 
 test('a branch is a new session with the messages up to the reply; its own Turn leaves the original as it was, and a branch asked again is the same',async()=>{

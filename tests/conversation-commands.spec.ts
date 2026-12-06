@@ -145,3 +145,99 @@ test('an Administrator runs a command: its words are one quiet line of the threa
  await page.getByRole('button',{name:'Remove the file'}).click();
  await expect(page.getByRole('button',{name:'Send',exact:true})).toBeEnabled();
 });
+
+// #1502: Hermes's own commands of spec #1460 run from the box for the Role the commands file gives them, and each shows
+// its result in the Conversation, as the fake Engine answers them from the probe's lines
+// (docs/engine-probes/conversation-socket.md, section 12).
+const manager='20000000-0000-0000-0000-000000000002';
+const run=async(page:Page,typed:string)=>{ await box(page).fill(typed); await box(page).press('Escape'); await box(page).press('Enter'); };
+const noteOf=(page:Page,name:string)=>page.locator(`li.turn--note[data-command="${name}"]`);
+
+test('a Contributor runs Hermes\'s own commands: each shows its result in the Conversation; /pause and /skills are not theirs',async({page})=>{
+ test.setTimeout(180000);
+ const conversation=fresh(contributor);
+ await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ // /whoami is gtmworks's own answer: the person's Role, never the Engine's local terminal.
+ await run(page,'/whoami');
+ await expect(noteOf(page,'/whoami')).toContainText('Your Role here is Contributor.',{timeout:20000});
+ // /btw: the question and its answer, in one line; the Conversation keeps no message of it.
+ await run(page,'/btw What did we decide on the budget?');
+ await expect(noteOf(page,'/btw')).toContainText('What did we decide on the budget?',{timeout:20000});
+ await expect(noteOf(page,'/btw')).toContainText('fake reply');
+ await expect(page.locator('.msg[data-author=person]')).toHaveCount(0);
+ // /btw or /bg with nothing after it says what it needs.
+ await run(page,'/btw');
+ await expect(page.getByText('Write what you want after /btw.')).toBeVisible({timeout:20000});
+ // /agents: what runs beside the Conversation, in the reader's words.
+ fake.settings.chat.subagents=[{subagent_id:'sa-1',goal:'Draft three ad headlines',status:'running',tool_count:2,depth:1}];
+ fake.settings.chat.processes=[{session_id:'p1',command:'npm run render',status:'running'},{session_id:'p2',command:'ls',status:'exited'}];
+ await run(page,'/agents');
+ const agents=noteOf(page,'/agents');
+ await expect(agents).toContainText('Sub-agents (1):',{timeout:20000});
+ await expect(agents).toContainText('[running] Draft three ad headlines · tool calls: 2');
+ await expect(agents).toContainText('Background processes (1):');
+ await expect(agents).toContainText('npm run render');
+ await expect(agents).not.toContainText('- ls');
+ fake.settings.chat.subagents=[]; fake.settings.chat.processes=[];
+ // /bundles, /suggestions and /blueprint: the Engine's words.
+ const said={bundles:'No skill bundles installed.',suggestions:'No suggested automations right now.',blueprint:'Automation Blueprints — `/blueprint <name>` and I\'ll ask you what I need:'};
+ for(const [name,words] of Object.entries(said)) {
+  fake.settings.chat.outputs.set(name,words);
+  await run(page,`/${name}`);
+  await expect(noteOf(page,`/${name}`)).toContainText(words,{timeout:20000});
+ }
+ // /plan runs as the Conversation's next Turn, drawn as the person typed it; /moa's Turn comes with its notice.
+ await run(page,'/plan REPLY Here is the plan.');
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Here is the plan.',{timeout:20000});
+ await expect(page.locator('.msg[data-author=person] .bubble').last()).toHaveText('/plan REPLY Here is the plan.');
+ await run(page,'/moa REPLY The second headline.');
+ await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second headline.',{timeout:20000});
+ // /pause is the Engine's gateway's, run on no socket: hidden. /skills approve is a Manager's.
+ await run(page,'/pause');
+ await expect(page.getByText('/pause is not open in gtmworks yet.')).toBeVisible({timeout:20000});
+ await page.getByRole('button',{name:'Remove /pause'}).click();
+ const before=ran().length;
+ await run(page,'/skills approve all');
+ await expect(page.getByText('Only Managers and Administrators can run /skills.')).toBeVisible({timeout:20000});
+ expect(ran().length,'the refused /skills reached no Engine').toBe(before);
+ await page.getByRole('button',{name:'Remove /skills'}).click();
+ // /bg: the prompt runs in a session of its own, a new Conversation of the person's, in their list, which opens.
+ await run(page,'/bg REPLY Done in the background.');
+ const bg=noteOf(page,'/bg');
+ await expect(bg).toContainText('Running in the background as a new Conversation of yours.',{timeout:20000});
+ const href=await bg.getByRole('link',{name:'Open it'}).getAttribute('href');
+ const made=String(href).split('/').at(-1);
+ const out=JSON.parse(query(`select person_id,agent_id from public.conversations where id='${made}'`));
+ const [row]=Array.isArray(out)?out:out.rows;
+ expect(row).toMatchObject({person_id:contributor,agent_id:agent});
+ await expect(page.locator(`a[href="${href}"]`).nth(1)).toBeVisible({timeout:20000});
+ await bg.getByRole('link',{name:'Open it'}).click();
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Done in the background.',{timeout:20000});
+});
+
+test('a Manager reviews a held Skill with /skills and approves it: the Agent has it; /memory pending answers',async({page})=>{
+ test.setTimeout(120000);
+ query(`update public.people set language='en' where id='${manager}'`);
+ query(`insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}') on conflict do nothing`);
+ const conversation=fresh(manager);
+ const content=skill('weekly-recap','Write the weekly recap','REPLY The recap is written.');
+ fake.settings.chat.pendingSkills.set('9f8e7d6c',{profile,name:'weekly-recap',content,summary:`create 'weekly-recap' — Write the weekly recap (${content.length} chars)`});
+ await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await run(page,'/skills pending');
+ const notes=noteOf(page,'/skills');
+ await expect(notes.last()).toContainText("9f8e7d6c  create 'weekly-recap' — Write the weekly recap",{timeout:20000});
+ await expect(notes.last()).not.toContainText('Processing skills command');
+ await run(page,'/skills diff 9f8e7d6c');
+ await expect(notes.last()).toContainText('description: Write the weekly recap',{timeout:20000});
+ await run(page,'/skills approve 9f8e7d6c');
+ await expect(notes.last()).toContainText('Approved 1 skills write(s).',{timeout:20000});
+ // The Agent has the Skill: "/" lists it.
+ await box(page).fill('/weekly');
+ await expect(list(page).getByRole('option',{name:/\/weekly-recap/})).toBeVisible({timeout:20000});
+ await box(page).fill('');
+ await run(page,'/memory pending');
+ await expect(noteOf(page,'/memory')).toContainText('No pending memory writes.',{timeout:20000});
+});

@@ -14,7 +14,8 @@ import { Bubble } from '@/app/reply-markdown';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
 import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
-import { addCommandNote, useCommandNotes, type CommandNote } from '@/lib/command-notes';
+import { addCommandNote, useCommandNotes, type CommandNote, type CommandSaid } from '@/lib/command-notes';
+import { useSidebarRefresh } from '@/app/sidebar-live';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
 import { signInToApp } from '@/app/app-sign-in';
 import { appByKey } from '@/lib/app-catalogue.mjs';
@@ -205,7 +206,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  const lines=[
   ...voiceLines.map((line,index)=>({at:line.after===null?0:messages.findIndex(message=>message.id===line.after)+1,after:line.after,node:<VoiceLine key={`voice${index}`} length={line.length}/>}))
    .filter(line=>line.after===null||line.at>0),
-  ...notes.map(note=>({at:noteAt(note),after:note.after,node:<CommandLine key={note.key} note={note}/>})),
+  ...notes.map(note=>({at:noteAt(note),after:note.after,node:<CommandLine key={note.key} note={note} slug={slug}/>})),
  ];
  const liveShown=liveAt+lines.filter(line=>line.at<=liveAt).length;
  const withLines=(turns:ReactNode[])=>{
@@ -392,7 +393,23 @@ function CutNote({agent,again}:{agent:string,again?:()=>void}) {
 // Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
 // words that name no command (`words`) go as a message, as they were typed.
 const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
-type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}|{state:'started',name:string,run?:string,queued?:boolean,row?:number};
+type Agents=Extract<CommandSaid,{kind:'agents'}>;
+type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}
+ |{state:'started',name:string,run?:string,queued?:boolean,row?:number,notice?:string}
+ // Hermes's own commands of #1502, worded here in the reader's language (lib/conversation-commands.mjs).
+ |{state:'whoami',name:string,role:string}|{state:'needsWords',name:string}|{state:'background',name:string,conversation:string}|{state:'side',name:string,asked:string,answer:string|null}
+ |({state:'agents',name:string}&Omit<Agents,'kind'>);
+// The answers a line in the thread says, and what it says.
+function saidOf(answer:CommandAnswer):CommandSaid|null {
+ switch(answer.state) {
+ case 'whoami': return {kind:'whoami',role:answer.role};
+ case 'needsWords': return {kind:'needsWords'};
+ case 'background': return {kind:'background',conversation:answer.conversation};
+ case 'side': return {kind:'side',asked:answer.asked,answer:answer.answer};
+ case 'agents': return {kind:'agents',agents:answer.agents,processes:answer.processes};
+ default: return null;
+ }
+}
 function slashSource(company:string,conversation:string,agent:string|null):SlashSource {
  return {read:async()=>{
   try {
@@ -421,6 +438,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // reads it from the session's own messages each time (composer-input-history.ts), and so does this, from the record.
  const messages=record?.messages; const history=useMemo(()=>sentBefore(messages??[]),[messages]);
  const slash=useMemo(()=>slashSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
+ const refreshList=useSidebarRefresh();
  return <>
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
@@ -437,7 +455,16 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     if(answer.state==='refused') return {blocked:t(commandRefusals[answer.who]??'commandRefusedHidden',answer.name),name:answer.name};
     if(answer.state==='output') { addCommandNote(conversation.id,{name:answer.name,output:answer.output,after}); return null; }
     if(answer.state==='prefill') return {fill:answer.text};
+    const said=saidOf(answer);
+    if(said&&'name' in answer) {
+     addCommandNote(conversation.id,{name:answer.name,output:'',after,said});
+     // A /bg's background session is a Conversation of the person's own: the list shows it at once.
+     if(said.kind==='background') refreshList?.();
+     return null;
+    }
     if(answer.state==='started') {
+     // A Turn a command starts may come with the Engine's notice (/moa's model for this one Turn): a line of its own.
+     if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
      // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
      sending?.(sendKey,typed,[])?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
      asked(); sent?.();
@@ -457,10 +484,41 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
 
 // A command run from the box (#1490; design-reference-conversation: 2-commands-skills-search, .turn--note): one quiet
 // centred line in the thread, its name and the words the Engine answered, never the person's message.
-function CommandLine({note}:{note:CommandNote}) {
+// Hermes's own commands of #1502 say what they did in the reader's language: a /bg links the Conversation it runs in, a
+// /btw shows its question and the answer, /agents what runs beside this Conversation, /whoami the reader's Role.
+function CommandLine({note,slug}:{note:CommandNote,slug:string}) {
  const {t}=useI18n();
+ const said=note.said;
+ const words=said?<SaidWords said={said} name={note.name} slug={slug}/>
+  :note.output.trim()?<span className="turn-note__out" dir="auto">{note.output.trim()}</span>:t('commandRan');
  return <li className="turn turn--note" data-kind="command" data-command={note.name}><p className="turn-note" role="status"><ShellIcon name="slash"/>
-  <span><span className="menu__code" dir="ltr">{note.name}</span>{note.output.trim()?<> · <span className="turn-note__out" dir="auto">{note.output.trim()}</span></>:<> · {t('commandRan')}</>}</span></p></li>;
+  <span><span className="menu__code" dir="ltr">{note.name}</span>{said?.kind==='side'&&<> <bdi dir="auto">{said.asked}</bdi></>} · {words}</span></p></li>;
+}
+function SaidWords({said,name,slug}:{said:CommandSaid,name:string,slug:string}) {
+ const {t}=useI18n();
+ switch(said.kind) {
+ case 'whoami': return <span className="turn-note__out">{t('commandWhoami',t(said.role))}</span>;
+ case 'needsWords': return <span className="turn-note__out">{t('commandNeedsWords',name)}</span>;
+ case 'background': return <><span>{t('commandBackgroundStarted')}</span> <Link className="link-btn" href={`/c/${slug}/conversations/${said.conversation}`}>{t('commandBackgroundOpen')}</Link></>;
+ case 'side': return said.answer===null?<span className="turn-note__out">{t('commandSideLate')}</span>:<span className="turn-note__out" dir="auto">{said.answer.trim()||t('commandRan')}</span>;
+ case 'agents': return <span className="turn-note__out">{agentsWords(t,said)}</span>;
+ }
+}
+// The words of /agents as Hermes Desktop lays them out (slash-desktop-commands.ts formatAgents): the sub-agents, each
+// under its parent by its depth, with its state and its tool calls, then the background processes still running.
+const agentStates:Record<string,string>={running:'commandAgentRunning',completed:'commandAgentDone',done:'commandAgentDone',failed:'commandAgentFailed',error:'commandAgentFailed',interrupted:'commandAgentStopped',cancelled:'commandAgentStopped'};
+function agentsWords(t:(key:string,...args:string[])=>string,{agents,processes}:Agents):string {
+ if(!agents.length&&!processes.length) return t('commandAgentsNone');
+ const lines:string[]=[];
+ if(agents.length) {
+  lines.push(t('commandAgentsSub',String(agents.length)));
+  for(const row of agents) lines.push(`${'  '.repeat(row.depth-1)}- [${agentStates[row.status]?t(agentStates[row.status]):row.status}] ${row.goal||t('commandAgentUnnamed')}${row.tools?` · ${t('commandAgentTools',String(row.tools))}`:''}`);
+ }
+ if(processes.length) {
+  lines.push(t('commandAgentsProcesses',String(processes.length)));
+  for(const row of processes) lines.push(`- ${row.command}`);
+ }
+ return lines.join('\n');
 }
 
 // Under a reply in which the Agent made a Routine (#205; design-reference: routineFromChat's note): its name and when it

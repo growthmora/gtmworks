@@ -27,7 +27,10 @@ test('every command of the pinned Engine\'s catalogue has a written Role', () =>
 test('the ticket\'s named Roles are written as #1490 names them', () => {
  for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
  for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
- for(const name of ['/pause','/cron']) assert.equal(commandRoles[name].role,'manager',name);
+ assert.equal(commandRoles['/cron'].role,'manager');
+ // /pause is the messaging gateway's: the pinned Engine runs it on no socket (conversation-socket.md 12.22 to 12.24),
+ // so it is hidden and written on #1460 (#1502).
+ assert.equal(commandRoles['/pause'].role,'locked');
  for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
  assert.equal(commandRoles['/memory'].role,'manager');
  for(const name of ['/help','/steer','/undo','/retry','/queue','/bg','/btw','/agents','/plan','/moa','/bundles','/suggestions','/blueprint','/whoami']) assert.equal(commandRoles[name].role,'writer',name);
@@ -55,7 +58,7 @@ for(const role of roles) {
     // A command above the Role is absent from the list and refused when typed, with who can run it.
     assert.equal(allowed.includes(command.name),reached,`${role} ${command.name} listed`);
     const typed=typedCommand(role,command.name,catalogue);
-    if(reached) assert.ok(['command','help'].includes(typed.kind),`${role} ${command.name} runs (${JSON.stringify(typed)})`);
+    if(reached) assert.ok(['command','help','whoami'].includes(typed.kind),`${role} ${command.name} runs (${JSON.stringify(typed)})`);
     else assert.deepEqual(typed,{kind:'refused',name:command.name,who:entry.role==='locked'?'hidden':entry.role},`${role} ${command.name} refused`);
    }
    assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
