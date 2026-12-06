@@ -1,1 +1,7 @@
 | `floating-box.spec.ts` | The box of a private Conversation floats out of its dock with what was typed in it, is dragged by its grip and moved with the arrow keys, floats where it was left after a reload, and docks again for good; at phone width it stays docked with neither control and floats again where it was kept once the window is wider; the Conversation's menu copies its Engine session's stored id, says so when no Turn has made one yet, and copies one made since at the next press (#1507). | 25 s | box-place.test.mjs | new (#1507) |
+
+## Cases
+
+| `floating-box.spec.ts` "the box floats, is dragged and moved with the keys, keeps its place over a reload, and docks again" | stays | New (#1507): a pointer drag in a real window, the place kept in the person's browser over a reload, and focus moved between the grip and "Float the message box"; box-place.test.mjs guards the place's arithmetic only. |
+| `floating-box.spec.ts` "at phone width the box stays docked with neither control, a kept place waiting for a wider window" | stays | New (#1507): the window's own width decides it, in the page as drawn, and a wider window floats it again where it was kept. |
+| `floating-box.spec.ts` ""Copy session ID" copies the Conversation's Engine session id, and says when there is none yet" | stays | New (#1507): permissions: the id is read on the server as the signed-in person (conversations_read), and a session made after the page opened is read again at the press; the clipboard holds the stored id. |

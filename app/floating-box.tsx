@@ -38,7 +38,7 @@ export function FloatingBox({person,className,children}:{person:string,className
  const floating=!!place&&!phone;
  const put=(next:BoxPlace|null)=>keep(key,next);
  // The place held inside the window at the box's own size, as it is drawn now.
- const held=(next:BoxPlace)=>{ const box=area.current?.getBoundingClientRect(); return placeWithin(next,{width:window.innerWidth,height:window.innerHeight},{width:box?.width??0,height:box?.height??0}); };
+ const inWindow=(next:BoxPlace)=>{ const box=area.current?.getBoundingClientRect(); return placeWithin(next,{width:window.innerWidth,height:window.innerHeight},{width:box?.width??0,height:box?.height??0}); };
  const drawnAt=():BoxPlace|null=>{ const box=area.current?.getBoundingClientRect(); return box?{x:Math.round(box.left),y:Math.round(box.top)}:null; };
  // Drawn where it is kept, held inside the window once it floats at its own size: a window made smaller keeps it inside,
  // and the kept place is not changed by that. Lifted, it floats with its bottom and centre where the docked box's were.
@@ -50,14 +50,18 @@ export function FloatingBox({person,className,children}:{person:string,className
   if(from) {
    liftFrom.current=null;
    const box=element.getBoundingClientRect();
-   put(held({x:from.left+from.width/2-box.width/2,y:from.bottom-box.height}));
+   put(inWindow({x:from.left+from.width/2-box.width/2,y:from.bottom-box.height}));
    return;
   }
-  const shown=held(place);
+  const shown=inWindow(place);
   element.style.left=`${shown.x}px`; element.style.top=`${shown.y}px`;
  };
  useLayoutEffect(draw);
- useEffect(()=>{ if(!floating) return; window.addEventListener('resize',draw); return ()=>window.removeEventListener('resize',draw); });
+ // The resize listener is added once while it floats, and draws with this render's place.
+ const drawNow=useRef(draw);
+ useLayoutEffect(()=>{ drawNow.current=draw; });
+ useEffect(()=>{ if(!floating) return; const resized=()=>drawNow.current(); window.addEventListener('resize',resized); return ()=>window.removeEventListener('resize',resized); },[floating]);
+ // Lifting floats it at once at the window's corner, and the first draw after (liftFrom set) moves it over its dock.
  const lift=()=>{ liftFrom.current=area.current?.getBoundingClientRect()??null; put({x:0,y:0}); requestAnimationFrame(()=>grip.current?.focus()); };
  const dock=()=>{ put(null); requestAnimationFrame(()=>lifter.current?.focus()); };
  const dragging=useRef<{dx:number,dy:number}|null>(null);
@@ -68,11 +72,11 @@ export function FloatingBox({person,className,children}:{person:string,className
  };
  const move=(event:PointerEvent<HTMLButtonElement>)=>{
   const from=dragging.current, element=area.current; if(!from||!element) return;
-  const next=held({x:event.clientX-from.dx,y:event.clientY-from.dy});
+  const next=inWindow({x:event.clientX-from.dx,y:event.clientY-from.dy});
   element.style.left=`${next.x}px`; element.style.top=`${next.y}px`;
  };
- const up=(event:PointerEvent<HTMLButtonElement>)=>{ const from=dragging.current; if(!from) return; dragging.current=null; put(held({x:event.clientX-from.dx,y:event.clientY-from.dy})); };
- const nudge=(event:KeyboardEvent<HTMLButtonElement>)=>{ const at=drawnAt(); if(!floating||!at) return; const next=nudged(at,event.key,event.shiftKey); if(!next) return; event.preventDefault(); put(held(next)); };
+ const up=(event:PointerEvent<HTMLButtonElement>)=>{ const from=dragging.current; if(!from) return; dragging.current=null; put(inWindow({x:event.clientX-from.dx,y:event.clientY-from.dy})); };
+ const nudge=(event:KeyboardEvent<HTMLButtonElement>)=>{ const at=drawnAt(); if(!floating||!at) return; const next=nudged(at,event.key,event.shiftKey); if(!next) return; event.preventDefault(); put(inWindow(next)); };
  return <div ref={area} className={`${className}${floating?' is-floating':''}`} data-box={floating?'floating':'docked'}>
   {!phone&&<div className="box-dock">{floating
    ?<><button ref={grip} type="button" className="box-dock__grip" aria-label={t('boxMove')} title={t('boxMoveHint')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={nudge}><ShellIcon name="grip"/></button>
