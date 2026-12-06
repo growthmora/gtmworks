@@ -77,8 +77,8 @@ test('through the gate, each notification reaches the people it is about and no 
    expect(toldSince(at)).toEqual([...told].sort());
    at=lastNote();
   };
-  // Put on the card: the person put on it, no one else.
-  await step(call(admin.request,'POST',`cards/${card}/members`,{person:people.manager}),['manager addedToCard']);
+  // Put on the card: the person put on it, and whoever follows it, of someone put on it.
+  await step(call(admin.request,'POST',`cards/${card}/members`,{person:people.manager}),['manager addedToCard','multi memberAddedToCard','viewer memberAddedToCard']);
   // A comment that mentions the card's member: they are told of the mention alone; whoever watches the card or its
   // board, of the comment; not its author, nor the Company's Administrator, who follows nothing.
   await step(call(admin.request,'POST',`cards/${card}/comments`,{body:`Ready [@مدير](mention:${people.manager})?`}),
@@ -103,17 +103,40 @@ test('through the gate, each notification reaches the people it is about and no 
   await step(call(admin.request,'POST',`checklists/${checklist}/items`,{name:'Draft'}),[]);
   const itemId=laneRows(`select id from plan_board.checklist_items where checklist_id='${checklist}'`)[0].id as string;
   await step(call(admin.request,'PATCH',`items/${itemId}`,{member:people.manager}),['manager itemAssigned']);
-  // A description that newly mentions someone: them; the same mention again, no one.
-  await step(call(admin.request,'PATCH',`cards/${card}`,{description:`For [@عضو](mention:${people.multi})`}),['multi mentioned']);
-  await step(call(admin.request,'PATCH',`cards/${card}`,{description:`For [@عضو](mention:${people.multi}) today`}),[]);
-  // Taken off the card: them alone.
-  await step(call(admin.request,'DELETE',`cards/${card}/members/${people.manager}`),['manager removedFromCard']);
-  // Put on the board, and given another role there: them alone.
+  // The item ticked and unticked, and given a due date (its member told too, being the card's): every follower.
+  await step(call(admin.request,'PATCH',`items/${itemId}`,{checked:true}),followers.map(one=>`${one} itemChecked`));
+  await step(call(admin.request,'PATCH',`items/${itemId}`,{checked:false}),followers.map(one=>`${one} itemUnchecked`));
+  await step(call(admin.request,'PATCH',`items/${itemId}`,{due}),followers.map(one=>`${one} itemDueChanged`));
+  // A description that newly mentions someone: them of the mention, the other followers of the description; the same
+  // mention again, every follower of the description.
+  await step(call(admin.request,'PATCH',`cards/${card}`,{description:`For [@عضو](mention:${people.multi})`}),['multi mentioned','manager cardDescribed','viewer cardDescribed']);
+  await step(call(admin.request,'PATCH',`cards/${card}`,{description:`For [@عضو](mention:${people.multi}) today`}),followers.map(one=>`${one} cardDescribed`));
+  // Renamed, and its due date removed: every follower.
+  await step(call(admin.request,'PATCH',`cards/${card}`,{name:'The brief'}),followers.map(one=>`${one} cardRenamed`));
+  await step(call(admin.request,'PATCH',`cards/${card}`,{name:'Brief'}),followers.map(one=>`${one} cardRenamed`));
+  await step(call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:null,repeat:null,reminder:null}}),followers.map(one=>`${one} dueRemoved`));
+  // Taken off the card: them, and whoever else follows it, of someone taken off (the Member still watches its list).
+  await step(call(admin.request,'DELETE',`cards/${card}/members/${people.manager}`),['manager removedFromCard','multi memberRemovedFromCard','viewer memberRemovedFromCard']);
+  // A list added, archived and restored: whoever watches the board (or the list).
+  const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Later'})).body.id as string;
+  expect(toldSince(at)).toEqual(['viewer listAdded']);
+  at=lastNote();
+  await step(call(admin.request,'PATCH',`lists/${later}`,{archived:true}),['viewer listArchived']);
+  await step(call(admin.request,'PATCH',`lists/${later}`,{archived:false}),['viewer listRestored']);
+  // The board closed and reopened: its members.
+  await step(call(admin.request,'PATCH',`boards/${board}`,{closed:true}),['manager boardClosed','multi boardClosed']);
+  await step(call(admin.request,'PATCH',`boards/${board}`,{closed:false}),['manager boardReopened','multi boardReopened']);
+  // A Member of the Company joins it (its Company editing on): its Admins.
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{companyEditing:true})).status).toBe(200);
+  at=lastNote();
+  await step(call(owner.request,'POST',`boards/${board}/join`),['reviewer memberJoined']);
+  // Put on the board, given another role there and taken off it (still reading the Company's board): them alone.
   await step(call(admin.request,'POST',`boards/${board}/members`,{person:people.layla,role:'member'}),['layla addedToBoard']);
   await step(call(admin.request,'PATCH',`boards/${board}/members/${people.layla}`,{role:'observer'}),['layla boardRole']);
-  // Reacting to a comment and editing one tell no one.
+  await step(call(admin.request,'DELETE',`boards/${board}/members/${people.layla}`),['layla removedFromBoard']);
+  // Reacting to a comment tells its author; editing one, no one.
   const comment=laneRows(`select id from plan_board.comments where card_id='${card}'`)[0].id as string;
-  await step(call(member.request,'PUT',`comments/${comment}/reactions`,{emoji:'👍',on:true}),[]);
+  await step(call(member.request,'PUT',`comments/${comment}/reactions`,{emoji:'👍',on:true}),['reviewer reacted']);
   await step(call(admin.request,'PATCH',`comments/${comment}`,{body:'Ready?'}),[]);
 
   // A due date coming: its reminder reaches the card's members and watchers who read the board, as a notification.
@@ -127,10 +150,11 @@ test('through the gate, each notification reaches the people it is about and no 
   // A board made private: a Member of the Company who is not on it no longer reads it, so is no longer told of it, and
   // no longer reads what they were told of it. The Member, taken off the card, still watches the list it is in.
   expect((await call(viewer.request,'GET','notifications')).body.notifications.length).toBeGreaterThan(0);
-  expect((await call(admin.request,'PATCH',`boards/${board}`,{visibility:'private'})).status).toBe(200);
-  at=lastNote();
+  await step(call(admin.request,'PATCH',`boards/${board}`,{visibility:'private'}),['manager boardVisibility','multi boardVisibility','omar boardVisibility']);
   await step(call(admin.request,'POST',`cards/${card}/comments`,{body:'Private now'}),['manager commented','multi commented']);
   expect((await call(viewer.request,'GET','notifications')).body).toEqual({unread:0,notifications:[]});
+  // Asking to join the private board: its Admins.
+  await step(call(viewer.request,'POST',`boards/${board}/requests`),['reviewer joinAsked']);
 
   // The Member's own: newest first, with who did it, the card and board by name now, and the comment as it is now.
   const mine=(await call(member.request,'GET','notifications')).body;
@@ -150,7 +174,7 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(member.request,'GET','notifications?unread=1')).body.notifications.some((one:{id:number})=>one.id===mention.id)).toBe(false);
   expect((await call(member.request,'PUT',`notifications/${mention.id}`,{read:false})).body.unread).toBe(mine.unread);
   expect((await call(observer.request,'PUT',`notifications/${mention.id}`,{read:true})).status).toBe(404);
-  expect((await call(owner.request,'GET','notifications')).body).toEqual({unread:0,notifications:[]});
+  expect((await call(owner.request,'GET','notifications')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['boardVisibility']);
   expect((await call(member.request,'PUT',`notifications/${mention.id}`,{read:'yes'})).status).toBe(400);
   // A card's all read, then all of them; a Viewer marks their own.
   const ofCard=mine.notifications.filter((one:{card:{id:string}|null})=>one.card?.id===card).length;

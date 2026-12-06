@@ -4,7 +4,7 @@ import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, v
 import { readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
-import { browserKeys, encrypted, pushAddress, pushKeys, pushRequest } from '../addons/plan-board/push.mjs';
+import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest } from '../addons/plan-board/push.mjs';
 import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
 import { noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
@@ -121,7 +121,7 @@ test('each notification goes to every browser its person allowed, in the languag
  let told=null; const removed=[]; const sent=[];
  const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person)=>browsers[`${company} ${person}`]??[],
   browserGone:async(company,endpoint)=>{ removed.push([company,endpoint]); }};
- const stop=pushOut({store,install,send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
+ const stop=pushOut({store,install,resolve:async()=>[{address:'142.250.1.1',family:4}],send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
  told({...noteOf('mentioned'),company:'c1',person:'p1'});
  // Someone else's notification reaches none of these browsers.
  told({...noteOf('commented'),company:'c1',person:'p2'});
@@ -214,4 +214,22 @@ test('a comment quoted in a notification shows each person it mentions by name, 
  assert.equal(noteQuote('Look [@مدير](mention:20000000-0000-0000-0000-000000000002), and [@Sam Lee](mention:20000000-0000-0000-0000-000000000003).'),
   'Look @مدير, and @Sam Lee.');
  assert.equal(noteQuote('A [link](https://example.com) stays as written'), 'A [link](https://example.com) stays as written');
+});
+
+test('a push is sent only to a push service on the public internet, and never where it redirects', async () => {
+ const resolving=addresses=>async()=>addresses.map(address=>({address,family:address.includes(':')?6:4}));
+ assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1'])),true);
+ assert.equal(await publicHost('https://push.example.com/x',resolving(['2607:f8b0::1'])),true);
+ for(const inside of ['127.0.0.1','10.1.2.3','172.16.0.9','192.168.1.1','169.254.169.254','100.64.0.1','0.0.0.0','::1','fd00::1','fe80::1','::ffff:10.0.0.1'])
+  assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1',inside])),false,inside);
+ assert.equal(await publicHost('https://push.example.com/x',async()=>{ throw new Error('ENOTFOUND'); }),false);
+
+ const told=[];
+ const store={noticeAll:fn=>{ told.push(fn); return ()=>{}; },browsersOf:async()=>[{endpoint:'https://inside.example.com/x',...aBrowser().keys,language:'en'},{endpoint:'https://push.example.com/y',...aBrowser().keys,language:'en'}],browserGone:async()=>{}};
+ const sent=[];
+ pushOut({store,install:pushKeys('k'.repeat(64)),resolve:async host=>host==='inside.example.com'?[{address:'10.0.0.5',family:4}]:[{address:'142.250.1.1',family:4}],
+  send:async(url,init)=>{ sent.push({url,redirect:init.redirect}); return {status:201}; }});
+ told[0]({...noteOf('mentioned'),company:'c1',person:'p1'});
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.deepEqual(sent,[{url:'https://push.example.com/y',redirect:'manual'}]);
 });

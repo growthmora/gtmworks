@@ -8,8 +8,14 @@ export const noteSentences = Object.freeze({
   commented: 'noteCommented', cardAdded: 'noteCardAdded', cardMoved: 'noteCardMoved', cardArchived: 'noteCardArchived',
   cardRestored: 'noteCardRestored', cardCompleted: 'noteCardCompleted', dueChanged: 'noteDueChanged', attachmentAdded: 'noteAttachmentAdded',
   addedToBoard: 'noteAddedToBoard', boardRole: 'noteBoardRole', dueSoon: 'noteDueSoon', itemDueSoon: 'noteItemDueSoon',
+  reacted: 'noteReacted', cardRenamed: 'noteCardRenamed', cardDescribed: 'noteCardDescribed', dueRemoved: 'noteDueRemoved',
+  memberAddedToCard: 'noteMemberAddedToCard', memberRemovedFromCard: 'noteMemberRemovedFromCard', itemChecked: 'noteItemChecked',
+  itemUnchecked: 'noteItemUnchecked', itemDueChanged: 'noteItemDueChanged', listAdded: 'noteListAdded', listArchived: 'noteListArchived',
+  listRestored: 'noteListRestored', removedFromBoard: 'noteRemovedFromBoard', joinAsked: 'noteJoinAsked', memberJoined: 'noteMemberJoined',
+  boardClosed: 'noteBoardClosed', boardReopened: 'noteBoardReopened', boardVisibility: 'noteBoardVisibility',
 });
 const roleWords = Object.freeze({ admin: 'roleAdmin', member: 'roleMember', observer: 'roleObserver' });
+const visibilityWords = Object.freeze({ private: 'visibilityPrivate', company: 'visibilityCompany', public: 'visibilityPublic' });
 
 /**
  * A notification's sentence, and the address it opens under the Plan board (its card's, or its board's).
@@ -23,9 +29,15 @@ export function noteSaid(note, t) {
   const more = {
     itemAssigned: [about.item ?? ''], cardAdded: [about.list ?? ''], cardMoved: [about.to ?? ''], attachmentAdded: [about.name ?? ''],
     addedToBoard: [t(roleWords[about.role] ?? 'roleMember')], boardRole: [t(roleWords[about.role] ?? 'roleMember')], itemDueSoon: [about.item ?? ''],
+    reacted: [about.emoji ?? ''], cardRenamed: [about.from ?? ''], memberAddedToCard: [about.member || t('noteSomeone')],
+    memberRemovedFromCard: [about.member || t('noteSomeone')], itemChecked: [about.item ?? ''], itemUnchecked: [about.item ?? ''],
+    itemDueChanged: [about.item ?? ''], listAdded: [about.list ?? ''], listArchived: [about.list ?? ''], listRestored: [about.list ?? ''],
+    boardVisibility: [t(visibilityWords[about.visibility] ?? 'visibilityCompany')],
   }[note.kind] ?? [];
+  // Put on a board as a Member is said plainly; as its Admin or an Observer, with the role.
+  const sentence = note.kind === 'addedToBoard' && about.role && about.role !== 'member' ? 'noteAddedToBoardAs' : noteSentences[note.kind] ?? 'noteSomething';
   return {
-    text: t(noteSentences[note.kind] ?? 'noteSomething', who, card, ...more),
+    text: t(sentence, who, card, ...more),
     path: note.card ? `c/${note.card.id}` : `b/${note.board.id}`,
   };
 }

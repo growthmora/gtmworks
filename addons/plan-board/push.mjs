@@ -1,5 +1,6 @@
 import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from 'node:crypto';
-import { isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 
 // The browser's own push (#1377, spec #1365 story 89): a notification sent to a browser its person allowed to show the
 // Plan board's notifications on their desktop or phone. The browser's push service gave it an address (Web Push,
@@ -37,6 +38,28 @@ export function pushAddress(endpoint) {
  if(url.protocol!=='https:'||url.username||url.password||url.port||isIP(host)||!host.includes('.')
   ||/(^|\.)(localhost|local|internal|lan|home|corp|intranet|localdomain)$/.test(host)) return null;
  return url.href;
+}
+// What a push service's host must not resolve to: the install's own machine and the networks around it, so a browser's
+// address cannot have the Add-on post into them (RFC 6890's special-purpose ranges a push service is never on).
+const inside=new BlockList();
+for(const [address,prefix] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],
+ ['192.0.0.0',24],['192.168.0.0',16],['198.18.0.0',15],['224.0.0.0',3]]) inside.addSubnet(address,prefix,'ipv4');
+for(const [address,prefix] of [['::',127],['fc00::',7],['fe80::',10],['ff00::',8],['64:ff9b::',96]]) inside.addSubnet(address,prefix,'ipv6');
+/** An IPv6 address that carries an IPv4 one (::ffff:a.b.c.d), as that IPv4 address. @param {string} address */
+const carried=address=>/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
+/**
+ * Whether a push address's host is on the public internet: every address it resolves to now is outside the install's
+ * own networks. Checked before each message is sent, as a host may resolve elsewhere later.
+ * @param {string} endpoint @param {(host:string)=>Promise<Array<{address:string,family:number}>>} [resolve]
+ */
+export async function publicHost(endpoint,resolve=host=>lookup(host,{all:true,verbatim:true})) {
+ try {
+  const addresses=await resolve(new URL(endpoint).hostname);
+  return addresses.length>0&&addresses.every(({address,family})=>{
+   const four=family===6?carried(address):address;
+   return four?!inside.check(four,'ipv4'):!inside.check(address,'ipv6');
+  });
+ } catch { return false; }
 }
 /** A browser's keys as it gave them: its P-256 public key and its 16-byte auth secret, base64url. @param {unknown} p256dh @param {unknown} auth */
 export function browserKeys(p256dh,auth) {

@@ -12,11 +12,16 @@ import { idOf, readsBoardOf } from './access.mjs';
 // was written from):
 // - `mentioned`: the people a comment mentions, or a card's description newly mentions;
 // - `addedToCard`, `removedFromCard`: the person put on or taken off a card; `itemAssigned`: the person a checklist
-//   item is given to;
-// - `commented`, `cardMoved` (to another list), `cardArchived`, `cardRestored`, `cardCompleted`, `dueChanged` (a due
-//   date set), `attachmentAdded`: who follows the card, its members and whoever watches it, its list or its board;
-// - `cardAdded`: whoever watches the list a card is added to, or its board;
-// - `addedToBoard`, `boardRole`: the person put on a board, or given another role on it;
+//   item is given to; `reacted`: who wrote a comment someone reacted to;
+// - `commented`, `cardRenamed`, `cardDescribed`, `cardMoved` (to another list), `cardArchived`, `cardRestored`,
+//   `cardCompleted`, `dueChanged` (a due date set), `dueRemoved`, `memberAddedToCard`, `memberRemovedFromCard` (someone
+//   else), `itemChecked`, `itemUnchecked`, `itemDueChanged` (and the item's own member), `attachmentAdded`: who follows the
+//   card, its members and whoever watches it, its list or its board;
+// - `cardAdded`: whoever watches the list a card is added to, or its board; `listAdded`: whoever watches the board;
+//   `listArchived`, `listRestored`: whoever watches the list or the board;
+// - `addedToBoard`, `boardRole`, `removedFromBoard`: the person put on a board, given another role on it or taken off it;
+// - `joinAsked`, `memberJoined`: the board's Admins, of a person asking to join it or joining it;
+// - `boardClosed`, `boardReopened`, `boardVisibility`: the board's members;
 // - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
 // Never the person who did it, and only people who read the board; each person once for each change, the first kind
 // above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
@@ -28,15 +33,20 @@ import { idOf, readsBoardOf } from './access.mjs';
 
 /** Every kind of notification, as the database checks them (migrations/0014_notifications.sql). */
 export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard','itemAssigned','commented','cardAdded','cardMoved',
- 'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon']);
+ 'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
+ 'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
+ 'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
+ 'boardVisibility']);
 /** The bell's filter: each choice and the kinds it shows; none shows them all. */
 export const noteFilters=Object.freeze({
  mentions:Object.freeze(['mentioned']),
- comments:Object.freeze(['commented']),
+ comments:Object.freeze(['commented','reacted']),
  assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
- dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged']),
- cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded']),
- boards:Object.freeze(['addedToBoard','boardRole']),
+ dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged','dueRemoved','itemDueChanged']),
+ cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded','cardRenamed','cardDescribed',
+  'memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked']),
+ boards:Object.freeze(['addedToBoard','boardRole','removedFromBoard','joinAsked','memberJoined','listAdded','listArchived','listRestored',
+  'boardClosed','boardReopened','boardVisibility']),
 });
 /** The most a page of the bell reads at once. */
 const longestPage=100;
@@ -54,6 +64,8 @@ const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.c
 const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
 /** Whether the notification's person still reads its board (access.mjs). */
 const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
+/** How many of the person's notifications are unread, of boards they still read. @param {Connection} db @param {Asker} by */
+const unreadOf=async(db,by)=>(await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]))[0].unread;
 /** A notification row as it is sent. @param {any} row @returns {Note} */
 const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
 
@@ -75,6 +87,10 @@ async function readersOf(db,company,board,people) {
  return new Set((await db.query(`select p.person_id from plan_board.people p where p.company_id=$1 and p.person_id=any($3::uuid[]) and ${readsBoardOf('$2::uuid')}`,
   [company,board,people])).map(row=>row.person_id));
 }
+/** A person's name in the Plan board now. @param {Connection} db @param {string} company @param {unknown} person */
+const personName=async(db,company,person)=>typeof person==='string'?(await db.query('select name from plan_board.people where company_id=$1 and person_id=$2',[company,person]))[0]?.name??null:null;
+/** A checklist item's name now. @param {Connection} db @param {unknown} item */
+const itemName=async(db,item)=>typeof item==='string'?(await db.query('select name from plan_board.checklist_items where id=$1',[item]))[0]?.name??'':'';
 /** A list's name now. @param {Connection} db @param {unknown} list */
 const listName=async(db,list)=>typeof list==='string'?(await db.query('select name from plan_board.lists where id=$1',[list]))[0]?.name??null:null;
 
@@ -95,6 +111,11 @@ export async function notifyOf(db,by,entry) {
   union select person_id from plan_board.card_watchers where card_id=$1
   union select w.person_id from plan_board.list_watchers w join plan_board.cards c on c.list_id=w.list_id where c.id=$1
   union select person_id from plan_board.board_watchers where board_id=$2`,[card,board])).map(row=>row.person_id):[];
+ /** People of a query of the board's own. @param {string} sql @param {unknown[]} values */
+ const people=async(sql,values)=>(await db.query(sql,values)).map(row=>row.person_id);
+ const boardWatchers=()=>people('select person_id from plan_board.board_watchers where board_id=$1',[board]);
+ const listWatchers=()=>people('select person_id from plan_board.list_watchers where list_id=$1 union select person_id from plan_board.board_watchers where board_id=$2',[entry.list,board]);
+ const boardMembers=(admins=false)=>people(`select person_id from plan_board.members where board_id=$1${admins?" and role='admin'":''}`,[board]);
  switch(entry.kind) {
   case 'comment.added': {
    const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
@@ -105,22 +126,40 @@ export async function notifyOf(db,by,entry) {
   case 'card.described': {
    const had=new Set(mentionsIn(String(before.description??'')));
    tell(mentionsIn(String(after.description??'')).filter(person=>!had.has(person)),'mentioned',{description:true});
+   tell(await followers(),'cardDescribed');
    break;
   }
-  case 'card.member_added': tell([after.person],'addedToCard'); break;
-  case 'card.member_removed': tell([before.person],'removedFromCard'); break;
-  case 'item.member_changed': {
-   if(!after.member) break;
-   const [item]=await db.query('select name from plan_board.checklist_items where id=$1',[after.item]);
-   tell([after.member],'itemAssigned',{item:item?.name??''});
+  case 'card.renamed': tell(await followers(),'cardRenamed',{from:before.name??''}); break;
+  case 'card.member_added': {
+   tell([after.person],'addedToCard');
+   tell(await followers(),'memberAddedToCard',{member:await personName(db,by.company,after.person)});
    break;
   }
-  case 'card.created': {
-   // Whoever watches the list it is added to, or its board.
-   tell((await db.query(`select person_id from plan_board.list_watchers where list_id=$1 union select person_id from plan_board.board_watchers where board_id=$2`,
-    [entry.list,board])).map(row=>row.person_id),'cardAdded',{list:await listName(db,entry.list)});
+  case 'card.member_removed': {
+   tell([before.person],'removedFromCard');
+   tell(await followers(),'memberRemovedFromCard',{member:await personName(db,by.company,before.person)});
    break;
   }
+  case 'item.member_changed': if(after.member) tell([after.member],'itemAssigned',{item:await itemName(db,after.item)}); break;
+  case 'item.checked': case 'item.unchecked': {
+   tell(await followers(),entry.kind==='item.checked'?'itemChecked':'itemUnchecked',{item:await itemName(db,after.item)});
+   break;
+  }
+  case 'item.due_changed': {
+   if(!after.due) break;
+   const [item]=await db.query('select name,person_id from plan_board.checklist_items where id=$1',[after.item]);
+   tell([item?.person_id,...await followers()],'itemDueChanged',{item:item?.name??'',due:after.due});
+   break;
+  }
+  case 'comment.reacted': {
+   const [comment]=await db.query('select person_id from plan_board.comments where id=$1',[after.comment]);
+   tell([comment?.person_id],'reacted',{comment:after.comment,emoji:after.emoji});
+   break;
+  }
+  case 'card.created': tell(await listWatchers(),'cardAdded',{list:await listName(db,entry.list)}); break;
+  case 'list.created': tell(await boardWatchers(),'listAdded',{list:after.name??await listName(db,entry.list)}); break;
+  case 'list.archived': case 'list.restored':
+   tell(await listWatchers(),entry.kind==='list.archived'?'listArchived':'listRestored',{list:await listName(db,entry.list)}); break;
   case 'card.moved': {
    // To another list: on the board it is on now (a move to another board is told on the board it went to, without the
    // name of the list it left, which that board's readers may not read).
@@ -132,10 +171,17 @@ export async function notifyOf(db,by,entry) {
   case 'card.archived': if(after.archived) tell(await followers(),'cardArchived'); break;
   case 'card.restored': tell(await followers(),'cardRestored'); break;
   case 'card.completed': if(after.complete) tell(await followers(),'cardCompleted'); break;
-  case 'card.due_changed': if(after.due) tell(await followers(),'dueChanged',{due:after.due}); break;
+  case 'card.due_changed': tell(await followers(),after.due?'dueChanged':'dueRemoved',after.due?{due:after.due}:{}); break;
   case 'card.attachment_added': tell(await followers(),'attachmentAdded',{name:after.attachment?.name??''}); break;
   case 'member.added': tell([after.person],'addedToBoard',{role:after.role}); break;
   case 'member.role': tell([after.person],'boardRole',{role:after.role}); break;
+  // Taken off a board: told while they still read it (the Company's board, not a private one they are off now).
+  case 'member.removed': tell([before.person],'removedFromBoard'); break;
+  case 'join.asked': tell(await boardMembers(true),'joinAsked'); break;
+  case 'member.joined': tell(await boardMembers(true),'memberJoined',{role:after.role}); break;
+  case 'board.closed': tell(await boardMembers(),'boardClosed'); break;
+  case 'board.reopened': tell(await boardMembers(),'boardReopened'); break;
+  case 'board.visibility': tell(await boardMembers(),'boardVisibility',{visibility:after.visibility}); break;
   default: return;
  }
  const readers=await readersOf(db,by.company,board,[...told.keys()]);
@@ -172,8 +218,7 @@ export const notificationsStore=({inCompany,noticers})=>({
    const rows=await db.query(`select ${noteColumns} from ${noteFrom} where n.company_id=$1 and n.person_id=$2 and ($3::bigint is null or n.id<$3)
     and ($4::boolean is false or n.read_at is null) and n.kind=any($5::text[]) and ${stillReads} order by n.id desc limit $6`,
    [by.company,by.person,before??null,unread,kinds,Math.min(Math.max(limit,1),longestPage)]);
-   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
-   return {unread:count.unread,notifications:rows.map(noteOf).map(({company:_,person:__,...note})=>note)};
+   return {unread:await unreadOf(db,by),notifications:rows.map(noteOf).map(({company:_,person:__,...note})=>note)};
   },{snapshot:true}),
   /**
    * One of the person's notifications marked read, or unread again; the same as it is writes nothing. Answers how many
@@ -186,8 +231,7 @@ export const notificationsStore=({inCompany,noticers})=>({
    const [found]=await db.query(`update plan_board.notifications n set read_at=case when $4 then coalesce(n.read_at,now()) else null end
     where n.id=$1 and n.company_id=$2 and n.person_id=$3 and ${stillReads} returning n.id`,[id,by.company,by.person,body.read]);
    if(!found) throw new Refused(404,'notFound');
-   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
-   return {id:Number(found.id),read:body.read,unread:count.unread};
+   return {id:Number(found.id),read:body.read,unread:await unreadOf(db,by)};
   }),
   /**
    * Every notification of the person marked read, or those of one card (`card`), as a card's group in the bell marks
@@ -197,9 +241,8 @@ export const notificationsStore=({inCompany,noticers})=>({
    if(!by.person) throw new Refused(404,'notFound');
    const card=body.card===undefined||body.card===null?null:typeof body.card==='string'?idOf(body.card):(()=>{ throw new Refused(400,'cardInvalid'); })();
    await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
-    and ($3::uuid is null or n.card_id=$3)`,[by.company,by.person,card]);
-   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
-   return {unread:count.unread};
+    and ($3::uuid is null or n.card_id=$3) and ${stillReads}`,[by.company,by.person,card]);
+   return {unread:await unreadOf(db,by)};
   }),
   /**
    * Told of each of the person's notifications once it is committed, until the returned function is called: an open

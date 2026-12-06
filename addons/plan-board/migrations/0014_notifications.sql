@@ -7,7 +7,7 @@
 
 -- A notification: for one person, about one change of the board's activity (`activity_id`, who made it `actor_id`) or a
 -- reminder of a due date (no activity, no actor). `about` holds what the bell says besides the card: the comment it is
--- about, the lists a card moved between, the due date, a checklist item's name, a board role. A card's notifications follow
+-- about, the lists a card moved between, the due date, a checklist item's name, a person's name, a list's name, a board role or visibility. A card's notifications follow
 -- it to another board, and go with it; a board's go with the board.
 create table plan_board.notifications (
  id bigint generated always as identity primary key,
@@ -18,7 +18,10 @@ create table plan_board.notifications (
  activity_id bigint,
  actor_id uuid,
  kind text not null check (kind in ('mentioned','addedToCard','removedFromCard','itemAssigned','commented','cardAdded','cardMoved',
-  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon')),
+  'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon',
+  'reacted','cardRenamed','cardDescribed','dueRemoved','memberAddedToCard','memberRemovedFromCard','itemChecked','itemUnchecked',
+  'itemDueChanged','listAdded','listArchived','listRestored','removedFromBoard','joinAsked','memberJoined','boardClosed','boardReopened',
+  'boardVisibility')),
  about jsonb not null default '{}'::jsonb,
  made_at timestamptz not null default now(),
  read_at timestamptz,
