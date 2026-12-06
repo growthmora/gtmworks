@@ -191,9 +191,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true}).click();
    await expect(inner.locator('.card-window')).toBeVisible();
    await expect.poll(()=>page.frames().some(one=>one.url().endsWith(`/c/${webinar}`))).toBe(true);
+   // Renamed there and back, each save drawn in its row; closed, the keyboard is on the row it was opened from.
+   const cardTitle=inner.locator('.card-window').getByRole('textbox',{name:t.cardTitle});
+   for(const named of ['Webinar live','Webinar']) {
+    await cardTitle.fill(named);
+    await cardTitle.press('Enter');
+    await expect(rowOf(named).getByRole('button',{name:named,exact:true})).toBeVisible();
+   }
    await page.keyboard.press('Escape');
    await expect(inner.locator('.card-window')).toBeHidden();
    await expect(table).toBeVisible();
+   await expect(rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true})).toBeFocused();
    // The board opens again in the Table, the view the person left it in.
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('table');
    await page.reload();

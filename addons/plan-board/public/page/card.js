@@ -72,7 +72,18 @@ export function closeCard(push = true) {
   if (push) address(`b/${boardId}`);
   drawCard();
   const front = canvas.querySelector(`[data-card="${was}"]`);
-  (front ?? (held.windowKept?.isConnected ? held.windowKept : null))?.focus();
+  (front ?? keptAgain())?.focus();
+}
+/**
+ * Where the keyboard was when the card opened. The Table or the Calendar (#1387) drawn again meanwhile puts the same
+ * control back, found by its `data-key`; a card no longer shown there leaves the keyboard on the view's own button.
+ */
+function keptAgain() {
+  const kept = held.windowKept;
+  if (!kept || kept.isConnected) return kept;
+  const key = kept.closest?.('[data-key]')?.dataset.key;
+  return (key && canvas.querySelector(`[data-key="${CSS.escape(key)}"]`))
+    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.querySelector('#view-switch [aria-pressed="true"]') : null);
 }
 
 /**
