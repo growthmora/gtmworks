@@ -97,6 +97,8 @@ for(const [form,value] of [
  ['a value set in after a blank line','password:\n\n  lone-secret-line'],
  ['a quoted value split over lines','password: "first-secret-half\n second-secret-half"'],
  ['a folded block inside a map','db:\n  password: >-\n    folded-secret-line\n  port: 80'],
+ ['a quoted value with an escaped quote inside','password: "first-secret-half\n  escaped \\" secret quote\n  still-secret"'],
+ ['a single-quoted value with a doubled quote inside','password: \'first-secret-half\n  it\'\'s secret\n  still-secret\''],
 ]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
  const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:`name: shop\n${value}\nmode: live`},ended:true,failed:false});
  const output=detail.fields.find(field=>field.name==='output')?.text??'';
