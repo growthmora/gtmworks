@@ -446,8 +446,9 @@ test('an image whose answer comes too late is taken back when it comes, and the 
  fake.settings.chat.attachLate=16000;
  const sent=await sendTurn({conversation,text:'one image',files:[pixel]});
  assert.equal(sent.state,'unreachable');
- await until(()=>liveOf(session).images.length===0,'the late image taken back');
+ // Sent at once, before the late answer comes: it waits for that image to be taken back, then goes without it.
  await sendTurn({conversation,text:'REPLY words alone'});
+ assert.deepEqual(liveOf(session).images,[]);
  await ended(conversation);
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
