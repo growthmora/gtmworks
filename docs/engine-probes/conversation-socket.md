@@ -428,3 +428,45 @@ idle, before any Conversation: memory 204 MiB
 
 The first Turn costs the most: the dashboard loads the agent's code once (about 105 MiB, kept after). Each further
 Conversation adds about 1 to 2 MiB, and 8 Turns at once use under a quarter of one core.
+
+# 6. What a Turn feeds (#1485)
+
+`sh docs/engine-probes/conversation-socket/feeds.sh` drives a profile's chat on the socket, as `probe.mjs` does, against
+the pinned Engine. It reads what a Conversation's Turn feeds besides its reply. The fake model answers `429
+insufficient_quota` for a model a turn's words name (`REFUSE <model>`, `engine-stack/fake-model.mjs`), as a provider
+whose accounts ran out, and the profile's fallback chain is written as gtmworks writes it (`lib/engine/models.mjs`:
+provider and model only). Two runs on 2026-12-05 printed the same answers and left no container, volume or network
+behind:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+--- 10.1 the model that served a Turn
+10.1 after a Turn on the chosen model, the session.info after message.complete: running false, custom/fake-model
+10.2 a Turn whose chosen model answers 429 insufficient_quota: the model calls: fake-model (refused), fake-model-b
+10.3 its message.complete: status complete, text "moved"
+10.4 its session.info events, in order (running, provider/model; the last after message.complete): true custom/fake-model; false custom/fake-model-b
+10.5 the session's next Turn, nothing refused: its model calls, and the settled session.info: fake-model-b; custom/fake-model-b
+--- 10.6 a delete while a Turn runs
+10.6 DELETE /p/<profile>/api/sessions/<stored id> while the socket's Turn runs: 409 session_active_turn
+10.7 the same DELETE once the Turn ended: 200 hermes.session.deleted
+--- 10.8 the stored row's usage
+10.8 the stored row of a socket session after a Turn of two model calls, its token fields: cache_read_tokens, cache_write_tokens, input_tokens, output_tokens, reasoning_tokens
+10.9 input_tokens and output_tokens are counted (above 0): true, true
+10.10 message.complete's usage input and output equal the stored row's: true, true
+```
+
+- **The model that served a Turn** is named by the `session.info` the Engine sends once the Turn settles, after
+  `message.complete` (10.1, 10.4). A Turn the fallback chain moved ends `complete`, with the reply of the fallback
+  model. Its settled `session.info` names that model, and the one sent as the Turn began names the chosen model.
+  gtmworks's socket holder reads the settled one (`lib/engine/turns.mjs`, the `served` event) to log a Fallback move
+  once, under the Turn's name, as it logs a Run's.
+- **The session's next Turn stays on the fallback model** (10.5). It goes back to the chosen model only when the chosen
+  model's cooldown ends. Read in code: `agent/agent_runtime_helpers.py`, `restore_primary_runtime` returns early while
+  `_rate_limited_until` is ahead. So each Turn the fallback model serves logs its own one line.
+- **A delete while a Turn runs** is refused, as for a Run (10.6; `session-delete.md`), and the session is deleted once
+  the Turn ends (10.7).
+- **Usage**: the stored row of a socket session counts its tokens as a Run's does (10.8 to 10.10). The usage under a
+  reply reads that row.
+
+`tests/fake-hermes-socket.mjs` speaks these lines: `fallbackFor` stands for the fallback chain's move, the stored row
+counts each turn's tokens, and `tests/fake-hermes.mjs` refuses a delete under a socket Turn.
