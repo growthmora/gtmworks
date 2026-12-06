@@ -176,10 +176,11 @@ export const lockedBoard=async(db,by,id,{lists=false,cards=false}={})=>{
  return access.id;
 };
 /**
- * A list of a board of the Company, its board locked for the change. By default the change is of the list itself, and a
- * Drawer's one list is not renamed, archived, moved, copied, coloured, limited or pinned (#1394). With `cards` 'added', a
- * Plan card is added to it (lockedBoard); with `cards` 'changed', its own cards are sorted, archived or moved out, as on
- * any board (#1808).
+ * A list of a board of the Company, its board locked for the change, which is of one of three things. By default it is
+ * of the list itself, and a Drawer's one list is not renamed, archived, moved, copied, coloured, limited, pinned,
+ * collapsed or watched, nor are all its cards moved to another list it does not have (#1394). With `cards` 'added', a
+ * Plan card is added to it (lockedBoard); with `cards` 'changed', its own cards are sorted or archived, as on any
+ * board (#1808).
  * @param {Connection} db @param {Asker} by @param {string} id @param {unknown} [onBoard] the board the page asked from
  * @param {{cards?:'added'|'changed'}} [options]
  */

@@ -69,28 +69,6 @@ export async function labelsThere(db,by,to,labelled) {
  }
 }
 /**
- * A Plan card carried to an open list of another board of the Company (#1379, #1808), both boards locked and neither one
- * an Administrator asked to delete (notErasing): with its dates, reminders, votes and checklists; its members who read
- * that board stay on it, and each of its labels becomes the one of the same name and colour there. Its number is the next
- * of that board's. Both boards' activity tells of the move; the entry on the board it went to is returned.
- * @param {Connection} db @param {Asker} by @param {{id:string,board:string,list:string,position:number}} card
- * @param {{board:string,list:string,position:number}} to
- */
-export async function carryCard(db,by,card,to) {
- const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.labels l where l.id=x.label_id and x.card_id=$1
-  returning x.card_id as card,l.name,l.colour,l.created_at`,[card.id]);
- await db.query(`delete from plan_board.card_members m where m.card_id=$1 and not exists(select 1 from plan_board.people p
-  where p.person_id=m.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,to.board,by.company]);
- // Its checklists come with it (#1374); an item's member who does not read that board is taken off the item.
- await db.query(`update plan_board.checklist_items i set person_id=null from plan_board.checklists k where k.id=i.checklist_id and k.card_id=$1
-  and i.person_id is not null and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})`,[card.id,to.board,by.company]);
- await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,to.board,to.list,to.position]);
- await labelsThere(db,by,to.board,labelled);
- const moved={before:{board:card.board,list:card.list,position:card.position},after:{board:to.board,list:to.list,position:to.position}};
- await recordActivity(db,by,{board:card.board,list:card.list,card:card.id,kind:'card.moved',...moved});
- return recordActivity(db,by,{board:to.board,list:to.list,card:card.id,kind:'card.moved',...moved});
-}
-/**
  * Refused when a list or a Plan card would cross between a board an Administrator asked to delete and one that stays
  * (#1367): the erasure takes neither one made after the request nor one from before it carried out of its reach.
  * @param {Connection} db @param {string} from @param {string} to
