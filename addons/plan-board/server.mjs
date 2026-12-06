@@ -1,6 +1,8 @@
 import { isGateKey } from './contract.mjs';
 import { boardStore } from './db.mjs';
 import { planBoardServer, version } from './app.mjs';
+import { pushOut } from './push-out.mjs';
+import { pushKeys } from './push.mjs';
 
 // The Plan board Add-on's container (ADR 0045, #1366, #1367, #1372): it starts the program (app.mjs) with the install's gate key
 // and its own role's connection to gtmworks's database, after its migrations, and refuses to start without either.
@@ -18,6 +20,9 @@ const receiving=/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)
 const server=planBoardServer({key,store,receiving});
 // Its migrations first (db.mjs): a container that cannot bring its schema up to its version does not start.
 await store.migrate();
+// Each notification on to the browsers its person allowed to show it (#1377), signed with the install's own push key.
+// The install's own address names it to push services (VAPID's contact), when it is on https.
+pushOut({store,install:pushKeys(key,process.env.PLAN_BOARD_ORIGIN)});
 server.listen(port,host,()=>console.log(`The Plan board Add-on ${version} is listening on ${host}:${port}`));
 // The Companies' data an Administrator asked to delete, erased within a few seconds of the request (db.mjs erase).
 const erasing=setInterval(()=>void store.erase().catch(error=>console.error(`Erasing a Company's boards failed: ${error.message}`)),2000);

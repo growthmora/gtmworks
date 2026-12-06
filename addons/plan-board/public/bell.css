@@ -1,0 +1,39 @@
+/* The bell (#1377): at the top of every page of a person's, its count of unread notifications, and its panel of them grouped by Plan card. */
+.top-bar { display: flex; justify-content: flex-end; margin: calc(-1 * var(--pb-space-sm)) 0 var(--pb-space-xs); }
+.bell-place { position: relative; }
+.bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: var(--pb-radius-full); color: var(--pb-text-2); }
+.bell[aria-expanded="true"] { background: var(--pb-active); color: var(--pb-text-1); }
+.bell-count { position: absolute; inset-block-start: -2px; inset-inline-end: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--pb-radius-full); background: var(--pb-danger); color: #fff; font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); line-height: 18px; text-align: center; }
+.bell-panel { position: absolute; z-index: 40; inset-block-start: calc(100% + var(--pb-space-xs)); inset-inline-end: 0; width: min(420px, calc(100vw - 2 * var(--pb-space-md))); max-height: min(70vh, 640px); overflow-y: auto; padding: var(--pb-space-md); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow-modal); text-align: start; }
+.bell-head { display: flex; align-items: center; justify-content: space-between; }
+.bell-head h2 { margin: 0; font-size: var(--pb-fs-base); }
+.bell-close { border: 0; background: none; font-size: var(--pb-fs-xl); line-height: 1; padding: 0 var(--pb-space-sm); color: var(--pb-text-3); }
+.bell-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-sm); margin: var(--pb-space-sm) 0; font-size: var(--pb-fs-sm); }
+.bell-toggle { display: inline-flex; align-items: center; gap: var(--pb-space-xs); }
+.bell-toggle input { width: auto; }
+.bell-filter select { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 2px var(--pb-space-xs); }
+.bell-read-all { margin-inline-start: auto; font-size: var(--pb-fs-sm); }
+.bell-read-all:disabled { opacity: .5; cursor: default; }
+.bell-desktop { margin: 0 0 var(--pb-space-sm); font-size: var(--pb-fs-sm); }
+.bell-desktop .note { margin: var(--pb-space-xs) 0 0; }
+.bell-desktop .note:empty { display: none; }
+.bell-groups, .bell-notes { list-style: none; margin: 0; padding: 0; }
+.bell-group { padding: var(--pb-space-sm) 0; border-block-start: 1px solid var(--pb-hairline); }
+.bell-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pb-space-xs) var(--pb-space-sm); margin-block-end: var(--pb-space-xs); }
+.bell-group-name { font-weight: var(--pb-fw-semibold); overflow-wrap: anywhere; }
+.bell-group-board { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.bell-group-read { margin-inline-start: auto; padding: 0 var(--pb-space-sm); font-size: var(--pb-fs-xs); }
+.bell-note { display: flex; align-items: flex-start; gap: var(--pb-space-xs); border-radius: var(--pb-radius-md); }
+.bell-note.unread { background: var(--pb-hover); }
+.bell-note-open { flex: 1 1 auto; display: grid; gap: 2px; min-width: 0; padding: var(--pb-space-xs) var(--pb-space-sm); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.bell-note-open:hover .bell-note-text { text-decoration: underline; }
+.bell-note.unread .bell-note-text { font-weight: var(--pb-fw-medium); }
+.bell-note-quote { padding-inline-start: var(--pb-space-sm); border-inline-start: 2px solid var(--pb-hairline); color: var(--pb-text-2); font-size: var(--pb-fs-sm); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.bell-note-due, .bell-note-at { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.bell-note-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin-block-start: var(--pb-space-xs); padding: 0; border: 0; background: none; }
+.bell-note-mark .dot { width: 10px; height: 10px; border-radius: var(--pb-radius-full); border: 2px solid var(--pb-text-3); }
+.bell-note-mark[aria-pressed="true"] .dot { background: var(--pb-colour-blue); border-color: var(--pb-colour-blue); }
+.bell-more { display: block; width: 100%; margin-block-start: var(--pb-space-sm); }
+@media (max-width: 640px) { .bell-panel { position: fixed; inset-inline: var(--pb-space-md); inset-block-start: 56px; width: auto; } }
+@media print { .top-bar { display: none; } }
+.bell-panel [hidden] { display: none; }

@@ -40,6 +40,7 @@ a line here.
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | The board's keyboard shortcuts, and undo, redo and repeat read from the activity | `undo.mjs` | `undo.mjs` | `shortcuts.js` (the keys of a card and of the board; `card-keys.js` keeps the arrows, Space, E and `;`) |
+| Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
 | Erasing a Company's boards | `erase.mjs` | | |
 
 ## What every area shares

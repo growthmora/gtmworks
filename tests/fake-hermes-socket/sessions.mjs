@@ -1,0 +1,293 @@
+import { serverRequests, autoContinueNote, usageFields, knownCommands, requestPrefix, hex } from './words.mjs';
+
+// Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the live
+// sessions and their state, their events, rows and requests, and the methods that make, resume and read a session.
+
+/**
+ * The fake Engine's live sessions: the state a test reads and sets, each session's numbered events and stored rows,
+ * and the Engine's requests to the client.
+ * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
+ */
+export function sessionsOf(ctx) {
+ const {settings,engine}=ctx;
+ const state={
+  // Every live session the socket made or resumed, by its live id, and the stored ids the socket made (a Run on one is
+  // refused 409, line 7.4).
+  live:/** @type {Map<string,any>} */(new Map()),made:/** @type {Set<string>} */(new Set()),
+  // The open sockets opened with the Engine key, and those that said they answer the Engine's requests.
+  sockets:/** @type {Set<import('ws').WebSocket>} */(new Set()),answering:/** @type {WeakSet<object>} */(new WeakSet()),
+  // A turn's first model call held by `DELAY`, by live id, until `release`.
+  held:/** @type {Map<string,()=>void>} */(new Map()),
+  // Tools a test gives the Engine (`skills_list` is its own): name → {approval?: (args)=>{command,description,pattern_key},
+  // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
+  // `label`: Hermes's label of a call to it, as a connected app's is (#1329): {kind, app, action, preview}.
+  tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},label?:(args:any)=>any,run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
+  // The sub-agents a delegate_task call runs (the probe's section 8, lines 16.1 to 16.5), by their id: each plays its goal as a turn's text
+  // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
+  // `release(<its id>)`, and a `FAIL` line ends it failed.
+  subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
+  commands:[...knownCommands],
+  // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
+  // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
+  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
+  // The profile's own quick commands (config.yaml quick_commands), listed in the category "User commands".
+  quick:/** @type {Map<string,string>} */(new Map()),
+  // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
+  // `reply`): (the REPLY line's text, the answers in order) → the reply. Null: the REPLY line's text.
+  replyFrom:/** @type {((reply:string,answers:any[])=>string)|null} */(null),
+  // The provider and model the Engine moves a profile's turns to, as its fallback chain does once the chosen model's
+  // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
+  // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
+  fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
+  // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
+  approvalTimeout:300000,clarifyTimeout:300000,
+  // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
+  dropOnSubmit:false,
+  // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
+  dropOnAnswer:false,
+  // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
+  dropOnCommand:false,
+  // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
+  // and new after a restart, when every live session's numbering starts again.
+  epoch:hex(12),rows:0,
+  // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
+  submitted:/** @type {{live:string,text:string}[]} */([]),
+  attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
+  // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
+  limits:/** @type {Map<string,number>} */(new Map()),
+  // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
+  // note (desktop.auto_continue, on by default, within 15 minutes, session_auto_continue.py). A test turns it off.
+  autoContinue:true,
+  // The Engine's dashboard process restarts (#1486): every socket is cut, every live session and its numbering is
+  // gone, and a turn it was running stops where it was. The session store keeps the rows written so far, and the
+  // turn's crash marker (turn_marker.py), which the next resume of that session reads. Set below.
+  restart:()=>{},
+  // The sessions session.branch made, by the idempotency key that asked for each.
+  branches:/** @type {Map<string,any>} */(new Map()),
+  release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
+  // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
+  // there, as a turn the Engine began while a socket that came back was still asking what it missed.
+  beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
+  // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
+  failReplay:0,
+  // The next turn's settled session.info is lost with its socket: the socket drops right after message.complete.
+  dropSettled:false,
+  // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
+  beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
+  // waiting on, or drops the socket under it.
+  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // Called with the live session right after the next session.history is answered: a test has the Engine end the held
+  // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
+  afterHistory:/** @type {((chat:any)=>void)|null} */(null),
+  // How many session.history reads were answered: a test knows a held read's answer is on its way.
+  historiesAnswered:0,
+  // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
+  beforeResume:/** @type {Promise<unknown>|null} */(null),
+  // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
+  projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
+  // What llm.oneshot answers, and what it was last asked (a test reads both).
+  oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
+  // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
+  beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
+  // "@" (#1501). The files staged with file.attach, by the path the Engine answered (the profile's own `attachments`);
+  // the images staged with image.attach_bytes for each live session's next turn (`images`, by live id) and every one ever
+  // staged (`attachedImages`); the pages the Engine's web_extract finds, by address, and every address it was asked to
+  // fetch; and the toolsets toolsets.list reports for a profile. Read in the pinned Engine's code, not run by the probe
+  // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
+  staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
+  // The images each turn was handed, in the order the turns began.
+  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),
+  pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
+  toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
+   {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
+  // What the model of each turn read, after the Engine expanded its references (the prompt preprocess_context_references
+  // returns), in order.
+  prompts:/** @type {string[]} */([]),
+  // Hermes's own commands (#1502, the probe's lines 17.x): what a /btw's side question answers (the fake model's
+  // default, line 17.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
+  // processes /agents reads (17.13, 17.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
+  // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
+  btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
+  listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
+  pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
+  sides:/** @type {{method:string,text:string,task:string}[]} */([]),
+  // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void ctx.play(chat,text); },
+  // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
+  // makes both happen while a socket that came back asks what it missed.
+  raise:(/** @type {any} */ chat,/** @type {string} */ method,/** @type {object} */ params)=>{ void ask(chat,method,params); return [...chat.pending.keys()].at(-1); },
+  withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
+ };
+ const at=()=>Date.now()/1000;
+ const open=ws=>ws&&ws.readyState===1;
+ const store=chat=>settings.sessions.get(chat.stored);
+ // The session's usage in its seventeen fields, counted from the model calls its turns made.
+ const usageOf=chat=>{
+  const used=chat.calls*1200;
+  const counted={model:chat.served?.model??chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
+   context_used:used,context_max:200000,context_percent:Math.round(used/2000),context_source:'estimate',context_estimated:true,compressions:0,
+   avg_latency_s:0,avg_tps:0,active_subagents:0};
+  return Object.fromEntries(usageFields.map(field=>[field,counted[field]]));
+ };
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
+ // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
+ const emit=(chat,type,payload)=>{
+  if(chat.gone) return;
+  const params={type,session_id:chat.live,...(payload!==undefined?{payload}:{}),seq:++chat.seq};
+  chat.ring.push(params);
+  if(open(chat.socket)) chat.socket.send(JSON.stringify({jsonrpc:'2.0',method:'event',params}));
+ };
+ // An event of no session (sessions.changed and the like) reaches every open socket (line 1.7).
+ const broadcast=(type,payload)=>{
+  for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
+ };
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 15.3).
+ const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
+  ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
+ const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
+ // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
+ const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
+  const liveChat=(stored,profile)=>{
+  const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[]};
+  state.live.set(chat.live,chat);
+  return chat;
+ };
+
+ // The Engine's request to the client (an approval, a clarify): sent to the session's socket when it answers requests,
+ // kept open (open_requests) while no socket is attached, and settled by the client's reply, by the method that answers
+ // it, by its time limit or by a stop. A socket attached that never said it answers is not asked: the request is
+ // withdrawn at once (line 4.7).
+ function ask(chat,method,params,{timeout,qids}={}) {
+  const id=`${requestPrefix}${hex(12)}`;
+  const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
+  if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
+  return new Promise(resolve=>{
+   // Unreferenced: a request left open when a test ends never keeps the test's process alive.
+   const locked={};
+   const timer=timeout?setTimeout(()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout'),timeout).unref():null;
+   const settle=(outcome,reason)=>{
+    if(!chat.pending.has(id)) return;
+    chat.pending.delete(id); if(timer) clearTimeout(timer);
+    // Withdrawn by any way but the reply to its own frame, the request is cancelled on the wire (server_requests.py).
+    if(reason) emit(chat,'request.cancel',{id,method,reason});
+    resolve(outcome);
+   };
+   chat.pending.set(id,{frame,settle,qids:qids??null,locked});
+   if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
+  });
+ }
+ state.restart=()=>{
+  state.epoch=hex(12);
+  for(const chat of state.live.values()) {
+   if(chat.running) { const found=store(chat); if(found) found.marker={prompt:chat.prompt,at:at()}; }
+   chat.gone=true; chat.running=false; chat.socket=null;
+   for(const pending of chat.pending.values()) pending.settle({withdrawn:true},null);
+   chat.unhold?.();
+  }
+  state.live.clear(); state.held.clear();
+  for(const ws of state.sockets) ws.terminate();
+ };
+ const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
+ return {state,at,open,store,usageOf,infoOf,emit,broadcast,wire,history,push,liveChat,ask,findRequest};
+}
+
+/**
+ * A session's own methods: made, resumed, listed, its events played back, its usage and history, and those the pinned Engine lacks.
+ * @param {any} ctx the fake chat socket's parts, which tests/fake-hermes-socket.mjs puts together
+ * @returns {[string[],(call:any)=>any][]} each method this part answers, by its names
+ */
+export function sessionCalls(ctx) {
+ const {settings,engine,state,at,usageOf,infoOf,broadcast,history,push,liveChat,play}=ctx;
+ return [
+  [['client.capabilities'],({ws,params,ok})=>{
+   if(params.server_requests===true) state.answering.add(ws); else state.answering.delete(ws);
+   return ok({server_requests:params.server_requests===true?serverRequests:[]}),true;
+  }],
+  [['session.create'],async({ws,params,ok,fail})=>{
+   const holding=state.beforeCreate; state.beforeCreate=null;
+   if(holding) await holding;
+   const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   if(!engine.hasProfile(profile)) return fail(4064,`Profile '${profile}' does not exist.`),true;
+   const now=new Date(); const pad=n=>String(n).padStart(2,'0');
+   const stored=`${now.getUTCFullYear()}${pad(now.getUTCMonth()+1)}${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}_${hex(6)}`;
+   // A session made in a folder keeps it as its working folder (line 5.1); one made with none starts at the ssh home.
+   const cwd=typeof params.cwd==='string'&&params.cwd&&params.cwd_explicit===true?params.cwd:'~';
+   settings.sessions.set(stored,{profile,messages:[],started_at:at(),source:'tui',model:engine.modelOf(profile),cwd});
+   state.made.add(stored);
+   const chat=liveChat(stored,profile); chat.socket=ws;
+   ok({session_id:chat.live,stored_session_id:stored,message_count:0,messages:[],info:infoOf(chat)});
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
+  }],
+  // By the stored id: the live session the Engine still holds, the same live id, now bound to this socket (8.1), or a
+  // new live session of a stored one, a Run's included (7.6), whose row the Engine marks with a session_meta row.
+  [['session.resume'],async({ws,params,ok,fail})=>{
+   const holding=state.beforeResume; state.beforeResume=null;
+   if(holding) await holding;
+   const stored=String(params.session_id??'');
+   if(!stored) return fail(4006,'session_id required'),true;
+   const found=settings.sessions.get(stored); const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
+   if(!found||found.profile!==profile) return fail(4007,'session not found'),true;
+   let chat=[...state.live.values()].find(each=>each.stored===stored);
+   let continued=null;
+   if(!chat) {
+    chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''});
+    // A cold resume of a session whose turn a restart cut runs that turn again, after the answer, with the Engine's
+    // note as its message (display_kind auto_continue); a person's prompt sent first takes its place.
+    const marker=found.marker; delete found.marker;
+    if(marker&&state.autoContinue) {
+     continued={attempt:1,interrupted_at:marker.at};
+     const resumed=chat;
+     setImmediate(()=>{
+      if(resumed.running||resumed.gone) return;
+      const note=autoContinueNote(marker.prompt);
+      push(resumed,{role:'user',content:note,display_kind:'auto_continue'});
+      void play(resumed,note);
+     });
+    }
+   }
+   chat.socket=ws;
+   const messages=history(chat);
+   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+    ...(continued?{auto_continue:continued}:{})}),true;
+  }],
+  // Read in code, not run by the probe: the live sessions of this Engine process (session.active_list,
+  // tui_gateway/methods_session.py), each by its live id and its stored one (`session_key`), `waiting` while a request
+  // of it is open, `working` while a turn runs, else `idle`.
+  [['session.active_list'],({ok})=>{
+   const sessions=[...state.live.values()].map(chat=>({current:false,id:chat.live,last_active:at(),message_count:history(chat).length,model:chat.model,
+    preview:'',session_key:chat.stored,started_at:at(),status:chat.pending.size?'waiting':chat.running?'working':'idle',title:''}));
+   return ok({sessions}),true;
+  }],
+  [['session.events.since'],({params,ok,fail})=>{
+   const live=String(params.session_id??''); const lastSeen=Number(params.last_seen??0);
+   if(!Number.isInteger(lastSeen)) return fail(-32602,'invalid params: last_seen must be an integer'),true;
+   const chat=state.live.get(live);
+   const hook=state.beforeReplay; state.beforeReplay=null;
+   if(hook&&chat) hook(chat);
+   if(state.failReplay>0) { state.failReplay--; return fail(-32603,'replay failed'),true; }
+   const events=(chat?.ring??[]).filter(event=>event.seq>lastSeen).map(event=>structuredClone(event));
+   return ok({events,latest_seq:chat?.seq??0,truncated:false,count:events.length,epoch:state.epoch,open_requests:chat?[...chat.pending.values()].map(pending=>pending.frame):[]}),true;
+  }],
+  [['session.usage'],({ok,chatOf})=>{
+   const chat=chatOf(); if(!chat) return true;
+   return ok(usageOf(chat)),true;
+  }],
+  [['session.history'],async({ws,ok,chatOf})=>{
+   const holding=state.beforeHistory; state.beforeHistory=null;
+   if(holding) await holding(ws);
+   const chat=chatOf(); if(!chat) return true;
+   const messages=history(chat);
+   ok({count:messages.length,messages}); state.historiesAnswered++;
+   const after=state.afterHistory; state.afterHistory=null; after?.(chat);
+   return true;
+  }],
+  // The pinned Engine lacks these (line 9.1).
+  [['session.model','session.rewind'],({method,fail})=>{
+   return fail(-32601,`unknown method: ${method} — not available on this Hermes backend`),true;
+  }],
+ ];
+}

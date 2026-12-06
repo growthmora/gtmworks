@@ -63,7 +63,9 @@ test('removing it turns it off for the Company and keeps every board: its entry,
  const {context,page}=await signedIn(browser,'omar@example.com','/c/aleem/plan');
  try {
   // An open board's socket closes within five seconds of the Add-on removed for the Company.
-  const opened=page.waitForEvent('websocket',socket=>socket.url().includes('/c/aleem/plan/addon/live'));
+  // The board's own socket: every page's bell opens /live alone too (#1377), and the list page's may still be opening
+  // when the board's page replaces it.
+  const opened=page.waitForEvent('websocket',socket=>socket.url().includes('/c/aleem/plan/addon/live?board='));
   await page.frameLocator('iframe').getByRole('link',{name:'Open Launch week'}).click();
   const socket=await opened;
   await expect(page.frameLocator('iframe').locator('#live')).toHaveText('Live');

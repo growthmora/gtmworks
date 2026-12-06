@@ -1,0 +1,134 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): a card in a reply: a made Agent's, a question and a request to act (app/conversation/asking-card.tsx, app/reply-card.tsx). */
+/* The card for an Agent Lead made, in Lead's turn (design-reference: agentCardHTML; .card, .kv, .ac-*, .badge--made) */
+/* The card for an Agent Lead just made rises in once (design-reference: agentCardHTML's .card-in; #132). */
+.gw .ac-card.card-in { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
+.gw .ac-card { display: flex; flex-direction: column; width: 100%; overflow: clip; background: var(--gw-bg-pane); border-radius: var(--gw-r-card); box-shadow: var(--gw-shadow-card); }
+.gw .hcard__top { padding: 16px 16px 0; }
+.gw .badge--made { background: var(--gw-primary); color: var(--gw-on-primary); font-weight: var(--gw-fw-semibold); }
+.gw .badge--made .gw-icon { width: 13px; height: 13px; }
+.gw .badge[data-utc] { visibility: hidden; }
+.gw .ac-card .card__head { display: flex; align-items: center; gap: 10px; padding: 8px 16px 4px; }
+.gw .card__titles { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; padding: 2px 0; }
+.gw .card__title { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.5; }
+.gw .ac-card .kv { margin: 12px 16px 0; padding: 2px 0; border-top: 1px solid var(--gw-border-3); border-bottom: 1px solid var(--gw-border-3); }
+.gw .ac-card .kv__row { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 12px; padding: 8px 0; font-size: var(--gw-fs-sm); line-height: 1.6; }
+.gw .ac-card .kv__row + .kv__row { border-top: 1px solid var(--gw-border-3); }
+.gw .ac-card dt { color: var(--gw-text-2); }
+.gw .ac-card dd { margin: 0; color: var(--gw-text-1); line-height: 1.7; overflow-wrap: anywhere; }
+.gw .ac-never { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gw .ac-never li { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); color: var(--gw-text-1); }
+.gw .ac-never .gw-icon { width: 13px; height: 13px; color: var(--gw-text-2); }
+.gw .ac-actions { display: flex; gap: 8px; padding: 14px 16px 16px; }
+.gw :is(.ac-actions, .reply-card .card__actions) .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold);
+  white-space: nowrap;
+}
+.gw .ac-actions .btn { padding: 0 20px; background: var(--gw-primary); color: var(--gw-on-primary); }
+@media (hover: hover) { .gw .ac-actions .btn:hover { background: var(--gw-primary-hover); } }
+.gw .ac-tip { display: flex; align-items: center; gap: 6px; margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .ac-tip .gw-icon { width: 13px; height: 13px; flex: none; color: var(--gw-text-3); }
+
+/* A made Agent's badge icon, and a reply card's outcome and buttons once answered. The request card left with the
+   request queues (#930). */
+.gw .ac-card .badge .gw-icon { width: 13px; height: 13px; }
+.gw .reply-card.is-resolved .kv { opacity: .72; }
+.gw .reply-card .card__outcome { display: flex; align-items: center; gap: 6px; padding: 12px 16px 16px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-3); }
+.gw .reply-card .card__outcome > .gw-icon { width: 14px; height: 14px; flex: none; }
+.gw .reply-card .card__outcome > span { overflow-wrap: anywhere; }
+.gw .reply-card .card__actions { display: flex; gap: 8px; padding: 14px 16px 16px; }
+.gw .reply-card .card__actions .btn { flex: 1 1 0; padding: 0 10px; }
+
+/* When an Agent Lead made was made and at whose request, on its details and its Settings page (design-reference: .born) */
+.gw .born { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .born .gw-icon { width: 13px; height: 13px; color: var(--gw-text-3); }
+.gw .born[data-utc] { visibility: hidden; }
+.gw .born--empty { justify-content: center; }
+.gw .born--sov { margin-top: 2px; }
+
+/* The Engine's own cards (#138, #163; design-reference: .card, .card__head, .card__sub, .kv, .card-in): one frame for a
+   question and a permission request, after the reply's words. Named reply-card, since .card is the board's
+   (app/globals.css). */
+.gw .reply-card { width: 100%; max-width: 100%; display: flex; flex-direction: column; overflow: clip; background: var(--gw-bg-pane); border-radius: var(--gw-r-card); box-shadow: var(--gw-shadow-card); }
+.gw .reply-card.card-in { animation: gw-rise var(--gw-dur-slow) var(--gw-ease-out); }
+.gw .turn > .bubble + .reply-card { margin-top: 4px; }
+.gw .reply-card .card__head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 16px 4px; }
+.gw .reply-card .card__head:last-child { padding-bottom: 16px; }
+.gw .reply-card .card__sub { font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw .reply-card .kv { margin: 12px 16px 0; padding: 2px 0; border-top: 1px solid var(--gw-border-3); border-bottom: 1px solid var(--gw-border-3); }
+.gw .reply-card .kv__row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; padding: 8px 0; font-size: var(--gw-fs-sm); line-height: 1.6; }
+.gw .reply-card .kv__row + .kv__row { border-top: 1px solid var(--gw-border-3); }
+.gw .reply-card dt { color: var(--gw-text-2); }
+.gw .reply-card dd { margin: 0; color: var(--gw-text-1); overflow-wrap: anywhere; }
+/* A question (#138; design-reference: .qcard, .opt, .card.is-just): the question, the hint, and one lettered row per
+   choice, a button while it is open. Answered, only the answer stays, its letter filled and a check after it; typed
+   words have no letter and wrap. The reference's description and cost chip are not drawn. */
+.gw .qcard__head { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px 4px; }
+.gw .qcard__head:last-child { padding-bottom: 16px; }
+.gw .qcard__q { font-size: var(--gw-fs-msg); font-weight: var(--gw-fw-semibold); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
+.gw .qcard__hint { font-size: var(--gw-fs-sm); color: var(--gw-text-3); }
+.gw .qcard__opts { display: flex; flex-direction: column; gap: 1px; padding: 8px; }
+.gw .qcard__error { margin: 0; padding: 0 16px 12px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
+.gw .reply-card .opt { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; padding: 8px; border-radius: var(--gw-r-md); text-align: start; }
+.gw .opt__key {
+  width: 24px; height: 24px; border-radius: var(--gw-r-sm); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); color: var(--gw-text-2);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw .opt__t { font-size: var(--gw-fs-base); line-height: 1.5; color: var(--gw-text-1); min-width: 0; overflow-wrap: anywhere; }
+@media (hover: hover) {
+  .gw .opt:hover:not(:disabled) { background: var(--gw-bg-hover); }
+  .gw .opt:hover:not(:disabled) .opt__key { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+}
+.gw .opt.is-chosen { cursor: default; }
+.gw .opt.is-chosen:hover { background: none; }
+/* A question a Member may not answer (#149; design-reference: .opt--static): the same rows, never a button. */
+.gw .opt--static { cursor: default; }
+.gw .opt--static:hover { background: none; }
+.gw .opt--static:hover .opt__key { background: var(--gw-bg-tertiary); color: var(--gw-text-2); }
+.gw .opt.is-chosen .opt__key { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+/* A pick on a question where several may be picked (#648): the chosen row's filled letter and check, still a toggle. */
+.gw .opt[aria-pressed="true"] .opt__key { background: var(--gw-primary); color: var(--gw-on-primary); box-shadow: none; }
+.gw .reply-card .opt:disabled { cursor: default; }
+.gw .reply-card .opt--typed { grid-template-columns: minmax(0, 1fr) auto; }
+.gw .opt--typed .opt__t { white-space: pre-line; overflow-wrap: anywhere; }
+.gw .opt__check { width: 16px; height: 16px; color: var(--gw-text-2); }
+/* A question of several parts (#1484, B21): the progress over the parts, each part its question, its rows or a line for
+   words, and its Skip; one Confirm under them all. */
+.gw .reply-card--parts .qpart { padding: 4px 0; border-top: 0.5px solid var(--gw-border-3); }
+.gw .reply-card--parts .qpart__head { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 0; }
+.gw .reply-card--parts .qpart.is-skipped .qcard__q { color: var(--gw-text-3); }
+.gw .reply-card--parts .qpart__words { padding: 8px 16px 0; }
+.gw .reply-card--parts .qpart__input { width: 100%; min-height: 96px; padding: 8px 10px; border-radius: var(--gw-r-sm); border: 1px solid var(--gw-border-2); background: transparent; color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-base); line-height: 1.5; resize: vertical; }
+.gw .reply-card--parts .qpart__skip { display: flex; justify-content: flex-end; padding: 2px 16px 8px; }
+.gw .reply-card--question.is-resolved .qcard__q { color: var(--gw-text-2); }
+.gw .reply-card.is-just { animation: gw-settle 320ms var(--gw-ease-out); }
+.gw .reply-card.is-just .opt.is-chosen .opt__key { animation: gw-ck-pop 320ms var(--gw-ease-spring); }
+.gw .reply-card.is-just .opt__check path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: gw-draw-check 380ms var(--gw-ease-out) 140ms forwards; }
+/* The main Agent's question (#143; design-reference: .ask1__head, .ask1__q, .ask1__opts, .ask1__or, the text chip):
+   the question, one chip per choice and "or type the answer below"; answered, the question stays and the answer shows
+   with a check in the reference's outcome line. The card keeps the standard card frame, not the lettered card's border. */
+.gw .ask1__head { display: grid; gap: 2px; padding: 14px 16px 0; }
+.gw .ask1__q { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
+.gw .ask1__opts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+.gw .ask1__or { margin: 0; padding: 8px 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .reply-card .chip {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-pane); font-size: var(--gw-fs-sm);
+  line-height: 1; color: var(--gw-text-1); white-space: nowrap; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+}
+@media (hover: hover) { .gw .reply-card .chip:hover { background: var(--gw-bg-elevated-hover); } }
+.gw .reply-card--ask1.is-resolved .card__outcome { padding-top: 8px; }
+.gw .reply-card.is-resolved .card__head { padding-bottom: 0; }
+.gw .reply-card.is-resolved .kv { margin-bottom: 0; }
+.gw .reply-card .card__actions .btn .gw-icon { width: 16px; height: 16px; }
+.gw .reply-card .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
+.gw .reply-card .btn--primary:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); }
+@media (hover: hover) {
+  .gw .reply-card .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); }
+}
+.gw .reply-card .permission__error { margin: -6px 0 0; padding: 0 16px 16px; font-size: var(--gw-fs-sm); color: var(--gw-danger-text); }
+.gw .reply-card.is-just .card__outcome .gw-icon path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: gw-draw-check 380ms var(--gw-ease-out) 140ms forwards; }
+/* A request to allow an action (#163; design-reference: the approval card, .card, .kv, .card__actions, .card__outcome,
+   .card.is-just): the question card's frame, rows, buttons and outcome line, as one card system. Its title may be the
+   Engine's command, one long word. */
+.gw .reply-card--permission .card__title { overflow-wrap: anywhere; }

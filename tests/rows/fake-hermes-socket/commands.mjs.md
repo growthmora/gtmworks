@@ -1,0 +1,1 @@
+| `fake-hermes-socket/commands.mjs` | helper of `fake-hermes-socket.mjs` (#1753): the commands catalogue and completion, a command or a Skill run, and the write approvals' review a /skills or /memory command reads (#1490, #1502) | — | `engine-chat-socket.test.mjs` | helper, new (#1753) |

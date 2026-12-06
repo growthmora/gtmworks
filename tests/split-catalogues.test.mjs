@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -9,8 +9,8 @@ import { join } from 'node:path';
 const owners = [
  ['app/member-note.tsx', 'member-note', /\bt\('([A-Za-z]+)'/g],
  ['app/member-note-actions.ts', 'member-note', /'(memberNote[A-Za-z]*)'/g],
- ['app/c/[slug]/conversations/[id]/conversation.tsx', 'conversation', /\bcb?\('([A-Za-z]+)'/g],
- ['app/conversation-thread.tsx', 'conversation', /\bcb?\('([A-Za-z]+)'/g],
+ // The Conversation's parts (#1753): each that reads its strings asks the Conversation's own catalogue.
+ ...readdirSync('app/conversation').filter(name => name.endsWith('.tsx') && /=\s*useConversationText\(\)/.test(readFileSync(`app/conversation/${name}`, 'utf8'))).map(name => [`app/conversation/${name}`, 'conversation', /\bcb?\('([A-Za-z]+)'/g]),
  ['app/ready-made.tsx', 'ready-made', /\bt\('([A-Za-z]+)'/g],
  ['app/agent-card.tsx', 'agent-card', /\bcb?\('([A-Za-z]+)'/g],
  ['app/settings-apps-client.tsx', 'apps', /\bsay\('([A-Za-z]+)'/g],

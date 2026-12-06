@@ -5,6 +5,7 @@ import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
 import { ownStickers } from './stickers.mjs';
+import { noteFilters } from './store/notifications.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
 // light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
@@ -28,6 +29,24 @@ const roleWords=/** @type {const} */({admin:'roleAdmin',member:'roleMember',obse
 export const writes=(/** @type {string} */ role)=>role!=='viewer'&&role!==visitor;
 export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==guest;
 
+/** The words of the bell's filter, by its choice (store/notifications.mjs noteFilters). */
+const filterWords=/** @type {const} */({mentions:'noteFilterMentions',comments:'noteFilterComments',assigned:'noteFilterAssigned',dates:'noteFilterDates',cards:'noteFilterCards',boards:'noteFilterBoards'});
+/**
+ * The Plan board's bell (#1377), at the top of every page of a person's: the count of their unread notifications, and its
+ * panel, which page/bell.js fills. @param {(name:string,...values:string[])=>string} t
+ */
+const bellOf=t=>`<div class="top-bar"><div class="bell-place"><button type="button" class="bell" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="bell-panel" aria-label="${escape(t('notifications'))}">`
+ +`<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.4 15.4A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.6L18 12.6V9a6 6 0 0 0-6-6Zm-2.5 15a2.5 2.5 0 0 0 5 0Z" fill="currentColor"/></svg>`
+ +`<span class="bell-count" id="bell-count" hidden>0</span></button>`
+ +`<section class="bell-panel" id="bell-panel" role="dialog" aria-modal="false" aria-labelledby="bell-title" hidden>`
+ +`<header class="bell-head"><h2 id="bell-title">${escape(t('notificationsTitle'))}</h2><button type="button" class="bell-close" id="bell-close" aria-label="${escape(t('close'))}">×</button></header>`
+ +`<div class="bell-tools"><label class="bell-toggle"><input type="checkbox" id="bell-unread"> ${escape(t('onlyUnread'))}</label>`
+ +`<span class="bell-filter"><label for="bell-filter">${escape(t('noteFilter'))}</label> <select id="bell-filter"><option value="">${escape(t('noteFilterAll'))}</option>`
+ +Object.entries(noteFilters).map(([name,kinds])=>`<option value="${name}" data-kinds="${kinds.join(' ')}">${escape(t(filterWords[/** @type {keyof typeof filterWords} */(name)]))}</option>`).join('')
+ +`</select></span><button type="button" class="bell-read-all" id="bell-read-all">${escape(t('markAllRead'))}</button></div>`
+ +`<div class="bell-desktop"><button type="button" id="bell-desktop" hidden></button><p class="note" id="bell-desktop-said" role="status"></p></div>`
+ +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
+ +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div></div>`;
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
  * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first. The Company's
@@ -44,8 +63,10 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
   +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="fronts.css"><link rel="stylesheet" href="backgrounds.css">${split?'<link rel="stylesheet" href="split.css">':''}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
-  +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script></head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${body}`
+  +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
+  // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
+  +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script>'}</head>`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`

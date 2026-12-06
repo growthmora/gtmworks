@@ -1,0 +1,53 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+// Part of the fake Engine's chat socket (tests/fake-hermes-socket.mjs, #1462), a file per concern since #1753: the
+// Engine's own words, numbers and commands catalogue, as docs/engine-probes/conversation-socket.md recorded them.
+
+// The requests a client that answers them is told the Engine may send (the probe's line 1.3).
+export const serverRequests=['approval','clarify','display.install.sudo','preview.act','preview.read','secret','setup_beat','sudo',
+ 'terminal.read','theme.apply','theme.pick','tour','vault.code','vault.save_login','vault.unlock_prompt','window.read'];
+// The plugin gate's refusals of an action, worded as tools/approval.py's _ACTION_GATE words them (lines 4.4 and 4.7).
+const stopAction=' The user has NOT consented to this action. Do NOT retry it, do NOT rephrase it, and do NOT attempt the same outcome via a different path.';
+export const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
+export const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
+// Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
+export const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
+// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
+// model's rate limit ended (15.3).
+export const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+export const rateLimited='HTTP 429: Rate limit reached for requests';
+// Read in code, not run by the probe (tui_gateway/session_auto_continue.py, session_history.py): the note a turn the
+// Engine's process death cut is sent again with, when a resume finds its crash marker fresh.
+export const autoContinueNote=prompt=>`[System note: Your previous turn was interrupted mid-run — the app or its backend process stopped before the turn could finish. Some of the work may already be complete; check the current state before redoing anything, then finish the task. The interrupted request was:]\n\n${prompt}`;
+// The seventeen fields of a session's usage (lines 1.9 and 6.1).
+export const usageFields=['model','input','output','reasoning','prompt','completion','total','calls','context_used','context_max','context_percent',
+ 'context_source','context_estimated','compressions','avg_latency_s','avg_tps','active_subagents'];
+// The pinned Engine's built-in commands, their categories, words and aliases, as the probe recorded the whole catalogue
+// (line 5.6, docs/engine-probes/conversation-socket/commands.json, #1490).
+export const recordedCatalogue=JSON.parse(readFileSync('docs/engine-probes/conversation-socket/commands.json','utf8'));
+export const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1));
+// The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
+// answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
+export const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
+// The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
+export const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
+// The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
+// (hermes_cli/write_approval_commands.py, lines 17.25 to 17.34).
+export const skillsProgress='⏳ Processing skills command...\n';
+// A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
+export const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
+
+// The largest image image.attach_bytes takes (line 18.17).
+export const attachImageMost=25*1024*1024;
+// The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
+export const requestPrefix='srq-';
+export const hex=length=>randomUUID().replaceAll('-','').slice(0,length);
+// A tool's answer as the Engine stores it: Python's json.dumps, a space after each colon and comma.
+export function pythonJson(value) {
+ if(Array.isArray(value)) return `[${value.map(pythonJson).join(', ')}]`;
+ if(value&&typeof value==='object') return `{${Object.entries(value).map(([key,item])=>`${JSON.stringify(key)}: ${pythonJson(item)}`).join(', ')}}`;
+ return JSON.stringify(value??null);
+}
+// The Engine's file tools write only under its safe root (line 16.6's probe was refused elsewhere).
+export const safeRoot='/work';

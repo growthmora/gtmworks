@@ -1,4 +1,5 @@
 import { idOf, notFound, readBoard, readsBoardOf } from './access.mjs';
+import { notifyReminded } from './notifications.mjs';
 import { iso } from './rows.mjs';
 
 // A Plan card's reminders (#1372, #1701): the ones that came due recorded by the Add-on's own pass, and read back for a card.
@@ -13,7 +14,7 @@ export const remindersStore=({inCompany,pool})=>({
   /**
    * The reminders that came due (#1372), for each Company with boards, in transactions that name it: a card with
    * a due date not done, whose reminder's time has come, gets one reminder for that due date, for its members who read its board, and then those who watch it (#1376). It reaches
-   * them as a notification once notifications come (#1377); until then it is recorded. A due date more than a day gone
+   * them as a notification (#1377), made in the transaction that records it. A due date more than a day gone
    * (a reminder set on an old card, or an Add-on stopped for longer) is not reminded of: a reminder is for what is still
    * to be done soon, and a day late it is noise. A checklist item's reminders are recorded in a transaction of their own
    * (#1663). A transaction that fails is written to the log; the Company's other one and the next Companies are still
@@ -38,7 +39,10 @@ export const remindersStore=({inCompany,pool})=>({
      from plan_board.cards c join plan_board.lists l on l.id=c.list_id
      where c.company_id=$1 and c.reminder is not null and not c.complete and c.archived_at is null and l.archived_at is null
       and c.due_at<=now()+c.reminder*interval '1 minute' and c.due_at>now()-interval '1 day'
-     on conflict (card_id,due_at) do nothing returning id`,[company])).length,{fenced:false}); }
+     on conflict (card_id,due_at) do nothing returning board_id as board,card_id as card,due_at as due,people||watchers as people`,[company]).then(async rows=>{
+      await notifyReminded(db,company,rows);
+      return rows.length;
+     })),{fenced:false}); }
     catch(error) { console.error(`Recording reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
     // A checklist item's due date (#1374), not ticked, a day before, in its own transaction (#1663): one that fails does
     // not take the cards' reminders with it. It goes to the item's member while they read the board, and otherwise to
@@ -49,7 +53,10 @@ export const remindersStore=({inCompany,pool})=>({
      from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id join plan_board.lists l on l.id=c.list_id
      where i.company_id=$1 and i.due_at is not null and not i.checked and not c.complete and c.archived_at is null and l.archived_at is null
       and i.due_at<=now()+$2::int*interval '1 minute' and i.due_at>now()-interval '1 day'
-     on conflict (item_id,due_at) do nothing returning id`,[company,itemReminder])).length,{fenced:false}); }
+     on conflict (item_id,due_at) do nothing returning board_id as board,card_id as card,item_id as item,due_at as due,people`,[company,itemReminder]).then(async rows=>{
+      await notifyReminded(db,company,rows);
+      return rows.length;
+     })),{fenced:false}); }
     catch(error) { console.error(`Recording checklist item reminders failed for a Company: ${/** @type {Error} */(error).message}`); }
    }
    return recorded;

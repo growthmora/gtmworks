@@ -1,0 +1,108 @@
+import 'server-only';
+import type { SessionMessage } from '../engine.mjs';
+import { agentEngine } from '../engine/handle.mjs';
+import { ownReplyFile, readReplyFile } from '../reply-files.mjs';
+import { diffFiles } from '../turn-cards.mjs';
+import { fileKey, idOf, messageParts, pageMessages, readerOf, type Database } from '../conversation-messages';
+
+// A Conversation's files (#880, #1331, #1753): one read by its key, and every file of the Conversation as its Files tab
+// lists them. Where each concern of the Conversation lives: docs/conversation-code.md.
+
+// One file of a Conversation (#880), by its key, read from the Engine each time and kept nowhere: a person's image from
+// the message in the session that carried it to the Agent, or a file the Agent's reply names from that Agent's own work
+// folder in the Company's work sandbox, through the Engine's file routes. Only the Conversation's own person reads it
+// (the row is read with their session and named as theirs). `notNow` is an Engine or a work sandbox that cannot be read
+// now, never a file that is gone.
+export async function readConversationFile(db:Database,{company,person,conversation,file}:{company:string,person:string,conversation:string,file:string}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
+ const key=fileKey.exec(file);
+ if(!key) return {state:'missing'};
+ const id=Number(key[2]); const n=Number(key[3]);
+ const {data:found,error}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
+ if(error) return {state:'notNow'};
+ if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
+ const target=await agentEngine(db,{company,agent:found.agent_id});
+ if(target.state==='missing'||target.state==='noEngine'||target.state==='invalid') return {state:'missing'};
+ if(target.state!=='found') return {state:'notNow'};
+ const {sessions}=target.engine; const session=found.hermes_session_id;
+ if(key[1]==='i') {
+  // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words.
+  const {socket}=await readerOf(db,company,target.engine.profile);
+  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each,target.engine.profile,socket).images.length);
+  if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
+  const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile,socket).images[n]);
+  if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
+  return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
+ }
+ if(key[1]==='c') {
+  const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length);
+  if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
+  return readReplyFile(target.engine,diffFiles(changed.message)[n].path);
+ }
+ const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
+ if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
+ const path=messageParts(reply.message,target.engine.profile).paths[n];
+ return path?readReplyFile(target.engine,path):{state:'missing'};
+}
+
+// One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
+// by the same route), its name, whose message carried it, whether it is a picture, its size where the Engine lists one,
+// and the time of its message. `notNow` is a file that cannot be read now (the work sandbox stopped, as the thread says),
+// `gone` one its Agent's folder no longer holds.
+// shortcut: a person's image has no size: the session's page holds only the line naming it, and its bytes are read only
+// when it is opened. Upgrade if the Engine ever lists an image's size beside the line.
+export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
+
+// Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
+// and the files the Agent's replies named (pageMessages over the whole session), read from the Engine's session each time
+// and kept nowhere (#880, ADR 0033). Only the Conversation's own person reads them, as only they open its files: the row
+// is read with their session and named as theirs, so another Member's Conversation with the same Agent is missing. An
+// Agent's file is looked for in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder
+// no longer holds it.
+export async function conversationFiles(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'missing'|'notNow'}> {
+ const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
+ if(error) return {state:'notNow'};
+ if(!found) return {state:'missing'};
+ if(!found.agent_id||!found.hermes_session_id) return {state:'found',files:[]};
+ const target=await agentEngine(db,{company,agent:found.agent_id});
+ if(target.state==='missing') return {state:'missing'};
+ // An Engine the Company cannot reach now is no Conversation without files; an Agent whose profile is gone holds none.
+ if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
+ if(target.state!=='found') return {state:'notNow'};
+ const {engine}=target;
+ const read=await engine.sessions.all(found.hermes_session_id);
+ if(read.state==='missing') return {state:'found',files:[]};
+ if(read.state!=='found') return {state:'notNow'};
+ // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.
+ const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
+ const taken=new Set<number>();
+ const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
+ const shown=pageMessages(once,[],[],found.agent_name,await readerOf(db,company,engine.profile),true).filter(message=>message.files?.length);
+ // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
+ const places=new Map<string,{root:import('../engine/files.mjs').LibraryRoot,folder:string}>();
+ const placeOf=new Map<string,{place:string,name:string}>();
+ for(const message of shown) if(message.author==='agent') for(const file of message.files??[]) {
+  const path=messageParts(raw.get(message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
+  if(!at||!file.key) continue;
+  const place=`${at.root}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder}); placeOf.set(file.key,{place,name:at.name});
+ }
+ const [listed,sandbox]=await Promise.all([
+  Promise.all([...places].map(async([place,{root,folder}])=>[place,await engine.files.list(folder,root).catch(()=>({state:'unreachable',entries:null}))] as const)),
+  // A file of the Agent's work folder is read from the work sandbox, and cannot be while it is stopped; one the Engine
+  // generated (its images and videos roots) is read from the Engine itself, sandbox or not.
+  [...places.values()].some(place=>place.root==='work')?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
+ ]);
+ const folders=new Map(listed);
+ const running=sandbox?.state==='running';
+ // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
+ let images=0;
+ const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
+  if(!file.key) return [];
+  if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
+  const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
+  const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
+  const gone=list?.state==='missing'||list?.state==='found'&&!entry;
+  return [{key:file.key,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&(running||!at?.place.startsWith('work:'))?'found':'notNow'}];
+ }));
+ // Newest first; a message's own files keep their order.
+ return {state:'found',files:files.map((file,index)=>({file,index})).sort((a,b)=>Date.parse(b.file.at)-Date.parse(a.file.at)||a.index-b.index).map(({file})=>file)};
+}
