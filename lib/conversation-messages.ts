@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
 import { readAloudable, type ConversationMessage, type MessageFile } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import { agentEngine, companyEngine, seenAgents, stepsBetween } from './engine/handle.mjs';
+import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile, readReplyFile } from './reply-files.mjs';
@@ -93,6 +93,12 @@ const runOf=(message?:SessionMessage)=>{
  const id=meta&&typeof meta==='object'&&'submission_id' in meta?(meta as {submission_id?:unknown}).submission_id:undefined;
  return typeof id==='string'&&id? id:null;
 };
+// The Engine's own row number of a person's message no Run stamped: a Turn on the Engine's socket (#1473) names the row it
+// wrote (prompt.submit's user_row_id), which the page uses as it uses a Run's stamp. Null when the row has none.
+const rowOf=(message?:SessionMessage)=>{
+ const id=(message as {id?:unknown}|undefined)?.id;
+ return typeof id==='number'&&Number.isSafeInteger(id)&&id>0?id:null;
+};
 // Whether an Agent's message is a reply a person reads: words, or a file it names.
 const hasReply=(message:SessionMessage|undefined,profile:string)=>{ const {body,paths}=messageParts(message,profile); return !!body.trim()||paths.length>0; };
 // A Conversation's file (#880) is told by the message it is in and its place there: `i<message>-<n>` a person's n-th
@@ -158,7 +164,7 @@ function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffix:Sessi
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
-   if(body.trim()||files.length) { const run=runOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{})}); }
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{})}); }
    continue;
   }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
@@ -244,7 +250,13 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(target.state==='missing') return {state:'notSeen'};
   if(target.state==='noEngine'||target.state==='invalid') return {state:'none'};
   if(target.state!=='found') return {state:'unreachable'};
-  const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit});
+  // A Turn's session on the Engine's socket (#1473): a first send writes the id gtmworks chose on the row, then the Engine
+  // makes a session of its own, which the row takes once it is open. In between the session this process holds is read,
+  // and while the Engine still makes it the Conversation holds no message yet.
+  const socket=heldSession(found.id);
+  const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
+  const read=await target.engine.sessions.messages(session,{offset,limit});
+  if(read.state==='missing'&&socket&&'opening' in socket) return {state:'none'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is.
   if(read.state==='missing'&&found.lead_opening) {
@@ -257,7 +269,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // kept is never opened again, and nothing here fails the page.
   // A turn longer than a page starts inside one (`startsTurn` false on its first message), which may hold the answer too.
   if(offset===0&&(read.messages.some(message=>message.tool_name===connectionsTool)||(read.messages.length>0&&!startsTurn(read.messages[0]))))
-   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session:found.hermes_session_id,person:found.person_id,on:target.engine}).catch(()=>[]);
+   await noteToolSignIns(db,{company,conversation:found.id,profile:target.engine.profile,session,person:found.person_id,on:target.engine}).catch(()=>[]);
   let messages=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0);
   // A file an Agent named is listed whether or not its work sandbox runs; while it is stopped a file of its work folder
   // says it cannot be read now. One the Engine generated (its images and videos roots) is read from the Engine itself,

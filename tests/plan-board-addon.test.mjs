@@ -206,7 +206,7 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  assert.equal(watching.size,0);
 });
 
-test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1376)',async()=>{
+test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1374, #1376)',async()=>{
  const write=(method,path)=>fetch(`http://127.0.0.1:${port}${path}`,{method,headers:{...gate(),'content-type':'application/json'},body:JSON.stringify({name:'Ideas'})});
  for(const [method,path] of [['POST','/api/boards'],['POST',`/api/boards/${plan.id}/lists`],['PATCH',`/api/lists/${plan.id}`],['POST',`/api/lists/${plan.id}/cards`],['PATCH',`/api/cards/${plan.id}`],
   // The open card's writes (#1372).
@@ -214,6 +214,9 @@ test('a Viewer\'s write to the board or a Plan card is refused before the board 
   ['DELETE',`/api/cards/${plan.id}/labels/${plan.id}`],['POST',`/api/boards/${plan.id}/labels`],['PATCH',`/api/labels/${plan.id}`],['DELETE',`/api/labels/${plan.id}`],
   // The list menu's acts (#1380).
   ...['copy','move-cards','sort','archive-cards'].map(act=>['POST',`/api/lists/${plan.id}/${act}`]),
+  // A card's checklists and their items (#1374).
+  ['POST',`/api/cards/${plan.id}/checklists`],['PATCH',`/api/checklists/${plan.id}`],['DELETE',`/api/checklists/${plan.id}`],['POST',`/api/checklists/${plan.id}/items`],
+  ['PATCH',`/api/items/${plan.id}`],['DELETE',`/api/items/${plan.id}`],['POST',`/api/items/${plan.id}/card`],
   // Comments (#1376): watching is the Viewer's own, and is not refused here.
   ['POST',`/api/cards/${plan.id}/comments`],['PATCH',`/api/comments/${plan.id}`],['DELETE',`/api/comments/${plan.id}`],['PUT',`/api/comments/${plan.id}/reactions`]]) {
   const refused=await write(method,path);
@@ -464,7 +467,7 @@ test('a comment\'s mentions are read from its text each once, and its reactions 
  const one='20000000-0000-0000-0000-000000000001', two='20000000-0000-0000-0000-000000000002';
  assert.deepEqual(mentionsIn(`<@${two}> and <@${one.toUpperCase()}> and <@${two}> <@nobody>`),[two,one]);
  assert.equal(longestComment,16384);
- const migration=readFileSync('addons/plan-board/migrations/0007_comments_watching.sql','utf8');
+ const migration=readFileSync('addons/plan-board/migrations/0008_comments_watching.sql','utf8');
  for(const emoji of reactions) assert.ok(migration.includes(`'${emoji}'`),`${emoji} is checked by the database`);
  assert.ok(Object.isFrozen(reactions));
 });

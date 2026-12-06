@@ -1,7 +1,7 @@
 // A Plan card's comments (#1376, spec #1365 story 50): what the store and the page agree on. A comment is Markdown, at most
 // 16384 characters; a person it mentions is written in it as <@their id>, which the page shows with their name as gtmworks
 // has it now; and the emoji people react with are a fixed set of Unicode ones (the database checks the same set,
-// migrations/0007_comments_watching.sql).
+// migrations/0008_comments_watching.sql).
 
 /** The longest comment, in characters. */
 export const longestComment=16384;
