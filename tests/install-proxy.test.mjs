@@ -159,7 +159,7 @@ test('the install job runs first run and the Invite link through an HTTPS proxy 
  assert.ok(origin,'the proxied origin is https');
  const host=new URL(origin).host;
  // A fresh install, so first run opens, set to the public origin; the proxy terminates HTTPS for it in front of the gateway.
- assert.ok(at('compose down -v') < at('s#^APP_ORIGIN=.*#APP_ORIGIN=$public#'));
+ assert.ok(at('compose --profile addons down -v') < at('s#^APP_ORIGIN=.*#APP_ORIGIN=$public#'));
  assert.ok(at('s#^SUPABASE_PUBLIC_URL=.*#SUPABASE_PUBLIC_URL=$public#') < at("sh scripts/install.sh || fail 'proxied install'"));
  assert.match(run,new RegExp(`'${host.replace('.','\\.')} \\{' '  reverse_proxy 127\\.0\\.0\\.1:3000' '\\}'`));
  assert.match(run,/-e NODE_EXTRA_CA_CERTS=\/ca\.crt -e APP_ORIGIN="\$public"/);
