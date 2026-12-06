@@ -731,6 +731,14 @@ export function chatSocket(settings,engine) {
    if(late) { setTimeout(()=>ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),late); return true; }
    return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
   }
+  // An image already on the Engine's disk staged again by its path (image.attach), as a client attaches a dropped file.
+  case 'image.attach': {
+   const chat=chatOf(); if(!chat) return true;
+   const path=String(params.path??''); if(!path) return fail(4015,'path required'),true;
+   if(!state.attachedImages.some(image=>image.path===path)) return fail(4016,`image not found: ${path}`),true;
+   (chat.images??=[]).push(path);
+   return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${path.split('/').at(-1)}]`}),true;
+  }
   // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error.
   case 'image.detach': {
    const chat=chatOf(); if(!chat) return true;

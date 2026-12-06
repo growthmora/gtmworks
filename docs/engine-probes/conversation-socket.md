@@ -774,7 +774,9 @@ drives it through the holder.
   allows (`_agent_staged_path`). The path is named from the session's working folder when the attachments folder lies inside
   it (`_attachment_ref_path`), and a name taken already gets `-2`, `-3`… before its suffix; gtmworks reads either form.
   `image.attach_bytes {session_id, content_base64, filename}` answers `{attached: true, path}`, and the image goes with
-  the next `prompt.submit` unless `image.detach {session_id, path}` lets it go first (`tui_gateway/methods_prompt.py`). gtmworks reads the file in the
+  the next `prompt.submit` unless `image.detach {session_id, path}` lets it go first (`tui_gateway/methods_prompt.py`);
+  `image.attach {session_id, path}` stages one already on the Engine's disk again, as a rate limit's retry does with the
+  images its failed try carried. gtmworks reads the file in the
   sandbox, as the Library does, stages it, and sends the reference the Engine answered; a folder is staged as the list of
   what it holds (`lib/conversation-references.mjs`). An image whose answer comes late on an open socket was staged all
   the same, so gtmworks waits for that answer while the send holds its Conversation and lets the image go

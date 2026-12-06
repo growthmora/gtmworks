@@ -1211,6 +1211,20 @@ test('a file, a folder and an image referenced with "@" are read in the sandbox 
  assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
 });
 
+test('a rate-limited Turn that carried an image is retried with the same image staged again (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ assert.equal(staged.state,'attached');
+ const shot=staged.state==='attached'?staged.ref:'';
+ const turns=fake.settings.chat.turnImages.length;
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY seen'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','end failed','turn','seen','end done']);
+ // The first try and its retry each went with the image.
+ assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
+});
+
 // A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into
 // the Agent's profile, its folder removed, and the imported session then takes the Conversation's next Turn.
 const logOf=rows=>new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
