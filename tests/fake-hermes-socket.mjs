@@ -231,6 +231,9 @@ export function chatSocket(settings,engine) {
   // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
   // waiting on, or drops the socket under it.
   beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // Called with the live session right after the next session.history is answered: a test has the Engine end the held
+  // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
+  afterHistory:/** @type {((chat:any)=>void)|null} */(null),
   // How many session.history reads were answered: a test knows a held read's answer is on its way.
   historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
@@ -841,6 +844,7 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    ok({count:messages.length,messages}); state.historiesAnswered++;
+   const after=state.afterHistory; state.afterHistory=null; after?.(chat);
    return true;
   }
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).

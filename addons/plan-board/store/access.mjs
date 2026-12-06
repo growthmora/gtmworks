@@ -1,4 +1,4 @@
-import { guest, uuid } from '../contract.mjs';
+import { guest, uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { listColumns } from './rows.mjs';
 
@@ -18,12 +18,14 @@ export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCa
  */
 export const readsBoardOf=board=>`(p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
  or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))`;
+/** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
+export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
 /** Whether the person `p` reads the board $2. */
 export const readsBoard=readsBoardOf('$2');
 /** Whether a person of the Company reads a board (readsBoardOf). @param {Connection} db @param {string} company @param {string} board @param {string} person */
 export const personReads=async(db,company,board,person)=>(await db.query(`select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$3 and ${readsBoard}`,[company,board,person])).length>0;
-/** @param {{id:string,name:string,made_at:Date,visibility:string,starred?:boolean,closed_at?:Date|null}} row @param {BoardRole|null} role the person's @returns {Board} */
-export const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role,starred:Boolean(row.starred),closed:Boolean(row.closed_at)});
+/** @param {{id:string,name:string,made_at:Date,visibility:string,starred?:boolean,closed_at?:Date|null,template?:boolean}} row @param {BoardRole|null} role the person's @returns {Board} */
+export const boardOf=(row,role)=>({id:row.id,name:row.name,madeAt:row.made_at.toISOString(),visibility:row.visibility,role,starred:Boolean(row.starred),closed:Boolean(row.closed_at),template:Boolean(row.template)});
 
 // Who may do what on a board (#1370, spec #1365 "Board roles"). A board's members each have a role on it: an Observer
 // reads it, a Member also changes its lists and Plan cards, an Admin also changes its settings and its members. A
@@ -53,7 +55,7 @@ export const actingRole=(companyRole,role)=>companyRole==='owner'?'admin':capped
 export const settingColumns=Object.freeze({commenting:'commenting',addingMembers:'adding_members',companyEditing:'company_editing',
  showComplete:'show_complete',covers:'covers',cardCounts:'card_counts',cardAging:'card_aging'});
 /** @typedef {{commenting:string,addingMembers:string,companyEditing:boolean,showComplete:boolean,covers:boolean,cardCounts:boolean,cardAging:string}} Settings */
-const boardColumns=`b.id,b.name,b.visibility,b.description,b.closed_at as "closedAt",b.made_at as "madeAt",b.made_by as "madeBy",${Object.entries(settingColumns).map(([name,column])=>`b.${column} as "${name}"`).join(',')}`;
+const boardColumns=`b.id,b.name,b.visibility,b.description,b.template,b.closed_at as "closedAt",b.made_at as "madeAt",b.made_by as "madeBy",${Object.entries(settingColumns).map(([name,column])=>`b.${column} as "${name}"`).join(',')}`;
 /** @param {Record<string,any>} row @returns {Settings} */
 const settingsOf=row=>/** @type {Settings} */(Object.fromEntries(Object.keys(settingColumns).map(name=>[name,row[name]])));
 /**
@@ -72,7 +74,7 @@ export const roleWith=(by,member,board)=>roleOn(by,member)??(board.companyEditin
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, whether they read it, whether it is closed, and its settings. A Member of
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381).
- * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings}} Access
+ * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,template:boolean,description:string,madeAt:string,madeBy:string,settings:Settings}} Access
  */
 /**
  * The person's access to a board of the Company, or the missing page when it is not the Company's. With `lock`, the
@@ -90,7 +92,7 @@ export async function accessOf(db,by,id,{lock=false}={}) {
  const role=roleWith(by,member,board);
  // A Guest (#1371) reads the boards they are on alone.
  const reads=role!==null||(by.role!==guest&&(board.visibility==='public'||(board.visibility==='company'&&Boolean(by.person)&&by.role!=='visitor')));
- return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,
+ return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,template:board.template,
   description:board.description,madeAt:new Date(board.madeAt).toISOString(),madeBy:board.madeBy,settings:settingsOf(board)};
 }
 /**
