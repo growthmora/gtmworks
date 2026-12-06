@@ -86,7 +86,7 @@ export function askCardFromImage(list) {
     picker.remove();
     if (!file) return;
     if (!cardImageTypes.includes(file.type)) return say(t('notCardImage'));
-    if (file.size > largestCardImage) return say(t('cardImageTooLarge'));
+    if (file.size >= largestCardImage) return say(t('cardImageTooLarge'));
     ask(`lists/${list.id}/acts`, file, { 'Content-Type': file.type, 'X-Plan-Board-Upload': encodeURIComponent(file.name) });
   });
   document.body.append(picker);

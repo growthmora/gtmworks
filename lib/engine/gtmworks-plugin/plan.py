@@ -108,7 +108,7 @@ SUGGEST_SCHEMA = {
     "description": ("Hand your result for the AI act a Member asked of you on a Plan card: it is offered to them as a "
                     "suggestion, and they add it or not. Give the one field the act asks for: `summary` (summarise a "
                     "card), `checklist` (suggest a checklist), `card` (make a card from an image) or `image` (make a "
-                    "cover image: the path of the PNG, JPEG or GIF you made). Handing it again replaces the earlier one. "
+                    "cover image: the path of the PNG, JPEG, GIF or WebP image you made). Handing it again replaces the earlier one. "
                     "Nothing on the board changes until the Member adds it. Works only in the Run that act started."),
     "parameters": {
         "type": "object",
@@ -327,10 +327,21 @@ def _seen_image(grant: dict, read: dict) -> dict:
         return {**read, "image": {"error": "The image is too large to read."}}
     kind = str((read.get("image") or {}).get("type") or "")
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}.get(kind, "img")
-    os.makedirs(SEEN, mode=0o700, exist_ok=True)
+    # Saved in a folder of the Engine's own, never through a link put in its place, and read by its owner alone.
     path = os.path.join(SEEN, f"{grant['mention']}.{extension}")
-    with open(path, "wb") as saved:
-        saved.write(data)
+    try:
+        os.makedirs(SEEN, mode=0o700, exist_ok=True)
+        found = os.lstat(SEEN)
+        if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
+            return {**read, "image": {"error": "The image could not be saved to read."}}
+        os.chmod(SEEN, 0o700)
+        saved = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(saved, data)
+        finally:
+            os.close(saved)
+    except OSError:
+        return {**read, "image": {"error": "The image could not be saved to read."}}
     return {**read, "image": {"type": kind, "path": path}}
 
 

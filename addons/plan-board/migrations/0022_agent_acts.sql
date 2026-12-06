@@ -29,7 +29,7 @@ create table plan_board.agent_acts (
  asked_at timestamptz not null default now(),
  decided_at timestamptz,
  decision text check (decision in ('added','dismissed')),
- constraint agent_acts_where check (case when act='card' then card_id is null and list_id is not null and image is not null else card_id is not null and list_id is null and image is null end),
+ constraint agent_acts_where check (case when act='card' then card_id is null and list_id is not null and (image is not null or decided_at is not null) else card_id is not null and list_id is null and image is null end),
  constraint agent_acts_decided check ((decided_at is null)=(decision is null)),
  constraint agent_acts_file check ((suggestion_file is null)=(suggestion_type is null) and (suggestion_file is null)=(suggestion_size is null)
   and (image is null)=(image_type is null) and (image is null)=(image_size is null)),

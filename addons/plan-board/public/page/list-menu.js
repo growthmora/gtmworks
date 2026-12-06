@@ -27,7 +27,6 @@ export function drawMenu(list) {
     return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
       el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
       item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
-      // A card made from an image by the main Agent (#1385), offered to the person to add.
       ofList && item(t('copyList'), () => openPanel(list, 'copy')),
       ofList && item(t('moveList'), () => openPanel(list, 'move')),
       ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),

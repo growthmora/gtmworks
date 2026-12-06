@@ -1,4 +1,5 @@
 import { uuid } from '../contract.mjs';
+import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
@@ -97,6 +98,7 @@ export const listsStore=({inCompany})=>({
      const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c, plan_board.labels l
       where c.id=x.card_id and l.id=x.label_id and c.list_id=$1 returning x.card_id as card,l.name,l.colour,l.created_at`,[list.id]);
      await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);
+     if(to!==list.board) await withdrawMovedActs(db,{list:list.id});
      await labelsThere(db,by,to,labelled);
      const moved={before:{board:list.board,position:list.position},after:{board:to,position}};
      await recordActivity(db,by,{...about,kind:'list.moved',...moved});

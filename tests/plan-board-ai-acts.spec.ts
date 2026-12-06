@@ -29,6 +29,10 @@ test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  fake.settings.bundledPlugin=true;
+ // The Company's main Agent, made as first run makes it when the seed has none yet.
+ query(`insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile)
+  select 'a1385000-0000-4000-8000-000000000001','10000000-0000-0000-0000-000000000001',gen_random_uuid(),'Lead','General',true,'co-10000000000000000000000000000001'
+  where not exists(select 1 from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default)`);
  profile=String(laneRows(`select profile from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000001' and is_default`)[0].profile);
  if(!fake.settings.profiles.has(profile)) fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
 });
@@ -87,7 +91,11 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   expect(mainRuns()).toBe(runsBefore+1);
   const offered=(await call(admin.request,'GET',`boards/${board}/acts`)).body;
   expect(offered.acts).toEqual([expect.objectContaining({id:summary.body.id,state:'completed',suggestion:{text:'“Launch post” is in Ideas: the draft is written and waits for review.'}})]);
-  expect((await call(member.request,'GET',`boards/${board}/acts`)).body.acts).toEqual([]);
+  expect((await call(member.request,'GET',`boards/${board}/acts`)).body).toEqual({acts:[],administrator:false});
+  // An Administrator of the Company is the one told where a missing model sign-in is added.
+  const owner=await signedIn(browser,'omar@example.com');
+  expect((await call(owner.request,'GET',`boards/${board}/acts`)).body).toEqual({acts:[],administrator:true});
+  await owner.context.close();
   expect((await call(member.request,'POST',`acts/${summary.body.id}/add`)).status).toBe(404);
   // The card is not changed until the person adds it; then it is their comment, recorded under their name.
   expect((await call(admin.request,'GET',`cards/${card}/history`)).body.comments).toEqual([]);
@@ -188,7 +196,7 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
  } finally { signedInEngine(); fake.settings.planHold=false; fake.settings.planRelease?.(); for(const context of [admin.context,member.context,viewer.context]) await context.close(); }
 });
 
-test('a Plan card or board deleted while its act works withdraws it: the worker refuses it and takes its grant back',async({browser,request})=>{
+test('a Plan card deleted, or moved to another board, while its act works withdraws it: the worker refuses it and takes its grant back',async({browser,request})=>{
  test.setTimeout(120000);
  const admin=await signedIn(browser,'reviewer@example.com');
  try {
@@ -207,6 +215,16 @@ test('a Plan card or board deleted while its act works withdraws it: the worker 
   fake.settings.planHold=false; fake.settings.planRelease!();
   // The act went with its card: nothing is left to offer.
   expect(laneRows(`select count(*)::int as n from plan_board.agent_acts where id='${asked.body.id}'`)[0].n).toBe(0);
+  // A card moved to another board takes its act's grant out of reach: the act is withdrawn and refused.
+  const elsewhere=(await call(admin.request,'POST','boards',{name:'Moved to'})).body.id as string;
+  const there=(await call(admin.request,'POST',`boards/${elsewhere}/lists`,{name:'There'})).body.id as string;
+  const moving=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Moving'})).body.id as string;
+  fake.settings.planHold=true;
+  const movingAct=await call(admin.request,'POST',`cards/${moving}/acts`,{act:'summary'});
+  await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+  expect((await call(admin.request,'PATCH',`cards/${moving}`,{board:elsewhere,list:there,position:1})).status).toBe(200);
+  await expect.poll(()=>laneRows(`select outcome from public.plan_board_acts where id='${movingAct.body.id}'`)[0]?.outcome??null,{timeout:45000}).toBe('refused');
+  fake.settings.planHold=false; fake.settings.planRelease!();
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
@@ -260,6 +278,7 @@ for(const language of ['en','ar'] as const) {
    // Make a cover image, from Cover: its image is offered, and added as the card's cover.
    await open.locator('[data-focus="cover-action"]').click();
    const coverPopover=open.getByRole('dialog',{name:t.cover,exact:true});
+   await coverPopover.getByLabel(t.actPromptCover).fill('A sunrise over the city');
    await coverPopover.getByRole('button',{name:t.actCover}).click();
    await expect(coverPopover).toHaveCount(0);
    const coverAct=acts.locator('.act.suggested');

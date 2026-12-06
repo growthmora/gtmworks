@@ -30,7 +30,7 @@ import { aboutCard, cardRead, nameOf } from './rows.mjs';
 export const cardActs=Object.freeze(['summary','checklist','cover']);
 /** The most items a suggested checklist holds. */
 export const mostItems=30;
-/** What a card is made from: a PNG, JPEG or WebP image of at most 2 MB, as the REA reading records (#1385). */
+/** What a card is made from: a PNG, JPEG or WebP image smaller than 2 MB, as the REA reading records (#1385). */
 export const cardImageTypes=Object.freeze(['image/png','image/jpeg','image/webp']);
 export const largestCardImage=2*1024*1024;
 /** The longest prompt a person gives an act. */
@@ -68,6 +68,16 @@ async function written(db,by,{board,card=null,list=null,act,prompt=null,image=nu
  */
 export const withdrawActs=async(db,of,id)=>{
  await db.query(`update public.plan_board_acts set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
+};
+/**
+ * The open acts of a Plan card, or of a list and its cards, moved to another board, withdrawn in the moving transaction:
+ * their Runs' grants reach the board they were asked on, which no longer holds them.
+ * @param {Connection} db @param {{card?:string,list?:string}} moved
+ */
+export const withdrawMovedActs=async(db,{card,list})=>{
+ if(card) return withdrawActs(db,'card_id',card);
+ await db.query(`update public.plan_board_acts set withdrawn_at=now() where (list_id=$1 or card_id in (select id from plan_board.cards where list_id=$1))
+  and ended_at is null and withdrawn_at is null`,[list]);
 };
 /** One of the person's own acts, locked for their decision: undecided. @param {Connection} db @param {Asker} by @param {string} id */
 async function ownAct(db,by,id) {
@@ -170,7 +180,7 @@ export const actsStore=({inCompany})=>({
    const list=await lockedList(db,by,listId,undefined,{cards:'added'});
    if(list.archivedAt) throw notFound();
    if(!cardImageTypes.includes(stored.type)) throw new Refused(400,'notCardImage');
-   if(Number(stored.size)>largestCardImage) throw new Refused(400,'cardImageTooLarge');
+   if(Number(stored.size)>=largestCardImage) throw new Refused(400,'cardImageTooLarge');
    await takeFile(db,by.company,stored);
    return written(db,by,{board:list.board,list:list.id,act:'card',image:stored});
   }),

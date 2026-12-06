@@ -148,8 +148,8 @@ export function planBoardServer({key,store,receiving}) {
   /** @type {Asker} */
   const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,...(at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
   // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
-  // own routes alone; who may do what there is the
-  // store's to say, from the person it acts for and their right to comment.
+  // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
+  // comment.
   if(at.agent&&at.act) return routed(actTools,by,path,request,response,{agent:true});
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
