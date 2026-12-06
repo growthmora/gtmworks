@@ -2934,6 +2934,22 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillDescription:(profile,name)=>/^description:\s*(.+)$/m.exec(skillFolders(profile).map(owner=>settings.skills.get(owner)?.get(name)).find(content=>typeof content==='string')??'')?.[1]?.trim()||'Skill',
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+  // A file a turn's file tool reads and writes, by the work sandbox's path (/work/<profile>/…), which the Engine's file
+  // routes read at its read-only mount (/opt/data/work, as `files` holds it).
+  readFile:at=>{ const held=settings.fileBytes.get(at.replace(/^\/work\//,'/opt/data/work/')); return !held?null:typeof held.body==='string'?held.body:Buffer.from(held.body).toString('utf8'); },
+  writeFile:(wanted,text)=>{
+   const path=wanted.replace(/^\/work\//,'/opt/data/work/');
+   const cut=path.lastIndexOf('/'), name=path.slice(cut+1);
+   for(let at=path.slice(0,cut);at.lastIndexOf('/')>0;at=at.slice(0,at.lastIndexOf('/'))) {
+    const parent=at.slice(0,at.lastIndexOf('/')), folder=at.slice(at.lastIndexOf('/')+1);
+    const held=settings.files.get(parent)??[];
+    if(!held.some(entry=>entry.name===folder)) settings.files.set(parent,[...held,{name:folder,isFolder:true}]);
+    if(!settings.files.has(at)) settings.files.set(at,[]);
+   }
+   const bytes=Buffer.from(text,'utf8');
+   settings.files.set(path.slice(0,cut),[...(settings.files.get(path.slice(0,cut))??[]).filter(entry=>entry.name!==name),{name,size:bytes.length}]);
+   settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
+  },
   // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
   // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
   pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,

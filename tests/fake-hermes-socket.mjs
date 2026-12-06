@@ -94,6 +94,26 @@ function pythonJson(value) {
  if(value&&typeof value==='object') return `{${Object.entries(value).map(([key,item])=>`${JSON.stringify(key)}: ${pythonJson(item)}`).join(', ')}}`;
  return JSON.stringify(value??null);
 }
+// A file tool's diff as the Engine renders it on tool.complete and keeps it on the tool's row (line 16.6): coloured, its
+// first line "┊ review diff", then the file named a/<path> → b/<path>, then the hunk. A new file's hunk is @@ -0,0.
+const paint=(colour,text)=>`\u001b[${colour}m${text}\u001b[0m`;
+// One hunk for the whole file: the lines both share at its start and end as context, those between removed and added.
+function inlineDiff(path,before,after) {
+ const lines=text=>text===''?[]:text.replace(/\n$/,'').split('\n');
+ const old=before===null?[]:lines(before); const now=lines(after);
+ let head=0; while(head<old.length&&head<now.length&&old[head]===now[head]) head++;
+ let tail=0; while(tail<old.length-head&&tail<now.length-head&&old[old.length-1-tail]===now[now.length-1-tail]) tail++;
+ const same=line=>paint('38;2;184;134;11',` ${line}`);
+ return ['  ┊ review diff',paint('38;2;218;165;32',`a/${path} → b/${path}`),paint('38;2;139;134;130',`@@ -${old.length?1:0},${old.length} +1,${now.length} @@`),
+  ...old.slice(0,head).map(same),...old.slice(head,old.length-tail).map(line=>paint('38;2;255;255;255;48;2;119;20;20',`-${line}`)),
+  ...now.slice(head,now.length-tail).map(line=>paint('38;2;255;255;255;48;2;19;87;20',`+${line}`)),...old.slice(old.length-tail).map(same)].join('\n');
+}
+// The Engine's file tools write only under its safe root (line 16.6's probe was refused elsewhere).
+const safeRoot='/work';
+// What a tool's call is shown as while it runs (subagent.tool's tool_preview, line 16.3): the first line of its first
+// argument with words.
+const previewOf=args=>{ const first=Object.values(args??{}).find(value=>typeof value==='string'); return typeof first==='string'?first.split('\n')[0].slice(0,80):''; };
+
 // Hermes's labels of a call (#1329; v0.23.0 tools/tool_labels.py labels_for_call, ToolLabel.as_payload), sent as `labels`
 // on its Step events: a built-in tool called directly has none; a tool a test gives a `label` (a connected app's) its
 // label; the bridge's tool_call one for each call it carries, in order, a built-in tool's its name in words as Hermes's
@@ -136,7 +156,7 @@ function planOf(text) {
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,readFile:(path:string)=>string|null,writeFile:(path:string,text:string)=>void,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any}} engine
  */
 export function chatSocket(settings,engine) {
  const state={
@@ -151,6 +171,10 @@ export function chatSocket(settings,engine) {
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
   // `label`: Hermes's label of a call to it, as a connected app's is (#1329): {kind, app, action, preview}.
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},label?:(args:any)=>any,run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
+  // The sub-agents a delegate_task call runs (the probe's section 8, lines 16.1 to 16.5), by their id: each plays its goal as a turn's text
+  // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
+  // `release(<its id>)`, and a `FAIL` line ends it failed.
+  subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
   commands:[...knownCommands],
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
@@ -247,7 +271,7 @@ export function chatSocket(settings,engine) {
   const parseForeign=log=>parseForeignText(log.source,log.bytes.toString('utf8'));
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:''};
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:''};
   state.live.set(chat.live,chat);
   return chat;
  };
@@ -287,8 +311,78 @@ export function chatSocket(settings,engine) {
  };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
 
+ // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
+ // start come while the Turn runs, and the rest of their events after it ended (16.2).
+ function delegate(chat,args) {
+  // Each task's goal is the words the card shows; what the fake plays (CALL, DELAY, FAIL, REPLY lines) is its context,
+  // or its goal when it has none.
+  const tasks=Array.isArray(args?.tasks)?args.tasks:[args];
+  const goals=tasks.map(task=>String(task?.goal??''));
+  const delegation=`deleg_${hex(8)}`;
+  const subs=tasks.map((task,index)=>({id:`sa-${index}-${hex(8)}`,goal:goals[index],script:String(task?.context||task?.goal||''),index}));
+  for(const sub of subs) {
+   state.subagents.set(sub.id,{goal:sub.goal,delegation,live:chat.live});
+   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,depth:0,model:chat.model,text:sub.goal};
+   emit(chat,'subagent.spawn_requested',base);
+   emit(chat,'subagent.start',{...base,delegation_id:delegation});
+  }
+  chat.after.push(()=>children(chat,delegation,subs));
+  return {status:'dispatched',mode:'background',count:subs.length,delegation_id:delegation,goals,
+   note:'Subagent is running in the background; its full result re-enters the conversation as a new message when it finishes.',
+   subagent_ids:subs.map(sub=>sub.id),control_hint:'',live_transcripts:[],live_transcripts_hint:''};
+ }
+ // The sub-agents of one delegate_task, run: each sends its Steps (subagent.tool), its progress and its end on the
+ // parent's session, then the result is stored as a row of its own (async_delegation_complete, 16.5) and the Engine
+ // begins a Turn of its own that answers it (16.4).
+ async function children(chat,delegation,subs) {
+  const started=Date.now(); let failed=0;
+  await Promise.all(subs.map(async sub=>{
+   const plan=planOf(sub.script);
+   const base={goal:sub.goal,task_count:subs.length,task_index:sub.index,subagent_id:sub.id,delegation_id:delegation,depth:0,model:chat.model};
+   emit(chat,'subagent.thinking',{...base,text:'reasoning...'});
+   // Its lines in order: each CALL its Step, and a DELAY holds it there until the test releases it.
+   for(const line of sub.script.split('\n')) {
+    if(line.startsWith('DELAY ')) await new Promise(resolve=>state.held.set(sub.id,resolve));
+    for(const call of planOf(line).calls) emit(chat,'subagent.tool',{...base,tool_name:call.name,tool_preview:previewOf(call.args),text:previewOf(call.args)});
+   }
+   if(plan.calls.length) emit(chat,'subagent.progress',{...base,text:`🔀 [set 1] ${plan.calls.map(call=>call.name).join(', ')}`});
+   const status=/^FAIL\b/m.test(sub.script)?'failed':'completed';
+   if(status==='failed') failed++;
+   emit(chat,'subagent.complete',{...base,status,summary:plan.reply,duration_seconds:(Date.now()-started)/1000,api_calls:plan.calls.length+1,
+    output_tail:plan.calls.map(call=>({tool:call.name,preview:'{"success": true}',is_error:false}))});
+  }));
+  const seconds=(Date.now()-started)/1000;
+  const summaries=subs.map(sub=>planOf(sub.script).reply);
+  const text=`[ASYNC DELEGATION BATCH COMPLETE — ${delegation}]\nA background fan-out unit you dispatched earlier — ${subs.length} subagent(s) — has finished; its consolidated results are below.\n${summaries.join('\n')}`;
+  const answer=`${summaries.join('; ')} (status=${failed?'failed':'completed'}) ---`;
+  const row={role:'user',content:text,display_kind:'async_delegation_complete',display_metadata:{completed_count:subs.length-failed,delegation_id:delegation,
+   display_text:`Subagent Task Completed: ${subs[0]?.goal.replace(/\s+/g,' ').slice(0,80)??''}`,duration_seconds:seconds,failed_count:failed,task_count:subs.length}};
+  if(chat.running) { chat.queue.push({row,answer}); return; }
+  push(chat,row);
+  return play(chat,text,answer);
+ }
+ // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (16.6): the stored row keeps
+ // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path).
+ function fileTool(name,args) {
+  const path=String(args?.path??'');
+  if(!path.startsWith(`${safeRoot}/`)||path.includes('..')) return {answer:{success:false,error:`Refusing to write ${path}: outside HERMES_WRITE_SAFE_ROOT (${safeRoot})`}};
+  const before=engine.readFile(path);
+  if(name==='write_file') {
+   const text=String(args?.content??'');
+   engine.writeFile(path,text);
+   return {answer:{bytes_written:Buffer.byteLength(text),dirs_created:before===null,verified:true,lint:{status:'skipped'},files_modified:[path],resolved_path:path},diff:inlineDiff(path,before,text)};
+  }
+  const old=String(args?.old_string??''); const now=String(args?.new_string??'');
+  if(before===null||!before.includes(old)) return {answer:{success:false,error:`Failed to read file: ${path}`}};
+  const after=before.replace(old,()=>now);
+  engine.writeFile(path,after);
+  return {answer:{success:true,diff:`--- a/${path}\n+++ b/${path}\n`,files_modified:[path],lint:{status:'skipped'},resolved_path:path},diff:inlineDiff(path,before,after)};
+ }
+
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.
  async function runTool(chat,name,args) {
+  if(name==='delegate_task') return {answer:delegate(chat,args)};
+  if(['write_file','patch','edit_file'].includes(name)) return fileTool(name,args);
   // The bridge runs each call it carries; one answers with that call's own answer, several connector calls with each in
   // order. It refuses, running nothing, a batch with a local call in it (tools/tool_search_validation.py
   // local_batch_error) and a directly-listed tool such as terminal (docs/engine-probes/bridge-call.md).
@@ -331,9 +425,10 @@ export function chatSocket(settings,engine) {
  // answer as a row of its own and the turn ends answering it (2.1–2.3); one with no tool left to follow is the next turn
  // (2.4); a send while the turn runs waits for it (read in code: the busy queue). A stop ends it with an empty
  // message.complete (2.5) and the row a stopped turn leaves (2.6).
- async function play(chat,text) {
+ // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
+ async function play(chat,text,answer) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
-  const plan=planOf(text);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:planOf(text);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -367,8 +462,8 @@ export function chatSocket(settings,engine) {
     if(chat.gone) return;
     if(ran.stopped) break;
     stepped++; chat.calls++; answers.push(ran.answer);
-    push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer)});
-    emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer});
+    push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer),...(ran.diff?{display_metadata:{tool_result_metadata:{inline_diff:ran.diff}}}:{})});
+    emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
     if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
@@ -392,7 +487,10 @@ export function chatSocket(settings,engine) {
   if(kept&&turnCalls) { kept.input_tokens=(Number(kept.input_tokens)||0)+turnCalls*1200; kept.output_tokens=(Number(kept.output_tokens)||0)+turnCalls*12; }
   if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
   else emit(chat,'session.info',infoOf(chat));
+  for(const job of chat.after.splice(0)) void job();
   const next=chat.steers.shift()??chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
+  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
@@ -410,6 +508,8 @@ export function chatSocket(settings,engine) {
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
   const next=chat.steers.shift()??chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
+  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 

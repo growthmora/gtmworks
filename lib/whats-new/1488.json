@@ -1,0 +1,12 @@
+{
+ "issue": 1488,
+ "date": "2026-12-05",
+ "en": {
+ "title": "Replies show a sub-agent's work and the files a turn changed",
+ "body": "When an agent hands part of its work to a sub-agent, a card under its reply shows that work as it happens, then how long it took and what came of it. A reply that changed files ends with how many it changed, each new or edited with its lines added and removed, and you can open each one. Where the engine compacted an old message it can no longer show, one line says so."
+ },
+ "ar": {
+ "title": "الردود بقت بتعرض شغل الوكيل الفرعي والملفات اللي اتغيرت",
+ "body": "لما الوكيل يدي جزء من شغله لوكيل فرعي، بطاقة تحت رده بتعرض الشغل ده وهو بيحصل، وبعدين خد قد إيه وطلع بإيه. والرد اللي غيّر ملفات بيخلص بعددها، كل ملف جديد ولا متعدل وعدد سطوره اللي اتضافت واتشالت، وتقدر تفتح كل واحد. ولو المحرك ضغط رسالة قديمة مبقاش ينفع يعرضها، سطر واحد بيقول كده."
+ }
+}
