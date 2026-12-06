@@ -6,7 +6,7 @@ import { dateOf, iso, nameOf } from './rows.mjs';
 // A person's Planner (#1394, spec #1365 story 84; GLOSSARY.md: Planner / الأجندة): their own dated work over a stretch
 // of time, as their page asks for it (a day of their own time zone), and their focus time in it.
 // - Their dated Plan cards: the cards they are a member of, and their Drawer's, due in it, on the boards they read that
-//   are open. Their dated checklist items: the items given to them, due in it.
+//   are open. Their dated checklist items: the items given to them, and those given to nobody on their Drawer's cards, due in it.
 // - Focus time: blocks of their own time, each for one Plan card, one checklist item or under a title of its own, theirs
 //   alone (migrations/0014_drawer_planner.sql). A block names a card or an item only while its owner reads its board.
 // - Plan my day: a focus block laid for each card not complete and each item not ticked due that day that has none yet,
@@ -44,7 +44,7 @@ async function plannerOf(db,by,{from,to}) {
  const items=await db.query(`select i.id,i.name,i.due_at as due,i.checked,c.id as card,c.name as "cardName",b.id as board,b.name as "boardName",b.drawer_of is not null as drawer
   from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
   join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
-  where i.company_id=$1 and i.person_id=$2 and c.archived_at is null and l.archived_at is null and b.closed_at is null and i.due_at>=$3 and i.due_at<$4 and ${reads('c.board_id')}
+  where i.company_id=$1 and (i.person_id=$2 or (i.person_id is null and b.drawer_of=$2)) and c.archived_at is null and l.archived_at is null and b.closed_at is null and i.due_at>=$3 and i.due_at<$4 and ${reads('c.board_id')}
   order by i.due_at,i.name,i.id`,values);
  const blocks=await db.query(`select f.id,f.title,f.starts_at as start,f.ends_at as "end",
   case when c.id is not null and ${reads('c.board_id')} then json_build_object('id',c.id,'name',c.name) end as card,

@@ -6,6 +6,15 @@ export const canChange = document.body.dataset.canChange === 'true';
 // A visitor to a public board reads it alone: no Share, whose routes are not a visitor's (lib/plan-board-gate.mjs).
 export const visitor = document.getElementById('board')?.dataset.visitor === 'true';
 export const rtl = document.documentElement.dir === 'rtl';
+/** The locale dates and times are written in: Egyptian Arabic, or English. */
+export const locale = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en';
+// A label's colour, and its name in the person's language for a screen reader when the label has none.
+export const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
+export const colourOf = name => colours.find(colour => colour.name === name) ?? colours[0];
+const hueWords = { green: t('hueGreen'), yellow: t('hueYellow'), orange: t('hueOrange'), red: t('hueRed'), purple: t('huePurple'),
+  blue: t('hueBlue'), sky: t('hueSky'), lime: t('hueLime'), pink: t('huePink'), black: t('hueBlack') };
+export const colourWords = name => { const colour = colourOf(name); const hue = hueWords[colour.hue];
+  return colour.shade === 'subtle' ? t('shadeSubtle', hue) : colour.shade === 'bold' ? t('shadeBold', hue) : hue; };
 // Where a list or a Plan card stands, as the Add-on's store puts it (store/positions.mjs): the first at 2^47, one at the end 16384 on.
 const origin = 2 ** 47, step = 16384;
 const status = document.getElementById('status');

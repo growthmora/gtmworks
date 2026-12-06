@@ -1,3 +1,4 @@
+import { hasDrawer } from '../contract.mjs';
 import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
 import { recordActivity } from './activity.mjs';
@@ -16,8 +17,8 @@ import { cardColumns, cardOf, labelColumns } from './rows.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
-/** Whether a person of this standing in the Company has a Drawer. @param {string} role */
-export const hasDrawer=role=>!['viewer','visitor','guest'].includes(role);
+/** The name a Drawer and its list are stored under; the page shows the person's own word for it (`drawer`). */
+const named='Drawer';
 
 /**
  * The person's Drawer and its one open list, made with its first list and the six unnamed labels every board starts with
@@ -26,20 +27,20 @@ export const hasDrawer=role=>!['viewer','visitor','guest'].includes(role);
  * @returns {Promise<{board:string,list:string}>}
  */
 async function drawerOf(db,by) {
- const [made]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,drawer_of) values($1,'Drawer',$2,'private',$2)
-  on conflict (company_id,drawer_of) where drawer_of is not null do nothing returning id`,[by.company,by.person]);
+ const [made]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,drawer_of) values($1,$3,$2,'private',$2)
+  on conflict (company_id,drawer_of) where drawer_of is not null do nothing returning id`,[by.company,by.person,named]);
  const board=made?.id??(await db.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[by.company,by.person]))[0].id;
  if(made) {
   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,board,by.person,firstLabels]);
-  await recordActivity(db,by,{board,kind:'board.created',after:{name:'Drawer',visibility:'private'}});
+  await recordActivity(db,by,{board,kind:'board.created',after:{name:named,visibility:'private'}});
  }
  await db.query('select id from plan_board.boards where id=$1 for update',[board]);
  db.took(board);
  const [list]=await db.query('select id from plan_board.lists where board_id=$1 and archived_at is null order by position,created_at,id limit 1',[board]);
  if(list) return {board,list:list.id};
- const [first]=await db.query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values($1,$2,'Drawer',$3,$4) returning id,position`,[by.company,board,origin,by.person]);
- await recordActivity(db,by,{board,list:first.id,kind:'list.created',after:{name:'Drawer',position:first.position}});
+ const [first]=await db.query(`insert into plan_board.lists(company_id,board_id,name,position,created_by) values($1,$2,$5,$3,$4) returning id,position`,[by.company,board,origin,by.person,named]);
+ await recordActivity(db,by,{board,list:first.id,kind:'list.created',after:{name:named,position:first.position}});
  return {board,list:first.id};
 }
 

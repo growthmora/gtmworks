@@ -1,4 +1,4 @@
-import { api, between, el, failedWith, say, t } from './shared.js';
+import { api, between, colourOf, colourWords, el, failedWith, locale, say, t } from './shared.js';
 
 // The Drawer (#1394, spec #1365 story 83): the person's own private place for Plan cards that have no board yet, a panel
 // of the split screen (split.js). A card is added at its top from the composer, Enter adding it and keeping the composer
@@ -16,12 +16,11 @@ let boards = null;
 /** The read of the Drawer under way, which a card typed before the first read lands waits for. */
 let reading = null;
 
-// A label as the board draws it: its colour, and its name or, unnamed, its colour's name for a screen reader.
-const colours = JSON.parse(document.getElementById('colours')?.textContent || '[]');
+// A label as the board draws it: its colour, and its name or, unnamed, its colour's words for a screen reader.
 const chipOf = label => {
-  const colour = colours.find(one => one.name === label.colour) ?? colours[0];
+  const colour = colourOf(label.colour);
   return el('span', { class: `chip label pattern-${colour?.hue}`, dir: 'auto', style: colour ? `--label: ${colour.value}; --ink: ${colour.ink}` : undefined, title: label.name || undefined },
-    label.name || el('span', { class: 'visually-hidden', text: label.colour }));
+    label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
 };
 const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
 const matches = card => {
@@ -29,8 +28,7 @@ const matches = card => {
   const said = [card.name ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
   return words.every(word => said.includes(word));
 };
-const language = document.documentElement.lang || 'en';
-const dueOf = due => new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(due));
+const dueOf = due => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(due));
 
 /** The Drawer read again and drawn. */
 export function readDrawer() {

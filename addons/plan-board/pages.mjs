@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
-import { guest, visitor } from './contract.mjs';
+import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
-import { hasDrawer } from './store/drawer.mjs';
 import { ownStickers } from './stickers.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and

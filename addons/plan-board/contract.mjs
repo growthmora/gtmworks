@@ -39,6 +39,11 @@ export const guest='guest';
  */
 export const visitor='visitor';
 /**
+ * Whether a person of this standing has a Drawer of their own (#1394): a Member or an Administrator of the Company; a
+ * Company Viewer, a visitor and a Guest have none. @param {string} role
+ */
+export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
+/**
  * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
  * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
  * alike.

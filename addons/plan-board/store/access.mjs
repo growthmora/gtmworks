@@ -75,8 +75,8 @@ export const roleWith=(by,member,board)=>roleOn(by,member)??(board.companyEditin
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, whether they read it, whether it is closed, and its settings. A Member of
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381). A
- * person's Drawer (`drawer`, #1394) is its owner's alone: they act on it as a Member (a Company Viewer as an Observer), and
- * nobody else reads it, a Company Administrator included.
+ * person's Drawer (`drawer`, #1394) is its owner's alone: they act on it as a Member (a Company Viewer, who has none, as an
+ * Observer at most), and nobody else reads it, a Company Administrator included.
  * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,drawer:boolean}} Access
  */
 /**

@@ -1,4 +1,4 @@
-import { api, el, failedWith, say, t } from './shared.js';
+import { api, el, failedWith, locale, say, t } from './shared.js';
 
 // The Planner (#1394, spec #1365 story 84): the person's own day, a panel of the split screen (split.js). One day of
 // their own time zone at a time, the day before and after a press away, and today's at another: the Plan cards they are a
@@ -11,9 +11,8 @@ let panel = null;
 /** The day shown, as its local midnight, and the Planner as last read for it. */
 let day = midnight(new Date());
 let held = null;
-const language = document.documentElement.lang || 'en';
-const time = at => new Intl.DateTimeFormat(language, { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
-const dayName = at => new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(at);
+const time = at => new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+const dayName = at => new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(at);
 
 function midnight(at) { const made = new Date(at); made.setHours(0, 0, 0, 0); return made; }
 /** The midnight after a day's, by the calendar, so a day the clocks change on is as long as it is. */

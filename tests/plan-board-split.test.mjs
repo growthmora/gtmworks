@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { layoutOf } from '../addons/plan-board/store/split.mjs';
 import { stretchOf } from '../addons/plan-board/store/planner.mjs';
-import { hasDrawer } from '../addons/plan-board/store/drawer.mjs';
+import { hasDrawer } from '../addons/plan-board/contract.mjs';
 
 // #1394: what the split screen keeps of a layout, the stretch of time a Planner is read over, and who has a Drawer.
 

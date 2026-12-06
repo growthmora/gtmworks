@@ -134,13 +134,19 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   const drawer=await drawerOf(request);
   const kept=(await call(request,'POST',`lists/${drawer.list}/cards`,{name:'Idea for later',at:'top'})).body as Card;
   await call(request,'PATCH',`cards/${kept.id}`,dates('2027-03-01T15:00:00.000Z'));
+  // An item given to nobody is theirs on their Drawer's card, and nobody's on a shared board's.
+  const sketch=(await call(request,'POST',`cards/${kept.id}/checklists`,{name:'Before'})).body.made.id as string;
+  const unassigned=(await call(request,'POST',`checklists/${sketch}/items`,{name:'Sketch it'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${unassigned}`,{due:'2027-03-01T16:00:00.000Z'})).status).toBe(200);
+  const nobodys=(await call(request,'POST',`checklists/${steps}/items`,{name:'Nobody\'s step'})).body.made.id as string;
+  expect((await call(request,'PATCH',`items/${nobodys}`,{due:'2027-03-01T13:00:00.000Z'})).status).toBe(200);
 
   const read=await plannerOf(request);
   expect(read.cards.map(card=>[card.name,card.due,card.boardName,card.drawer])).toEqual([
    ['Post the reel','2027-03-01T10:00:00.000Z','Week',false],
    ['Idea for later','2027-03-01T15:00:00.000Z','Drawer',true],
   ]);
-  expect(read.items.map(one=>[one.name,one.due,one.cardName])).toEqual([['Write the caption','2027-03-01T12:00:00.000Z','Someone else\'s']]);
+  expect(read.items.map(one=>[one.name,one.due,one.cardName])).toEqual([['Write the caption','2027-03-01T12:00:00.000Z','Someone else\'s'],['Sketch it','2027-03-01T16:00:00.000Z','Idea for later']]);
   expect(read.blocks).toEqual([]);
   // A stretch of time that is not one: refused.
   for(const asked of ['from=2027-03-02T00:00:00.000Z&to=2027-03-01T00:00:00.000Z','from=2027-03-01T00:00:00.000Z&to=2027-04-01T00:00:00.000Z','from=yesterday&to=today'])
@@ -164,9 +170,9 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   // is there already, and nothing laid twice.
   const planned=await call(request,'POST','me/plan-day',{from:'2027-03-01T00:00:00.000Z',to:'2027-03-02T00:00:00.000Z',start:'2027-03-01T09:00:00.000Z'});
   expect(planned.status).toBe(200);
-  expect(planned.body.laid).toBe(3);
+  expect(planned.body.laid).toBe(4);
   expect((planned.body as Planner).blocks.map(block=>[block.start.slice(11,16),block.end.slice(11,16),block.title??block.item?.name??block.card?.name])).toEqual([
-   ['09:00','09:30','Clear the desk'],['09:30','10:00','Post the reel'],['10:00','10:30','Write the caption'],['10:30','11:00','Idea for later'],
+   ['09:00','09:30','Clear the desk'],['09:30','10:00','Post the reel'],['10:00','10:30','Write the caption'],['10:30','11:00','Idea for later'],['11:00','11:30','Sketch it'],
   ]);
   expect((await call(request,'POST','me/plan-day',{from:'2027-03-01T00:00:00.000Z',to:'2027-03-02T00:00:00.000Z',start:'2027-03-01T09:00:00.000Z'})).body.laid).toBe(0);
   expect(await call(request,'POST','me/plan-day',{from:'2027-03-01T00:00:00.000Z',to:'2027-03-02T00:00:00.000Z',start:'2027-03-02T09:00:00.000Z'})).toEqual({status:400,body:{error:'startInvalid'}});
@@ -178,9 +184,9 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   expect((await plannerOf(other.page.request)).blocks).toEqual([]);
   expect((await call(other.page.request,'DELETE',`me/focus/${titled.body.id}`)).status).toBe(404);
   expect(await call(request,'DELETE',`me/focus/${titled.body.id}`)).toEqual({status:200,body:{removed:titled.body.id}});
-  expect((await plannerOf(request)).blocks).toHaveLength(3);
+  expect((await plannerOf(request)).blocks).toHaveLength(4);
   // A block names a card only while its owner reads the card's board: taken off a private board, it is untitled to them.
-  expect(laneRows(`select count(*)::int as n from plan_board.focus_blocks where person_id='${reviewer}'`)).toEqual([{n:3}]);
+  expect(laneRows(`select count(*)::int as n from plan_board.focus_blocks where person_id='${reviewer}'`)).toEqual([{n:4}]);
 
   // A Company Viewer reads their Planner and lays their own focus time, which is theirs.
   expect((await call(viewer.page.request,'GET',`me/planner?${day}`)).status).toBe(200);
