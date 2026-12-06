@@ -196,8 +196,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const body=inner.locator('body');
 
    // Change background: a colour, reaching the other page as it happens, then a gradient.
-   await inner.getByRole('button',{name:t.boardMenu}).click();
-   const menu=inner.getByRole('dialog',{name:t.boardMenu});
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   const menu=inner.getByRole('dialog',{name:t.boardMenu,exact:true});
    await menu.getByRole('button',{name:t.boardBackground}).click();
    const panel=inner.getByRole('dialog',{name:t.boardBackground});
    await panel.getByRole('radio',{name:t.colourTeal}).click();
@@ -238,8 +238,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // The Activity panel says each change.
    const again=inside(page);
-   await again.getByRole('button',{name:t.boardMenu}).click();
-   const menuAgain=again.getByRole('dialog',{name:t.boardMenu});
+   await again.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   const menuAgain=again.getByRole('dialog',{name:t.boardMenu,exact:true});
    await menuAgain.getByRole('button',{name:t.activityTitle}).click();
    const activity=again.getByRole('dialog',{name:t.activityTitle});
    await expect(activity).toContainText(fill(t.didBoardBackgroundPhoto,'مراجع','','','Mona Ali'));
@@ -280,7 +280,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.emulateMedia({media:'screen'});
 
    // Taken off again.
-   await again.getByRole('button',{name:t.boardMenu}).click();
+   await again.getByRole('button',{name:t.boardMenu,exact:true}).click();
    await menuAgain.getByRole('button',{name:t.boardBackground}).click();
    await again.getByRole('dialog',{name:t.boardBackground}).getByRole('button',{name:t.removeBackground}).click();
    await expect(again.locator('body')).toHaveAttribute('data-ground','none');
