@@ -446,6 +446,52 @@ await main(async()=>{
  answer('10.14','POST /api/audio/transcribe, no speech-to-text provider',`${transcribed.status} ${short(String(transcribed.json?.detail??JSON.stringify(transcribed.json)))}`);
  const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
  answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
+
+ // --- 11. A branch (#1491) -----------------------------------------------------------------------------------------------
+ // Hermes Desktop's "branch from here" on the pinned Engine (tui_gateway/methods_session_branch.py): `session.branch` of a
+ // live session copies the first `count` rows of its history that a person reads (a person's or an Agent's row with
+ // words) into a new stored session of the same profile, and the parent is left as it was. gtmworks counts those rows in
+ // the session as its messages route gives them (the route lib/engine/sessions.mjs reads), up to the reply.
+ say('--- 11. a branch');
+ const branching=openSocket(); await branching.ready;
+ const parent=await create(branching);
+ await turn(branching,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(branching,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const readRows=async session=>(await must(`read the messages of ${session}`,manage(`/api/sessions/${encodeURIComponent(session)}/messages?profile=${PROFILE}&order=oldest&limit=100&include_compacted=true&inline_images=false`))).messages;
+ const wordsOf=content=>typeof content==='string'?content:Array.isArray(content)?content.map(part=>typeof part==='string'?part:part?.text??'').join(''):'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await readRows(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ answer('11.1','the parent\'s rows, as the messages route gives them',parentRows.map(message=>`${message.role}${readable(message)?'':'(no words)'}`).join(', '));
+ const branchKey=`probe-branch-${randomUUID().slice(0,8)}`;
+ const branched=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await readRows(branched.stored_session_id);
+ answer('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ const sameUid=childRows.every((message,index)=>!!message.message_uid&&message.message_uid===parentRows.filter(readable)[index]?.message_uid);
+ const sameTime=childRows.every((message,index)=>message.timestamp===parentRows.filter(readable)[index]?.timestamp);
+ answer('11.4','each carried message keeps the parent\'s',`message_uid: ${sameUid}; timestamp: ${sameTime}`);
+ const childRow=await storedRow(branched.stored_session_id);
+ answer('11.5','the branch\'s stored row',`parent_session_id is the parent's: ${childRow.parent_session_id===parent.stored_session_id}; source ${childRow.source}; title "${childRow.title}"; started after its last carried message: ${Number(childRow.started_at)>Number(childRows.at(-1)?.timestamp)}`);
+ const listed2=await must('list the profile\'s sessions',manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`));
+ const listedChild=listed2.sessions.find(one=>one.id===branched.stored_session_id);
+ answer('11.6','the profile\'s session list holds it',listedChild?`yes; its row names parent_session_id: ${listedChild.parent_session_id===parent.stored_session_id}; started_at: ${typeof listedChild.started_at}`:'no');
+ const again=await branching.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:branchKey});
+ answer('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(branching,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await readRows(parent.stored_session_id);
+ answer('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ await branching.close();
+ const reopen=openSocket(); await reopen.ready;
+ const resumedChild=await reopen.must('session.resume',{session_id:branched.stored_session_id,profile:PROFILE});
+ const laterTurn=await turn(reopen,resumedChild.session_id,`${mark()}\nREPLY the branch again`);
+ answer('11.9','session.resume of the branch\'s stored id on another socket, then prompt.submit',`"${laterTurn.complete.text}"`);
+ const nothing=await reopen.must('session.create',{profile:PROFILE});
+ const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
+ answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await reopen.close();
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);

@@ -223,6 +223,25 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   await context.close();
  }
  expect(fake.settings.liveSessions.length).toBe(before+2);
+ // An offer made while Settings → Voice's Off is being written waits for that switch, then reads the Company as it left
+ // it: the two routes share the Company's one queue in the built app, so the Engine is never asked for a session.
+ voiceOf({silence_duration:0.5,voice_chat_mode:'gpt-live'});
+ let release=()=>{}; let writing=false;
+ fake.settings.configWriting=written=>{ if(written!==space) return null; writing=true; return new Promise<void>(resolve=>{ release=resolve; }); };
+ try {
+  const off=page.request.post('/api/voice-settings',{data:{company,live:false}});
+  await expect.poll(()=>writing,{timeout:20000}).toBe(true);
+  const read=fake.settings.configReads.length;
+  let answered=false;
+  const opening=page.request.post('/api/live-voice',{data:offer}).then(answer=>{ answered=true; return answer; });
+  // The offer is at the queue: its Agent's options are the last thing it reads before it (lib/live-voice.ts), and while
+  // Off is held it is still unanswered, has not read the Company, and has asked the Engine for no session.
+  await expect.poll(()=>fake.settings.configReads.slice(read).includes(profile),{timeout:20000}).toBe(true);
+  expect([answered,fake.settings.configReads.slice(read).includes(space),fake.settings.liveSessions.length]).toEqual([false,false,before+2]);
+  release();
+  expect((await off).status()).toBe(200);
+  expect([(await opening).status(),fake.settings.liveSessions.length]).toEqual([403,before+2]);
+ } finally { fake.settings.configWriting=null; release(); }
  delete fake.settings.profiles.get(profile)!.env;
  companyMode('chained');
 });
