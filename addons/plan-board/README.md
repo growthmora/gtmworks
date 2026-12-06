@@ -28,6 +28,9 @@ a line here.
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
+| A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |
+| A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
+| The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Erasing a Company's boards | `erase.mjs` | | |
 
 ## What every area shares

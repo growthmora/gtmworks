@@ -51,7 +51,8 @@ export const between = (before, after) => before !== undefined && after !== unde
   : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
 const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly',
   commentTooLong: 'commentTooLong', commentRefused: 'commentRefused', mentionInvalid: 'mentionInvalid', notYourComment: 'notYourComment',
-  linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing' };
+  linkInvalid: 'linkInvalid', notImage: 'notImage', tooManyStickers: 'tooManyStickers', erasing: 'erasing',
+  drawerList: 'drawerOneList', focusInvalid: 'plannerFocusInvalid' };
 export const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 
 // ---------- one board ----------

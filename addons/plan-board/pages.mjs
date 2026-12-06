@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
+import { hasDrawer } from './store/drawer.mjs';
 import { ownStickers } from './stickers.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
@@ -30,23 +31,27 @@ export const makesBoards=(/** @type {string} */ role)=>writes(role)&&role!==gues
 
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
- * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first.
+ * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first. The Company's
+ * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
+ * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {boolean} [board]
+ * @param {boolean} [canChange] @param {boolean} [board] @param {{layout:unknown}|null} [split]
  */
-function page(at,title,body,canChange=writes(at.role),board=false) {
+function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css"><script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}<script type="module" src="app.js"></script></head>`
-  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}">${body}`
+  +`<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="app.css">${split?'<link rel="stylesheet" href="split.css">':''}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
+  +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script></head>`
+  +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
   +`<script type="application/json" id="reactions">${JSON.stringify(reactions)}</script>`
   +`<script type="application/json" id="stickers">${JSON.stringify(ownStickers)}</script>`
+  +(split?`<script type="application/json" id="layout">${JSON.stringify(split.layout??null).replace(/</g,'\\u003c')}</script>`:'')
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
@@ -59,11 +64,11 @@ function page(at,title,body,canChange=writes(at.role),board=false) {
 }
 /**
  * The Company's boards, the person's starred ones first and marked (#1381), the form that makes one for a Member who may
- * write, and the closed boards, each opened to reopen or delete it.
+ * write, and the closed boards, each opened to reopen or delete it; in the split screen with the person's layout (#1394).
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {boolean} refused
- * @param {import('./db.mjs').Board[]} [closed]
+ * @param {import('./db.mjs').Board[]} [closed] @param {{layout?:unknown}} [settings] the person's own choices
  */
-export function homePage(at,boards,refused=false,closed=[]) {
+export function homePage(at,boards,refused=false,closed=[],settings={}) {
  const t=wordsOf(at.language);
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}><a href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
   +`${board.starred?`<span class="star-mark" aria-hidden="true">★</span>`:''}</a></li>`;
@@ -77,7 +82,8 @@ export function homePage(at,boards,refused=false,closed=[]) {
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>'
   +`<button type="submit">${escape(t('makeBoard'))}</button>${refused?`<p class="error" role="alert">${escape(t('boardNameNeeded'))}</p>`:''}</form>`:'';
  const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
- return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${list}${closedBoards}</main>`);
+ return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${list}${closedBoards}</main>`,writes(at.role),false,
+  {layout:settings.layout??null});
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
@@ -87,12 +93,14 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
  */
 export function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
+ // A person's Drawer (#1394) is named in their own words, whatever its row is called.
+ const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
+ return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
-  +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
+  +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true);
+  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true,at.role===visitor?null:{layout:settings.layout??null});
 }
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and

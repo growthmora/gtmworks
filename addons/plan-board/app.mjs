@@ -20,6 +20,9 @@ import { listsRoutes } from './routes/lists.mjs';
 import { membersRoutes } from './routes/members.mjs';
 import { id, pageOf } from './routes/requests.mjs';
 import { stickersRoutes } from './routes/stickers.mjs';
+import { drawerRoutes } from './routes/drawer.mjs';
+import { plannerRoutes } from './routes/planner.mjs';
+import { splitRoutes } from './routes/split.mjs';
 import { ownStickers } from './stickers.mjs';
 
 
@@ -52,7 +55,7 @@ export { boardName, cardEmail, version };
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
 // app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -83,6 +86,9 @@ const routes=[
  ...commentsRoutes,
  ...attachmentsRoutes,
  ...stickersRoutes,
+ ...drawerRoutes,
+ ...plannerRoutes,
+ ...splitRoutes,
 ];
 
 /**
@@ -100,8 +106,8 @@ export function planBoardServer({key,store,receiving}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false};
+ /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
@@ -116,7 +122,7 @@ export function planBoardServer({key,store,receiving}) {
   if(at.role===guest&&store.arrived) await store.arrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
   const seeOther=(/** @type {string} */ to)=>response.writeHead(303,{Location:`${at.prefix}/${to}`,'Cache-Control':'no-store'}).end();
-  if(reading&&path==='/') return send(homePage(at,await store.boards(by),false,await store.boards(by,{closed:true})));
+  if(reading&&path==='/') return send(homePage(at,await store.boards(by),false,await store.boards(by,{closed:true}),await settingsOf(at)));
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);
   if(opened) {
    const board=await store.board(by,opened[1]);
@@ -172,8 +178,8 @@ export function planBoardServer({key,store,receiving}) {
    const name=boardName(form?.get('name'));
    if(!name) {
     // Read before the answer starts, so a refusal is still the missing page.
-    const boards=await store.boards(by), closed=await store.boards(by,{closed:true});
-    return response.writeHead(400,pageHeaders).end(homePage(at,boards,true,closed));
+    const boards=await store.boards(by), closed=await store.boards(by,{closed:true}), settings=await settingsOf(at);
+    return response.writeHead(400,pageHeaders).end(homePage(at,boards,true,closed,settings));
    }
    const board=await store.make(by,name,form?.get('visibility')??undefined);
    return seeOther(`b/${board.id}`);

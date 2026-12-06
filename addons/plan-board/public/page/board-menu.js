@@ -37,6 +37,8 @@ const title = document.getElementById('board-name');
 let renamingBoard = false;
 function drawBoardTitle() {
   if (renamingBoard) return;
+  // A person's Drawer (#1394) is named in their own words, and is not renamed.
+  if (held.board?.drawer) { title.replaceChildren(el('bdi', { text: t('drawer') })); return; }
   const name = held.board?.name ?? title.textContent;
   if (!canChange) { title.replaceChildren(el('bdi', { text: name })); return; }
   title.replaceChildren(el('button', { type: 'button', class: 'board-name-button', 'aria-label': t('renameBoard', name), onclick: () => {

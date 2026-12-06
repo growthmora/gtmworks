@@ -627,6 +627,9 @@
     },
     "item_reminders": {
      "why": "Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it."
+    },
+    "focus_blocks": {
+     "why": "A person's focus time on their own Planner: a block of their time for a Plan card, a checklist item or a title of their own, theirs alone (#1394)."
     }
    }
   }

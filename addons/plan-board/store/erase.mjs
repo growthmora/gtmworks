@@ -56,6 +56,9 @@ export const eraseStore=({pool})=>({
      await client.query(`with gone as (delete from plan_board.sticker_uploads s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.created_at<=e.requested_at returning s.company_id,s.file)
       insert into public.plan_board_file_drops(company_id,file) select company_id,file from gone on conflict do nothing`,[id]);
+     // A person's focus time laid before the request goes too, by the same cutoff (#1394); their Drawer is a board, gone above.
+     await client.query(`delete from plan_board.focus_blocks f using public.addon_erasures e
+      where e.id=$1 and f.company_id=e.company_id and f.created_at<=e.requested_at`,[id]);
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);

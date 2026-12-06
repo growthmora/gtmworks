@@ -1,0 +1,68 @@
+/* The split screen (#1394): the Drawer, the Planner and the page's own side by side, and the bar that opens each.
+   gtmworks's values only (tokens.css). */
+body.split-screen { padding-block-end: calc(var(--pb-space-lg) + 48px); }
+.split { display: flex; align-items: stretch; gap: 0; min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
+.split-main { flex: 1 1 auto; min-width: 0; }
+/* The board ends above the bar, so its foot is never under it. */
+body.split-screen .board { min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
+.split-main[hidden], .split-panel[hidden], .split-edge[hidden] { display: none; }
+.split-panel { flex: 0 0 var(--split-width, 320px); width: var(--split-width, 320px); max-width: 100%; box-sizing: border-box; overflow-y: auto;
+  max-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); position: sticky; inset-block-start: 0; padding: var(--pb-space-sm) var(--pb-space-md);
+  border-radius: var(--pb-radius-lg); background: var(--pb-column); display: grid; align-content: start; gap: var(--pb-space-sm); }
+.split-panel h2 { margin: 0; font-size: var(--pb-fs-base); font-weight: var(--pb-fw-semibold); }
+.split-panel h3 { margin: var(--pb-space-sm) 0 0; font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
+.split-panel .note, .split-panel .empty { margin: 0; font-size: var(--pb-fs-sm); }
+.split-panel .note:empty { display: none; }
+.split-panel label { font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
+.split-panel .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pb-space-xs); }
+.split-panel .row input[type="text"] { flex: 1 1 8em; min-width: 0; }
+.split-panel ul, .split-panel ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--pb-space-xs); }
+.split-edge { flex: 0 0 var(--pb-space-md); cursor: col-resize; touch-action: none; position: relative; }
+.split-edge::after { content: ""; position: absolute; inset-block: var(--pb-space-lg); inset-inline-start: calc(50% - 1px); width: 2px; border-radius: var(--pb-radius-full); background: var(--pb-hairline); }
+.split-edge:hover::after, .split-edge:focus-visible::after { background: var(--pb-focus); }
+.split-edge:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+.split-bar { position: fixed; inset-block-end: var(--pb-space-md); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: var(--pb-space-xs);
+  padding: var(--pb-space-xs); border-radius: var(--pb-radius-full); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
+.split-toggle { border: 0; border-radius: var(--pb-radius-full); background: none; padding: var(--pb-space-xs) var(--pb-space-md); font-size: var(--pb-fs-sm); }
+.split-toggle[aria-pressed="true"] { background: var(--pb-active); font-weight: var(--pb-fw-semibold); }
+
+/* The Drawer. */
+.drawer-card { display: grid; gap: var(--pb-space-xs); padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); }
+.drawer-card-name { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.drawer-card-name:hover { text-decoration: underline; }
+.drawer-labels { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.drawer-due { font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
+.drawer-move-button { justify-self: start; font-size: var(--pb-fs-sm); }
+.drawer-move { display: grid; gap: var(--pb-space-xs); }
+
+/* The Planner. */
+.planner-nav { display: flex; gap: var(--pb-space-xs); }
+[dir="rtl"] .planner-step { transform: scaleX(-1); }
+.planner-date { margin: 0; font-weight: var(--pb-fw-medium); }
+.planner-due li, .planner-block { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pb-space-xs) var(--pb-space-sm); padding: var(--pb-space-xs) var(--pb-space-sm);
+  border-radius: var(--pb-radius-md); background: var(--pb-surface); }
+.planner-due a, .planner-block a { color: inherit; overflow-wrap: anywhere; }
+.planner-due time, .planner-when { font-size: var(--pb-fs-sm); font-variant-numeric: tabular-nums; color: var(--pb-text-2); }
+.planner-due li.done a { text-decoration: line-through; color: var(--pb-text-2); }
+.planner-where { flex-basis: 100%; }
+.planner-block { border-inline-start: 3px solid var(--pb-focus); }
+.planner-remove { margin-inline-start: auto; border: 0; background: none; color: var(--pb-text-2); font-size: var(--pb-fs-base); padding: 0 var(--pb-space-xs); }
+.planner-focus-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--pb-space-xs); }
+.planner-plan { font-size: var(--pb-fs-sm); }
+.planner-add form { display: grid; gap: var(--pb-space-xs); margin-block-start: var(--pb-space-xs); }
+.planner-add summary { font-size: var(--pb-fs-sm); cursor: pointer; }
+.planner-titled { display: grid; gap: var(--pb-space-xs); }
+.planner-titled[hidden] { display: none; }
+
+/* On a phone's width one panel is shown at a time, the whole width. */
+@media (max-width: 640px) {
+  .split-panel { flex-basis: 100%; width: 100%; position: static; max-height: none; }
+}
+
+/* Printed, a board's open card is the page alone (app.css): the split's panels, edges and bar are left out. */
+@media print {
+  body.split-screen { padding: 0; }
+  body.split-screen > .split { display: block !important; min-height: 0; }
+  .split-panel, .split-edge, .split-bar { display: none !important; }
+}
