@@ -163,7 +163,8 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   expect(laneRows(`select kind,after from plan_board.activity where board_id='${board}' and kind='member.joined'`)).toEqual([{kind:'member.joined',after:{person:guestId,role:'member',guest:true}}]);
   expect(laneRows('select board_id,email from plan_board.guest_invitations order by email')).toEqual([{board_id:companyBoard,email:'later@example.com'},{board_id:publicBoard,email}]);
   expect((await call(guest,'POST',`boards/${board}/lists`,{name:'From Sara'})).status).toBe(201);
-  expect((await call(guest,'POST',`lists/${list}/cards`,{name:'First draft'})).status).toBe(201);
+  const draft=await call(guest,'POST',`lists/${list}/cards`,{name:'First draft'});
+  expect(draft.status).toBe(201);
   // What a Member of the board may not do, a Guest may not either; and they make no board of the Company.
   expect(await call(guest,'PATCH',`boards/${board}`,{visibility:'company'})).toEqual({status:403,body:{error:'adminOnly'}});
   expect(await call(guest,'POST','boards',{name:'Mine'})).toEqual({status:403,body:{error:'readOnly'}});
@@ -173,6 +174,11 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
    }
    for(const path of [`${addon}/b/${other}`,`${frame}/b/${other}`]) expect((await guest.get(path)).status(),path).toBe(404);
   }
+  // A Plan card of their board opens at its own address, through the frame and inside it; one of another board does not.
+  for(const path of [`${addon}/c/${draft.body.id}`,`${frame}/c/${draft.body.id}`]) expect((await guest.get(path)).status(),path).toBe(200);
+  const elsewhere=(await call(admin.request,'POST',`boards/${companyBoard}/lists`,{name:'Theirs'})).body.id;
+  const notTheirs=(await call(admin.request,'POST',`lists/${elsewhere}/cards`,{name:'Not a Guest\'s'})).body.id;
+  for(const path of [`${addon}/c/${notTheirs}`,`${frame}/c/${notTheirs}`]) expect((await guest.get(path)).status(),path).toBe(404);
   // A board's invite link is the Company's Members' alone.
   const token=(await call(admin.request,'PUT',`boards/${companyBoard}/link`,{role:'member'})).body.token as string;
   expect((await guest.get(`${addon}/join/${token}`)).status()).toBe(404);
