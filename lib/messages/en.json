@@ -2159,6 +2159,7 @@
   "conversationsTokensFew": "{0} tokens",
   "conversationsTokensMany": "{0} tokens",
   "conversationArchivedMark": "Archived",
+  "conversationBranchFailed": "Couldn’t branch this Conversation. Try again.",
   "projects": "Projects",
   "projectsNone": "No projects yet. The + opens a folder as one.",
   "projectsHidden": "Hidden · {0}",

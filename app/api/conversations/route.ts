@@ -12,6 +12,7 @@ import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
 import { sendToEngine } from '@/lib/conversation-send';
 import { answerConversationTurn, answerEngineRun, discardLostTurn, permitConversationTurn, permitEngineRun, stopConversationTurn, stopEngineRun, turnNamed } from '@/lib/conversation-steer';
 import { turnsOnSocket } from '@/lib/conversation-start.mjs';
+import { branchConversation, conversationBranches } from '@/lib/conversation-branch';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
@@ -153,6 +154,22 @@ async function usage(db:Database,person:string,company:string,conversation:strin
  return reply({usage:await conversationUsage(db,company,found).catch(()=>null)});
 }
 
+// Branch (#1491): the person's own Conversation goes on from one of its Agent's replies, named by the id the thread draws
+// it by, in a new Conversation of theirs whose id the page chose (the same id asked again makes no second one).
+async function branch(db:Database,person:string,body:Record<string,unknown>) {
+ const replyId=typeof body.reply==='number'&&Number.isSafeInteger(body.reply)&&body.reply>=0?body.reply:null;
+ if(!isUuid(body.conversation)||!isUuid(body.branch)||replyId===null||body.conversation===body.branch) return refuse('conversationFailed',400);
+ const made=await branchConversation(db,service(),{company:body.company as string,person,conversation:body.conversation,reply:replyId,branch:body.branch});
+ if(made.state==='branched') return reply(made);
+ return 'code' in made?refuseFor(made.code):refuse(made.error,made.status);
+}
+
+// Where the Conversation parts from another of its person's (#1491), read on its own request after the messages (ADR 0030).
+async function branches(db:Database,person:string,company:string,conversation:string) {
+ const read=await conversationBranches(db,{company,person,conversation}).catch(()=>null);
+ return read?reply(read):refuse('conversationUnread',503);
+}
+
 // Each write's intent and its handler; any other intent is a message to send.
 const writes={stop,answer,permit,discard};
 
@@ -192,6 +209,7 @@ async function respond(request:NextRequest) {
   // The route's permission (lib/route-permissions.mjs), with the role read now: a Viewer's send is refused here, and
   // the database refuses it again (conversation_can_write) before the engine is called.
   if(!await routeAllowed(db,'app/api/conversations/route.ts',request.method,body.company,user.id)) return refuse('conversationNotAllowed',403);
+  if(writing&&body.intent==='branch') return await branch(db,user.id,body);
   if(writing) return await (typeof body.intent==='string'&&Object.hasOwn(writes,body.intent)?writes[body.intent as keyof typeof writes](db,body):send(db,user.id,body,chosen,company.name));
   if(body.conversation===undefined) {
    // What the composer needs: whether this person may chat (any Member but a Viewer, #287), and the company's agents.
@@ -201,6 +219,7 @@ async function respond(request:NextRequest) {
   }
   if(body.intent==='read') return isUuid(body.conversation)?await messages(db,user.id,body.company,body.conversation,body.offset,body.limit):refuse('conversationNotFound',404);
   if(body.intent==='usage') return isUuid(body.conversation)?await usage(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
+  if(body.intent==='branches') return isUuid(body.conversation)?await branches(db,user.id,body.company,body.conversation):refuse('conversationNotFound',404);
   return refuse('conversationFailed',400);
  } catch { logActionFailure('conversation',new Error('Conversation request failed')); return refuse('conversationFailed',400); }
 }

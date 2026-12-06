@@ -112,6 +112,8 @@ export function chatSocket(settings,engine) {
   // after the drop, so its request.cancel is read only with the missed events (a lost answer).
   dropOnAnswer:false,
   epoch:hex(12),rows:0,
+  // The sessions session.branch made, by the idempotency key that asked for each.
+  branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
@@ -512,6 +514,37 @@ export function chatSocket(settings,engine) {
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    return ok({output:''}),true;
+  }
+  // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
+  // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
+  // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).
+  case 'session.branch': {
+   const chat=chatOf(); if(!chat) return true;
+   const key=typeof params.idempotency_key==='string'&&params.idempotency_key?params.idempotency_key:null;
+   const answer=(child,count)=>ok({session_id:child.live,stored_session_id:child.stored,title:settings.sessionTitles.get(`${child.profile}:${child.stored}`)??'',
+    parent:chat.stored,message_count:count,info:infoOf(child),messages:history(child)});
+   const before=key?state.branches.get(key):undefined;
+   if(before) return answer(before,history(before).length),true;
+   const rows=(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&typeof message.content==='string'&&message.content.trim());
+   if(!rows.length) return fail(4008,'nothing to branch — send a message first'),true;
+   const count=Number.isInteger(params.count)&&params.count>0?Math.min(params.count,rows.length):rows.length;
+   // A title another session of the profile holds is refused (hermes_state_titles.py: set_session_title raises on a
+   // conflict, and _branch_live answers 5008); read in code, not run by the probe.
+   const name=typeof params.name==='string'?params.name:'';
+   if(name&&[...settings.sessionTitles].some(([held,taken])=>taken===name&&held.startsWith(`${chat.profile}:`))) return fail(5008,`branch failed: Title '${name}' is already in use by another session.`),true;
+   const stored=`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`;
+   settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored});
+   state.made.add(stored);
+   // Each carried row keeps its own message id from the original, under its new row number (the probe's line 11.3): a
+   // row of this fake that has none is named by its row number there.
+   for(const {id:_id,row_id:_row,...row} of rows.slice(0,count)) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({...row,message_uid:row.message_uid??_id,id:rowId,row_id:rowId}); }
+   const parentTitle=settings.sessionTitles.get(`${chat.profile}:${chat.stored}`)??'branch';
+   settings.sessionTitles.set(`${chat.profile}:${stored}`,name||`${parentTitle} (branch)`);
+   const child=liveChat(stored,chat.profile); child.socket=ws; child.titled=true;
+   if(key) state.branches.set(key,child);
+   answer(child,count);
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
   }
   // The Engine's projects (#1497, section 7 of the probe): one store for each profile, which checks no folder on disk.
   case 'projects.list': case 'projects.get': case 'projects.create': case 'projects.update': case 'projects.archive':

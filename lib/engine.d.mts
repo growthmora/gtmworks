@@ -34,7 +34,7 @@ export type SessionRead={state:'found',turns:SessionTurn[],usage:SessionUsage|nu
 // One session of a profile as the Engine's list gives it (#881): its title (null until the Engine titles it), its
 // preview, its last activity (ISO) and its archived mark.
 // `messages`: how many messages the session holds, as the Engine's list counts them; null when it does not say.
-export type SessionListed={id:string,title:string|null,preview:string,at:string|null,archived:boolean,messages:number|null,tokens:number|null};
+export type SessionListed={id:string,title:string|null,preview:string,at:string|null,archived:boolean,messages:number|null,tokens:number|null,parent?:string|null,started?:string|null};
 export type SessionListRead={state:'found',sessions:SessionListed[],total:number}|{state:'missing'|'refused'|'unreachable',sessions:null,total:0};
 // One stored message of a session, as the Engine's messages route returns it: a person's message, the Agent's tool call,
 // the tool's answer or its reply, and the Engine's own compaction summary (a user message that starts with
