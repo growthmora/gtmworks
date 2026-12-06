@@ -96,7 +96,8 @@ test('through the gate, notifications are emailed as each person chose and only 
   // off the private board before it is sent. Their notification is no longer to be sent, and no email reaches them.
   expect((await call(observer.request,'PUT',`cards/${brief}/watch`,{watching:true})).status).toBe(200);
   expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Second thought'})).status).toBe(201);
-  expect(laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.multi}' and mail_pending`)[0].n).toBe(1);
+  // Periodically, their notifications wait to be sent: put on the board, and the comment.
+  expect(laneRows(`select kind from plan_board.notifications where person_id='${people.multi}' and mail_pending order by id`)).toEqual([{kind:'addedToBoard'},{kind:'commented'}]);
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.multi}`)).status).toBeLessThan(300);
   expect((await call(observer.request,'PUT','email',{frequency:'instantly'})).status).toBe(200);
   await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.multi}' and mail_pending`)[0].n,{timeout:20000}).toBe(0);
