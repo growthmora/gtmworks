@@ -33,7 +33,8 @@ test('with no override every choice reads as each Agent\'s own, the shortcut is 
  expect(Array.from(page.container.querySelectorAll('kbd')).map(key => key.textContent)).toEqual([mac ? '⌘' : 'Ctrl', 'Shift', 'Space']);
  // The Company's speech-to-text options stay on the Administrator's Voice page.
  for (const word of ['Transcribe with', 'Model', 'Language', 'Vocabulary', 'Silence trim']) expect(page.container.textContent).not.toContain(word);
- await expect.element(page.getByText('Live voice conversations are coming soon. These are kept for them.')).toBeVisible();
+ // Live voice conversations are here (#1496): no line says they are coming.
+ expect(document.body.textContent).not.toContain('coming soon');
 });
 
 test('each choice is saved at once with the other two, says what was saved, and Each Agent\'s own clears it', async () => {
