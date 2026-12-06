@@ -43,7 +43,10 @@ export const foundOf = id => {
   return card && listOf(card.list) ? { card, list: listOf(card.list), archived: true } : null;
 };
 const address = (path, replace = false) => {
-  history[replace ? 'replaceState' : 'pushState']({ planBoard: true }, '', new URL(path, document.baseURI));
+  // The board's filter (#1390) is the address's query: it holds as a card opens and closes.
+  const to = new URL(path, document.baseURI);
+  to.search = location.search;
+  history[replace ? 'replaceState' : 'pushState']({ planBoard: true }, '', to);
   dispatchEvent(new Event('planboard:address'));
 };
 

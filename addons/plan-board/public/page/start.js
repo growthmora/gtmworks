@@ -13,6 +13,7 @@ import { start as features } from './features.js';
 import { start as customFields } from './custom-fields.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
+import { start as filter } from './filter.js';
 import { start as views } from './views.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
@@ -51,6 +52,8 @@ boardExport();
 features();
 customFields();
 boardMenu();
+// The board's filter (#1390): its button first in the board's tools, its banner under the board's head.
+filter();
 bulk();
 // A board's views (#1387): the switcher after the board's tools, before the board is first read.
 views();

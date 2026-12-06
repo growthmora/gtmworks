@@ -15,6 +15,7 @@ import { questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isLimitRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { rowReactions } from './message-reactions.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
+import { linkedChatsOf, linkedSession } from './conversation-links.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
 import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 
@@ -80,10 +81,11 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // staged (engineImagePath). Those lines are taken
 // out: an image is read from its path, as a Run's is; a file and a link are named under the message. Only a whole head
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
-const refLine=new RegExp(`^@(file|url):${referencePattern}$`);
+// A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
+const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
 const socketImage=new RegExp(`^@image:${referencePattern}$`);
 const unquoted=referenceValue;
-type MessageRef={kind:'file'|'url',value:string,line:string};
+type MessageRef={kind:'file'|'url'|'session',value:string,line:string};
 // Who a page is read for: the Agent's profile, and whether the Conversation's Turns run on the Engine's socket.
 export type Reader={profile:string,socket:boolean};
 // The reader of a Company's Conversation with an Agent on that profile: a Company it cannot read is not on the socket.
@@ -92,7 +94,9 @@ function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
  for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
  let head=0;
- for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { refs.push({kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
+ for(let found=refLine.exec(lines[0]??'');found;found=refLine.exec(lines[head]??'')) { const session=found[1]?null:linkedSession(found[0]);
+  if(!found[1]&&!session) break;
+  refs.push(session?{kind:'session',value:session.session,line:found[0]}:{kind:found[1] as 'file'|'url',value:unquoted(found[2]),line:found[0]}); head++; }
  if(head&&head<lines.length&&lines[head]!=='') { refs.length=0; head=0; }
  if(!images.length&&!refs.length) return null;
  const body=lines.slice(head?head+1:0).join('\n');
@@ -212,7 +216,8 @@ function namedFiles(message:SessionMessage,id:number,profile:string,socket=false
  // A Turn's file and link (#1494) are named under the message, never read back: the file is the Engine's, in the
  // session's own attachments, and the link is the person's own address. A large paste is named as "Pasted content".
  // Each keeps its reference as the Engine holds it (`ref`), so Try again sends it again as it was.
- refs.forEach((ref,n)=>files.push(ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value,ref:ref.line}
+ // A linked Conversation (#1505) is named by its session, which the page's read turns into the reader's own Conversation.
+ refs.forEach((ref,n)=>files.push(ref.kind==='session'?{id:images.length+n,name:'',linked:ref.value,ref:ref.line}:ref.kind==='url'?{id:images.length+n,name:ref.value,link:ref.value,ref:ref.line}
   :{id:images.length+n,name:ref.value.slice(ref.value.lastIndexOf('/')+1),ref:ref.line,...(pastedContent.test(ref.value)?{pasted:true as const}:{})}));
  const missed:string[]=[];
  paths.forEach((path,n)=>{ const name=fileTagName(path); const at=ownReplyFile(path,profile);
@@ -426,6 +431,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
    const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db})]);
    named=namedMessages(messages,seen??[],engine?.profiles??[]);
   }
+  named=await withLinkedChats(db,company,named);
   const hasMore=read.more&&read.messages.length>0;
   const opening=hasMore?null:await openingOf(db,company,found);
   return {state:'found',messages:opening?[opening,...named]:named,nextOffset:offset+read.messages.length,hasMore};
@@ -435,6 +441,19 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   return opening?{state:'found',messages:[opening],nextOffset:0,hasMore:false}:{state:'none'};
  }
  return {state:'none'};
+}
+
+// The Conversations a page's messages link (#1505), each turned from the session it names into the reader's own
+// Conversation, which its chip opens; the session itself is not handed to the page beyond the line Try again sends.
+async function withLinkedChats(db:Database,company:string,messages:ConversationMessage[]):Promise<ConversationMessage[]> {
+ const sessions=messages.flatMap(message=>(message.files??[]).flatMap(file=>typeof file.linked==='string'?[file.linked]:[]));
+ if(!sessions.length) return messages;
+ const chats=await linkedChatsOf(db,company,sessions).catch(()=>new Map<string,string>());
+ return messages.map(message=>message.files?.some(file=>typeof file.linked==='string')?{...message,files:message.files.map(file=>{
+  if(typeof file.linked!=='string') return file;
+  const chat=chats.get(file.linked);
+  return {...file,linked:true as const,...(chat?{chat}:{})};
+ })}:message);
 }
 
 // The Conversation's token use (#347), its session detail's, on a request of its own after the messages (ADR 0030): null

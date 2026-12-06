@@ -94,6 +94,10 @@ export function turnsOf(ctx) {
    for(const entry of args.calls) { const ran=await runTool(chat,String(entry?.name??''),entry?.arguments??{}); if(ran.stopped) return ran; answers.push(ran.answer); }
    return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};
   }
+  // A linked Conversation read (#1505, docs/engine-probes/conversation-socket.md section 12): `session_search` with a
+  // session id alone reads the whole session; a `<profile>/<id>` link reads that profile's, another Agent's included
+  // (11, 3.1), and a bare id is looked up in the turn's own profile only (3.3).
+  if(name==='session_search') return {answer:sessionRead(chat,args)};
   if(name==='skills_list') { const skills=engine.skillsOf(chat.profile); return {answer:{success:true,skills:skills.map(skill=>({name:skill})),count:skills.length}}; }
   // One call asks one to five questions, each with its qid (q0, q1 …, tools/clarify_tool.py), in one `clarify` request.
   // Each is answered by its own clarify.lock (null skips it) and the last lock settles the request; a client that closes it
@@ -163,6 +167,23 @@ export function turnsOf(ctx) {
   return final;
  }
 
+ // The fake model reads each `@session:` link its message carries first, as the Engine's session_search tells a model
+ // to resolve one (#1505): one call each, before the calls the message names, unless it names that read itself.
+ function linkedFirst(plan,prompt) {
+  const links=[...String(prompt).matchAll(/(?<![\w/])@session:(\S+)/g)].map(found=>found[1]);
+  const named=new Set(plan.calls.filter(call=>call.name==='session_search').map(call=>String(call.args?.session_id??'')));
+  const reads=links.filter(link=>!named.has(link)).map(link=>({name:'session_search',args:{session_id:link}}));
+  return reads.length?{...plan,calls:[...reads,...plan.calls]}:plan;
+ }
+ function sessionRead(chat,args) {
+  const raw=String(args?.session_id??''); const slash=raw.indexOf('/');
+  const profile=slash>0?raw.slice(0,slash):chat.profile; const id=slash>0?raw.slice(slash+1):raw;
+  const found=settings.sessions.get(id);
+  if(!found||found.profile!==profile) return {success:false,error:`session_id not found in this profile: ${id}. If it belongs to another profile, pass profile=<name> (or the @session:<profile>/<id> link).`};
+  const messages=found.messages.filter(message=>message.role==='user'||message.role==='assistant').map(message=>({role:message.role,content:String(message.content??'')}));
+  return {success:true,mode:'read',session_id:id,link:`@session:${profile}/${id}`,message_count:messages.length,messages};
+ }
+
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
  async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
@@ -174,7 +195,7 @@ export function turnsOf(ctx) {
    const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
    state.turnImages.push([...taken]);
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:planOf(prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;

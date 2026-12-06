@@ -81,19 +81,25 @@ function dropCard(source) {
   const from = held.board.lists.find(list => list.cards.some(card => card.id === id));
   const card = from.cards.find(one => one.id === id);
   const order = [...source.parentElement.querySelectorAll('.card')].map(one => one.dataset.card);
-  moveCardTo(card, listOf(to), order.indexOf(id), order);
+  const index = order.indexOf(id);
+  const target = listOf(to);
+  const others = target.cards.filter(one => one.id !== id);
+  let before = others.find(one => one.id === order[index - 1]);
+  const after = others.find(one => one.id === order[index + 1]);
+  // With the board's filter on (#1390) the fronts are some of the list's cards: the card lands right after the one drawn
+  // before it, or right before the one drawn after it; dropped where no other front is drawn, at the list's end.
+  if (!before && !after) before = others.at(-1);
+  moveCardTo(card, target, before ? others.indexOf(before) + 1 : others.indexOf(after));
 }
 /**
- * A Plan card moved to the place `index` among the cards of a list of its board (#1368), drawn there at once and saved
- * at the position between its new neighbours: a card dropped on the board, or a row of the Table view moved (#1387).
- * `order`, the ids of the list's cards as drawn with the card among them, names its neighbours; without it they are the
- * cards beside that place. Returns false when it is already there.
+ * A Plan card moved to the place `index` among the other cards of a list of its board (#1368), drawn there at once and
+ * saved at the position between its new neighbours: a card dropped on the board, or a row of the Table view moved
+ * (#1387). Returns false when it is already there.
  */
-export function moveCardTo(card, target, index, order) {
+export function moveCardTo(card, target, index) {
   const from = held.board.lists.find(list => list.cards.includes(card));
   const others = target.cards.filter(one => one.id !== card.id);
-  const before = order ? others.find(one => one.id === order[index - 1]) : others[index - 1];
-  const after = order ? others.find(one => one.id === order[index + 1]) : others[index];
+  const before = others[index - 1], after = others[index];
   const unmoved = from === target && from.cards.indexOf(card) === index;
   if (unmoved) { draw(); return false; }
   from.cards.splice(from.cards.indexOf(card), 1);
