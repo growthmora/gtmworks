@@ -8,7 +8,9 @@ export type RunInputPart={type:'text',text:string}|{type:'image_url',image_url:{
 export type RunInputMessage={role:'user',content:RunInputPart[]};
 export type RunInput=string|RunInputMessage[];
 export type RunQuestion={id:string,text:string,choices:string[],multiple:boolean};
-export type PermissionChoice='once'|'always'|'deny';
+// `session` (for the rest of the Conversation) is offered on a Turn on the Engine's socket only (#1484); a Run's request
+// never offers it.
+export type PermissionChoice='once'|'session'|'always'|'deny';
 // `allows` is what an "always" answer keeps among the profile's standing permissions (#166), none when it is not offered.
 export type RunPermission={id:string,description:string,command:string,choices:PermissionChoice[],allows?:string[]};
 // `said`: what the Agent wrote in the message that paused the Run on its question or permission (#647), as its words.

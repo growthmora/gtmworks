@@ -81,7 +81,8 @@ export async function GET(request:NextRequest) {
   // read from its start.
   if(onSocket&&!found.open_runs?.length&&!found.unseen_run) {
    if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
-   return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,
+   const {data:may}=await db.rpc('permission_choices',{c:company});
+   return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],
     ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
   }
   // The oldest open Run first: the Engine runs a session's Runs in the order they were started.
@@ -277,11 +278,12 @@ function subagentStream(request:NextRequest,conversation:string) {
  }),{headers});
 }
 
-// The Conversation's open Turn on the Engine's socket, as its live lines (#1473). What the Turn did is kept as a Run's is,
+// The Conversation's open Turn on the Engine's socket, as its live lines (#1473), with what it waits on its person for
+// and the Permission choices that person's Role may send (#1484). What the Turn did is kept as a Run's is,
 // by the same hooks: when one of the team tools' calls or a connections call ends, and when the Turn ends. The Turns that
 // ended in this process while nobody read them are kept when their person next opens the Conversation; the sign-ins of
 // every Turn this process knows are read, each from its own message, so a queued Turn that began first hides none.
-function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,engine?:Engine,main?:boolean}) {
+function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],engine?:Engine,main?:boolean}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
@@ -292,7 +294,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
   if(made) controller.enqueue(line(made));
  };
  const endedHere=turnEnded(conversation);
- const turn=turnLines(conversation,ended.signal)[Symbol.asyncIterator]();
+ const turn=turnLines(conversation,ended.signal,may)[Symbol.asyncIterator]();
  let doneCalls=0; let doneSignIns=0;
  return new Response(new ReadableStream({
   async pull(controller) {

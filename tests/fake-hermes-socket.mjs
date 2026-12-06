@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs';
 // probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
+// `HOLD` holds the model call after the turn's tools the same way (a test's own line, not the probe's model's), so a test
+// reads the turn after a Step ended and before its reply.
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
 // it for a line after `DELAY`, as the pinned Engine streams a model's native reasoning (`reasoning.delta`,
 // tui_gateway/agent_callbacks.py), and kept on the
@@ -156,7 +158,7 @@ function planOf(text) {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
+ return {held:delay>=0,holdAfter:lines.includes('HOLD'),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
   limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
 }
 
@@ -195,10 +197,13 @@ export function chatSocket(settings,engine) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
-  // How long an approval waits (approvals.timeout); a test shortens it.
-  approvalTimeout:300000,
+  // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
+  approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
+  // after the drop, so its request.cancel is read only with the missed events (a lost answer).
+  dropOnAnswer:false,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
@@ -268,6 +273,10 @@ export function chatSocket(settings,engine) {
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
   begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
+  // A request of the Engine raised on the session now, and one withdrawn now with its reason (its request.cancel): a test
+  // makes both happen while a socket that came back asks what it missed.
+  raise:(/** @type {any} */ chat,/** @type {string} */ method,/** @type {object} */ params)=>{ void ask(chat,method,params); return [...chat.pending.keys()].at(-1); },
+  withdraw:(/** @type {any} */ chat,/** @type {string} */ id,/** @type {string} */ reason)=>chat.pending.get(id)?.settle({timedOut:true},reason),
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -315,13 +324,14 @@ export function chatSocket(settings,engine) {
  // kept open (open_requests) while no socket is attached, and settled by the client's reply, by the method that answers
  // it, by its time limit or by a stop. A socket attached that never said it answers is not asked: the request is
  // withdrawn at once (line 4.7).
- function ask(chat,method,params,{timeout}={}) {
+ function ask(chat,method,params,{timeout,qids}={}) {
   const id=`${requestPrefix}${hex(12)}`;
   const frame={jsonrpc:'2.0',id,method,params:{session_id:chat.live,...params}};
   if(open(chat.socket)&&!state.answering.has(chat.socket)) return Promise.resolve({withdrawn:true});
   return new Promise(resolve=>{
    // Unreferenced: a request left open when a test ends never keeps the test's process alive.
-   const timer=timeout?setTimeout(()=>settle({timedOut:true},'timeout'),timeout).unref():null;
+   const locked={};
+   const timer=timeout?setTimeout(()=>settle(qids?{answers:{...locked},outcome:'timed_out'}:{timedOut:true},'timeout'),timeout).unref():null;
    const settle=(outcome,reason)=>{
     if(!chat.pending.has(id)) return;
     chat.pending.delete(id); if(timer) clearTimeout(timer);
@@ -329,7 +339,7 @@ export function chatSocket(settings,engine) {
     if(reason) emit(chat,'request.cancel',{id,method,reason});
     resolve(outcome);
    };
-   chat.pending.set(id,{frame,settle});
+   chat.pending.set(id,{frame,settle,qids:qids??null,locked});
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
@@ -430,18 +440,32 @@ export function chatSocket(settings,engine) {
    return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};
   }
   if(name==='skills_list') { const skills=engine.skillsOf(chat.profile); return {answer:{success:true,skills:skills.map(skill=>({name:skill})),count:skills.length}}; }
+  // One call asks one to five questions, each with its qid (q0, q1 …, tools/clarify_tool.py), in one `clarify` request.
+  // Each is answered by its own clarify.lock (null skips it) and the last lock settles the request; a client that closes it
+  // with its reply's `answers` settles it too. Its time limit settles it with the answers locked so far (#1484, read in
+  // the pinned Engine's tui_gateway/server_requests.py and tools/clarify_batch.py, not run by the probe).
   if(name==='clarify') {
-   const qid=hex(8); const question=String(args.question??''); const choices=Array.isArray(args.choices)?args.choices:[];
-   const got=await ask(chat,'clarify',{questions:[{qid,question,choices,multi_select:args.multi_select===true}]});
+   const asked=(Array.isArray(args.questions)?args.questions:[args]).slice(0,5).map((each,at)=>({qid:`q${at}`,question:String(each?.question??''),
+    choices:Array.isArray(each?.choices)?each.choices.map(String):[],multi_select:each?.multi_select===true}));
+   const got=await ask(chat,'clarify',{questions:asked},{timeout:state.clarifyTimeout,qids:asked.map(each=>each.qid)});
    if(chat.interrupted) return {stopped:true};
-   const said=got?.answers?.[qid]??null;
-   return {answer:{responses:[{question,choices_offered:choices,status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?(got?.withdrawn?'undelivered':'timeout'):'submitted'}};
+   const answers=got?.answers&&typeof got.answers==='object'?got.answers:{};
+   const responses=asked.map(each=>{
+    const raw=answers[each.qid];
+    let said=typeof raw==='string'&&raw.trim()?raw:null;
+    if(said!==null&&each.multi_select&&said.trim().startsWith('[')) { try { said=JSON.parse(said); } catch { /* the words as typed */ } }
+    return {question:each.question,choices_offered:each.choices,status:said!==null?'answered':each.qid in answers?'skipped':'unanswered',user_response:said};
+   });
+   return {answer:{responses,outcome:got?.withdrawn?'undelivered':got?.outcome??'submitted'}};
   }
   const tool=state.tools.get(name);
   // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
   if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
   const gate=tool.approval?.(args);
-  if(gate&&!chat.allowed.has(gate.pattern_key)) {
+  // A key allowed for the session (`session`) is not asked again on it; one allowed always is kept in the profile's
+  // command_allowlist (tools/approval.py _persist_choice) and is asked in no session of that profile.
+  const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
+  if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
     pattern_keys:[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
    if(chat.interrupted) return {stopped:true};
@@ -450,6 +474,7 @@ export function chatSocket(settings,engine) {
    const choice=String(got.choice??'deny');
    if(!['once','session','always'].includes(choice)) return {answer:{error:approvalDenied}};
    if(choice==='session') chat.allowed.add(gate.pattern_key);
+   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),gate.pattern_key])]}; }
   }
   return {answer:tool.run(args,{stored:chat.stored,live:chat.live})};
  }
@@ -535,6 +560,8 @@ export function chatSocket(settings,engine) {
     if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
    }
   }
+  if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
+  chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
@@ -796,8 +823,23 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const waiting=[...chat.pending.values()].filter(pending=>pending.frame.method==='approval'&&(!params.request_id||pending.frame.params.request_id===params.request_id));
    const chosen=params.all===true?waiting:waiting.slice(0,1);
+   if(state.dropOnAnswer) { state.dropOnAnswer=false; ws.terminate(); for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved'); return true; }
    for(const pending of chosen) pending.settle({choice:String(params.choice??'deny')},'resolved');
    return ok({resolved:chosen.length}),true;
+  }
+  // One question of a several-question clarify answered (null: skipped); the last one settles the request with every
+  // answer (tui_gateway/methods_prompt.py clarify.lock, read in code, not run by the probe).
+  case 'clarify.lock': {
+   const id=String(params.request_id??''); const qid=String(params.question_id??'');
+   if(!id||!qid) return fail(4002,'request_id and question_id required'),true;
+   const found=findRequest(id);
+   if(!found?.qids) return ok({status:'expired'}),true;
+   if(!found.qids.includes(qid)) return fail(4002,`unknown question_id '${qid}'`),true;
+   const answer=params.answer===null||params.answer===undefined?null:typeof params.answer==='string'?params.answer:JSON.stringify(params.answer);
+   found.locked[qid]=answer;
+   const remaining=found.qids.filter(each=>!(each in found.locked));
+   if(!remaining.length) found.settle({answers:{...found.locked},outcome:'submitted'},'resolved');
+   return ok({status:'ok',remaining}),true;
   }
   // Read in code, not run: an open request answered by a client that did not receive its frame.
   case 'request.answer': {
@@ -1092,7 +1134,11 @@ export function chatSocket(settings,engine) {
   answered(frame) {
    if(typeof frame?.id!=='string'||frame.method!==undefined||!frame.id.startsWith(requestPrefix)) return false;
    const found=findRequest(frame.id);
-   if(found) found.settle(frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{},null);
+   if(found) {
+    const result=frame.error?{withdrawn:true}:frame.result&&typeof frame.result==='object'?frame.result:{};
+    // A clarify's closing reply lays its answers over the ones locked (tools/clarify_batch.py settle_batch).
+    found.settle(found.qids&&!frame.error?{answers:{...found.locked,...(result.answers&&typeof result.answers==='object'?result.answers:{})},outcome:result.answers?'submitted':'cancelled'}:result,null);
+   }
    return true;
   },
  };

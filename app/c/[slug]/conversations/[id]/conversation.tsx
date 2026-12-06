@@ -23,6 +23,7 @@ import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
 import { ReplyCard } from '@/app/reply-card';
+import { QuestionPartsCard } from '@/app/question-parts-card';
 import { isAsked, unanswered, type ReplyCard as Card, type Thought } from '@/lib/conversations';
 import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle } from '@/app/conversation-composer';
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
@@ -556,16 +557,17 @@ function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>
 // The card the open Run waits on (#878), drawn as every card of a reply is (app/reply-card.tsx): a question, or a
 // request to act with the choices this person may send. Its id on the page is the Engine's own id's number, for the card's
 // place; a press goes to the Run's own route through gtmworks, naming the Run and the Engine's id. Settled, it shows the
-// answer or the choice, or a question as closed and a request the Engine stopped waiting on as not allowed.
+// answer or the choice, or a question as closed, a request past the Engine's limit as not allowed, and one closed by a
+// stop as closed.
 const cardNumber=(id:string)=>{ let hash=0; for(const char of id) hash=(hash*31+char.charCodeAt(0))|0; return Math.abs(hash)%2147483646+1; };
 function askingCard({card,settled,at}:Asking):Card {
  const id=cardNumber(card.id);
  if(card.kind==='question') {
   const asked={id,kind:'question' as const,title:card.text,question:card.text,choices:card.choices,multiple:card.multiple};
-  return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer}:{...asked,state:'closed'};
+  return !settled?{...asked,state:'open'}:'answer' in settled?{...asked,state:'answered',answer:settled.answer}:'answers' in settled&&settled.answers[0]?{...asked,state:'answered',answer:settled.answers[0]}:{...asked,state:'closed'};
  }
  const asked={id,kind:'permission' as const,title:card.description.trim()||card.command,description:card.description,command:card.command,choices:card.choices};
- return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:{...asked,state:'open'};
+ return settled&&'choice' in settled&&at?{...asked,state:'decided',choice:settled.choice,at}:settled&&'closed' in settled?{...asked,state:'closed'}:{...asked,state:'open'};
 }
 function AskingCard({company,conversation,asking,writer,chips,settle}:{company:string,conversation:string,asking:Asking,writer:boolean,chips:boolean,settle:(settled:LiveSettled)=>void}) {
  const card=askingCard(asking);
@@ -576,6 +578,17 @@ function AskingCard({company,conversation,asking,writer,chips,settle}:{company:s
    return {ok:response.ok,body:await response.json() as Record<string,unknown>};
   } catch { return {ok:false,body:{}}; }
  };
+ // A question of several parts on a Turn on the Engine's socket (#1484) is answered part by part and confirmed once.
+ if(asking.card.kind==='question'&&asking.card.parts) {
+  const {settled}=asking;
+  const state=!settled?{kind:'open' as const}:'answers' in settled?{kind:'answered' as const,answers:settled.answers}:'answer' in settled?{kind:'answered' as const,answers:[settled.answer]}:{kind:'closed' as const};
+  return <QuestionPartsCard key={id} parts={asking.card.parts} state={state} fresh answer={writer?async parts=>{
+   const {ok,body}=await post({intent:'answer',question:id,parts});
+   if(!ok) return typeof body.error==='string'?body.error:'conversationFailed';
+   if(Array.isArray(body.answer)) settle({kind:'question',id,answers:body.answer as (string|string[]|null)[]});
+   return null;
+  }:undefined}/>;
+ }
  return <ReplyCard card={card} fresh chips={chips} may={asking.card.kind==='permission'?asking.card.choices:[]}
   answer={writer?async(_card,choice)=>{
    const {ok,body}=await post({intent:'answer',question:id,choice});
@@ -688,7 +701,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
-  const questioning=run.asking?.card.kind==='question'&&!run.asking.settled;
+  // A question of several parts is answered on its card only (#1484): the box sends a message.
+  const questioning=run.asking?.card.kind==='question'&&!run.asking.card.parts&&!run.asking.settled;
   const ended=cause==='noModel'?{noModel:{owner}}:cause?{modelRefused:{reason:cause,owner,...(run.unfinished?.resetsAt?{resetsAt:run.unfinished.resetsAt}:{}),...(run.unfinished?.ranOut?.length?{ranOut:run.unfinished.ranOut}:{})}}:{};
   // A retry's Run adds its own copy of the words it answers (#980); the Engine's row for it is hidden while the original
   // message is drawn, so the words stand alone. The original may be on an older page not read yet: then the retry's row
@@ -712,14 +726,17 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const runFollowed=run.following||run.working;
   // The live card is that copy only while their states agree: a session copy already settled while the live card is still
   // open is an earlier question in the same words, and stays.
-  const liveQuestion=run.asking?.card.kind==='question'?{text:run.asking.card.text,settled:!!run.asking.settled}:null;
+  // A question of several parts (#1484) is as many copies in the session, one per part, the last ones it asked.
+  const liveTexts=run.asking?.card.kind==='question'?run.asking.card.parts?.map(part=>part.text)??[run.asking.card.text]:[];
+  const liveQuestion=run.asking?.card.kind==='question'?{settled:!!run.asking.settled}:null;
   const pageMessages=page?.messages??[];
-  const lastAsked=pageMessages.findLastIndex(isAsked);
-  const liveCopy=lastAsked>pageMessages.findLastIndex(message=>message.author==='person')?lastAsked:-1;
+  const lastPerson=pageMessages.findLastIndex(message=>message.author==='person');
+  const askedAt=pageMessages.flatMap((message,at)=>isAsked(message)&&at>lastPerson?[at]:[]);
+  const liveCopies=new Set(liveTexts.length?askedAt.slice(-liveTexts.length):[]);
   const asked=pageMessages.flatMap((message,at)=>{
    const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
    if(!card||card.kind!=='question') return [message];
-   if(at===liveCopy&&liveQuestion?.text===card.question&&(liveQuestion.settled||card.state==='open')) return [];
+   if(liveCopies.has(at)&&liveTexts.includes(card.question)&&(liveQuestion?.settled||card.state==='open')) return [];
    if(card.state!=='open') return [message];
    return runFollowed?[]:[{...message,cards:[{kind:'reply' as const,card:{...card,state:'closed' as const}}]}];
   });
@@ -760,7 +777,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // A /bg's task runs on no session the socket holds: nothing stops it from here (#1502).
    ...(run.working&&!run.view?.background?{stop:()=>post({intent:'stop'})}:{}),
    // The card shows the answer the Run took, which is another tab's when that one was first.
-   ...(waiting?.kind==='question'?{answer:async(text:string)=>{
+   ...(waiting?.kind==='question'&&!waiting.parts?{answer:async(text:string)=>{
     try {
      const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation:conversation.id,run:followed,intent:'answer',question:waiting.id,text})});
      const body=await response.json() as {answer?:string|string[],error?:string};
