@@ -221,13 +221,12 @@ export function mePage(at,which,settings) {
  return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
   +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
 }
-/** The search's operators, as its help lists them (#1390, ../search-query.mjs): each as it is written, what it adds to the search, and its words. */
 /**
  * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
  * written, what pressing it adds to the search, and its words. The last two lines are about every operator.
  */
 const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#labelname','#','searchOpLabel'],['board:id','board:','searchOpBoard'],['list:name','list:','searchOpList'],
- ['has:attachments','has:attachments','searchOpHas'],['due:day','due:day','searchOpDue'],['created:day','created:day','searchOpCreated'],['edited:day','edited:day','searchOpEdited'],
+ ['has:attachments','has:attachments','searchOpHas'],['has:checklists','has:checklists','searchOpHasMore'],['due:day','due:day','searchOpDue'],['created:day','created:day','searchOpCreated'],['edited:day','edited:day','searchOpEdited'],
  ['description:','description:','searchOpParts'],['is:open','is:open','searchOpOpen'],['is:complete','is:complete','searchOpComplete'],['is:incomplete','is:incomplete','searchOpIncomplete'],
  ['is:archived','is:archived','searchOpArchived'],['is:starred','is:starred','searchOpStarred'],['sort:created','sort:created','searchOpSort'],['-has:members','-has:members','searchOpNot'],['"…"','"','searchOpQuotes']]);
 /**

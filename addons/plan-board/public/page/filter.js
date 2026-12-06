@@ -28,6 +28,8 @@ const button = el('button', { type: 'button', class: 'filter-button', id: 'filte
   onclick: () => (panelOpen ? closeFilter() : openFilter()) });
 const panel = el('section', { class: 'filter-panel', id: 'filter-panel', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'filter-title', hidden: true });
 const banner = el('div', { class: 'filter-banner', id: 'filter-banner', role: 'status', hidden: true });
+// No card matches: the reading's words for it, in the panel under the keyword.
+const nothing = el('p', { class: 'filter-nothing', id: 'filter-nothing', hidden: true });
 
 /** The filter changed: kept in the address in place of the one before, the board drawn again, and said. */
 function apply(next, said = '') {
@@ -54,12 +56,12 @@ function drawState() {
   button.title = on ? t('filterApplied') : t('boardFilterLabel');
   button.classList.toggle('on', on);
   banner.hidden = !on || !held.board;
-  if (banner.hidden) { banner.replaceChildren(); return; }
+  if (banner.hidden) { banner.replaceChildren(); nothing.hidden = true; return; }
   const cards = held.board.lists.flatMap(list => list.cards), matching = cards.filter(shown).length;
   banner.replaceChildren(el('p', { text: t('filterShowing', String(matching), String(cards.length)) }),
-    el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', text: t('clearFilters'), onclick: () => clearFilter() }),
-    // No card matches: the reading's words for it.
-    matching === 0 ? el('p', { class: 'filter-nothing', id: 'filter-nothing' }, el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother')) : '');
+    el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', text: t('clearFilters'), onclick: () => clearFilter() }));
+  nothing.hidden = matching !== 0;
+  nothing.replaceChildren(el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother'));
 }
 /** Under a list's head while the filter is on: how many of its cards match (#1390). */
 export const listMatches = list => {
@@ -87,9 +89,9 @@ function drawPanel() {
   panel.replaceChildren(
     el('header', { class: 'filter-head' }, el('h2', { id: 'filter-title', text: t('filterTitle') }),
       el('button', { type: 'button', class: 'filter-clear-all', id: 'filter-clear-all', text: t('filterClearAll'), onclick: () => clearFilter() }),
-      el('button', { type: 'button', class: 'filter-close', 'aria-label': t('close'), text: '×', onclick: () => closeFilter() })),
+      el('button', { type: 'button', class: 'filter-close', 'aria-label': t('filterClose'), text: '×', onclick: () => closeFilter() })),
     el('div', { class: 'filter-group' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
-      el('p', { class: 'note', id: 'filter-keyword-said', text: t('filterKeywordSaid') })),
+      el('p', { class: 'note', id: 'filter-keyword-said', text: t('filterKeywordSaid') }), nothing),
     group(t('members'), option('members', 'none', el('span', { class: 'face none', 'aria-hidden': 'true', text: '∅' }), el('span', { text: t('filterNoMembers') })),
       visitor ? null : option('members', 'me', el('span', { class: 'face', 'aria-hidden': 'true', text: initials(personOf(myself).name) }), el('span', { text: t('filterAssignedToMe') })),
       people.map(person => option('members', person.id, el('span', { class: 'face', 'aria-hidden': 'true', text: initials(person.name) }), el('bdi', { text: person.name })))),

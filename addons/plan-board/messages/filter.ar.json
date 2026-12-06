@@ -27,5 +27,6 @@
   "filterNothingSaid": "ملقيناش أي كارت أو عضو أو ميعاد أو ليبل مطابق.",
   "filterTryAnother": "جرّب بحث تاني.",
   "filterListMatch": "{0} كارت مطابق للفلتر",
-  "filterListMatches": "{0} كروت مطابقة للفلتر"
+  "filterListMatches": "{0} كروت مطابقة للفلتر",
+  "filterClose": "اقفل الفلتر"
 }

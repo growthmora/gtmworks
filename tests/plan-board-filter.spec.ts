@@ -270,7 +270,7 @@ for(const language of ['en','ar'] as const) {
    // An operator from the help, and an Arabic word written without its marks.
    const help=inner.locator('#search-help');
    await help.locator('summary').click();
-   await expect(help.locator('dt code')).toHaveText(['@membername','#labelname','board:id','list:name','has:attachments','due:day','created:day','edited:day','description:',
+   await expect(help.locator('dt code')).toHaveText(['@membername','#labelname','board:id','list:name','has:attachments','has:checklists','due:day','created:day','edited:day','description:',
     'is:open','is:complete','is:incomplete','is:archived','is:starred','sort:created','-has:members','"…"']);
    const field=inner.locator('#search-page-q');
    await field.fill('');

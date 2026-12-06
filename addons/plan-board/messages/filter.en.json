@@ -27,5 +27,6 @@
   "filterNothingSaid": "Couldn’t find any card, member, due date, or label match.",
   "filterTryAnother": "Try another search.",
   "filterListMatch": "{0} card matches filters",
-  "filterListMatches": "{0} cards match filters"
+  "filterListMatches": "{0} cards match filters",
+  "filterClose": "Close popover"
 }
