@@ -168,9 +168,9 @@ textarea.card-title:focus { background: var(--pb-pane); border-color: var(--pb-b
 .muted { color: var(--pb-text-2); }
 .badge { padding: 0 var(--pb-space-xs); border-radius: var(--pb-radius-sm); font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); background: var(--pb-btn2); }
 .badge.overdue { color: var(--pb-danger); }
-.card-actions { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-lg); padding-block-start: var(--pb-space-md); border-block-start: 1px solid var(--pb-hairline); }
-.card-actions button { background: var(--pb-btn2); }
-.card-actions button:hover { background: var(--pb-btn2-hover); }
+.card-actions, .card-menu { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); margin-block-start: var(--pb-space-lg); padding-block-start: var(--pb-space-md); border-block-start: 1px solid var(--pb-hairline); }
+.card-actions button, .card-menu button { background: var(--pb-btn2); }
+.card-actions button:hover, .card-menu button:hover { background: var(--pb-btn2-hover); }
 .popover { position: absolute; inset-block-start: 56px; inset-inline-end: var(--pb-space-lg); z-index: 1; width: min(320px, calc(100% - 2 * var(--pb-space-lg))); max-height: calc(100vh - 120px); overflow-y: auto; padding: var(--pb-space-md); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); display: grid; gap: var(--pb-space-sm); }
 .popover-head { display: flex; align-items: center; justify-content: space-between; }
 .popover-head h3 { margin: 0; font-size: var(--pb-fs-sm); color: var(--pb-text-1); }
@@ -515,7 +515,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .popover .danger.strong { margin-inline-start: 0; }
 .template-note, .mirror-note { margin: 0 0 var(--pb-space-sm); font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
 .vote-count { margin: 0 0 var(--pb-space-xs); }
-.card-actions button[aria-pressed="true"] { background: var(--pb-active); }
+.card-actions button[aria-pressed="true"], .card-menu button[aria-pressed="true"] { background: var(--pb-active); }
 .popover textarea { font: inherit; color: inherit; background: var(--pb-pane); border: 1px solid var(--pb-border-1); border-radius: var(--pb-radius-md); padding: 6px var(--pb-space-sm); }
 .popover .switch { font-size: var(--pb-fs-sm); }
 /* A QR code reads as dark on light in either theme, so every camera reads it. */
@@ -532,7 +532,7 @@ a.button.secondary { background: var(--pb-btn2); color: var(--pb-text-1); font-w
  .card-backdrop { position: static; padding: 0; background: none; overflow: visible; }
  .card-window { width: 100%; box-shadow: none; }
  /* What the card says stays, its list and its members drawn as text; what changes it goes. */
- .card-window .card-close, .card-window .face.add, .card-window .chip.add, .card-window .popover, .card-window .card-actions,
+ .card-window .card-close, .card-window .face.add, .card-window .chip.add, .card-window .popover, .card-window .card-actions, .card-window .card-menu,
  .card-window .archived-note .row, .card-window input[type="checkbox"] { display: none !important; }
  .card-window button { border: none; background: none; padding: 0; color: inherit; }
 }

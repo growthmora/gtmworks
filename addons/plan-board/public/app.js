@@ -1333,7 +1333,7 @@
       // The card's actions menu (#1379, story 53): move, copy, mirror, make template, merge, share and archive; an archived
       // card says so and is sent back to the board or deleted.
       const action = (focus, name, text) => el('button', { type: 'button', 'data-focus': focus, 'aria-haspopup': 'dialog', 'aria-expanded': String(popover === name), text, onclick: () => openPopover(name) });
-      const cardMenu = el('div', { class: 'card-actions card-menu', role: 'group', 'aria-label': t('actions') },
+      const cardMenu = el('div', { class: 'card-menu', role: 'group', 'aria-label': t('actions') },
         live && action('move-action', 'move', t('moveAction')),
         live && card.template && action('fromTemplate-action', 'fromTemplate', t('createFromTemplate')),
         live && action('copy-action', 'copy', t('copyAction')),
@@ -1402,7 +1402,7 @@
         mirror.labels.length > 0 && el('ul', { class: 'chips', 'aria-label': t('labels') }, mirror.labels.map(label => el('li', {}, chip(label)))),
         mirror.due && el('p', {}, el('span', { class: 'muted', text: `${t('dueDate')} ` }), when(mirror.due), mirror.complete ? el('span', { class: 'badge done', text: t('complete') }) : null)),
       !mirror.hidden && el('p', {}, el('a', { href: `c/${mirror.id}`, 'data-focus': 'source', text: t('openMirrored') })),
-      el('div', { class: 'card-actions card-menu', role: 'group', 'aria-label': t('actions') },
+      el('div', { class: 'card-menu', role: 'group', 'aria-label': t('actions') },
         live && action('move-action', 'move', t('moveAction')),
         !visitor && action('share-action', 'share', t('shareAction')),
         live && el('button', { type: 'button', 'data-focus': 'archive', text: t('archiveCard'), onclick: () => archiveCard(card) })),
