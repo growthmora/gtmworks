@@ -11,10 +11,22 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
+import { drawView, keepViewFocus } from './views.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
 export function draw(focus) {
+  // The Table or the Calendar view (#1387) is drawn in the board's place, from the same board, with the same head.
+  const view = drawView();
+  if (view) {
+    const back = keepViewFocus();
+    canvas.replaceChildren(view);
+    drawHead();
+    drawBar();
+    redraw();
+    back();
+    return;
+  }
   const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;

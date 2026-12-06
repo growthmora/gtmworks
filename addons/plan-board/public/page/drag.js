@@ -81,20 +81,30 @@ function dropCard(source) {
   const from = held.board.lists.find(list => list.cards.some(card => card.id === id));
   const card = from.cards.find(one => one.id === id);
   const order = [...source.parentElement.querySelectorAll('.card')].map(one => one.dataset.card);
-  const index = order.indexOf(id);
-  const target = listOf(to);
-  const others = target.cards.filter(one => one.id !== id);
-  const before = others.find(one => one.id === order[index - 1]), after = others.find(one => one.id === order[index + 1]);
-  const unmoved = from.id === to && from.cards.indexOf(card) === index;
-  if (unmoved) return draw();
+  moveCardTo(card, listOf(to), order.indexOf(id), order);
+}
+/**
+ * A Plan card moved to the place `index` among the cards of a list of its board (#1368), drawn there at once and saved
+ * at the position between its new neighbours: a card dropped on the board, or a row of the Table view moved (#1387).
+ * `order`, the ids of the list's cards as drawn with the card among them, names its neighbours; without it they are the
+ * cards beside that place. Returns false when it is already there.
+ */
+export function moveCardTo(card, target, index, order) {
+  const from = held.board.lists.find(list => list.cards.includes(card));
+  const others = target.cards.filter(one => one.id !== card.id);
+  const before = order ? others.find(one => one.id === order[index - 1]) : others[index - 1];
+  const after = order ? others.find(one => one.id === order[index + 1]) : others[index];
+  const unmoved = from === target && from.cards.indexOf(card) === index;
+  if (unmoved) { draw(); return false; }
   from.cards.splice(from.cards.indexOf(card), 1);
-  card.list = to;
+  card.list = target.id;
   target.cards.splice(index, 0, card);
   if (target !== from) warnPast(target);
   draw();
   // The position is worked out when the write's turn comes, from the neighbours' saved positions.
   write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
     .then(made => { if (made) card.position = made.position; });
+  return true;
 }
 function dropList(source) {
   const list = listOf(source.dataset.list);

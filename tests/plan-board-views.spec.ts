@@ -1,0 +1,273 @@
+import { test, expect, freshSeed } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Locator, Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+// #1387 (spec #1365 stories 68 to 70): a board's views. A Member switches a board between the Board, Table and Calendar
+// views, and the board opens again in the view they last left it in, theirs alone. The Table view has a row per card with
+// its card, list, labels, members, due date and Custom Fields, sorts by the card, list or due date, moves a row within its
+// list or into another as the board does, marks a card complete and opens it. The Calendar view shows a month or a week,
+// steps back and forth and to today, shows each card on its due day and each checklist item on its own, moves a card to
+// another day (its due date with it) and adds a card on a day. Through gtmworks's gate, in English and in Arabic.
+const people={ reviewer:'20000000-0000-0000-0000-000000000003', manager:'20000000-0000-0000-0000-000000000002', viewer:'20000000-0000-0000-0000-000000000004' };
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const catalogues=cataloguesOf('addons/plan-board/messages');
+const en=catalogues.en;
+const ar=catalogues.ar;
+const zone='Africa/Cairo';
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
+const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
+/** A day in Cairo, as YYYY-MM-DD, `days` from today. */
+const dayIn=(days:number)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+days*86400000));
+/** The day a due date falls on in Cairo, and its time there. */
+const cairo=(card:string)=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD HH24:MI') from plan_board.cards where id='${card}'`);
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string) {
+ const context=await browser.newContext({viewport:{width:1400,height:900},timezoneId:zone});
+ const page=await context.newPage();
+ await signIn(page,email,frame);
+ return {context,page,request:page.request};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text&&answer.headers()['content-type']?.includes('json')?JSON.parse(text):text||null};
+}
+type Board={you:{view:string},lists:Array<{id:string,name:string,cards:Array<{id:string,name:string,complete:boolean,due:string|null,start:string|null}>}>};
+const boardOf=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Board;
+const namesIn=async(request:APIRequestContext,board:string,list:string)=>(await boardOf(request,board)).lists.find(one=>one.id===list)!.cards.map(card=>card.name);
+
+test('through the gate, the view a person leaves a board in is theirs alone, and a card added on a day is due on it (#1387)',async({browser})=>{
+ const member=await signedIn(browser,'reviewer@example.com');
+ const other=await signedIn(browser,'manager@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=(await call(member.request,'POST','boards',{name:'Views plan'})).body.id as string;
+  // Every board opens in the Board view until the person chooses another.
+  expect((await boardOf(member.request,board)).you.view).toBe('board');
+  expect(await call(member.request,'PUT',`boards/${board}/view`,{view:'table'})).toEqual({status:200,body:{id:board,view:'table'}});
+  expect((await boardOf(member.request,board)).you.view).toBe('table');
+  expect(query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('table');
+  // Theirs alone: another person's board opens in the Board view, and a Company Viewer, who changes nothing on the board, keeps theirs too.
+  expect((await boardOf(other.request,board)).you.view).toBe('board');
+  expect(await call(viewer.request,'PUT',`boards/${board}/view`,{view:'calendar'})).toEqual({status:200,body:{id:board,view:'calendar'}});
+  expect((await boardOf(viewer.request,board)).you.view).toBe('calendar');
+  expect((await boardOf(member.request,board)).you.view).toBe('table');
+  // The Board view again is the board as every board opens; a view the board has not got is refused.
+  expect((await call(member.request,'PUT',`boards/${board}/view`,{view:'board'})).status).toBe(200);
+  expect(query(`select coalesce(view,'none') from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('none');
+  for(const view of ['timeline','map','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
+  // A view is chosen writing no activity.
+  expect(query(`select count(*) from plan_board.activity where board_id='${board}'`)).toBe('1');
+  // A board the person does not read has no view of theirs.
+  const hidden=(await call(other.request,'POST','boards',{name:'Hidden',visibility:'private'})).body.id as string;
+  expect((await call(member.request,'PUT',`boards/${hidden}/view`,{view:'table'})).status).toBe(404);
+
+  // Added on a day: the card is due when it says, in its one entry; a due date that is no instant is refused, writing nothing.
+  const list=(await call(member.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const due=`${dayIn(3)}T10:00:00.000Z`;
+  const made=await call(member.request,'POST',`lists/${list}/cards`,{name:'Launch post',at:'end',due});
+  expect(made.status).toBe(201);
+  expect(made.body).toMatchObject({name:'Launch post',due,complete:false});
+  expect(JSON.parse(query(`select json_build_object('kind',kind,'after',after) from plan_board.activity where card_id='${made.body.id}'`))).toEqual({kind:'card.created',after:{name:'Launch post',list,position:made.body.position,due}});
+  // Others on the board are told of it with its due date.
+  expect((await boardOf(other.request,board)).lists[0].cards[0].due).toBe(due);
+  for(const wrong of ['tomorrow','2026-12-09','2026-12-09T10:00']) expect(await call(member.request,'POST',`lists/${list}/cards`,{name:'Wrong',due:wrong}),wrong).toEqual({status:400,body:{error:'dueInvalid'}});
+  expect(await namesIn(member.request,board,list)).toEqual(['Launch post']);
+  // A card added as before has no due date.
+  expect((await call(member.request,'POST',`lists/${list}/cards`,{name:'Undated'})).body.due).toBeNull();
+ } finally {
+  for(const one of [member,other,viewer]) await one.context.close();
+ }
+});
+
+// ---------- in the browser ----------
+/** A drag with the mouse from the middle of one element to another (`down` of the way down it), in steps, as a person drags. */
+async function drag(page:Page,from:Locator,to:Locator,down=0.5) {
+ const start=(await from.boundingBox())!, end=(await to.boundingBox())!;
+ const [x,y,toX,toY]=[start.x+start.width/2,start.y+start.height/2,end.x+end.width/2,end.y+end.height*down];
+ await page.mouse.move(x,y);
+ await page.mouse.down();
+ for(let step=1;step<=12;step++) await page.mouse.move(x+(toX-x)*step/12,y+(toY-y)*step/12);
+ await page.mouse.up();
+}
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member switches a board to the Table and Calendar views, sorts, moves and completes rows, and moves and adds cards on days, in ${language==='ar'?'Arabic':'English'} (#1387)`,async({browser})=>{
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}')`);
+  const {context,page,request}=await signedIn(browser,'reviewer@example.com');
+  try {
+   // A board with two lists, labels, a member, due dates, a checklist item due and a Custom Field.
+   const board=(await call(request,'POST','boards',{name:`Content ${language}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+   const card=async(list:string,name:string,due?:string)=>(await call(request,'POST',`lists/${list}/cards`,{name,...(due&&{due})})).body.id as string;
+   const today=dayIn(0);
+   const reel=await card(ideas,'Reel',`${today}T08:00:00.000Z`);
+   const carousel=await card(ideas,'Carousel',`${dayIn(9)}T10:00:00.000Z`);
+   const webinar=await card(doing,'Webinar');
+   const label=((await call(request,'GET',`boards/${board}`)).body.labels as Array<{id:string,colour:string}>).find(one=>one.colour==='green')!.id;
+   expect((await call(request,'POST',`cards/${reel}/labels`,{label})).status).toBe(200);
+   expect((await call(request,'POST',`cards/${reel}/members`,{person:people.reviewer})).status).toBe(200);
+   expect((await call(request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
+   const field=(await call(request,'POST',`boards/${board}/fields`,{name:'Platform',kind:'text'})).body.id as string;
+   expect((await call(request,'PUT',`cards/${webinar}/fields/${field}`,{value:'YouTube'})).status).toBe(200);
+   const checklist=(await call(request,'POST',`cards/${webinar}/checklists`,{name:'Steps'})).body.made.id as string;
+   const item=(await call(request,'POST',`checklists/${checklist}/items`,{name:'Book the room'})).body.made.id as string;
+   expect((await call(request,'PATCH',`items/${item}`,{due:`${today}T09:00:00.000Z`})).status).toBe(200);
+
+   await page.goto(`${frame}/b/${board}`);
+   const inner=page.frameLocator('iframe');
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   // The switcher offers the board's views, the Board view shown.
+   const switcher=inner.getByRole('group',{name:t.views});
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar]);
+   await expect(switcher.getByRole('button',{name:t.viewBoard})).toHaveAttribute('aria-pressed','true');
+   await expect(inner.locator('#canvas .list')).toHaveCount(2);
+
+   // ---------- the Table ----------
+   await switcher.getByRole('button',{name:t.viewTable}).click();
+   await expect(switcher.getByRole('button',{name:t.viewTable})).toHaveAttribute('aria-pressed','true');
+   await expect(inner.locator('#status')).toHaveText(fill(t.viewShown,t.viewTable));
+   const table=inner.getByRole('table',{name:t.tableCaption});
+   await expect(table.locator('thead th')).toHaveText([t.columnCard,t.list,t.labels,t.members,t.dueDate,'Platform']);
+   const names=table.locator('tbody .row-name');
+   await expect(names).toHaveText(['Reel','Carousel','Webinar']);
+   const rowOf=(name:string)=>table.locator('tbody tr',{has:inner.locator(`.row-name:text-is("${name}")`)});
+   await expect(rowOf('Reel').locator('td').nth(1)).toHaveText('Ideas');
+   await expect(rowOf('Reel').locator('.chip.label')).toHaveCount(1);
+   await expect(rowOf('Reel').getByRole('img',{name:'مراجع'})).toBeVisible();
+   await expect(rowOf('Reel').locator('.dates-badge')).toBeVisible();
+   await expect(rowOf('Webinar').locator('td').last()).toHaveText('YouTube');
+   // Sorted by the card's name, up then down; by due date, the undated last; then the board's order again.
+   const byCard=table.getByRole('button',{name:t.columnCard,exact:true});
+   await byCard.click();
+   await expect(names).toHaveText(['Carousel','Reel','Webinar']);
+   await expect(table.locator('thead th').nth(0)).toHaveAttribute('aria-sort','ascending');
+   await byCard.click();
+   await expect(names).toHaveText(['Webinar','Reel','Carousel']);
+   await expect(table.locator('thead th').nth(0)).toHaveAttribute('aria-sort','descending');
+   await table.getByRole('button',{name:t.dueDate,exact:true}).click();
+   await expect(names).toHaveText(['Reel','Carousel','Webinar']);
+   await table.getByRole('button',{name:t.dueDate,exact:true}).click();
+   await expect(names).toHaveText(['Carousel','Reel','Webinar']);
+   // A row is moved only in the board's order.
+   await expect(table.getByRole('button',{name:fill(t.moveRow,'Reel')})).toHaveCount(0);
+   await inner.getByRole('button',{name:t.boardOrder}).click();
+   await expect(names).toHaveText(['Reel','Carousel','Webinar']);
+   // Moved with the keyboard: Webinar up into Ideas between Reel and Carousel, and on the board too.
+   const handle=table.getByRole('button',{name:fill(t.moveRow,'Webinar')});
+   await handle.focus();
+   await handle.press('ArrowUp');
+   await expect(names).toHaveText(['Reel','Webinar','Carousel']);
+   await expect(rowOf('Webinar').locator('td').nth(1)).toHaveText('Ideas');
+   await expect(inner.locator('#status')).toHaveText(fill(t.rowMoved,'Webinar','Ideas',2));
+   await expect(handle).toBeFocused();
+   await expect.poll(()=>namesIn(request,board,ideas)).toEqual(['Reel','Webinar','Carousel']);
+   // Dragged: Reel below Carousel, the last of Ideas.
+   await drag(page,table.getByRole('button',{name:fill(t.moveRow,'Reel')}),rowOf('Carousel').locator('td').nth(2),0.9);
+   await expect(names).toHaveText(['Webinar','Carousel','Reel']);
+   await expect.poll(()=>namesIn(request,board,ideas)).toEqual(['Webinar','Carousel','Reel']);
+   // Marked complete from its row.
+   await rowOf('Carousel').getByRole('checkbox',{name:fill(t.markComplete,'Carousel')}).check();
+   await expect(rowOf('Carousel')).toHaveClass(/complete/);
+   await expect.poll(async()=>(await boardOf(request,board)).lists[0].cards.find(one=>one.id===carousel)!.complete).toBe(true);
+   await page.screenshot({path:test.info().outputPath(`table-${language}.png`)});
+   // Opened from its row, at its own address, and closed back to the Table.
+   await rowOf('Webinar').getByRole('button',{name:'Webinar',exact:true}).click();
+   await expect(inner.locator('.card-window')).toBeVisible();
+   await expect.poll(()=>page.frames().some(one=>one.url().endsWith(`/c/${webinar}`))).toBe(true);
+   await page.keyboard.press('Escape');
+   await expect(inner.locator('.card-window')).toBeHidden();
+   await expect(table).toBeVisible();
+   // The board opens again in the Table, the view the person left it in.
+   await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('table');
+   await page.reload();
+   await expect(inner.getByRole('table',{name:t.tableCaption})).toBeVisible();
+   await expect(switcher.getByRole('button',{name:t.viewTable})).toHaveAttribute('aria-pressed','true');
+
+   // ---------- the Calendar ----------
+   await switcher.getByRole('button',{name:t.viewCalendar}).click();
+   const calendar=inner.locator('.calendar-view');
+   await expect(calendar.getByRole('group',{name:t.calendarShows}).getByRole('button',{name:t.calendarMonth})).toHaveAttribute('aria-pressed','true');
+   const title=calendar.locator('#calendar-title');
+   const monthTitle=new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{month:'long',year:'numeric',timeZone:zone}).format(new Date());
+   await expect(title).toHaveText(monthTitle);
+   const dayCell=(key:string)=>calendar.locator(`[data-day="${key}"]`);
+   // Reel on its due day, and the checklist item on its own, which opens its card.
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['Reel']);
+   await expect(dayCell(today).getByRole('button',{name:fill(t.itemOfCard,'Book the room','Webinar')})).toBeVisible();
+   await expect(dayCell(today)).toHaveAttribute('class',/today/);
+   // Previous, Next and Today step through the months.
+   await calendar.getByRole('button',{name:t.next}).click();
+   await expect(title).not.toHaveText(monthTitle);
+   await calendar.getByRole('button',{name:t.previous}).click();
+   await calendar.getByRole('button',{name:t.previous}).click();
+   await expect(title).not.toHaveText(monthTitle);
+   await calendar.getByRole('button',{name:t.plannerToday}).click();
+   await expect(title).toHaveText(monthTitle);
+   // The week: seven days, today's among them.
+   await calendar.getByRole('button',{name:t.calendarWeek}).click();
+   await expect(calendar.locator('.calendar-days > li')).toHaveCount(7);
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['Reel']);
+   // Moved a week on with Alt and the down arrow, at the same time of day: Next shows it there.
+   const reelChip=dayCell(today).getByRole('button',{name:fill(t.openCard,'Reel')});
+   await reelChip.focus();
+   await reelChip.press('Alt+ArrowDown');
+   await expect(dayCell(today).locator('.cal-card')).toHaveCount(0);
+   await expect.poll(()=>cairo(reel)).toBe(`${dayIn(7)} 10:00`);
+   await calendar.getByRole('button',{name:t.next}).click();
+   await expect(dayCell(dayIn(7)).locator('.cal-card')).toHaveText(['Reel']);
+   // Dragged to another day of that week, its due date with it.
+   const target=calendar.locator('.calendar-days > li').filter({hasNot:inner.locator('.cal-card')}).first();
+   const targetDay=(await target.getAttribute('data-day'))!;
+   await drag(page,dayCell(dayIn(7)).locator('.cal-card').first(),target);
+   await expect(dayCell(targetDay).locator('.cal-card')).toHaveText(['Reel']);
+   await expect.poll(()=>cairo(reel)).toBe(`${targetDay} 10:00`);
+   // Added on a day: named, in the list chosen, due that day at noon.
+   await calendar.getByRole('button',{name:t.plannerToday}).click();
+   await dayCell(today).getByRole('button',{name:new RegExp(fill(t.addOnDay,'').trim())}).click();
+   const nameBox=dayCell(today).getByRole('textbox',{name:t.cardName});
+   await expect(nameBox).toBeFocused();
+   await dayCell(today).getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
+   await nameBox.fill('Story');
+   await nameBox.press('Enter');
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['Story']);
+   await expect(nameBox).toBeFocused();
+   await expect.poll(async()=>(await boardOf(request,board)).lists.find(one=>one.id===doing)!.cards.map(one=>one.name)).toEqual(['Story']);
+   const story=(await boardOf(request,board)).lists.find(one=>one.id===doing)!.cards[0].id;
+   expect(cairo(story)).toBe(`${today} 12:00`);
+   await nameBox.press('Escape');
+   await expect(nameBox).toHaveCount(0);
+   // A month day with more than three shows two and how many more, all once opened.
+   for(const name of ['One','Two','Three']) await card(doing,name,`${today}T11:00:00.000Z`);
+   await calendar.getByRole('button',{name:t.calendarMonth}).click();
+   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(2);
+   await dayCell(today).getByRole('button',{name:fill(t.moreOnDay,3)}).click();
+   await expect(dayCell(today).locator('.cal-card')).toHaveText(['Story','One','Two','Three']);
+   await expect(dayCell(today).locator('.cal-item')).toHaveCount(1);
+   await dayCell(today).getByRole('button',{name:t.fewerOnDay}).click();
+   await expect(dayCell(today).locator('.cal-card, .cal-item')).toHaveCount(2);
+   // A card opens from its day.
+   await dayCell(today).getByRole('button',{name:fill(t.openCard,'Story')}).click();
+   await expect(inner.locator('.card-window')).toBeVisible();
+   await page.keyboard.press('Escape');
+   await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
+   // The board opens again in the Calendar.
+   await page.reload();
+   await expect(inner.locator('.calendar-view')).toBeVisible();
+   await switcher.getByRole('button',{name:t.viewBoard}).click();
+   await expect(inner.locator('#canvas .list')).toHaveCount(2);
+   await expect.poll(()=>query(`select coalesce(view,'none') from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('none');
+  } finally {
+   query(`update public.people set language='en' where id in ('${people.reviewer}')`);
+   await context.close();
+  }
+ });
+}
