@@ -42,8 +42,8 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, and lines
-15.1 and 15.3 to 15.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15, lines
+15.1 and 15.3 to 15.6, and the 17.x lines it plays (#1502; not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
 nor 15.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -811,7 +811,66 @@ and 16.6 to 16.7. Lines 16.4 and 16.8 to 16.10 are checked by hand at a pin bump
 16.10 the person's messages and the Agent's replies the read gives, in order: user turn 0, assistant (archived) answer 0, user (archived) turn 1, assistant answer 1, user turn 2, assistant answer 2, user turn 3, assistant answer 3
 ```
 
-# 9. References with "@" (#1501)
+# 9. Hermes's own commands (#1502)
+
+`sh docs/engine-probes/conversation-socket/own-commands.sh` runs Hermes's own commands of spec #1460 on a throwaway
+Engine of the pinned image, each as Hermes Desktop runs it (`apps/desktop/src/app/session/hooks/use-prompt-actions/
+slash.ts` and `slash-desktop-commands.ts`; `tui_gateway/methods_prompt.py` `prompt.background`, `prompt.btw`;
+`methods_tools.py` `slash.exec`, `_SLASH_BUILTINS`; `hermes_cli/write_approval_commands.py`). A Skill write held for
+approval is written where the Engine writes one (`tools/write_approval.py` `stage_write`, the profile's own
+`pending/skills/`), since the managed configuration holds the write approvals off (ADR 0046, "Every Agent learns by
+itself"). Run on 2026-12-06, twice, with the same lines; no container, volume or network was left.
+
+| Command | How Hermes Desktop runs it, and gtmworks with it | What the person reads in gtmworks |
+| --- | --- | --- |
+| `/bg <prompt>` | `prompt.background {session_id, text}` (17.1): its own method, not `slash.exec`, whose worker prints the answer after it returned. The prompt runs in a stored session of its own, `bg_…`, of the same profile, listed with the profile's sessions (17.3 to 17.5); `background.complete` brings its answer to the asking session (17.2). A socket resumes that session and goes on in it (17.6). | The session is the person's own: a new Conversation of theirs with the same Agent (`branch_conversation`, the row of a session the Engine made from one of theirs), in their Conversations list, which opens as any other and holds the prompt and its reply. A line in the Conversation says so, with "Open it". |
+| `/btw <question>` | `prompt.btw {session_id, text}` (17.8): answered from a snapshot of the session, beside a running Turn, which goes on to its own reply (17.10), and with no row added (17.11). The answer is `btw.complete {task_id, question, text}` (17.9). | One line: the question and its answer, or, past three minutes, that no answer came in time and none will show there, so asking again gets a new one. |
+| `/agents` | `subagent.list` and `process.list` on the session (17.13, 17.14). `slash.exec /agents` answers the slash worker's own idle agent (17.15), not this session's. | The sub-agents, each with its state and its tool calls, and the background processes still running, worded in the person's language; or that nothing runs beside the Conversation. |
+| `/plan <task>`, `/moa <prompt>` | `slash.exec` answers `{type: "send", message}` (17.16, 17.17): the message is the next Turn. `/moa`'s comes with a notice: one Turn on the Mixture of Agents preset. | The Turn, drawn as the person typed the command; `/moa`'s notice is a line of its own. |
+| `/bundles`, `/suggestions`, `/blueprint` | `slash.exec` answers words (17.18 to 17.20); `/blueprint <name>` answers a message to send (read in code: the worker's seed, `{type: "send"}`). | The Engine's words, one line. |
+| `/whoami` | `slash.exec` answers the socket's client: "cli (local terminal) … unrestricted … all available" (17.21). The Engine gates no command on a socket (5.13). | gtmworks's own answer: the person's Role, whose written Roles are the commands' only gate. |
+| `/pause`, `/pause off` | **Not on a socket session.** The catalogue does not list it (17.22) and `slash.exec` answers "Unknown command" (17.23, 17.24): it is the messaging gateway's (`gateway_only`, `gateway/run_busy.py`). Read in code: the emergency stop it sets (`agent/estop.py`) is read by the gateway, cron, Kanban and goal loops, never by a socket Turn (`tui_gateway/` reads none of it). | Hidden (`lib/engine-commands.mjs`, group `gateway`), and written on #1460 for Omar. |
+| `/skills pending\|approve\|reject\|diff`, `/memory pending` | `slash.exec` (17.25 to 17.34). An approved Skill is the profile's at once (17.29); a rejected one is gone (17.31). The worker's first line is its progress, "⏳ Processing skills command...". | The Engine's words, its progress line left out. Manager and up; a Contributor's is refused with who can run it. |
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+17.1 prompt.background {session_id, text} answers: task_id; task_id bg_<id>
+17.2 the background.complete event on the parent session carries: task_id, text; text "done in the background"
+17.3 GET /api/sessions/<task_id>?profile= reads a stored session: 200; source tui; title "Earlier turns, summarised #2"; parent_session_id none
+17.4 its stored messages: user "probe <id> | REPLY done in the background", assistant "done in the background"
+17.5 the profile's session list holds it: yes
+17.6 session.resume of it, then prompt.submit: "the background session goes on"; it holds user "probe <id> | REPLY done in the background", assistant "done in the background", user "probe <id> | REPLY the background session goes on", assistant "the background session goes on"
+17.7 prompt.background with no text: error 4012: text required
+17.8 prompt.btw {session_id, text} during a Turn answers: task_id; task_id btw_<id>
+17.9 the btw.complete event carries: question, task_id, text; question "What did you reply first?"; text "fake reply"
+17.10 the Turn it ran beside: ends "the main reply", status complete; btw.complete then message.complete
+17.11 rows the side question added to the session: 0
+17.12 prompt.btw with no text: error 4012: text required
+17.13 subagent.list {session_id} answers: subagents, delegations; 0 sub-agents
+17.14 process.list {session_id} answers: processes; 0 processes
+17.15 slash.exec {command: /agents} answers: Running processes: 0 | Agent: idle
+17.16 slash.exec {command: /plan a launch week} answers: type send; type, message; message "[/plan — plan mode] | For this turn, you are in PLAN MODE — planning only. | - Do not implement code…"
+17.17 slash.exec {command: /moa which headline is better} answers: type send; type, notice, message; message "which headline is better"; notice "MoA one-shot queued with preset default; previous model will be restored after this turn."
+17.18 slash.exec {command: /bundles} answers: output "No skill bundles installed. | Create one with: hermes bundles create <name> --skill <s1> --skill <s2> | Directory: /opt/data/profiles/chat/skill-bundles"
+17.19 slash.exec {command: /suggestions} answers: output "No suggested automations right now. | Try `/suggestions catalog` to see the curated starter set, or install a blueprint skill to get one."
+17.20 slash.exec {command: /blueprint} answers: output "Automation Blueprints — `/blueprint <name>` and I'll ask you what I need: | • morning-brief — Morning briefing | A short daily briefing: today's calendar, weather, and anything urgent waiting on you. | • important-mail — Important-mail moni…"
+17.21 slash.exec {command: /whoami} answers: output "| You:            cli (local terminal) | User:           hermes | Tier:           unrestricted | Slash commands: all available"
+17.22 commands.catalog lists /pause: no
+17.23 slash.exec {command: /pause} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.24 slash.exec {command: /pause off} answers: output "Unknown command /pause — nothing was sent. Did you mean /paste? | Type /help for the full list."
+17.25 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.26 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | Pending skills writes (2): | <id>  create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | <id>  create 'probe-rejected-skill' — A second held Skill the probe rejects. (152 chars) | Ap…"
+17.27 slash.exec {command: /skills diff <id>} answers: output "⏳ Processing skills command... | # Pending skill write <id>: create 'probe-held-skill' — A Skill the probe held for approval. (142 chars) | --- | name: probe-held-skill | description: A Skill the probe held for approval. | --- | # probe-hel…"
+17.28 slash.exec {command: /skills approve <id>} answers: output "⏳ Processing skills command... | Approved 1 skills write(s)."
+17.29 the approved Skill afterwards: commands.catalog lists /probe-held-skill: yes; GET /api/skills lists it: yes
+17.30 slash.exec {command: /skills reject <id>} answers: output "⏳ Processing skills command... | Rejected pending skills write '<id>'."
+17.31 the rejected Skill afterwards: GET /api/skills lists it: no
+17.32 slash.exec {command: /skills pending} answers: output "⏳ Processing skills command... | No pending skills writes."
+17.33 slash.exec {command: /memory pending} answers: output "No pending memory writes."
+17.34 slash.exec {command: /skills approve nothing-held} answers: output "⏳ Processing skills command... | No pending skills writes."
+```
+
+# 10. References with "@" (#1501)
 
 Read in the pinned Engine's code, not run: the probe's Engine has no Work sandbox, and a reference's reach is the
 sandbox's question. `tests/fake-hermes-socket.mjs` plays what is written here, and `tests/conversation-turns.test.mjs`
