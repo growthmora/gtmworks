@@ -28,7 +28,6 @@ function stickerPlace(body,was) {
  if(!Number.isInteger(rotate)) throw new Refused(400,'placeInvalid');
  return {x:at('x',0,100),y:at('y',0,100),rotate};
 }
-/** A sticker placed on an open card of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
 /**
  * A placed sticker taken off its card's front, an activity entry: as a person takes it off, and as a rule's "remove
  * stickers" does (#1392). @param {Connection} db @param {Asker} by @param {any} card @param {string} id
@@ -37,6 +36,7 @@ export async function stickerOff(db,by,card,id) {
  await db.query('delete from plan_board.card_stickers where id=$1',[id]);
  await recordActivity(db,by,{...aboutCard(card),kind:'card.sticker_removed',before:{sticker:id}});
 }
+/** A sticker placed on an open card of the Company, its board locked for the change. @param {Connection} db @param {Asker} by @param {string} id */
 const lockedSticker=async(db,by,id)=>{
  const [found]=await db.query('select card_id as card from plan_board.card_stickers where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();

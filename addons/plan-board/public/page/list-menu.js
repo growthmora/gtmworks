@@ -1,15 +1,16 @@
-import { api, between, el, failedWith, rtl, say, t } from './shared.js';
+import { api, between, el, rtl, say, t } from './shared.js';
 import { boardId, load, moving, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
 import { held } from './state.js';
-import { editRule, readRules, sortField, sortOrder } from './automation.js';
+import { editRule, sortField, sortListRule, sortOrder } from './automation.js';
 import { isAdmin } from './who.js';
-import { closed, showPanel } from './board-menu.js';
+import { closed } from './board-menu.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
 // Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
-Object.assign(held, { panel: 'menu' });
+// The list's own sort rule being asked for (#1392): every day or every Monday, and the field and direction picked.
+Object.assign(held, { panel: 'menu', ruleSort: null });
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */
@@ -79,7 +80,7 @@ export function drawMenu(list) {
   } else if (held.panel === 'ruleSort') {
     const asked = held.ruleSort;
     body.append(sortField('rule-sort-by', asked.by, by => { asked.by = by; }), sortOrder('rule-sort-order', asked.order, order => { asked.order = order; }),
-      el('button', { type: 'button', class: 'primary', id: 'rule-sort-save', text: t('ruleSortSave'), onclick: () => sortRule(list, asked) }));
+      el('button', { type: 'button', class: 'primary', id: 'rule-sort-save', text: t('ruleSortSave'), onclick: () => sortListRule(list, asked, () => closeMenu(list)) }));
   } else if (held.panel === 'limit') {
     const limit = el('input', { type: 'number', id: 'card-limit', min: '1', max: '5000', step: '1', inputmode: 'numeric', value: list.cardLimit ?? '', 'aria-describedby': 'card-limit-hint' });
     const go = () => {
@@ -106,23 +107,7 @@ function listRule(list) {
   draw();
   editRule({ name: t('ruleWhenAddedNamed', list.name).slice(0, 100), trigger: { kind: 'card', event: 'added', list: list.id, by: 'anyone' }, actions: [{ do: 'complete', on: true }] });
 }
-/**
- * A list's "every day" or "every Monday" sort (#1392), saved as a calendar rule of the board at 09:00 on the saving
- * Admin's clock; the Automation panel opens on the board's rules, saying it runs.
- */
-async function sortRule(list, asked) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const trigger = { kind: 'schedule', every: asked.every, ...asked.every === 'week' ? { days: [1] } : {}, time: '09:00', zone, list: list.id };
-  try {
-    await api('POST', `boards/${boardId}/rules`, { name: t(asked.every === 'day' ? 'ruleSortDailyNamed' : 'ruleSortMondayNamed', list.name).slice(0, 100),
-      trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order }] });
-  } catch (error) { say(failedWith(error)); return; }
-  closeMenu(list);
-  held.ruleDraft = null;
-  showPanel('automation');
-  held.menuSaid = t('ruleMadeRunning');
-  await readRules();
-}
+
 
 /** One change to what is set on a list, on the page at once and then saved. */
 export function setList(list, field, value) {

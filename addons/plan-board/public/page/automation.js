@@ -1,4 +1,4 @@
-import { api, el, failedWith, locale, t } from './shared.js';
+import { api, el, failedWith, locale, say, t } from './shared.js';
 import { boardId } from './board.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
 import { isAdmin } from './who.js';
@@ -223,6 +223,23 @@ function drawAction(action, index) {
 export const sortField = (id, value, set) => choose(id, t('ruleSortBy'), value, Object.entries(sortWords).map(([by, word]) => [by, t(word)]), set);
 export const sortOrder = (id, value, set) => choose(id, t('ruleOrder'), value, [['asc', t('ruleAscending')], ['desc', t('ruleDescending')]], set);
 
+/**
+ * A list's "every day" or "every Monday" sort (#1392), saved as a calendar rule of the board at 09:00 on the saving
+ * Admin's clock; its menu `closed`, the Automation panel opens on the board's rules, saying it runs.
+ */
+export async function sortListRule(list, asked, close) {
+  const trigger = { kind: 'schedule', every: asked.every, ...asked.every === 'week' ? { days: [1] } : {}, time: '09:00', zone: zone(), list: list.id };
+  try {
+    await api('POST', `boards/${boardId}/rules`, { name: t(asked.every === 'day' ? 'ruleSortDailyNamed' : 'ruleSortMondayNamed', list.name).slice(0, 100),
+      trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order }] });
+  } catch (error) { say(reasonSaid(error.reason)); return; }
+  close();
+  held.ruleDraft = null;
+  showPanel('automation');
+  held.menuSaid = t('ruleMadeRunning');
+  await readRules();
+}
+
 async function saveRule() {
   const draft = held.ruleDraft;
   const name = draft.name.trim() || triggerSaid(draft.trigger).slice(0, 100);
@@ -273,7 +290,9 @@ function runSaid(run) {
   const card = run.cardName ?? (run.card ? '…' : null);
   if (run.outcome === 'stopped') return t('ruleRanStopped', run.ruleName ?? '…', reasonSaid(run.why));
   if (run.outcome === 'failed') return card ? t('ruleRanFailed', run.ruleName ?? '…', card, reasonSaid(run.why)) : t('ruleRanFailedList', run.ruleName ?? '…', reasonSaid(run.why));
-  return card ? t('ruleRanOn', run.ruleName ?? '…', card) : t('ruleRanList', run.ruleName ?? '…');
+  // What it did, each kind of action once: a calendar run acts on each card of its list.
+  const did = [...new Set(run.did ?? [])].map(kind => t(`ruleDo${kind[0].toUpperCase()}${kind.slice(1)}`)).join(t('ruleJoiner')) || t('ruleDidNothing');
+  return card ? t('ruleRanOn', run.ruleName ?? '…', card, did) : t('ruleRanList', run.ruleName ?? '…', did);
 }
 
 function drawDirectory(body) {

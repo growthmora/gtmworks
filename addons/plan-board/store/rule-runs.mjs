@@ -77,7 +77,11 @@ async function actOn(db,by,cardId,action,agentNames) {
   case 'comment': return commentOn(db,by,card.id,action.text);
   // The Agent is mentioned as the maker would mention it in a comment (#1384): their comment starts its Run, and an
   // Agent no longer picked for them is refused there.
-  case 'mention': return commentOn(db,by,card.id,`[@${(agentNames.get(/** @type {string} */(action.agent))??'Agent').replace(/[[\]\n]/g,' ')}](agent:${action.agent}) ${action.text}`);
+  case 'mention': {
+   const name=agentNames.get(/** @type {string} */(action.agent));
+   if(!name) throw new Refused(400,'agentInvalid');
+   return commentOn(db,by,card.id,`[@${name.replace(/[[\]\n]/g,' ')}](agent:${action.agent}) ${action.text}`);
+  }
   default: throw new Refused(400,'actionInvalid');
  }
 }
@@ -120,9 +124,10 @@ export const ruleRunsStore=({inCompany,pool})=>{
   * logged as failed with the refusal's word. `after` is what the run also writes, done or failed: where the rule's
   * reading stands, the due date it acted on, when it runs next.
   * @param {string} company @param {{id:string,board:string}} asked
-  * @param {{card?:string|null,calendar?:boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * `stopOnly` only stops a rule whose maker is gone, and runs nothing.
+  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   */
- const runRule=(company,asked,{card=null,calendar=false,after})=>inCompany({company},async db=>{
+ const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,after})=>inCompany({company},async db=>{
   const [maker]=await db.query('select r.maker,p.role from plan_board.rules r left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.id=$1',[asked.id]);
   if(!maker) return;
   /** @type {Asker} */
@@ -139,6 +144,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
    await recordActivity(db,{...by,rule:null},{board:rule.board,list:null,kind:'rule.stopped',after:{rule:rule.id,name:rule.name,why}});
    return;
   }
+  if(stopOnly) return;
   const agentNames=new Map((await db.query('select agent_id as id,name from plan_board.agents')).map(row=>[row.id,row.name]));
   const sent=db.changes.length, told=db.notes.length;
   await db.query('savepoint rule_run');
@@ -184,6 +190,15 @@ export const ruleRunsStore=({inCompany,pool})=>{
   async automate() {
    let runs=0;
    for(const company of await companiesOn()) {
+    // A rule whose maker left the board or the Company stops on the pass after, not only when it would next run: read
+    // without a lock, and stopped (with the lock) only when its maker is gone.
+    for(const rule of await inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.maker,p.role from plan_board.rules r join plan_board.boards b on b.id=r.board_id
+     left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.enabled and r.stopped is null and b.closed_at is null`),{snapshot:true}).catch(()=>[])) {
+     try {
+      const gone=!rule.role||await inCompany({company},async db=>{ const {role}=await accessOf(db,{company,person:rule.maker,role:rule.role},rule.board); return role===null||role==='observer'; },{snapshot:true});
+      if(gone) await runRule(company,rule,{stopOnly:true,after:async()=>{}});
+     } catch(error) { console.error(`Checking a rule's maker failed: ${/** @type {Error} */(error).message}`); }
+    }
     for(const rule of await rulesOf(company,'card').catch(()=>[])) {
      try {
       const entries=await inCompany({company},db=>db.query(`select id,kind,list_id as list,card_id as card,person_id as person,before,after,rule_id as rule from plan_board.activity

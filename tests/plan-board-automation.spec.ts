@@ -138,7 +138,8 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   const bounced=(await call(member.request,'POST',`lists/${done}/cards`,{name:'Bounce'})).body.id as string;
   await expect.poll(async()=>(await cardOf(admin.request,bounced)).list,{timeout:20000}).toBe(ideas);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===there.body.id).length,{timeout:20000}).toBe(1);
-  await new Promise(resolve=>setTimeout(resolve,3000));
+  // Once the other rule has read the board past the rule's move, it has not run.
+  await expect.poll(()=>laneRows(`select r.seen>=(select max(a.id) from plan_board.activity a where a.board_id=r.board_id) as read from plan_board.rules r where r.id='${back.body.id}'`)[0].read,{timeout:20000}).toBe(true);
   expect((await logOf(admin.request,board)).filter(one=>one.rule===back.body.id)).toEqual([]);
   expect((await cardOf(admin.request,bounced)).list).toBe(ideas);
   // A person's own move into Ideas does start it.
@@ -221,18 +222,22 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   expect((await call(admin.request,'PATCH',`cards/${cards[1]}`,{dates:{start:null,due:new Date(Date.now()+5*86_400_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
   await expect.poll(async()=>(await cardOf(admin.request,cards[0])).labels,{timeout:20000}).toEqual([urgent]);
   await call(admin.request,'DELETE',`cards/${cards[0]}/labels/${urgent}`);
-  await new Promise(resolve=>setTimeout(resolve,3000));
+  // A third card due soon is labelled on a later pass, which leaves the first as it is now.
+  expect((await call(admin.request,'PATCH',`cards/${cards[2]}`,{dates:{start:null,due:new Date(Date.now()+2*3600_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
+  await expect.poll(async()=>(await cardOf(admin.request,cards[2])).labels,{timeout:20000}).toEqual([urgent]);
   expect((await cardOf(admin.request,cards[0])).labels).toEqual([]);
   expect((await cardOf(admin.request,cards[1])).labels).toEqual([]);
-  expect((await logOf(admin.request,board)).filter(one=>one.rule===due.body.id)).toHaveLength(1);
+  expect((await logOf(admin.request,board)).filter(one=>one.rule===due.body.id).map(one=>one.card)).toEqual([cards[2],cards[0]]);
 
   // The Manager, the rules' maker, is taken off the board: the next time a rule of theirs would run, it stops and says why.
   expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.manager}`)).status).toBe(200);
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
   await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,stopped:string|null}>).find(one=>one.id===monday.body.id)?.stopped,{timeout:20000}).toBe('leftBoard');
-  expect((await logOf(admin.request,board))[0]).toMatchObject({rule:monday.body.id,outcome:'stopped',why:'leftBoard'});
-  const stopped=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).find(entry=>entry.kind==='rule.stopped');
+  expect((await logOf(admin.request,board)).find(one=>one.rule===monday.body.id)).toMatchObject({outcome:'stopped',why:'leftBoard'});
+  const stopped=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).find(entry=>entry.kind==='rule.stopped'&&entry.after?.rule===monday.body.id);
   expect(stopped).toMatchObject({person:{id:people.manager},after:{rule:monday.body.id,name:'Monday sort',why:'leftBoard'}});
+  // Their due rule, with nothing to run on, stops too on the Add-on's next pass, not only when it would next run.
+  await expect.poll(async()=>((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules as Array<{id:string,stopped:string|null}>).find(one=>one.id===due.body.id)?.stopped,{timeout:20000}).toBe('leftBoard');
   // Turned on again by an Admin, it runs as them.
   const turned=await call(admin.request,'PATCH',`rules/${monday.body.id}`,{enabled:true});
   expect(turned.body).toMatchObject({enabled:true,stopped:null,maker:{id:people.reviewer}});
@@ -302,7 +307,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    expect((await call(member.request,'PATCH',`cards/${card}`,{list:review,position:1000})).status).toBe(200);
    const front=inside(member.page).locator(`.card[data-card="${card}"]`);
    await expect(front.locator('.front-labels li')).toHaveCount(1,{timeout:20000});
-   await expect(panel.locator('.rule-log li p')).toHaveText([fill(t.ruleRanOn,fill(t.ruleWhenAddedNamed,'Review'),'Launch post')],{timeout:20000});
+   await expect(panel.locator('.rule-log li p')).toHaveText([fill(t.ruleRanOn,fill(t.ruleWhenAddedNamed,'Review'),'Launch post',`${t.ruleDoMention}${t.ruleJoiner}${t.ruleDoLabel}`)],{timeout:20000});
    await expect(rule.locator('.note')).toContainText(fill(t.ruleMadeByRan,'مراجع','').trim());
    await member.page.goto(`${frame}/c/${card}`);
    const open=inside(member.page).getByRole('dialog',{name:'Launch post'});

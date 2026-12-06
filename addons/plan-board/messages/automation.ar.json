@@ -121,8 +121,8 @@
   "ruleRanStopped": "{0} وقفت: {1}",
   "ruleRanFailed": "{0} ماشتغلتش على {1}: {2}",
   "ruleRanFailedList": "{0} ماشتغلتش: {1}",
-  "ruleRanOn": "{0} اشتغلت على {1}",
-  "ruleRanList": "{0} اشتغلت",
+  "ruleRanOn": "{0} اشتغلت على {1}: {2}",
+  "ruleRanList": "{0} اشتغلت: {1}",
   "didRuleMade": "{0} عمل القاعدة {3}",
   "didRuleChanged": "{0} غيّر القاعدة {3}",
   "didRuleOn": "{0} شغّل القاعدة {3}",
@@ -174,5 +174,6 @@
   "ruleListOnBoard": "{0} في {1}",
   "ruleBoardInvalid": "إنت ما بتغيّرش كروت على البورد ده.",
   "ruleCreate": "اعمل قاعدة…",
-  "ruleSortSave": "احفظ القاعدة"
+  "ruleSortSave": "احفظ القاعدة",
+  "ruleDidNothing": "مفيش حاجة تتغيّر"
 }

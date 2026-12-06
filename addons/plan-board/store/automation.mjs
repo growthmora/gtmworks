@@ -123,10 +123,12 @@ export const automationStore=({inCompany})=>({
    if((body.trigger===undefined)!==(body.actions===undefined)) throw new Refused(400,'actionsInvalid');
    if(body.enabled!==undefined&&typeof body.enabled!=='boolean') throw new Refused(400,'enabledInvalid');
    const name=body.name===undefined?rule.name:ruleName(body.name);
-   const what=body.trigger===undefined?{trigger:rule.trigger,actions:rule.actions}:await checked(db,by,rule.board,body.trigger,body.actions);
    const enabled=body.enabled===undefined?rule.enabled&&!rule.stopped:body.enabled;
-   const redone=body.trigger!==undefined&&JSON.stringify(what)!==JSON.stringify({trigger:rule.trigger,actions:rule.actions});
    const turnedOn=enabled&&(!rule.enabled||Boolean(rule.stopped));
+   // Turned on, it runs as whoever turned it on: what it does is checked again as theirs (an Agent picked for them alone).
+   const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions)
+    :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions):{trigger:rule.trigger,actions:rule.actions};
+   const redone=body.trigger!==undefined&&JSON.stringify(what)!==JSON.stringify({trigger:rule.trigger,actions:rule.actions});
    if(name===rule.name&&!redone&&enabled===(rule.enabled&&!rule.stopped)) return ruleRead(db,rule.id);
    // A rule turned on again acts on what happens from then on, not on what happened while it was off.
    await db.query(`update plan_board.rules set name=$2,trigger=$3::jsonb,actions=$4::jsonb,list_id=$5,enabled=$6,stopped=case when $6 then null else stopped end,

@@ -121,8 +121,8 @@
   "ruleRanStopped": "{0} stopped: {1}",
   "ruleRanFailed": "{0} did not run on {1}: {2}",
   "ruleRanFailedList": "{0} did not run: {1}",
-  "ruleRanOn": "{0} ran on {1}",
-  "ruleRanList": "{0} ran",
+  "ruleRanOn": "{0} ran on {1}: {2}",
+  "ruleRanList": "{0} ran: {1}",
   "didRuleMade": "{0} made the rule {3}",
   "didRuleChanged": "{0} changed the rule {3}",
   "didRuleOn": "{0} turned on the rule {3}",
@@ -174,5 +174,6 @@
   "ruleListOnBoard": "{0} on {1}",
   "ruleBoardInvalid": "You do not change cards on that board.",
   "ruleCreate": "Make a rule…",
-  "ruleSortSave": "Save the rule"
+  "ruleSortSave": "Save the rule",
+  "ruleDidNothing": "nothing to change"
 }
