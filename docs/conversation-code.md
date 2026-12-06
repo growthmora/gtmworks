@@ -18,16 +18,16 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The rate limit's retry at its reset (#1493) | `retry.mjs` |
 | Restart and resume: attached again after a drop or the Engine's restart, played back; a Turn this process did not see begin (#1486) | `resume.mjs` |
 | The served model: which provider and model answered a finished Turn | `served.mjs` |
-| The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `requests.mjs` |
+| The Engine's requests a Turn waits on: questions and Permission requests (#1484) | `turns/requests.mjs` |
 | Sub-agents (#1488) | `subagents.mjs` |
-| Commands and Skills "/" offers, and one run (#1490) | `commands.mjs` |
+| Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
 | References: a file or an image staged with "@", and the toolsets "@" offers (#1501) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
-| An Agent's projects and a project's idea (#1497) | `projects.mjs` |
-| The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `handle.mjs` |
+| An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
+| The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
 
@@ -93,13 +93,13 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | Family | Module |
 |---|---|
 | Sessions: the state, events, rows and requests; create, resume, list, missed events, usage, history | `sessions.mjs` |
-| Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `turns.mjs` |
-| The Engine's requests answered | `requests.mjs` |
-| Commands | `commands.mjs` |
+| Turns: a turn played, its tools and its rate limit; submit, steer, interrupt | `fake-hermes-socket/turns.mjs` |
+| The Engine's requests answered | `fake-hermes-socket/requests.mjs` |
+| Commands | `fake-hermes-socket/commands.mjs` |
 | Side tasks | `side-tasks.mjs` |
 | Attachments | `attachments.mjs` |
 | A message's rows: react and branch | `rows.mjs` |
-| Projects and a side model's one answer | `projects.mjs` |
+| Projects and a side model's one answer | `fake-hermes-socket/projects.mjs` |
 | Foreign sessions imported | `foreign.mjs` |
 | The fake model, labels and a diff | `model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |

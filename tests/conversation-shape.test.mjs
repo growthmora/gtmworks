@@ -27,7 +27,10 @@ test('no file of the Conversation\'s code that #1753 split is longer than 600 li
 
 test('the map of where each concern of the Conversation lives names every file it holds, and the agents\' docs send a session there',()=>{
  const map=readFileSync('docs/conversation-code.md','utf8');
- const unnamed=all.filter(path=>!map.includes(path.replace(/^.*\//,'')));
+ // A file is named by its name, or with its folder when another file of the map shares its name (handle.mjs, turns.mjs).
+ const name=path=>path.replace(/^.*\//,'');
+ const shared=new Set(all.map(name).filter((each,at,names)=>names.indexOf(each)!==at));
+ const unnamed=all.filter(path=>!map.includes(shared.has(name(path))?path.split('/').slice(-2).join('/'):name(path))&&!map.includes(path));
  assert.deepEqual(unnamed,[],'name each in docs/conversation-code.md');
  assert.match(readFileSync('AGENTS.md','utf8'),/docs\/conversation-code\.md/);
 });

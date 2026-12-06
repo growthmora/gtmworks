@@ -21,7 +21,8 @@
 
 /* The raw values tests/design-values.test.mjs lists under app/shell.css (rawValueExceptions) stay in this file until each
    becomes a token: each is its rule's declaration, moved here from its part's file, and so drawn after every rule above.
-   A later rule that changed one of them on the same element follows it here, as it did in one file (#1753). */
+   A later rule that changed one of them on the same element follows it here, as it did in one file; every other
+   declaration drawn after this tail matches other elements, or loses to a more specific selector as it did (#1753). */
 /* An inside ring of the ink that holds, then goes (design-reference: barFlash and tileFlash, the same frames): an Agent
    page's save bar when a way out is tried (#161), a new Agent's sidebar tile (#134). The frames keep the reference's own
    token name, which each part that flashes resolves to the app's colour. */
