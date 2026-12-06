@@ -45,7 +45,7 @@ const everywhere=(read:(name:string)=>unknown)=>profiles.map(read);
 test('the Owner sets the language to Automatic once and every profile of the Company holds it; Arabic, the model and the vocabulary too',async({page})=>{
  await voicePage(page,'omar@example.com');
  const overlay=page.getByRole('dialog',{name:'Settings'});
- await expect(overlay.getByRole('heading',{name:'Voice'})).toBeVisible();
+ await expect(overlay.getByRole('heading',{name:'Voice',exact:true})).toBeVisible();
  const language=overlay.getByRole('combobox',{name:'Language'});
  await expect(overlay.getByRole('combobox',{name:'Transcribe with'})).toHaveValue('openai');
  await expect(language).toHaveValue('en');
@@ -85,6 +85,6 @@ test('a Manager reads the Voice page with no control and the server refuses thei
  expect(everywhere(name=>stt(name).language)).toEqual(['ar','ar','ar']);
  await page.context().clearCookies();
  await voicePage(page,'reviewer@example.com');
- await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Voice'})).toHaveCount(0);
+ await expect(page.getByRole('dialog',{name:'Settings'}).getByRole('heading',{name:'Voice',exact:true})).toHaveCount(0);
  expect((await page.request.get(`/api/voice-settings?company=${company}`)).status()).toBe(403);
 });

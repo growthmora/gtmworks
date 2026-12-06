@@ -194,6 +194,31 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   is for items 1 to 8, so a v0.23.5 Desktop could call nothing for them that the pinned Engine lacks. The pinned image's
   own Desktop (`apps/desktop`) names every method items 1 to 8 use.
 
+## 10. Voice (#1496)
+
+Run on 2026-12-05 on the same pinned image, as section 10 of the run. The Engine's container has no sound device, as an
+install's has none, and the stack has no route out.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `voice.toggle {action: "status"}` on the socket | `{enabled: false, available: false, audio_available: false, stt_available: false, record_key, tts, details}` |
+| Record | `voice.record {action: "start", session_id}` | With voice mode off, error `4015`. After `voice.toggle {action: "on"}` (which answers the stop hint `Say "stop" to end the voice chat.`), error `5025`: "Voice mode requires sounddevice and numpy." |
+| Speak | `voice.tts {text}` | `{status: "speaking"}`, and no event or sound reached the socket: it plays on the Engine's own speaker. |
+| The profile's options | `GET /api/config?profile=` | `voice.voice_chat_mode "chained"`, `silence_duration 3`, `thinking_sound true`, `barge_in true`, `stop_phrases ["stop"]`, `max_recording_seconds 120` |
+| GPT-Live's state | `GET /api/audio/voice-live/status?profile=` | `{ok, mode, available, reason, model: "gpt-live-1", voice}`, never a key. `mode` follows `voice.voice_chat_mode`; `available` is true once the profile holds `OPENAI_API_KEY` (or `VOICE_TOOLS_OPENAI_KEY`, or `voice.gpt_live.api_key`), whatever the mode. |
+| GPT-Live's session | `POST /api/audio/voice-live/session?profile= {sdp, history}` | With no key, `503` "GPT-Live needs an OpenAI API key". With a key, the Engine itself calls `<voice.gpt_live.base_url>/live/sessions` with it: the probe's base URL was the fake model's, which answered 404, and the Engine answered `502` "GPT-Live session creation failed (404)". The key never leaves the Engine. |
+| Transcribe, speak | `POST /api/audio/transcribe`, `POST /api/audio/speak` | With no provider, `400` "No STT provider available…" and "No TTS provider available…", as `lib/engine/speech.mjs` already reads them. |
+
+**What gtmworks takes from this.** The socket's voice methods hold the microphone and the speaker of the Engine's own
+host: Hermes's terminal and a Desktop on the same machine use them. In an install the Engine has neither, and nothing of
+a recording or a spoken reply reaches a client. So a live voice conversation is held as Hermes Desktop holds it for a
+remote Engine (`apps/desktop/src/app/chat/composer/hooks/use-voice-conversation.ts`, `use-voice-live-conversation.ts`):
+the page records, the Engine transcribes (`/api/audio/transcribe`), the words go as an ordinary turn of the
+Conversation, and the reply is spoken by the Engine (`/api/audio/speak`). GPT-Live is the same Desktop path: the page's
+WebRTC offer goes to the Engine, which opens the session with the Company's key; each request the voice model hands back
+is a turn of the Conversation. Nothing is called on the socket for voice, and `voice.voice_chat_mode` is the
+Administrator's switch.
+
 # 2. Read in code, not run
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
@@ -367,6 +392,22 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
 9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
+--- 10. voice
+10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
+10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on
+10.3 voice.toggle {action: on} answers: enabled, record_key, stop_hint, tts; stop_hint "Say "stop" to end the voice chat."
+10.4 then voice.record {action: start}, on the Engine's own microphone: error 5025: Voice mode requires sounddevice and numpy.
+10.5 voice.tts {text}, on the Engine's own speaker: {"status":"speaking"}
+10.6 voice events that reached the socket: none
+10.7 the profile's voice options as the Engine reads them: voice_chat_mode "chained", silence_duration 3, thinking_sound true, barge_in true, stop_phrases ["stop"], max_recording_seconds 120
+10.8 GET /api/audio/voice-live/status, nothing set: 200 mode chained, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.9 POST /api/audio/voice-live/session with no OpenAI key: 503 GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)
+10.10 the same status after voice.voice_chat_mode gpt-live, still no key: 200 mode gpt-live, available false, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.11 the same status with the profile's own OPENAI_API_KEY: 200 mode gpt-live, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.12 POST /api/audio/voice-live/session, the OpenAI address the fake model's: 502 GPT-Live session creation failed (404):
+10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
+10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
+10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
 ```
 
 # 5. The load (#1473)
@@ -430,3 +471,63 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 
 `tests/fake-hermes-socket.mjs` speaks these lines: `fallbackFor` stands for the fallback chain's move, the stored row
 counts each turn's tokens, and `tests/fake-hermes.mjs` refuses a delete under a socket Turn.
+
+# 7. Projects (#1497)
+
+`sh docs/engine-probes/conversation-socket/projects.sh` drives the Engine's own projects over the same socket, as Hermes
+Desktop's projects sidebar does (`tui_gateway/methods_projects.py`, `methods_config.py` `projects.tree`,
+`hermes_cli/projects_db.py`): a folder of an Agent's work folder made a project, renamed, coloured, set active, hidden
+(`projects.archive`) and shown, a Conversation's session made in it, an idea asked of the model (`llm.oneshot`, the
+Desktop's "Generate idea"), and the project deleted. No Work sandbox runs: the folder is named by the path the sandbox
+gives it (`/work/<profile>/…`, `lib/engine/files.mjs`), and the probe's one Turn runs no command. Run on 2026-12-05:
+
+```
+engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002
+1 projects.list before any: none
+1 projects.create of a folder of the work folder: {"name":"spring-plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+1 projects.get by its id: {"name":"spring-plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+1 projects.list of the same profile: spring-plan
+1 projects.list of another profile: none
+1 projects.create of the same folder again: error 5063 folder already belongs to project 'spring-plan' (p_…); switch to it instead of creating a duplicate
+1 projects.create with no name: error 5063 project name must not be empty
+2 projects.update name: {"name":"Spring plan","color":"teal","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+2 projects.update color: {"name":"Spring plan","color":"rose","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+2 projects.update of no such project: error 5062 no such project
+3 projects.set_active: true
+3 projects.list active_id is it: true
+3 projects.set_active with no id clears it: null
+4 projects.archive: Spring plan (archived)
+4 projects.archive restore: Spring plan
+5 session.create with the folder: info.cwd: the folder
+5 the stored session keeps the cwd: the folder
+5 projects.tree: the project holds the session: true
+5 projects.tree: scoped_session_ids holds it: true
+5 session.create with no folder: info.cwd: "~"
+5 projects.for_cwd of the folder: {"name":"Spring plan","color":"rose","archived":false,"primary_path":"/work/chat/tidewater/spring-plan","folders":["/work/chat/tidewater/spring-plan"]}
+6 llm.oneshot answers text: true
+6 llm.oneshot with nothing to say: error 4030 llm.oneshot requires a template or instructions/input
+7 projects.delete: none
+7 projects.get after delete: error 5062 no such project
+7 the session still keeps the cwd: the folder
+```
+
+What it says for gtmworks:
+
+- **The project is the Engine's, one store for each profile.** `projects.db` is a profile's own (another profile lists
+  none), with one active pointer for the profile. gtmworks stores no project: its id, name, colour, folder and hidden
+  mark are read back from `projects.list` each time.
+- **The Engine checks no folder.** `projects.create` takes any path and refuses only a folder that is already a project's
+  and an empty name; it never looks at the disk. So gtmworks builds the path itself, inside the Agent's own folder of
+  the Work sandbox, from a relative path it checked (`workSegments`), and never passes a path a browser sent.
+- **A Conversation works in the folder** when its session is made with `cwd` and `cwd_explicit: true`: the live session
+  and the stored one keep it, after the project is deleted too. A named ssh profile's terminal starts in a session's
+  explicit `cwd` (read in `tui_gateway/session_workdir.py` `_terminal_task_cwd_with_source`, not run: no sandbox here).
+- **Which Conversations are a project's** is the Engine's own grouping: `projects.tree` lists, for each project not
+  hidden, the stored ids of the sessions whose working folder is in it (`sessionIds`). A hidden project's sessions are
+  not grouped (`build_tree` reads only projects not archived).
+- **Deleting a project removes its two rows and nothing else** (`delete_project`): the folder and its files stay, and so
+  does each session's working folder.
+- **"Generate idea"** is the Desktop's own call: `llm.oneshot` with the profile, on the profile's side model, with no
+  session. Writing IDEA.md is not a socket method: the Desktop writes it with its own file routes, which on an install
+  reach the Engine's disk, where the work folder is read-only. gtmworks writes it as the Library writes any file of the
+  work folder, through its plugin in the Work sandbox (#1263).

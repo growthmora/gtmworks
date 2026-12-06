@@ -37,7 +37,7 @@ const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(pre
 // The listening language's name in the interface's own language, so an Arabic page says "العربية (مصر)" and not an English
 // name; a language Intl does not know is shown by its tag.
 const languageName=(language:string,interfaceLanguage:'ar'|'en')=>{ try { return new Intl.DisplayNames([interfaceLanguage],{type:'language'}).of(language)||language; } catch { return language; } };
-const audioUrl=async(blob:Blob)=>{
+export const audioUrl=async(blob:Blob)=>{
  const bytes=new Uint8Array(await blob.arrayBuffer());
  let binary=''; for(const byte of bytes) binary+=String.fromCharCode(byte);
  return `data:${blob.type||'audio/webm'};base64,${btoa(binary)}`;
