@@ -467,6 +467,22 @@ test('a message sent while an image\'s late answer has still not come is not sen
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
 
+// #1696 review: a take-back the Engine does not confirm (refused, or not answered) leaves the image staged, so no message
+// is sent past it; each send asks again first. Refused twice here: when the late answer comes, and when the next send asks.
+test('an image whose take-back the Engine refuses keeps the next message unsent, until a take-back is confirmed',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.attachLate=16000;
+ fake.settings.chat.detachRefused=2;
+ assert.equal((await sendTurn({conversation,text:'one image',files:[pixel]})).state,'unreachable');
+ assert.equal((await sendTurn({conversation,text:'REPLY too soon'})).state,'unreachable');
+ assert.equal(liveOf(session).images.length,1,'the image the Engine would not take back is still staged');
+ await sendTurn({conversation,text:'REPLY words alone'});
+ assert.deepEqual(liveOf(session).images,[]);
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
+});
+
 test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});

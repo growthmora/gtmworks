@@ -81,6 +81,8 @@ export function chatSocket(settings,engine) {
   // The next image.attach_bytes stages its image at once and answers this many milliseconds later (an answer late past
   // the holder's wait).
   attachLate:0,
+  // The next this many image.detach are refused, the image left staged.
+  detachRefused:0,
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file the socket was given (#1494): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
@@ -314,6 +316,7 @@ export function chatSocket(settings,engine) {
   }
   case 'image.detach': {
    const chat=chatOf(); if(!chat) return true;
+   if(state.detachRefused>0) { state.detachRefused--; return fail(5000,'detach failed'),true; }
    const before=chat.images.length; chat.images=chat.images.filter(path=>path!==params.path);
    return ok({detached:chat.images.length!==before,count:chat.images.length}),true;
   }
