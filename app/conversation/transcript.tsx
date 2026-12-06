@@ -47,7 +47,7 @@ function placeIn(view:HTMLElement,oldest?:number):Held {
 // reading Lead's empty Conversation is told to ask an Administrator for an Agent, and offered no sentence asking Lead (#1317).
 export function EngineLoaded({initial,team,open=false,owner=false}:{initial:ConversationRecord,team:boolean,open?:boolean,owner?:boolean}) {
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
- const {record,sending,release,end,claim,handed}=useConversationRecord({company,initial});
+ const {record,sending,release,end,claim,handed,settle}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
  // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
  const branches=useConversationBranches(company,conversation.id);
@@ -63,6 +63,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const replyWait=useReplyWait({company,conversation:conversation.id});
  const [handedHere]=useState(()=>sentHere(conversation.id));
  const run=useEngineRun(company,conversation.id,open,engine.refresh,replyWait.runEnded,handedHere,end,claim);
+ // A send a reload kept as queued behind a Turn (#1500) is the person's once no Turn is open: the Engine holds none.
+ useEffect(()=>{ if(!run.following&&!run.working) settle(); },[run.following,run.working]); // eslint-disable-line react-hooks/exhaustive-deps
  // A Turn on the Engine's socket (#1473) that another tab of this person started is named by the sidebar's poll: this page,
  // already open, follows it as it would one it found open when it opened.
  const turnElsewhere=useSidebarChats()?.find(chat=>chat.id===conversation.id)?.turn;

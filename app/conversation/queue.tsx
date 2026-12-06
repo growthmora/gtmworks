@@ -80,7 +80,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  const label=held?c(...counted('queueHeld',count)):c(...counted('queueCount',count));
  return <div className="strip"><section className={`queue${paused?' is-paused':''}`} aria-label={c('queuePanel')} data-paused={paused||undefined} data-held={held||undefined}>
   <div className="queue__head">
-   <button type="button" className="queue__toggle" aria-expanded={open} aria-controls={listId} onClick={()=>setOpen(!open)}>
+   <button type="button" className="queue__toggle" title={c('queueWhere')} aria-expanded={open} aria-controls={listId} onClick={()=>setOpen(!open)}>
     <ShellIcon name="queue"/><span className="queue__count">{label}</span>
     {paused&&<span className="tag"><ShellIcon name="pause"/>{c('queuePaused')}</span>}
     {open&&!held?<span className="queue__gap"/>:<span className="queue__next" dir="auto">{held?c('queueHeldLine',agent):entries[0].text}</span>}

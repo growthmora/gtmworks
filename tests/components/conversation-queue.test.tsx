@@ -33,6 +33,8 @@ test('nothing queued draws nothing; two queued read "2 queued" with the next one
  queued('Draft the welcome email', 'Then the follow-up');
  await expect.poll(() => text(screen.getByRole('region', { name: 'Queued messages' }))).toMatch(/2 queued/);
  await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('Draft the welcome email');
+ // Its head says where the queue is kept and when it sends.
+ expect(screen.getByRole('button', { name: /2 queued/ }).query()?.getAttribute('title')).toBe('Kept in this browser, and sent only while this Conversation is open here');
  await screen.getByRole('button', { name: /2 queued/ }).click();
  expect(rows(screen)).toEqual(['Draft the welcome email', 'Then the follow-up']);
  expect([...screen.container.querySelectorAll('.qrow__n')].map(number => number.textContent)).toEqual(['1', '2']);

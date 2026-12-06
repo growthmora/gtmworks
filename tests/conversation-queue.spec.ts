@@ -193,3 +193,25 @@ test('a message sent while a reply waits for its rate limit\'s reset is held, th
  await expect(replies(page)).toHaveText([/after the reset/,/held message/],{timeout:40000});
  expect(sentToEngine(storedOf(conversation)).filter(words=>words==='REPLY held message')).toHaveLength(1);
 });
+
+test('a message with a file goes to the Engine\'s own queue, and after a reload still waits behind the reply in progress until its Turn runs',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ // A file is not kept in the browser's queue: the message goes to the Engine at once, which runs it after this Turn.
+ await page.locator('.composer input[type=file]').setInputFiles({name:'week1.csv',mimeType:'text/csv',buffer:Buffer.from('week,spend\n1,100\n')});
+ await send(page,'REPLY read the file');
+ await expect.poll(()=>liveOf(stored).queue.length,{timeout:20000}).toBe(1);
+ await expect(panel(page)).toHaveCount(0);
+ const waiting=page.locator('.msg[data-author=person]').filter({hasText:'REPLY read the file'});
+ await expect(waiting).toContainText('It’ll read this after the current reply',{timeout:20000});
+ // A reload draws it as still waiting, never as answered above the reply in progress.
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(waiting).toContainText('It’ll read this after the current reply',{timeout:20000});
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ release(stored);
+ await expect(replies(page)).toHaveText([/first answer/,/read the file/],{timeout:30000});
+ await expect(waiting).not.toContainText('It’ll read this after the current reply');
+ expect(sentToEngine(stored)).toHaveLength(2);
+});

@@ -342,6 +342,7 @@
   "queueUndo": "تراجع",
   "queueEditingLine": "بتعدّل رسالة في الطابور",
   "queueEditPlaceholder": "عدّل الرسالة اللي في الطابور",
+  "queueWhere": "محفوظة في المتصفح ده، وبتتبعت بس وانت فاتح المحادثة دي هنا",
   "queueEditCancel": "إلغاء",
   "queueSave": "احفظ الرسالة اللي في الطابور",
   "queueSend": "حطها في الطابور لدورها",

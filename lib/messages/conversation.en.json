@@ -342,6 +342,7 @@
   "queueUndo": "Undo",
   "queueEditingLine": "Editing queued message",
   "queueEditPlaceholder": "Edit the queued message",
+  "queueWhere": "Kept in this browser, and sent only while this Conversation is open here",
   "queueEditCancel": "Cancel",
   "queueSave": "Save queued message",
   "queueSend": "Queue for its own Turn",
