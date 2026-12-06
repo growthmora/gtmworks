@@ -32,7 +32,7 @@ const outLink = (href, text) => el('a', { href, target: '_blank', rel: 'noopener
 /** A photo's attribution: "Photo by <its photographer> on <the library>", each linked. */
 export function photoCredit(photo, attributes = {}) {
   const library = (() => { try { const url = new URL(photo.link); return `${url.origin}/?${url.searchParams}`; } catch { return photo.link; } })();
-  return el('p', { class: 'photo-credit', ...attributes }, ...sentence(t('photoBy'), [el('bdi', {}, outLink(photo.byLink, photo.by)), outLink(library, t('photoLibraryName'))]));
+  return el('p', { class: 'photo-credit', ...attributes }, ...sentence(t('photoBy', '{0}', '{1}'), [el('bdi', {}, outLink(photo.byLink, photo.by)), outLink(library, t('photoLibraryName'))]));
 }
 
 const credit = el('div', { class: 'board-credit', id: 'board-credit', hidden: true });
