@@ -100,7 +100,7 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
 export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,recent=[]}={}) {
  const t=wordsOf(at.language);
  const makes=makesBoards(at.role);
- const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${tileLink(t,board)}</li>`;
+ const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
  // A Company Administrator sees and removes the Company's Guests (#1371).
  const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
@@ -147,7 +147,7 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  // list, not in one collection. A Guest's boards are of a Company they are not a member of, and said so.
  const tiles=(/** @type {string} */ name,/** @type {string} */ title,/** @type {Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>} */ shown)=>shown.length&&!collection
   ?`<section class="home-row ${name}" aria-labelledby="${name}-title"><h2 id="${name}-title">${escape(t(title))}</h2><ul class="board-tiles">`
-   +shown.map(board=>`<li>${tileLink(t,board)}</li>`).join('')+'</ul></section>':'';
+   +shown.map(board=>`<li>${boardTile(t,board)}</li>`).join('')+'</ul></section>':'';
  const rows=tiles('recent','recentlyViewed',recent)+tiles('starred-boards','starredBoards',listed.filter(board=>board.starred));
  const listTitle=collection?'':`<h2 class="boards-title" id="company-boards-title">${escape(t(at.role===guest?'guestBoards':'companyBoards'))}</h2>`
   +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'');
@@ -157,16 +157,27 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
 }
 /**
  * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
- * size), marked when the person starred it, opening the board. @param {(name:string,...values:string[])=>string} t
+ * size), marked when the person starred it, opening the board; a library photo with its credit beside it. @param {(name:string,...values:string[])=>string} t
  * @param {Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>} board
  */
-function tileLink(t,board) {
+function boardTile(t,board) {
  const ground=board.background??null;
  const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
  const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
   :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';
  return `<a href="b/${escape(board.id)}"${look} aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
-  +`${board.starred?'<span class="star-mark" aria-hidden="true">★</span>':''}</a>`;
+  +`${board.starred?'<span class="star-mark" aria-hidden="true">★</span>':''}</a>`+(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
+}
+/**
+ * A library photo's attribution beside its tile, as on its board (#1382): "Photo by <its photographer> on <the library>",
+ * each linked, outside the link that opens the board. @param {(name:string,...values:string[])=>string} t
+ * @param {{by:string,byLink:string,link:string}} photo
+ */
+function photoCredit(t,photo) {
+ const library=(()=>{ try { const url=new URL(photo.link); return `${url.origin}/?${url.searchParams}`; } catch { return photo.link; } })();
+ const out=(/** @type {string} */ href,/** @type {string} */ text)=>`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(text)}</a>`;
+ const parts=[`<bdi>${out(photo.byLink,photo.by)}</bdi>`,out(library,t('photoLibraryName'))];
+ return `<p class="photo-credit">${escape(t('photoBy','{0}','{1}')).replace(/\{([01])\}/g,(_,at)=>parts[Number(at)])}</p>`;
 }
 /**
  * The way between a person's own pages (#1395): Home (the Company's boards), their cards, their activity and their

@@ -241,15 +241,15 @@ The Drawer, the Planner and a Plan board (or the Company's Plan boards) side by 
 _Avoid_: panes, workspace, dashboard
 
 **Plan board Home / الرئيسية**:
-A person's first page of the Plan board: the boards they opened lately and those they starred, above the Company's boards (a Guest's: the boards they are a guest on), its templates and its closed boards, each a tile on its background (#1395).
+A person's first page of the Plan board: the boards they opened lately and those they starred, with the Company's boards (a Guest's: the boards they are a guest on) (#1395).
 _Avoid_: dashboard, start page
 
 **Your cards / كروتك**:
-Every open Plan card a person is a member of, on the open boards they read, in one table, sorted by due date or by board and filtered by a keyword, a board, Card status, Dates and Activity. Theirs alone (#1395).
+Every open Plan card a person is a member of, on the open boards they read. Theirs alone (#1395).
 _Avoid_: my tasks, assignments, to-do
 
 **Your activity / نشاطك**:
-What a person did across the Plan boards they still read, the newest first, each entry ending with its board (#1395). Not the Activity log, which is gtmworks's record of what Agents and people did.
+What a person did across the Plan boards they still read (#1395). Not the Activity log, which is gtmworks's record of what Agents and people did.
 _Avoid_: history, log
 
 **Archived / مؤرشف**:

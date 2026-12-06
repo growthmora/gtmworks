@@ -73,6 +73,12 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
   expect(await recentOf(other.request)).toEqual([]);
   await view(other.request,`b/${beta}`);
   expect(await recentOf(other.request)).toEqual(['Beta plan']);
+  // A tile on a library photo carries the photo's credit, outside the link that opens the board, as the board does (#1382).
+  query(`update plan_board.boards set background_photo='{"id":"sea2","by":"Karim Saad","image":"https://photos.test/i/sea2.png","thumb":"https://photos.test/t/sea2.png","link":"https://photos.test/photos/sea2?utm_source=gtmworks&utm_medium=referral","byLink":"https://photos.test/@karim?utm_source=gtmworks&utm_medium=referral"}' where id='${beta}'`);
+  const tile=/<section class="home-row recent"[^]*?<\/section>/.exec(await (await other.request.get(`${addon}/`)).text())?.[0]??'';
+  expect(tile).toContain('data-ground="image" style="--board-image:url(&#34;https://photos.test/t/sea2.png&#34;)"');
+  expect(tile).toMatch(/<\/a><p class="photo-credit">Photo by <bdi><a href="https:\/\/photos\.test\/@karim\?utm_source=gtmworks&#38;utm_medium=referral" target="_blank" rel="noopener noreferrer">Karim Saad<\/a><\/bdi> on <a href="https:\/\/photos\.test\/\?utm_source=gtmworks&#38;utm_medium=referral"[^>]*>Unsplash<\/a><\/p>/);
+  expect(await recentOf(other.request)).toEqual(['Beta plan']);
 
   // Their cards: every open card they are a member of, the soonest due first and the undated last.
   const ideas=(await call(member.request,'POST',`boards/${beta}/lists`,{name:'Ideas'})).body.id as string;
@@ -166,7 +172,7 @@ test('through the gate, Home\'s recently viewed boards, a person\'s cards and th
  }
 });
 
-test('a visitor has no pages of their own, and a Guest\'s are theirs alone (#1395)',async({browser})=>{
+test('a visitor has no pages of their own, and a Member has theirs (#1395)',async({browser})=>{
  const member=await signedIn(browser,'reviewer@example.com');
  try {
   // Without a person the gate passes nothing of these to the Add-on; the Add-on answers its own missing page too.

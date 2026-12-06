@@ -38,8 +38,11 @@ async function readCards() {
   const turn = ++cardsTurn;
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
   history.replaceState(null, '', `${location.pathname}${query.size ? `?${query}` : ''}`);
-  try { read = await api('GET', `me/cards${query.size ? `?${query}` : ''}`); } catch { if (turn === cardsTurn) failed(); return; }
+  let got;
+  try { got = await api('GET', `me/cards${query.size ? `?${query}` : ''}`); } catch { if (turn === cardsTurn) failed(); return; }
+  // Only the latest asked is drawn: an earlier answer that comes after it is left.
   if (turn !== cardsTurn) return;
+  read = got;
   shown = shownAtOnce;
   drawCards();
 }

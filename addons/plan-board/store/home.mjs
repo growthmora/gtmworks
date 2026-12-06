@@ -74,7 +74,7 @@ export const homeStore=({inCompany})=>({
    if(!by.person||by.role===visitor||!uuid.test(board)) return;
    await db.query(`insert into plan_board.board_views(company_id,board_id,person_id) select $1,b.id,$2 from plan_board.boards b
     where b.id=$3 and b.company_id=$1 and b.drawer_of is null and ${reads('$3::uuid')}
-    on conflict (board_id,person_id) do update set viewed_at=now()`,[by.company,by.person,board.toLowerCase()]);
+    on conflict (board_id,person_id) do update set viewed_at=greatest(plan_board.board_views.viewed_at,excluded.viewed_at)`,[by.company,by.person,board.toLowerCase()]);
   }),
 
   /**
