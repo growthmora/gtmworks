@@ -27,6 +27,7 @@ import { MadeCard } from '@/app/agent-card';
 import { AgentMadeToast, ReaderTime, clockOf, useZone } from '@/app/agent-made';
 import { MessageActions } from '@/app/message-actions';
 import { ReactButton, ReactionRow, useReactions } from '@/app/message-reactions';
+import { ReplyMore, type Branching } from '@/app/conversation-branch';
 import { ReplyCard } from '@/app/reply-card';
 import { ModelLine } from '@/app/model-line';
 import { modelOutcome } from '@/lib/model-causes';
@@ -141,7 +142,10 @@ export function ChatPlaceholder({ask}:{ask?:string}) {
 export type EngineLive={view:LiveRun|null,reply:string,working:boolean,ending?:'unfinished',stopped?:'reply'|'before'|null,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
-export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean}) {
+// `branching` (#1491): a person's own Conversation on the Engine's socket offers to branch from a reply, and draws where it
+// parts from its person's other Conversations: the line after the reply it goes on from, and the quiet line under a reply
+// another was branched from.
+export function ConversationTurns({slug,company,record,writer,asked,details=false,live:engineLive,names=false,branching}:{slug:string,company:string,record:ConversationRecord,writer:boolean,asked:()=>void,details?:boolean,live:EngineLive,names?:boolean,branching?:Branching}) {
  const {t,language}=useI18n(); const {c,cb}=useConversationText(); const zone=useZone();
  const {conversation,messages,pending,failed}=record;
  const clock=(at:string)=>clockOf(at,language,zone,'2-digit');
@@ -214,6 +218,10 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
  // A file of the Conversation (#880), by its key under its message in the Engine's session.
  const fileHref=(file:{id:number,key?:string})=>`/c/${slug}/files/conversation/${conversation.id}/${file.key??''}`;
  const face=(size:number,agent?:string,name=conversation.agent_name)=><span aria-hidden="true"><AgentFace agent={agent||conversation.face} name={name} size={size}/></span>;
+ // Where this Conversation parts from its person's others (#1491): the newest branch made from a reply (they come newest first), and the reply
+ // this one was branched from.
+ const from=branching?.lines?.from??null;
+ const branchedAt=(message:ConversationMessage)=>message.author==='agent'?branching?.lines?.branches.find(branch=>branch.reply===message.id)?.conversation:undefined;
  return <>
   <ol className="turns" aria-label={t('conversationMessages')}>{withLiveTurn(withVoiceLines(messages.map((message,index)=>
    // A turn of a kind this screen does not draw yet (#1027: another Agent's message, the Engine's own notice) is a plain
@@ -268,10 +276,14 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    <ReactionRow reaction={reacting.shown(message.reaction)} agent={message.author_name} face={message.face||conversation.face} c={c}
     remove={reactable(message)?()=>reacting.react(message.reaction!,null):undefined}/>
    {/* The row under the Agent's words (#1477; group 6's): Copy, "Copy full response" when its Turn wrote them in several
-       parts, Read aloud after them in a person's own Conversation (#1482), and React where its reply can take one (#1492). */}
+       parts, Read aloud after them in a person's own Conversation (#1482), React where its reply can take one (#1492), and
+       ⋯ with Branch (#1491). */}
    {(!!message.body.trim()||!!message.parts?.length||reactable(message))&&<ReplyActions message={message} readable={writer&&readAloudable(message)} c={c} say={setSaid}
     latest={message.id===readable?.id||(message.id===newest&&!working)} open={isOn(index)} label={c('messageActsReply',message.author_name,clock(message.created_at))}
-    react={reactable(message)?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}/>}
+    react={reactable(message)?{mine:reacting.shown(message.reaction)?.mine??null,label:c('messageReactTo',message.author_name,clock(message.created_at)),choose:mine=>reacting.react(message.reaction!,mine)}:undefined}
+    branch={writer&&branching?.lines?.may&&branchable(message)&&!(working&&message.id===newest)?{label:c('conversationMoreForReply',message.author_name,clock(message.created_at)),run:()=>branching.ask(message)}:undefined}/>}
+   {/* The reply another of its person's Conversations was branched from (#1491; design: .bnote): one quiet line. */}
+   {branchedAt(message)&&<p className="bnote"><ShellIcon name="branch"/><span>{c('conversationBranchMade')}</span><Link className="link-btn" href={`/c/${slug}/conversations/${branchedAt(message)}`}>{c('conversationOpenBranch')}</Link></p>}
    {/* A tool the Engine could not run because the Company's work sandbox is down (#398): one plain line under the reply,
        which the Conversation still gave. */}
    {message.steps?.list.some(step=>step.sandbox)&&<p className="note" role="alert" data-outcome="sandbox">{t('workSandboxNotRunning')}</p>}
@@ -283,7 +295,8 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
    {message.cut&&<CutNote agent={message.author_name} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}</Fragment>)))}
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
+   {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>
   {working&&!waitsOnPerson&&<WorkingLine view={live} working={record.workingFor?cb('conversationWorkingForPerson',record.workingFor):undefined} agent={conversation.agent_name} face={conversation.face} c={c} cb={cb}/>}
@@ -332,10 +345,23 @@ function SenderReading({reply}:{reply:number}) {
 }
 // The row under a reply (#1477, #1482, #1492; design-reference-conversation: .msg-acts): Copy, then Read aloud where it works
 // (a person's own Conversation, a reply with words to speak). It shows in full on the newest reply and while it reads.
-function ReplyActions({message,readable,react,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
+// React after them where the reply can take one (#1492), and ⋯ (#1491) holds Branch into a new Conversation, where the
+// reply can be branched from.
+function ReplyActions({message,readable,react,branch,...row}:{message:ConversationMessage,readable:boolean,react?:{mine:Reaction|null,label:string,choose:(reaction:Reaction|null)=>void},branch?:{label:string,run:()=>void},c:(key:string,...values:unknown[])=>string,say:(words:string)=>void,latest:boolean,open:boolean,label:string}) {
  const reading=useReadingReply(message.id);
  return <MessageActions text={message.body} parts={message.parts} reading={reading} {...row}>{readable&&<ReadAloudButton reply={message.id} at={message.created_at}/>}
-  {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}</MessageActions>;
+  {react&&<ReactButton mine={react.mine} label={react.label} c={row.c} choose={react.choose}/>}
+  {branch&&<ReplyMore label={branch.label} item={row.c('conversationBranch')} note={row.c('conversationBranchNote')} run={branch.run}/>}</MessageActions>;
+}
+// A reply a Conversation can be branched from (#1491): an Agent's own answer in it, with words, neither stopped nor cut off
+// nor a question; the Engine carries the messages up to it.
+const branchable=(message:ConversationMessage)=>message.author==='agent'&&!message.kind&&!message.stopped&&!message.cut&&!!message.body.trim()&&!isAsked(message);
+// The line after the reply a branch goes on from (#1491; design: the branch note), with the way back to the original.
+function BranchedFrom({slug,from,agent,at}:{slug:string,from:{conversation:string,title:string},agent:string,at:string}) {
+ const {c}=useConversationText();
+ const [before,after]=c('conversationBranchedFrom','\u0000',agent,at).split('\u0000');
+ return <li className="turn turn--note" data-kind="branched"><p className="turn-note"><ShellIcon name="branch"/><span>{before}<b><bdi dir="auto">{from.title}</bdi></b>{after}</span>
+  <Link className="link-btn" href={`/c/${slug}/conversations/${from.conversation}`}>{c('conversationOpenOriginal')}</Link></p></li>;
 }
 
 // A Run its person stopped (#878; design-reference: stopRun's note): it stopped mid-reply, or before it replied, and
