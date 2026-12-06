@@ -145,6 +145,20 @@ test('through the gate, notifications are emailed as each person chose and only 
   const renewed=(await call(member.request,'PUT',`boards/${board}/email`,{renew:true})).body as {address:string};
   expect(renewed.address).not.toBe(first.address);
   expect((await deliver(request,first.address,{from:'manager@example.com',subject:'Old',text:'x'})).status).toBe(404);
+  // A message that arrives while its list moves to another board (#1836): both are taken, one waiting for the other,
+  // and the card is made on the address's board: in the list before it goes, or in the board's first list after.
+  const elsewhere=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
+  for(const round of [1,2,3]) {
+   const moving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:`Moving ${round}`})).body.id as string;
+   expect((await call(member.request,'PUT',`boards/${board}/email`,{list:moving})).status).toBe(200);
+   const [sent,moved]=await Promise.all([
+    deliver(request,renewed.address,{from:'manager@example.com',subject:`Race ${round}`,text:'x'}),
+    call(admin.request,'PATCH',`lists/${moving}`,{board:elsewhere,position:4096*round}),
+   ]);
+   expect(sent).toEqual({status:201,body:{card:expect.any(String)}});
+   expect(moved.status).toBe(200);
+   expect(laneRows(`select board_id from plan_board.activity where kind='card.created' and after->>'name'='Race ${round}'`)).toEqual([{board_id:board}]);
+  }
   // Email me this address: sent to the Member's own email, in their language.
   expect(await call(member.request,'POST',`boards/${board}/email/send`)).toEqual({status:200,body:{sent:true}});
   await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===en.boardEmailSubject).length,{timeout:20000}).toBe(1);
