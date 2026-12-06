@@ -114,9 +114,11 @@ export function ownText(text) {
 export function readMessage(message) {
  const raw=Buffer.isBuffer(message)?message.subarray(0,largestMessage).toString('latin1'):message.slice(0,largestMessage);
  const {headers}=split(raw);
- const [from]=addressesOf(headerWords(headers.get('from')??''));
+ // Addresses are read from the headers as written: only a display name is ever encoded (RFC 2047), and one decoded
+ // first could pass for an address (#1836).
+ const [from]=addressesOf(headers.get('from')??'');
  if(!from) return null;
- const to=[...new Set([...addressesOf(headerWords(headers.get('to')??'')),...addressesOf(headerWords(headers.get('cc')??''))])];
+ const to=[...new Set([...addressesOf(headers.get('to')??''),...addressesOf(headers.get('cc')??'')])];
  const subject=headerWords(headers.get('subject')??'').replace(/\s+/g,' ').trim().slice(0,1000);
  return {from,to,subject,text:ownText(textOf(raw)??'')};
 }

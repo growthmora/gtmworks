@@ -150,7 +150,8 @@ export function planBoardServer({key,store,mail}) {
   if(!store.emailIn) return missing(response);
   /** @type {Refused|null} */
   let refused=null;
-  for(const address of new Set([...came.to,...message.to])) {
+  // At most 50 addresses of a message are looked up, whoever it was sent to (#1836).
+  for(const address of [...new Set([...came.to,...message.to])].slice(0,50)) {
    const at=address.lastIndexOf('@');
    if(at<0||address.slice(at+1)!==came.domain) continue;
    const local=address.slice(0,at);

@@ -61,8 +61,10 @@ PLAN_BOARD_RECEIVING_SECRET=<at least 32 characters you make, e.g. openssl rand 
 Then start the web app again:
 
 ```
-docker compose --env-file .env.install -f docker-compose.install.yml up -d web
+docker compose --env-file .env.install -f docker-compose.install.yml -f docker-compose.engines.yml up -d web
 ```
+
+(With `docker-compose.engines.yml` too, so the web app keeps its Companies' Engine networks; see the README.)
 
 Only gtmworks's web server reads these two settings.
 
@@ -83,15 +85,17 @@ The install answers:
 | --- | --- |
 | `201` | Taken. |
 | `202` | Dropped: a sender the address does not take. Nothing is written, and nothing is sent back. |
-| `404` | An address that is nobody's. |
+| `404` | An address that is nobody's (`{"error":"noSuchAddress"}`). Any other `404` is the install not taking mail: receiving is off, or the secret is wrong. |
 | `413` | Larger than 1 MiB. |
 
-Have the service bounce a message answered with `404` to its sender. A message answered with `202` is not bounced:
+Have the service bounce a message answered with `404` and `noSuchAddress` to its sender, and try any other answer again
+later. A message answered with `202` is not bounced:
 a reply would tell whoever sent it that the address is one.
 
 The install reads a message's sender from its `From` line, which a sender can write as anything. The address itself is
 the secret ("Anyone with this email can add cards as you"), and the mail service should check the sender too: have it
-refuse a message that fails its sender's SPF, DKIM or DMARC check before posting it to the install.
+refuse a message that does not pass DMARC, its sender's domain aligned with an SPF or DKIM pass, before posting it to
+the install. Even then, a domain's pass vouches for the domain, not for each mailbox in it.
 
 ### With Cloudflare Email Routing
 
@@ -106,7 +110,8 @@ export default {
       headers: { authorization: `Bearer ${env.PLAN_BOARD_SECRET}`, 'content-type': 'message/rfc822' },
       body: message.raw,
     });
-    if (answer.status === 404) message.setReject('No such address.');
+    const said = await answer.json().catch(() => ({}));
+    if (answer.status === 404 && said.error === 'noSuchAddress') message.setReject('No such address.');
     else if (!answer.ok) throw new Error(`The install answered ${answer.status}`);
   },
 };

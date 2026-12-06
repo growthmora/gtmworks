@@ -3,16 +3,16 @@ import { createServer } from 'node:net';
 // A local SMTP catcher for the Plan board's email tests (#1396): it takes every message sent to it, as a sending service
 // would, and keeps it here, so no test ever sends mail to a real person. It answers the conversation of RFC 5321 on this
 // machine, without TLS (smtp.mjs sends without it to this machine alone), and records each message's sign-in, envelope
-// and text. `refuse` makes it refuse the next message's recipient.
+// and text. `refuse` makes it refuse the next message's recipient, or (`at` 'auth') its sign-in.
 
 /**
  * @param {{host?:string,port?:number}} [where]
- * @returns {Promise<{port:number,host:string,mails:Array<{user:string,password:string,from:string,to:string[],message:string}>,refuse:(code:number)=>void,close:()=>Promise<void>}>}
+ * @returns {Promise<{port:number,host:string,mails:Array<{user:string,password:string,from:string,to:string[],message:string}>,refuse:(code:number,at?:'recipient'|'auth')=>void,close:()=>Promise<void>}>}
  */
 export async function smtpCatcher({host='127.0.0.1',port=0}={}) {
  /** @type {Array<{user:string,password:string,from:string,to:string[],message:string}>} */
  const mails=[];
- let refusing=0;
+ let refusing=0, refusingAt='recipient';
  /** @type {Set<import('node:net').Socket>} */
  const open=new Set();
  const server=createServer(socket=>{
@@ -45,11 +45,11 @@ export async function smtpCatcher({host='127.0.0.1',port=0}={}) {
      case 'AUTH': {
       const [,,user64='']=line.split(' ');
       [,user='',password='']=Buffer.from(user64,'base64').toString('utf8').split('\0');
-      say('235 signed in');
+      if(refusing&&refusingAt==='auth') { say(`${refusing} wrong password`); refusing=0; } else say('235 signed in');
       break;
      }
      case 'MAIL': from=/<([^>]*)>/.exec(line)?.[1]??''; say('250 ok'); break;
-     case 'RCPT': if(refusing) { say(`${refusing} no such mailbox`); refusing=0; } else { to.push(/<([^>]*)>/.exec(line)?.[1]??''); say('250 ok'); } break;
+     case 'RCPT': if(refusing&&refusingAt==='recipient') { say(`${refusing} no such mailbox`); refusing=0; } else { to.push(/<([^>]*)>/.exec(line)?.[1]??''); say('250 ok'); } break;
      case 'DATA': inData=true; say('354 go on'); break;
      case 'QUIT': say('221 bye'); socket.end(); break;
      default: say('502 not here');
@@ -59,5 +59,5 @@ export async function smtpCatcher({host='127.0.0.1',port=0}={}) {
  });
  await new Promise(resolve=>server.listen(port,host,()=>resolve(undefined)));
  const address=/** @type {import('node:net').AddressInfo} */(server.address());
- return {port:address.port,host,mails,refuse:code=>{ refusing=code; },close:()=>new Promise(resolve=>{ for(const socket of open) socket.destroy(); server.close(()=>resolve(undefined)); })};
+ return {port:address.port,host,mails,refuse:(code,at='recipient')=>{ refusing=code; refusingAt=at; },close:()=>new Promise(resolve=>{ for(const socket of open) socket.destroy(); server.close(()=>resolve(undefined)); })};
 }

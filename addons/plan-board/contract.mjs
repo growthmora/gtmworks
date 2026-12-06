@@ -200,6 +200,9 @@ export const largestMessage=1024*1024;
 export function cameWithMail(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
  if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ // Only the gate's handover of a message (lib/plan-board-email.mjs), which names no Company and no person: a request the
+ // gate passes on for someone always names their Company, and never reaches here (#1836).
+ if(read(gateHeaders.company)||read(gateHeaders.person)||read(gateHeaders.role)) return null;
  const domain=read(gateHeaders.receiving).toLowerCase();
  if(!mailDomain.test(domain)) return null;
  return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50)};

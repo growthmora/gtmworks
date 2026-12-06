@@ -32,8 +32,10 @@ export function mailSettings(env=process.env) {
  if(!address) return null;
  const name=named?named[1].replace(/^"|"$/g,'').trim().slice(0,100):'';
  const secure=url.protocol==='smtps:';
- return {secure,host:url.hostname.replace(/^\[|\]$/g,''),port:Number(url.port)||(secure?465:587),
-  user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),from:{address,name}};
+ // A user or password written with a broken escape is no setting at all: email stays off, and the Plan board runs (#1836).
+ let user,password;
+ try { user=decodeURIComponent(url.username); password=decodeURIComponent(url.password); } catch { return null; }
+ return {secure,host:url.hostname.replace(/^\[|\]$/g,''),port:Number(url.port)||(secure?465:587),user,password,from:{address,name}};
 }
 
 /** A header's text in UTF-8 as RFC 2047 writes it, when it is not plain ASCII. @param {string} text */
@@ -120,6 +122,16 @@ function replies(socket) {
 }
 
 /**
+ * The sending service's refusal: its code, and at which step, the service's own (connecting, signing in, the sender), the
+ * recipient's, or the message's. Only a lasting (5xx) refusal of the recipient or the message is the email's for good;
+ * one of the service (a wrong password) is the install's to correct, and the email is sent once it is (#1836).
+ */
+export class Refusal extends Error {
+ /** @param {number} code @param {'service'|'recipient'|'message'} stage @param {string} said */
+ constructor(code,stage,said) { super(`The sending service refused at the ${stage} step: ${code} ${said}`); this.code=code; this.stage=stage; }
+ get lasting() { return this.code>=500&&this.code<600&&this.stage!=='service'; }
+}
+/**
  * One email sent through the install's sending service: the conversation of RFC 5321, over TLS from the start
  * (`smtps://`) or after STARTTLS (RFC 3207), which is refused to go on without unless the service is this machine; signed
  * in with AUTH PLAIN (RFC 4616) when the settings name a user. It resolves once the service has taken the message, and
@@ -136,10 +148,10 @@ export async function sendMail(settings,{to,message},{timeout=30000,plain=plainC
  socket.setTimeout(timeout,()=>socket.destroy(new Error('The sending service did not answer in time.')));
  const conversation=replies(socket);
  /** One command and its reply, which must have one of the codes. @param {string|null} line @param {number[]} codes */
- const say=async(line,codes)=>{
+ const say=async(line,codes,stage=/** @type {'service'|'recipient'|'message'} */('service'))=>{
   if(line!==null) socket.write(`${line}\r\n`);
   const reply=await conversation.next();
-  if(!codes.includes(reply.code)) throw new Error(`The sending service refused: ${reply.code} ${reply.lines.join(' ').slice(0,300)}`);
+  if(!codes.includes(reply.code)) throw new Refusal(reply.code,stage,reply.lines.join(' ').slice(0,300));
   return reply;
  };
  try {
@@ -159,11 +171,11 @@ export async function sendMail(settings,{to,message},{timeout=30000,plain=plainC
   }
   if(settings.user) await say(`AUTH PLAIN ${Buffer.from(`\0${settings.user}\0${settings.password}`).toString('base64')}`,[235]);
   await say(`MAIL FROM:<${settings.from.address}>`,[250]);
-  await say(`RCPT TO:<${to}>`,[250,251]);
-  await say('DATA',[354]);
+  await say(`RCPT TO:<${to}>`,[250,251],'recipient');
+  await say('DATA',[354],'message');
   // Each line that starts with a dot gets another (section 4.5.2), and the message ends with a line of one dot.
   socket.write(`${message.replace(/\r?\n/g,'\r\n').replace(/^\./gm,'..')}${message.endsWith('\n')?'':'\r\n'}.\r\n`);
-  await say(null,[250]);
+  await say(null,[250],'message');
   socket.write('QUIT\r\n');
  } finally {
   socket.end();

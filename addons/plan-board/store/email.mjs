@@ -137,7 +137,9 @@ export const emailStore=({inCompany,pool,mailing})=>({
      const by={person:found.person,company,role:found.role,onSince:null};
      return takenAs(()=>inCompany(by,async db=>{
       // Their list while it is open on the board, or else the board's first open list.
-      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1`,[found.board,found.list]);
+      // Held until the card is made, so it is not moved off the board meanwhile (#1836).
+      const [list]=await db.query(`select id from plan_board.lists where board_id=$1 and archived_at is null order by (id=$2::uuid) desc nulls last,position limit 1
+       for update`,[found.board,found.list]);
       if(!list) throw new Refused(422,'noList');
       const name=cardName(message.subject,message.text);
       if(!name) throw new Refused(422,'nameNeeded');
@@ -205,6 +207,13 @@ export const emailStore=({inCompany,pool,mailing})=>({
    }
    return due;
   },
+  /**
+   * Of these notifications of a person, those still to be sent now: unread, of a board they still read (../mail-out.mjs
+   * reads them again just before it sends them). @param {string} company @param {string} person @param {number[]} ids
+   * @returns {Promise<number[]>}
+   */
+  stillDue:(company,person,ids)=>inCompany({company},async db=>(await db.query(`select n.id from plan_board.notifications n where n.company_id=$1
+   and n.person_id=$2 and n.id=any($3::bigint[]) and n.mail_pending and n.read_at is null and ${stillReads}`,[company,person,ids])).map(row=>Number(row.id)),{fenced:false}),
   /** Notifications sent by email, or refused for good by the sending service: no longer to be sent. @param {string} company @param {number[]} ids */
   mailed:(company,ids)=>inCompany({company},async db=>{ await db.query('update plan_board.notifications set mail_pending=false where company_id=$1 and id=any($2::bigint[])',[company,ids]); },{fenced:false}),
   /**

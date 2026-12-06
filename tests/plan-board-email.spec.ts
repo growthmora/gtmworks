@@ -135,6 +135,10 @@ test('through the gate, notifications are emailed as each person chose and only 
   expect((await deliver(request,first.address,{from:'manager@example.com',subject:'x',text:'x'},'not-the-secret-0123456789abcdef-0123')).status).toBe(404);
   const bare=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(first.address)}`,{method:'POST',data:'From: manager@example.com\r\n\r\nx'});
   expect(bare.status()).toBe(404);
+  // A signed-in Member cannot hand a message over through their own way into the Add-on (#1836): only the mail service can.
+  const throughProxy=await member.request.fetch(`${addon}/email-in`,{method:'POST',headers:{'content-type':'message/rfc822'},
+   data:`From: manager@example.com\r\nTo: ${first.address}\r\nSubject: Proxied\r\n\r\nx`});
+  expect(throughProxy.status()).toBe(404);
   expect(await deliver(request,`zzzzzzzzzzzzzzzzzzzzzzzz@${receivingDomain}`,{from:'manager@example.com',subject:'x',text:'x'})).toEqual({status:404,body:{error:'noSuchAddress'}});
   expect(cards()).toBe(before);
 
