@@ -820,6 +820,11 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  symlinkSync('../../../etc',join(directory,'volumes',firstVolume,'agents/climbs'));
  symlinkSync('/etc/passwd',join(directory,'volumes',firstVolume,'agents/absolute'));
  linkSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),join(directory,'volumes',firstVolume,'agents','SOUL.md.copy'));
+ // A link whose name tar would read as a pattern is left out by its own name only: its siblings stay.
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/a*'));
+ symlinkSync('SOUL.md',join(directory,'volumes',firstVolume,'agents/x[1]'));
+ writeFileSync(join(directory,'volumes',firstVolume,'agents/ab'),'kept');
+ writeFileSync(join(directory,'volumes',firstVolume,'agents/x1'),'kept');
  // Each Company's work folder (#399), with a file its Agent made and the tool caches its commands left.
  writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/brief.md'),'the first brief',{mode:0o644});
  // The links an Agent can make in it: a restore refuses a link member, so the backup leaves them out and keeps the file.
@@ -949,7 +954,8 @@ if(args[0]==='compose') {
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
  // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
  assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)(\/|$)/.test(entry)),'the archive holds nothing an Engine rebuilds');
- for(const name of ['latest.md','climbs','absolute','SOUL.md.copy']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
+ for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
+ for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
  const members=spawnSync('tar',['-tvzf',join(directory,archive)],{encoding:'utf8'});
  assert.equal(members.status,0,members.stderr);
  assert.deepEqual(members.stdout.split('\n').filter(line=>/^[lh]| -> | link to /.test(line)),[],'the archive holds no link member');

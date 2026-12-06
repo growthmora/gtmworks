@@ -1567,32 +1567,22 @@ backup_archive() {
   # Engine's image. A restore refuses an archive with a link member, so the links an Agent makes in a work folder, and
   # any left in an Engine's volume, stay out too: each symbolic link, and every name of a file with several but its
   # first, which keeps the file itself. A name inside what is left out counts for none, so a file linked from a cache
-  # keeps its name outside it. A file is one by its device and inode, as each volume numbers its own.
+  # keeps its name outside it. A file is one by its device and inode, as two volumes may number files alike.
   mkdir -p .engines || return 1
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
       cd /
+      # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
+      set -- \( \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
+        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
+      # tar reads each line as a pattern, so each one is escaped to name only its own path.
       {
-        find engines -mindepth 2 -maxdepth 2 \( -name cache -o -name installs -o -name environments \) -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -print
-      } > /tmp/rebuilt
-      # The lines (a path, or a file number and its path) outside every folder /tmp/rebuilt names.
-      cat > /tmp/outside.awk <<"AWK"
-FILENAME == ARGV[1] { skip[$0]; next }
-{ path = $0; sub(/^[0-9]+:[0-9]+ /, "", path); for (folder in skip) if (path == folder || index(path, folder "/") == 1) next; print }
-AWK
-      {
-        cat /tmp/rebuilt
-        {
-          find engines -mindepth 1 -type l -print
-          find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
-        } | awk -f /tmp/outside.awk /tmp/rebuilt -
-        {
-          find engines -mindepth 1 -type f -links +1 -exec stat -c "%d:%i %n" {} +
-          find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} +
-        } | awk -f /tmp/outside.awk /tmp/rebuilt - | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }"
-      } > /tmp/caches
-      tar -czf - -X /tmp/caches -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
+        find engines work -mindepth 1 \( "$@" \) -prune -print
+        find engines work -mindepth 1 \( "$@" \) -prune -o -type l -print
+        find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + \
+          | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }"
+      } | sed "s/[][*?\\\\]/\\\\&/g" > /tmp/excluded
+      tar -czf - -X /tmp/excluded -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
     ' > .install-lock/backup.tgz || return 1
   archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
   mv .install-lock/backup.tgz "$archive" || return 1

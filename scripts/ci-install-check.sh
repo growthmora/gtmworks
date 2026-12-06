@@ -1367,6 +1367,9 @@ while read -r company profile address; do
     head -c 1048576 /dev/urandom > "/work/$1/site/node_modules/pkg/$2-module.js"
   ' sh "$profile" "$work_marker-${company//-/}" || fail "write in the work folder of $company"
 done < engines.txt
+# Every Engine holds tool environments and their cache full of links (#1803, ADR 0048): the backup passes its check
+# without them, and its restore below puts each Engine's own files back and no link.
+for folder in .engines/*/; do seed_engine_links "$(engine_value "$folder" NAME)" || fail "seed links in the Engine of $folder"; done
 sh scripts/install.sh backup || fail 'backup of every Engine'
 every_engine=$(find backups -name '*.tgz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
 [[ -f $every_engine ]] || fail 'the every-Engine backup archive'
@@ -1379,6 +1382,13 @@ for folder in .engines/*/; do
   grep -qx "\.engines/$name/\.env" "$RUNNER_TEMP/every-engine.list" || fail "the backup holds the key of the Engine $name"
 done
 if grep -qx 'opt/data/' "$RUNNER_TEMP/every-engine.list"; then fail 'the every-Engine backup holds no opt/data'; fi
+tar -tvzf "$every_engine" > "$RUNNER_TEMP/every-engine.members" || fail 'list the every-Engine backup with its members'
+if grep -E '^(l|h)| -> | link to ' "$RUNNER_TEMP/every-engine.members"; then fail 'the every-Engine backup holds no link member'; fi
+for folder in .engines/*/; do
+  name=${folder#.engines/}; name=${name%/}
+  grep -qx "engines/$name/links-1803/kept.md" "$RUNNER_TEMP/every-engine.list" || fail "the backup keeps the files of the Engine $name beside its links"
+  if seeded_links_in "$RUNNER_TEMP/every-engine.list" "$name"; then fail "the backup leaves out the rebuildable content and every link of the Engine $name"; fi
+done
 while read -r company profile address; do
   slug=$(printf '%s\n' "$address" | sed -n 's#^http://gtmworks-engine-\([a-z0-9-]*\):8642$#\1#p')
   grep -qx "work/$slug/$profile/$work_marker-${company//-/}.txt" "$RUNNER_TEMP/every-engine.list" || fail "the backup holds the work folder of $company"
@@ -1399,6 +1409,13 @@ sh scripts/install.sh || fail 'fresh install before the every-Engine restore'
 fresh_engines_hold_none "${codes[@]}" || fail "the fresh install's Engine holds nothing of the removed ones"
 SANDBOX_MEMORY=3g SANDBOX_CPUS=3 SANDBOX_DISK=50g sh scripts/install.sh restore "$every_engine" || fail 'restore every Engine'
 [[ $(ls -d .engines/*/ | wc -l) == "$engines_before" ]] || fail 'the every-Engine restore brings every Engine back'
+# Each Engine's own file came back beside its links, and none of what the backup left out (#1803).
+for folder in .engines/*/; do
+  name=$(engine_value "$folder" NAME)
+  [[ $(docker exec "$name" cat /opt/data/links-1803/kept.md) == kept ]] || fail "the restore brings back the files of $name beside its links"
+  [[ -z $(docker exec "$name" find /opt/data/links-1803 /opt/data/cache/uv/wheels /opt/data/installs/0123456789abcdef /opt/data/environments/tool -type l 2> /dev/null) ]] \
+    || fail "the restore of $name writes no link"
+done
 for folder in .engines/*/; do
   name=$(engine_value "$folder" NAME)
   volume=$(engine_value "$folder" VOLUME)
@@ -3182,23 +3199,9 @@ if grep -Fq 'Applying migration:' update.log; then fail_update 'the update whose
   || fail_update 'the release that serves keeps its Engine and sandbox, started again, when the backup fails its check'
 [[ $(health_of gtmworks-engine-first) == healthy ]] || fail_update 'the Engine is healthy again after the backup that failed its check'
 probe 'after the update whose backup fails its check'
-# What an Engine that ran Agents holds (#1803, ADR 0048): its uv cache with a relative link inside it, the dependency
-# environment its install committed with an absolute link into the Engine's image and a file uv hard-linked from the
-# cache, and, elsewhere in its volume, a link inside it, one that climbs out of it and an absolute one. The backup leaves
-# all of these out, passes its check, and holds no link member, so its restore writes nothing outside the volumes.
-docker run --rm -v "$(engine_value .engines/first VOLUME):/opt/data" alpine:3.21 sh -ec '
-  cd /opt/data
-  mkdir -p cache/uv/archive-v0/abc cache/uv/wheels installs/0123456789abcdef/environments/gen1/venv/bin links-1803
-  echo cached > cache/uv/archive-v0/abc/file
-  ln -s ../archive-v0/abc cache/uv/wheels/abc
-  echo "{}" > installs/0123456789abcdef/facts.json
-  ln -s /opt/hermes/tools/python-3.14.9/bin/python3 installs/0123456789abcdef/environments/gen1/venv/bin/python
-  ln cache/uv/archive-v0/abc/file installs/0123456789abcdef/environments/gen1/venv/file
-  echo kept > links-1803/kept.md
-  ln -s kept.md links-1803/inside.md
-  ln -s ../../../etc links-1803/climbs
-  ln -s /opt/hermes/tools links-1803/absolute
-' || fail "seed links in the first Engine's volume"
+# What an Engine that ran Agents holds, its tool environments and their cache full of links (#1803, ADR 0048): the
+# backup leaves them out, passes its check, and holds no link member, so its restore follows none.
+seed_engine_links gtmworks-engine-first || fail "seed links in the first Engine's volume"
 # The update itself: the backup, its check and its path, then the migrations, then the cutover once this release answers.
 sh install.sh update > update.log 2>&1 || fail_update 'the update whose cutover drops a table'
 grep -Fq 'The backup passed its check.' update.log || fail_update 'the update checks its backup'
@@ -3214,9 +3217,7 @@ for entry in var/lib/postgresql/data/PG_VERSION .env.install engines.list engine
   grep -Fxq "$entry" backup.list || fail "the backup taken before the drop holds $entry"
 done
 grep -Fxq engines/first/links-1803/kept.md backup.list || fail "the backup taken before the drop keeps the Engine's files beside its links"
-if grep -Eq '^engines/first/(cache|installs)(/|$)|^engines/first/links-1803/(inside\.md|climbs|absolute)$' backup.list; then
-  fail "the backup taken before the drop leaves out the Engine's rebuildable content and every link"
-fi
+if seeded_links_in backup.list first; then fail "the backup taken before the drop leaves out the Engine's rebuildable content and every link"; fi
 if tar -tvzf "$archive" | grep -Eq '^(l|h)| -> | link to '; then fail 'the backup taken before the drop holds no link member'; fi
 sh install.sh check-restore "$archive" | grep -Fxq 'The backup can be restored.' || fail 'the backup taken before the drop can be restored'
 probe 'after the update whose cutover drops a table'
