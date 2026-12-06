@@ -57,7 +57,7 @@ function drawList(list) {
     const strip = el('li', look,
       el('button', { type: 'button', class: 'expand', 'aria-label': t('expandList', list.name),
         onclick: () => { if (held.dragged) return; if (canChange) setList(list, 'collapsed', false); else { openedHere.add(list.id); draw(); } } },
-      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)));
+      el('span', { class: 'expand-name', dir: 'auto', text: list.name }), countOf(list)), listMatches(list) ?? '');
     if (canChange) strip.firstChild.addEventListener('pointerdown', event => startDrag(event, strip, 'list'));
     return strip;
   }

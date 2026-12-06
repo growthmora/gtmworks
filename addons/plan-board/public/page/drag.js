@@ -84,12 +84,13 @@ function dropCard(source) {
   const index = order.indexOf(id);
   const target = listOf(to);
   const others = target.cards.filter(one => one.id !== id);
-  let before = others.find(one => one.id === order[index - 1]);
-  const after = others.find(one => one.id === order[index + 1]);
+  const drawnBefore = others.find(one => one.id === order[index - 1]);
+  const drawnAfter = others.find(one => one.id === order[index + 1]);
   // With the board's filter on (#1390) the fronts are some of the list's cards: the card lands right after the one drawn
   // before it, or right before the one drawn after it; dropped where no other front is drawn, at the list's end.
-  if (!before && !after) before = others.at(-1);
-  const at = before ? others.indexOf(before) + 1 : others.indexOf(after);
+  const at = drawnBefore ? others.indexOf(drawnBefore) + 1 : drawnAfter ? others.indexOf(drawnAfter) : others.length;
+  // Its saved position lies between its neighbours in the whole list, hidden ones too, so a reload keeps its place (#1878).
+  const before = others[at - 1], after = others[at];
   const unmoved = from.id === to && from.cards.indexOf(card) === at;
   if (unmoved) return draw();
   from.cards.splice(from.cards.indexOf(card), 1);
