@@ -202,6 +202,24 @@ for(const language of ['en','ar'] as const) {
    const banner=inner.locator('#filter-banner');
    await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
    await expect.poll(()=>filterInAddress(page)).toBe(`keyword:${encodeURIComponent('اعلان')}`);
+   // A card changed in place follows the filter (#1876): renamed out of the keyword in the quick editor, it is hidden
+   // and the banner follows; found again by its new name and renamed back, it leaves that filter in turn.
+   const rename=async(from:string,to:string)=>{
+    await names.filter({hasText:from}).first().locator('xpath=ancestor::*[@data-card][1]').focus();
+    await page.keyboard.press('e');
+    const quick=inner.getByRole('dialog',{name:fill(t.quickEditor,from)});
+    await quick.getByRole('textbox',{name:t.cardTitle}).fill(to);
+    await quick.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+    await expect(quick).toBeHidden();
+   };
+   await rename(`إعلانُ ${language}`,`Plain ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'0','4'));
+   await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('plain');
+   await expect(names).toHaveText([`Plain ${language}`]);
+   await rename(`Plain ${language}`,`إعلانُ ${language}`);
+   await expect(fronts).toHaveCount(0);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'0'),fill(t.filterListMatches,'0')]);
    await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('');
    // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
    await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
