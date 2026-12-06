@@ -92,11 +92,14 @@ function controlOf(card, field, live) {
     }
   }
 }
-/** The open card's Custom Fields section: each of the board's fields in order, with its value. None while they are off. */
+/**
+ * The open card's Custom Fields section: each of the board's fields in order, with its value. Hidden while they are off,
+ * so it comes back when they are turned on again with a form open in the card (card.js `showFeatures`).
+ */
 export function drawCardFields(card, live) {
-  const fields = fieldsShown();
+  const fields = held.board.fields ?? [];
   if (!fields.length || card.mirrorOf) return null;
-  return el('section', { class: 'card-custom-fields', 'aria-labelledby': 'card-custom-fields' }, el('h3', { id: 'card-custom-fields', text: t('customFields') }),
+  return el('section', { class: 'card-custom-fields', 'aria-labelledby': 'card-custom-fields', 'data-feature': 'customFields', hidden: !featureOn('customFields') }, el('h3', { id: 'card-custom-fields', text: t('customFields') }),
     el('div', { class: 'custom-fields-grid' }, fields.map(field => el('div', { class: `custom-field ${field.kind}` },
       el('label', { id: `card-field-${field.id}-name`, for: `card-field-${field.id}`, dir: 'auto', text: field.name }), controlOf(card, field, live)))));
 }

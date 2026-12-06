@@ -339,7 +339,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const section=open.locator('.card-custom-fields');
    await expect(section.getByRole('heading',{name:t.customFields})).toBeVisible();
    await expect(section.locator('.custom-field label')).toHaveText(['Budget','Hook line','Approved','Platform']);
-   await expect(open.locator('[data-focus="vote"]')).toHaveCount(0);
+   await expect(open.locator('[data-focus="vote"]')).toBeHidden();
+   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
    await section.getByLabel('Platform').selectOption({label:`Instagram (${t.huePink})`});
    await section.getByLabel('Approved').check();
    await section.getByLabel('Budget').fill('1500');
@@ -385,14 +386,23 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(shown.filter({hasText:fill(t.didFieldRenamed,'مراجع','','','Hook','Hook line')})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didFeatureOn,'مراجع','','',t.featureCustomFields)})).toHaveCount(1);
    await expect(shown.filter({hasText:fill(t.didFeatureOff,'مراجع','','',t.featureVoting)})).toHaveCount(1);
-   // A feature turned off while a form is open in the card: the form stays, and what the feature offered goes at once.
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on:true})).status).toBe(200);
-   await expect(open.locator('[data-focus="vote"]')).toHaveCount(1);
+   // A feature turned off, and on again, while a form is open in the card: the form stays, and what the feature offers
+   // goes and comes back at once.
+   const turnVoting=async(on:boolean)=>expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on})).status).toBe(200);
+   await turnVoting(true);
+   await expect(open.getByRole('button',{name:t.vote,exact:true})).toBeVisible();
    await open.locator('[data-focus="list"]').click();
    await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
-   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'voting',on:false})).status).toBe(200);
-   await expect(open.locator('[data-focus="vote"], [aria-labelledby="card-votes"]')).toHaveCount(0);
+   await turnVoting(false);
+   await expect(open.locator('[data-focus="vote"]')).toBeHidden();
+   await expect(open.locator('[aria-labelledby="card-votes"]')).toBeHidden();
+   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
+   await turnVoting(true);
+   await expect(open.getByRole('button',{name:t.vote,exact:true})).toBeVisible();
+   await expect(open.locator('[aria-labelledby="card-votes"]')).toBeVisible();
    await expect(open.locator('[data-focus="list"]')).toHaveAttribute('aria-expanded','true');
+   await turnVoting(false);
+   await expect(open.getByRole('button',{name:t.vote,exact:true})).toHaveCount(0);
    await open.locator('[data-focus="list"]').click();
 
    // A field deleted, after its confirmation: gone from the card open in the Member's browser.
@@ -415,7 +425,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await inner.locator('#menu-features').click();
    await inner.locator('#feature-customFields').click();
    await expect(inner.locator('#feature-customFields')).toHaveAttribute('aria-checked','false');
-   await expect(open.locator('.card-custom-fields')).toHaveCount(0);
+   await expect(open.locator('.card-custom-fields')).toBeHidden();
+   await expect(open.getByRole('heading',{name:t.customFields})).toHaveCount(0);
    await expect(adminFront.locator('.field-badge')).toHaveCount(0);
    await inner.locator('#board-menu-back').click();
    await expect(inner.locator('#menu-fields')).toHaveCount(0);
