@@ -6,7 +6,7 @@ import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { chatSocket } from './fake-hermes-socket.mjs';
+import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 // The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
@@ -501,9 +501,11 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  // What a Run's input says in words: the text part of its last message when it carries images (#155), or the message
  // itself, so a fake's reply, questions and approvals read a person's words as they always did.
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
+ /** @type {(()=>void)[]} */
+ const heldStarts=[];
  const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,lost?:boolean,discarded?:boolean,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,restart:()=>{},unknownResolutions:/** @type {{run:string,body:string}[]} */([]),runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
-  cronRunsAtMost:100,startDelay:0,stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
+  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
   release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
   // How a finished run ends and the usage it reports; a run cleared from runs is one Hermes lost (404).
   // A run first asks the questions `questions` gives for its input (clarify, #138), one at a time, as the pinned release
@@ -629,6 +631,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   noAccountText:usageLimitFirstError,
   configDefaults:/** @type {any} */({}),configSchema:/** @type {{fields:Record<string,any>,category_order:string[]}} */({fields:{},category_order:[]}),
   configWriteFail:/** @type {Set<string>} */(new Set()),
+  // A profile whose config writes are answered and not kept, as a stale Hermes does for that profile alone (#1496).
+  staleConfigOf:/** @type {Set<string>} */(new Set()),
   // The image backends the Engine's picker lists for a profile (#1131; GET /api/tools/toolsets/image_gen/config and PUT
   // .../provider): a row is ready when the credential it names is there, the ChatGPT sign-in row by the root profile's,
   // which every profile reads. `id` is what the picker writes into `image_gen.provider`.
@@ -890,6 +894,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   // Engine hears ('' is silence). A `transcriptionStatus` that is not 200 answers with `transcriptionDetail`, and the
   // pinned image's missing speech-to-text provider is that detail with a 400, as its route answers.
   transcriptions:/** @type {{profile:string,mimeType:unknown,bytes:number}[]} */([]),transcriptionTranscript:'The words the engine heard',
+  // GPT-Live sessions the Engine was asked to open (#1496), and what happens while one opens (`liveOpening`).
+  liveSessions:[],liveOpening:/** @type {(()=>unknown)|null} */(null),
   transcriptionStatus:200,transcriptionDetail:'No STT provider available. Configure stt.provider or install a local speech model.',
   // Sessions by id (#346): the profile each belongs to and its messages as the listener returns them
   // (hermes_cli/web_routers/sessions.py get_session_messages), oldest first: role, content, tool_calls, tool_call_id,
@@ -1534,6 +1540,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // A slow Engine (#756): the start is answered this many milliseconds late, the run already made.
     const started={run_id:run.id,status:'started',replayed:run.reads>0};
     if(settings.startDelay>0) { owe(response,()=>send(response,202,started),settings.startDelay); return; }
+    // Starts held until the test answers them (`answerStarts`, #1496), the runs already made.
+    if(settings.holdStarts) { heldStarts.push(()=>send(response,202,started)); return; }
     return send(response,202,started);
    }
    if(runPath&&request.method==='GET') {
@@ -2050,6 +2058,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);
+    // Each bridge call's labels, by its id (#1329; hermes_cli/web_routers/sessions.py _with_tool_call_labels): only
+    // tool_call, tool_search and tool_describe are labelled in a read.
+    // A row a test stored with its labels keeps them.
+    page=page.map(message=>{
+     if(message.tool_call_labels) return message;
+     const labels=Object.fromEntries((Array.isArray(message.tool_calls)?message.tool_calls:[]).flatMap(call=>{
+      const name=call?.function?.name; if(!['tool_call','tool_search','tool_describe'].includes(name)||!call.id) return [];
+      let args={}; try { args=JSON.parse(call.function.arguments||'{}'); } catch { args={}; }
+      const given=labelsOf(settings.chat?.tools??new Map(),name,args&&typeof args==='object'?args:{});
+      return given.length?[[call.id,given]]:[];
+     }));
+     return Object.keys(labels).length?{...message,tool_call_labels:labels}:message;
+    });
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // A profile's usage over the last `days` (#347): the sums of its sessions started since then, null with none, as
@@ -2178,6 +2199,26 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(!env.ELEVENLABS_API_KEY) return send(response,200,{available:false,voices:[]});
     return send(response,200,settings.elevenLabsVoices);
    }
+   // GPT-Live (#1496; hermes_cli/web_routers/audio.py voice-live, tools/voice_live.py), as the probe recorded it
+   // (docs/engine-probes/conversation-socket.md, section 10): the status follows `voice.voice_chat_mode` and is available
+   // once the profile holds an OpenAI key; a session needs the key, and each one the Engine would open with OpenAI is
+   // kept in `liveSessions` (its profile only), so a test sees whether anything would have reached OpenAI.
+   if(url.pathname==='/api/audio/voice-live/status'&&request.method==='GET') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    const mode=String(home.config?.voice?.voice_chat_mode||'chained').replaceAll('_','-')==='gpt-live'?'gpt-live':'chained';
+    const available=Boolean(env.OPENAI_API_KEY||env.VOICE_TOOLS_OPENAI_KEY);
+    return send(response,200,{ok:true,mode,available,reason:available?null:'no OpenAI API key (set OPENAI_API_KEY or voice.gpt_live.api_key)',model:'gpt-live-1',voice:'marin'});
+   }
+   if(url.pathname==='/api/audio/voice-live/session'&&request.method==='POST') {
+    if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
+    const env=(scoped==='default'?settings.defaultEnv:home.env)||{};
+    if(typeof body?.sdp!=='string'||!body.sdp.trim()) return send(response,400,{detail:'An SDP offer is required'});
+    if(!(env.OPENAI_API_KEY||env.VOICE_TOOLS_OPENAI_KEY)) return send(response,503,{detail:'GPT-Live needs an OpenAI API key (OPENAI_API_KEY or voice.gpt_live.api_key)'});
+    settings.liveOpening?.();
+    settings.liveSessions.push({profile:scoped,history:Array.isArray(body.history)?body.history.length:0});
+    return send(response,200,{ok:true,session:{id:`sess_${settings.liveSessions.length}`},transport:{type:'webrtc',sdp:'v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n'}});
+   }
    if(url.pathname==='/api/audio/speak'&&request.method==='POST') {
     if(!home) return send(response,404,{detail:`Profile '${scoped}' does not exist.`});
     if(typeof body?.text!=='string'||!body.text.trim()) return send(response,400,{detail:'Text is required'});
@@ -2232,7 +2273,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     }
     if(settings.failStep==='config'||settings.configWriteFail.has(scoped)||!body?.config||typeof body.config!=='object') return send(response,500,{detail:'Internal server error'});
     // A stale Hermes answers the write and keeps the old config.
-    if(!settings.staleConfig) {
+    if(!settings.staleConfig&&!settings.staleConfigOf.has(scoped)) {
      home.config=merge(home.config,body.config);
      // #1056: the managed configuration pins `plugins.enabled` and `plugins.disabled`, so the Engine drops them from every
      // save (_strip_managed_keys_for_save) and the profile's own line is gone after the next write.
