@@ -3,7 +3,7 @@ import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
 import { recordActivity } from './activity.mjs';
 import { origin } from './positions.mjs';
-import { cardColumns, cardOf, labelColumns } from './rows.mjs';
+import { cardColumns, cardOf, labelColumns, mirrored } from './rows.mjs';
 
 // A person's Drawer (#1394, spec #1365 story 83; GLOSSARY.md: Drawer / الدرج): their own private place for Plan cards
 // that have no board yet. It is a board of one list that names its owner (migrations/0014_drawer_planner.sql), so its
@@ -30,6 +30,11 @@ async function drawerOf(db,by) {
  const [made]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,drawer_of) values($1,$3,$2,'private',$2)
   on conflict (company_id,drawer_of) where drawer_of is not null do nothing returning id`,[by.company,by.person,named]);
  const board=made?.id??(await db.query('select id from plan_board.boards where company_id=$1 and drawer_of=$2',[by.company,by.person]))[0].id;
+ // A Drawer made before an Administrator asked to delete the Company's Plan board data (#1367) is about to go: it takes
+ // nothing more, as a board about to go takes no file (store/attachments.mjs).
+ const erasing=await db.query(`select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id
+  and e.addon='plan-board' and e.erased_at is null and b.made_at<=e.requested_at where b.id=$1`,[board]);
+ if(erasing.length) throw new Refused(409,'erasing');
  if(made) {
   await db.query(`insert into plan_board.labels(company_id,board_id,colour,created_by,created_at)
    select $1,$2,colour,$3,now()+n*interval '1 microsecond' from unnest($4::text[]) with ordinality as first(colour,n)`,[by.company,board,by.person,firstLabels]);
@@ -56,6 +61,7 @@ export const drawerStore=({inCompany})=>({
    const {board,list}=await drawerOf(db,by);
    const cards=await db.query(`select ${cardColumns} from plan_board.cards c where c.list_id=$1 and c.archived_at is null order by c.position,c.created_at,c.id`,[list]);
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board]);
-   return {board,list,cards:cards.map(cardOf),labels};
+   // A mirror card shows its card's name only while the person reads that card's board (rows.mjs mirrored).
+   return {board,list,cards:(await mirrored(db,by,cards.map(cardOf))),labels};
   }),
 });

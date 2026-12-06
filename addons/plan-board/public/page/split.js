@@ -69,23 +69,23 @@ function lay() {
   }
 }
 
-/** The layout saved for the person, a moment after the last change, so a drag saves once. */
-let saving = 0;
+/** The layout saved for the person, a moment after the last change, so a drag saves once; one save at a time, each the
+ * layout as it is when it is sent, so an earlier one never lands after a later one. */
+let saving = 0, sent = Promise.resolve();
 const save = () => {
   clearTimeout(saving);
-  saving = setTimeout(() => { api('PUT', 'me/layout', layout).catch(error => say(failedWith(error))); }, 400);
+  saving = setTimeout(() => {
+    sent = sent.then(() => api('PUT', 'me/layout', structuredClone(layout))).catch(error => say(failedWith(error)));
+  }, 400);
 };
 
 function toggle(panel) {
   const open = layout.open.includes(panel);
-  if (open && (phone.matches ? shownLast !== panel : false)) { shownLast = panel; lay(); return; }
+  // On a phone's width a panel chosen is the one shown, alone, and kept so.
+  if (phone.matches && (!open || shownLast !== panel)) { layout.open = [panel]; shownLast = panel; lay(); save(); panelOf[panel].querySelector('input, button, a')?.focus(); return; }
   if (open && layout.open.length === 1) { say(t('splitLastPanel')); return; }
   if (open) layout.open = layout.open.filter(one => one !== panel);
-  else {
-    layout.open = panels.filter(one => one === panel || layout.open.includes(one));
-    // On a phone's width the panel opened is shown alone, and the others close.
-    if (phone.matches) layout.open = [panel];
-  }
+  else layout.open = panels.filter(one => one === panel || layout.open.includes(one));
   shownLast = open ? layout.open[layout.open.length - 1] : panel;
   lay();
   save();
@@ -123,4 +123,13 @@ for (const panel of ['drawer', 'planner']) {
   });
 }
 phone.addEventListener('change', lay);
+// A card opened again by Back or Forward (card.js) is shown: its board's panel opens if it was closed.
+addEventListener('planboard:address', () => {
+  if (!/\/c\/[0-9a-f-]{36}$/i.test(location.pathname) || layout.open.includes('board') && (!phone.matches || shownLast === 'board')) return;
+  layout.open = phone.matches ? ['board'] : panels.filter(one => one === 'board' || layout.open.includes(one));
+  shownLast = 'board';
+  lay();
+  save();
+  document.querySelector('.card-window')?.focus();
+});
 lay();

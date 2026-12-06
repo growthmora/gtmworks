@@ -1,4 +1,4 @@
-import { guest, uuid } from '../contract.mjs';
+import { guest, hasDrawer, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { listColumns } from './rows.mjs';
 
@@ -17,7 +17,7 @@ export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCa
  * @param {string} board
  */
 // A person's Drawer (#1394) is read by its owner alone, a Company Administrator's own included.
-export const readsBoardOf=board=>`(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id)
+export const readsBoardOf=board=>`(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id and p.role not in ('viewer','guest'))
  or (not exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of is not null)
  and (p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
  or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`;
@@ -75,8 +75,8 @@ export const roleWith=(by,member,board)=>roleOn(by,member)??(board.companyEditin
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, whether they read it, whether it is closed, and its settings. A Member of
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381). A
- * person's Drawer (`drawer`, #1394) is its owner's alone: they act on it as a Member (a Company Viewer, who has none, as an
- * Observer at most), and nobody else reads it, a Company Administrator included.
+ * person's Drawer (`drawer`, #1394) is its owner's alone: they act on it as a Member while they may have one (hasDrawer: a
+ * Company Viewer or a Guest, as they may become, reads theirs no more), and nobody else reads it, a Company Administrator included.
  * @typedef {{id:string,name:string,visibility:string,role:BoardRole|null,member:boolean,reads:boolean,closed:boolean,description:string,madeAt:string,madeBy:string,settings:Settings,drawer:boolean}} Access
  */
 /**
@@ -93,7 +93,7 @@ export async function accessOf(db,by,id,{lock=false}={}) {
  const [board]=await db.query(`select ${boardColumns} from plan_board.boards b where b.id=$1`,[found.id]);
  const [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
  const drawer=board.drawerOf!==null;
- const role=drawer?(by.person&&board.drawerOf===by.person?cappedRole(by.role,'member'):null):roleWith(by,member,board);
+ const role=drawer?(by.person&&board.drawerOf===by.person&&hasDrawer(by.role)?cappedRole(by.role,'member'):null):roleWith(by,member,board);
  // A Guest (#1371) reads the boards they are on alone.
  const reads=role!==null||(!drawer&&by.role!==guest&&(board.visibility==='public'||(board.visibility==='company'&&Boolean(by.person)&&by.role!=='visitor')));
  return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,

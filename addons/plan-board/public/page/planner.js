@@ -31,9 +31,19 @@ export async function readPlanner() {
     if (asked !== day.getTime()) return;
     held = read;
     draw();
-  } catch (error) { panel.querySelector('.planner-day').replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); say(failedWith(error)); }
+  } catch (error) {
+    if (asked !== day.getTime()) return;
+    panel.querySelector('.planner-day').replaceChildren(el('p', { class: 'empty', text: t('loadFailed') }));
+    say(failedWith(error));
+  }
 }
-const show = to => { day = to; held = null; panel.querySelector('.planner-date').textContent = dayName(day); readPlanner(); };
+/** Another day shown: what was drawn for the day before goes at once, so nothing of it is pressed under the new day's name. */
+const show = to => {
+  day = to; held = null;
+  panel.querySelector('.planner-date').textContent = dayName(day);
+  panel.querySelector('.planner-day').replaceChildren(el('p', { class: 'empty', text: '…' }));
+  readPlanner();
+};
 
 /** What a thing due is about: its board, or the card it is in and its board. */
 const whereOf = thing => {
@@ -71,6 +81,7 @@ function draw() {
 
 /** Plan my day: from 09:00, or today from the next quarter hour if that is later. */
 async function planDay() {
+  const asked = day.getTime();
   let start = at('09:00');
   if (isToday()) {
     const now = new Date();
@@ -80,6 +91,8 @@ async function planDay() {
   if (start >= nextDay(day)) { say(t('plannerDayOver')); return; }
   try {
     const read = await api('POST', 'me/plan-day', { from: day.toISOString(), to: nextDay(day).toISOString(), start: start.toISOString() });
+    // Laid all the same; drawn only while its day is the one shown.
+    if (asked !== day.getTime()) return;
     held = read;
     draw();
     say(read.laid ? t('plannerPlanned', String(read.laid)) : t('plannerNothingToPlan'));

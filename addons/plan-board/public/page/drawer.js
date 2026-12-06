@@ -14,7 +14,7 @@ let moving = null, filter = '';
 /** The boards a card may be moved to, read when a move form opens. */
 let boards = null;
 /** The read of the Drawer under way, which a card typed before the first read lands waits for. */
-let reading = null;
+let reading = null, reads = 0;
 
 // A label as the board draws it: its colour, and its name or, unnamed, its colour's words for a screen reader.
 const chipOf = label => {
@@ -23,18 +23,22 @@ const chipOf = label => {
     label.name || el('span', { class: 'visually-hidden', text: colourWords(label.colour) }));
 };
 const labelName = id => held.labels.find(label => label.id === id)?.name ?? '';
+/** A card's name as the board shows it: a mirror's is its card's, or that its card is hidden (lists.js). */
+const nameOf = card => card.mirrorOf ? (card.mirror?.hidden !== false ? t('mirrorHidden') : card.mirror.name) : card.name;
 const matches = card => {
   const words = filter.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const said = [card.name ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
+  const said = [nameOf(card) ?? '', ...card.labels.map(labelName)].join(' ').toLocaleLowerCase();
   return words.every(word => said.includes(word));
 };
 const dueOf = due => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(due));
 
 /** The Drawer read again and drawn. */
 export function readDrawer() {
+  // Only the last read asked for is drawn: one that set out earlier and comes back later is not drawn over it.
+  const mine = ++reads;
   reading = (async () => {
-    try { held = await api('GET', 'me/drawer'); draw(); }
-    catch (error) { panel.querySelector('.drawer-cards').replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); say(failedWith(error)); }
+    try { const read = await api('GET', 'me/drawer'); if (mine === reads) { held = read; draw(); } }
+    catch (error) { if (mine === reads) { panel.querySelector('.drawer-cards').replaceChildren(el('p', { class: 'empty', text: t('loadFailed') })); say(failedWith(error)); } }
   })();
   return reading;
 }
@@ -51,11 +55,11 @@ function draw() {
 function drawCard(card) {
   const labels = card.labels.map(id => held.labels.find(label => label.id === id)).filter(Boolean);
   const item = el('li', { class: 'drawer-card', 'data-card': card.id },
-    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', text: card.name }),
+    el('a', { href: `c/${card.id}`, class: 'drawer-card-name', dir: 'auto', text: nameOf(card) }),
     labels.length ? el('span', { class: 'drawer-labels' }, labels.map(chipOf)) : null,
     card.due ? el('span', { class: 'drawer-due', text: dueOf(card.due) }) : null,
-    el('button', { type: 'button', class: 'drawer-move-button', 'aria-label': t('drawerMoveNamed', card.name), 'aria-expanded': String(moving === card.id), text: t('drawerMove'),
-      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) item.querySelector('select')?.focus(); } }));
+    el('button', { type: 'button', class: 'drawer-move-button', 'aria-label': t('drawerMoveNamed', nameOf(card)), 'aria-expanded': String(moving === card.id), text: t('drawerMove'),
+      onclick: () => { moving = moving === card.id ? null : card.id; draw(); if (moving) panel.querySelector(`#drawer-move-board-${card.id}`)?.focus(); } }));
   if (moving === card.id) item.append(moveForm(card));
   return item;
 }
@@ -86,13 +90,14 @@ function moveForm(card) {
   };
   boardSelect.addEventListener('change', readLists);
   (async () => {
-    try { boards ??= (await api('GET', 'boards')).filter(board => !board.closed && (board.role === 'admin' || board.role === 'member')); }
+    // Read each time the form opens: a board made or joined since is one to move to.
+    try { boards = (await api('GET', 'boards')).filter(board => !board.closed && (board.role === 'admin' || board.role === 'member')); }
     catch (error) { note.textContent = failedWith(error); return; }
     if (!boards.length) { note.textContent = t('drawerNoBoards'); submit.disabled = true; return; }
     boardSelect.replaceChildren(...boards.map(board => el('option', { value: board.id, text: board.name })));
     await readLists();
   })();
-  const form = el('form', { class: 'drawer-move', 'aria-label': t('drawerMoveNamed', card.name), onsubmit: async event => {
+  const form = el('form', { class: 'drawer-move', 'aria-label': t('drawerMoveNamed', nameOf(card)), onsubmit: async event => {
     event.preventDefault();
     const list = lists.find(one => one.id === listSelect.value);
     if (!list) return;
@@ -102,7 +107,7 @@ function moveForm(card) {
     try {
       await api('PATCH', `cards/${card.id}`, { board: boardSelect.value, list: list.id, position });
       moving = null;
-      say(t('drawerMoved', card.name, boards.find(board => board.id === boardSelect.value)?.name ?? ''));
+      say(t('drawerMoved', nameOf(card), boards.find(board => board.id === boardSelect.value)?.name ?? ''));
       await readDrawer();
       panel.querySelector('.drawer-composer input')?.focus();
     } catch (error) { note.textContent = failedWith(error); submit.disabled = false; }
@@ -126,7 +131,8 @@ export function startDrawer(into) {
     if (!held) return;
     input.value = '';
     try { await api('POST', `lists/${held.list}/cards`, { name, at: 'top' }); await readDrawer(); }
-    catch (error) { input.value = name; say(failedWith(error)); }
+    // A card that could not be added is put back to try again, unless the next one is being typed.
+    catch (error) { if (!input.value) input.value = name; say(failedWith(error)); }
     input.focus();
   } }, el('label', { for: input.id, text: t('drawerAdd') }), el('div', { class: 'row' }, input, el('button', { type: 'submit', text: t('drawerAddButton') })));
   const search = el('input', { id: 'drawer-filter', type: 'search', dir: 'auto', autocomplete: 'off',

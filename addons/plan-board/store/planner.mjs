@@ -49,7 +49,8 @@ async function plannerOf(db,by,{from,to}) {
  const blocks=await db.query(`select f.id,f.title,f.starts_at as start,f.ends_at as "end",
   case when c.id is not null and ${reads('c.board_id')} then json_build_object('id',c.id,'name',c.name) end as card,
   case when i.id is not null and ${reads('c.board_id')} then json_build_object('id',i.id,'name',i.name) end as item
-  from plan_board.focus_blocks f left join plan_board.cards c on c.id=f.card_id left join plan_board.checklist_items i on i.id=f.item_id
+  from plan_board.focus_blocks f left join plan_board.checklist_items i on i.id=f.item_id left join plan_board.checklists k on k.id=i.checklist_id
+  left join plan_board.cards c on c.id=coalesce(f.card_id,k.card_id)
   where f.company_id=$1 and f.person_id=$2 and f.starts_at<$4 and f.ends_at>$3 order by f.starts_at,f.ends_at,f.id`,values);
  return {from:iso(from),to:iso(to),
   cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),
@@ -80,20 +81,24 @@ export const plannerStore=({inCompany})=>({
    let card=null, item=null, title=null;
    if(body.title!==undefined&&body.title!==null) title=nameOf(body.title,200);
    else {
-    const id=body.card??body.item;
+    const forCard=body.card!==undefined&&body.card!==null;
+    const id=forCard?body.card:body.item;
     if(typeof id!=='string'||!uuid.test(id)) throw new Refused(400,'focusInvalid');
-    const [found]=body.card!==undefined
+    const [found]=forCard
      ?await db.query(`select c.id as card,null as item from plan_board.cards c where c.id=$3 and c.company_id=$1 and c.archived_at is null and ${reads('c.board_id')}`,[by.company,by.person,id.toLowerCase()])
-     :await db.query(`select c.id as card,i.id as item from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
+     :await db.query(`select c.id as "itemCard",i.id as item from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
        where i.id=$3 and i.company_id=$1 and c.archived_at is null and ${reads('c.board_id')}`,[by.company,by.person,id.toLowerCase()]);
     if(!found) throw new Refused(400,'focusInvalid');
-    ({card,item}=found);
+    ({card=null,item}=found);
    }
    await blocksLock(db,by);
    const [made]=await db.query(`insert into plan_board.focus_blocks(company_id,person_id,card_id,item_id,title,starts_at,ends_at) values($1,$2,$3,$4,$5,$6,$7)
     returning id,starts_at as start,ends_at as "end",title`,[by.company,by.person,card,item,title,start,end]);
-   const [names]=await db.query(`select (select json_build_object('id',c.id,'name',c.name) from plan_board.cards c where c.id=$1) as card,
-    (select json_build_object('id',i.id,'name',i.name) from plan_board.checklist_items i where i.id=$2) as item`,[card,item]);
+   // Named as the Planner names it: a card or an item only while the person reads its board.
+   const [names]=await db.query(`select (select json_build_object('id',c.id,'name',c.name) from plan_board.cards c where c.id=coalesce($3::uuid,(select k.card_id from plan_board.checklist_items i
+     join plan_board.checklists k on k.id=i.checklist_id where i.id=$4::uuid)) and ${reads('c.board_id')}) as card,
+    (select json_build_object('id',i.id,'name',i.name) from plan_board.checklist_items i join plan_board.checklists k on k.id=i.checklist_id join plan_board.cards c on c.id=k.card_id
+     where i.id=$4::uuid and ${reads('c.board_id')}) as item`,[by.company,by.person,card,item]);
    return blockOf({...made,...names});
   }),
 
@@ -134,8 +139,8 @@ export const plannerStore=({inCompany})=>({
     }
     if(at+planned>day.to.getTime()) break;
     await db.query('insert into plan_board.focus_blocks(company_id,person_id,card_id,item_id,starts_at,ends_at) values($1,$2,$3,$4,$5,$6)',
-     [by.company,by.person,thing.card,thing.item,new Date(at),new Date(at+planned)]);
-    taken.push({card:thing.card,item:thing.item,start:at,end:at+planned});
+     [by.company,by.person,thing.item?null:thing.card,thing.item,new Date(at),new Date(at+planned)]);
+    taken.push({card:thing.item?null:thing.card,item:thing.item,start:at,end:at+planned});
     at+=planned;
     laid++;
    }

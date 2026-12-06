@@ -11,8 +11,9 @@ alter table plan_board.boards add constraint boards_drawer_private check (drawer
 create unique index boards_drawer on plan_board.boards(company_id,drawer_of) where drawer_of is not null;
 
 -- Focus time on a person's Planner: a block of their own time, from and to, for one Plan card, one checklist item or
--- under a title of its own. Their own alone: nobody else reads it, and it is in no board's activity. A card or an item
--- deleted leaves its block, untitled, for its owner to delete.
+-- under a title of its own. Their own alone: nobody else reads it, and it is in no board's activity. A block for an item
+-- names the item alone, its card read through it (store/planner.mjs). A card or an item deleted leaves its block,
+-- untitled, for its owner to delete.
 create table plan_board.focus_blocks (
  id uuid primary key default gen_random_uuid(),
  company_id uuid not null references public.companies(id) on delete cascade,
@@ -23,6 +24,7 @@ create table plan_board.focus_blocks (
  starts_at timestamptz not null,
  ends_at timestamptz not null,
  created_at timestamptz not null default now(),
+ check (card_id is null or item_id is null),
  check (ends_at>starts_at and ends_at-starts_at<=interval '24 hours')
 );
 create index focus_blocks_person on plan_board.focus_blocks(company_id,person_id,starts_at);

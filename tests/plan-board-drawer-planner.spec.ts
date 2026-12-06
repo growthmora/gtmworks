@@ -10,6 +10,7 @@ import { signIn } from './sign-in';
 // Planner shows the person's dated cards and checklist items of a day, Plan my day and focus time; the split screen opens
 // and closes each panel, resizes them and keeps the layout. First at the Add-on's HTTP interface through gtmworks's gate,
 // then as a person sees it in the browser, in English and in Arabic.
+const company='10000000-0000-0000-0000-000000000001';
 const owner='20000000-0000-0000-0000-000000000001', reviewer='20000000-0000-0000-0000-000000000003';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
@@ -99,6 +100,22 @@ test('through the gate, a Member\'s Drawer is theirs alone: a card is added at i
   const seen=(await call(administrator.page.request,'POST',`boards/${observed}/lists`,{name:'Seen'})).body.id as string;
   expect((await call(administrator.page.request,'POST',`boards/${observed}/members`,{person:reviewer,role:'observer'})).status).toBe(201);
   expect((await call(request,'PATCH',`cards/${two.id}`,{board:observed,list:seen,position:1})).status).toBe(403);
+  // Theirs while they may have one: made a Company Viewer, they no longer reach it, by its read, its card or the
+  // Planner; made a Member again, it is theirs again as it was.
+  await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:'2027-03-01T08:00:00.000Z',repeat:null,reminder:null}});
+  const [{role}]=laneRows(`select role from public.members where company_id='${company}' and person_id='${reviewer}'`) as {role:string}[];
+  try {
+   query(`update public.members set role='viewer' where company_id='${company}' and person_id='${reviewer}'`);
+   expect((await call(request,'GET',`boards/${drawer.board}`)).status).toBe(404);
+   // A Viewer changes nothing anywhere: the write is refused before the card is looked for.
+   expect((await call(request,'PATCH',`cards/${two.id}`,{name:'Still mine?'})).status).toBe(403);
+   expect((await request.get(`${addon}/c/${two.id}`)).status()).toBe(404);
+   expect(await call(request,'GET','me/drawer')).toEqual({status:403,body:{error:'noDrawer'}});
+   expect((await plannerOf(request)).cards.some(card=>card.id===two.id)).toBe(false);
+  } finally { query(`update public.members set role='${role}' where company_id='${company}' and person_id='${reviewer}'`); }
+  expect((await plannerOf(request)).cards.some(card=>card.id===two.id)).toBe(true);
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Idea two']);
+  await call(request,'PATCH',`cards/${two.id}`,{dates:{start:null,due:null,repeat:null,reminder:null}});
  } finally { await Promise.all([context.close(),administrator.context.close(),viewer.context.close()]); }
 });
 
@@ -156,6 +173,11 @@ test('through the gate, the Planner shows a person\'s dated cards and items of a
   // it starts, is longer than a day, or is for a card of a board the person does not read.
   const titled=await call(request,'POST','me/focus',{start:'2027-03-01T09:00:00.000Z',end:'2027-03-01T09:30:00.000Z',title:' Clear the desk '});
   expect(titled).toMatchObject({status:201,body:{title:'Clear the desk',start:'2027-03-01T09:00:00.000Z',end:'2027-03-01T09:30:00.000Z',card:null,item:null}});
+  // A block for an item, sent with `card` null, is the item's, and names its card through it.
+  const forItem=await call(request,'POST','me/focus',{start:'2027-03-01T20:00:00.000Z',end:'2027-03-01T20:30:00.000Z',card:null,item});
+  expect(forItem).toMatchObject({status:201,body:{card:{id:theirs.id,name:'Someone else\'s'},item:{id:item,name:'Write the caption'}}});
+  expect(laneRows(`select card_id from plan_board.focus_blocks where id='${forItem.body.id}'`)).toEqual([{card_id:null}]);
+  expect((await call(request,'DELETE',`me/focus/${forItem.body.id}`)).status).toBe(200);
   const hidden=(await call(other.page.request,'POST','boards',{name:'Not yours',visibility:'private'})).body.id as string;
   const hiddenList=(await call(other.page.request,'POST',`boards/${hidden}/lists`,{name:'L'})).body.id as string;
   const hiddenCard=(await call(other.page.request,'POST',`lists/${hiddenList}/cards`,{name:'Secret'})).body.id as string;
@@ -320,10 +342,12 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await page.mouse.move(box.x+box.width/2+(language==='ar'?-64:64),box.y+box.height/2,{steps:4});
    await page.mouse.up();
    await expect(edge).toHaveAttribute('aria-valuenow','400');
-   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
-   // The board closed, the last panel open staying open.
+   // The board keeps room beside the panels: they give way on a narrow window, not it.
+   expect((await inner.locator('#board-panel').boundingBox())!.width).toBeGreaterThanOrEqual(280);
+   // The board closed, the last panel open staying open; with room, the Drawer is as wide as it was left.
    await bar.getByRole('button',{name:t.splitBoard}).click();
    await expect(inner.locator('#board-panel')).toBeHidden();
+   await expect.poll(async()=>(await drawer.boundingBox())?.width).toBe(400);
    await bar.getByRole('button',{name:t.drawer}).click();
    await expect(drawer).toBeHidden();
    await bar.getByRole('button',{name:t.planner}).click();
@@ -368,5 +392,10 @@ test('on a phone\'s width the split screen shows one panel at a time (#1394)',as
   await expect(inner.locator('.split-edge:visible')).toHaveCount(0);
   // The panel shown is the phone's whole width, with nothing to scroll sideways.
   expect(await inner.locator('html').evaluate(root=>root.scrollWidth<=root.clientWidth)).toBe(true);
+  // The panel chosen is kept: the page opened again shows it alone.
+  await expect.poll(()=>laneRows(`select layout->'open' as open from plan_board.person_settings where person_id='${reviewer}'`)).toEqual([{open:['planner']}]);
+  await page.reload();
+  await expect(inner.locator('#planner-panel')).toBeVisible();
+  await expect(inner.locator('#board-panel')).toBeHidden();
  } finally { await context.close(); }
 });

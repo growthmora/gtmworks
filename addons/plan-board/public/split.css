@@ -2,11 +2,13 @@
    gtmworks's values only (tokens.css). */
 body.split-screen { padding-block-end: calc(var(--pb-space-lg) + 48px); }
 .split { display: flex; align-items: stretch; gap: 0; min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
-.split-main { flex: 1 1 auto; min-width: 0; }
+.split-main { flex: 1 1 auto; min-width: min(280px, 100%); }
 /* The board ends above the bar, so its foot is never under it. */
 body.split-screen .board { min-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); }
 .split-main[hidden], .split-panel[hidden], .split-edge[hidden] { display: none; }
-.split-panel { flex: 0 0 var(--split-width, 320px); width: var(--split-width, 320px); max-width: 100%; box-sizing: border-box; overflow-y: auto;
+/* A panel's width is the one the person left, as long as the board keeps room beside it: on a narrower window the panels
+   give way first, down to their narrowest. */
+.split-panel { flex: 0 1 var(--split-width, 320px); min-width: 160px; max-width: 100%; box-sizing: border-box; overflow-y: auto;
   max-height: calc(100vh - 2 * var(--pb-space-lg) - 48px); position: sticky; inset-block-start: 0; padding: var(--pb-space-sm) var(--pb-space-md);
   border-radius: var(--pb-radius-lg); background: var(--pb-column); display: grid; align-content: start; gap: var(--pb-space-sm); }
 .split-panel h2 { margin: 0; font-size: var(--pb-fs-base); font-weight: var(--pb-fw-semibold); }
@@ -57,7 +59,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* On a phone's width one panel is shown at a time, the whole width. */
 @media (max-width: 640px) {
-  .split-panel { flex-basis: 100%; width: 100%; position: static; max-height: none; }
+  .split-panel { flex-basis: 100%; min-width: 0; position: static; max-height: none; }
 }
 
 /* Printed, a board's open card is the page alone (app.css): the split's panels, edges and bar are left out. */
