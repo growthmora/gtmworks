@@ -15,7 +15,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
 MANAGED=$(mktemp)
 trap 'rm -f "$MANAGED"' EXIT
-# The install's managed file, with the probe's plugin enabled and offered beside gtmworks's.
+# The install's managed file, with the probe's plugin enabled and offered beside gtmworks's, in every toolset list that
+# offers gtmworks's.
 sed -e 's/kanban, delegation, connections, gtmworks\]/kanban, delegation, connections, gtmworks, gtmprobe]/' \
     -e 's/^  enabled: \[gtmworks\]$/  enabled: [gtmworks, gtmprobe]/' \
     "$REPO/scripts/engine-managed.yml" > "$MANAGED"

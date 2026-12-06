@@ -31,7 +31,7 @@ export function MessageActions({text,parts,label,c,say,user=false,latest=false,o
  };
  const move=(event:KeyboardEvent<HTMLDivElement>)=>{
   if(!/^(ArrowRight|ArrowLeft|ArrowDown|ArrowUp|Home|End)$/.test(event.key)) return;
-  const items=[...event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:not([disabled])')];
+  const items=[...event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button:not([disabled]), :scope > .mact-more > button')];
   const at=items.indexOf(event.target as HTMLButtonElement);
   if(at<0) return;
   event.preventDefault();
