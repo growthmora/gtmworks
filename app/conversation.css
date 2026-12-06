@@ -181,6 +181,45 @@
 }
 @media (prefers-reduced-motion: reduce) { .gw :is(.kept, .tobot, .psheet[open], .rail__card) { animation: none; } .gw .turn[data-flash] .bubble { animation: none; } }
 
+/* "/" in a private Conversation (#1490; design-reference-conversation: 2-commands-skills-search): the list of commands
+   and Skills, wider than the "+" menu so a row holds its words and its code; the typed letters marked by weight and
+   underline; the line when nothing starts with them and the keys at its foot; a Skill as a chip in the box; and a
+   command that ran as one quiet centred line in the thread. */
+.gw .composer .menu.sugg { width: 400px; max-height: min(480px, 62vh); overflow-y: auto; overscroll-behavior: contain; }
+.gw .menu__ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gw-text-2); }
+.gw .menu.sugg .menu__t > span:first-child { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .menu.sugg .menu__code { unicode-bidi: isolate; }
+.gw .menu .hl { background: none; color: inherit; font-weight: var(--gw-fw-semibold); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.gw .menu__foot {
+  position: sticky; bottom: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px -4px -4px; padding: 8px 14px;
+  border-top: 0.5px solid var(--gw-border-3); background: var(--gw-bg-pane); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3);
+}
+.gw .menu__empty { display: grid; gap: 2px; padding: 10px 10px 8px; }
+.gw .menu__empty strong { font-size: var(--gw-fs-sm); line-height: 1.5; font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .menu__empty span { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .boxchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
+.gw .rchip-set { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); border: 0.5px solid var(--gw-border-3); }
+.gw .rchip {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; height: 28px; padding-inline: 8px 4px;
+  border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); line-height: 1; color: var(--gw-text-1); white-space: nowrap; cursor: default;
+}
+.gw .rchip > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-2); }
+.gw .rchip__n { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gw .rchip__x { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-inline-end: 3px; flex: none; border-radius: 50%; color: var(--gw-text-2);
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out); }
+.gw .rchip__x > .gw-icon { width: 12px; height: 12px; }
+@media (hover: hover) { .gw .rchip__x:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
+/* a command's line is the thread's quiet line (.turn-note, below), its words able to run to more lines than one */
+.gw .turn--note[data-kind="command"] .turn-note { max-width: 100%; align-items: flex-start; }
+.gw .turn--note[data-kind="command"] .turn-note > .gw-icon { margin-top: 2px; }
+.gw .turn-note .menu__code { color: var(--gw-text-1); }
+.gw .turn-note__out { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .gw .composer .menu.sugg { inset-inline: 0; width: auto; max-height: min(540px, 62vh); }
+  .gw .rchip { height: 32px; position: relative; }
+  .gw .rchip__x { position: relative; width: 28px; height: 28px; }
+  .gw .rchip__x::before { content: ""; position: absolute; inset: -8px; }
+}
 /* Branch into a new Conversation (#1491), ported from the approved design (design-reference-conversation/
    6-acting-on-a-message.html: .more-menu under a reply, the sheet it opens as on a phone, the branch note and .bnote). */
 .gw .mact-more { position: relative; display: inline-flex; }
