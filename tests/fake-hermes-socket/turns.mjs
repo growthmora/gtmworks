@@ -320,6 +320,8 @@ export function turnCalls(ctx) {
    // A test may hold the answer (#1837): it is decided once the test lets it go, as an Engine busy elsewhere answers late.
    const answer=()=>{ if(!chat.running) return ok({status:'rejected',text}); chat.steers.push(text); ok({status:'queued',text}); };
    if(state.steerLater) { const later=state.steerLater; state.steerLater=null; later(answer); return true; }
+   // Or the Engine takes it at once and only its answer is late (#1847), as an answer slow on the wire comes.
+   if(state.steerTakenLate) { const later=state.steerTakenLate; state.steerTakenLate=null; const taken=chat.running; if(taken) chat.steers.push(text); later(()=>ok({status:taken?'queued':'rejected',text})); return true; }
    answer(); return true;
   }],
   [['session.interrupt'],({ok,chatOf})=>{

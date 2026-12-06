@@ -167,3 +167,29 @@ test('a steer that has not landed when the person stops the Turn goes back into 
  const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
  expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
 });
+
+test('a steer stopped from another tab before its answer came goes back into the box that sent it (#1847)',async({page,browser})=>{
+ test.setTimeout(120000);
+ const conversation=await working(page,'Plan the month.\nDELAY 30\nCALL skills_list {}\nREPLY never seen');
+ const other=await browser.newPage();
+ await signIn(other,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(other.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
+ // The Engine takes the steer but its answer is held: a Stop from the other tab lets it go before this page hears its name.
+ let answer=()=>{}; fake.settings.chat.steerTakenLate=(later:()=>void)=>{ answer=later; };
+ await box(page).fill('Only the first week.\nREPLY never steered');
+ await steerButton(page).click();
+ await expect.poll(()=>fake.settings.chat.steerTakenLate,{timeout:20000}).toBeNull();
+ await other.getByRole('button',{name:'Stop Ads'}).click();
+ await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
+ await expect(other.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ // This page has read the Turn's end, and the steer let go with it, before its answer comes.
+ await expect(page.getByRole('button',{name:'Stop Ads'})).toHaveCount(0,{timeout:20000});
+ answer();
+ // The page that sent it knows it once the answer comes, and its words come back; the other tab's box stays empty.
+ await expect(box(page)).toHaveValue('Only the first week.\nREPLY never steered',{timeout:20000});
+ await expect(page.locator('.steer-in')).toHaveCount(0);
+ await expect(box(other)).toHaveValue('');
+ const kept=(fake.settings.sessions.get(storedOf(conversation)) as {messages:{content:string}[]}).messages;
+ expect(kept.some(row=>row.content.includes('never steered'))).toBe(false);
+ await other.close();
+});
