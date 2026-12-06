@@ -13,9 +13,12 @@ function archivedPaths() {
   assert.notEqual(start, -1, 'scripts/install.sh has the backup tar command, which archives a list of entries');
   assert.notEqual(install.indexOf('> .install-lock/backup.tgz', start), -1, 'the backup tar writes .install-lock/backup.tgz');
   // Since #1803 tar archives each entry by its own path, listed by `find` from the folders and files the backup holds:
-  // the paths every `find` of that list starts from, up to its first test.
-  const list = install.slice(install.lastIndexOf('\n      {\n', start), install.indexOf('} > /tmp/entries', start - 200));
-  const finds = list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find '));
+  // the paths every walk that feeds the list starts from (written into it, or into /tmp/found, which it reads), up to
+  // each walk's first test.
+  const list = install.slice(install.lastIndexOf('\n      {\n', start), install.indexOf('} > /tmp/entries', start - 400));
+  const found = install.slice(install.lastIndexOf("sh -ec '", start), start).split('\n').map(line => line.trim())
+    .filter(line => line.startsWith('find ') && line.endsWith('> /tmp/found'));
+  const finds = [...list.split('\n').map(line => line.trim()).filter(line => line.startsWith('find ')), ...found];
   assert.ok(finds.length > 0, 'the archive is made from the paths its list finds');
   return finds.flatMap(line => {
    const args = line.split(/\s+/).slice(1);

@@ -803,6 +803,8 @@ test('backup and restore round-trip every Engine\'s volume and key; failed extra
  for(const path of paths) writeFileSync(join(directory,'volumes',path,'saved'),'original',{mode:0o640});
  writeFileSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),'the team says this',{mode:0o600});
  writeFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'the second team says this',{mode:0o600});
+ // Only a folder is left out as what an Engine rebuilds: a file of the same name at its volume's root is kept (#1803).
+ writeFileSync(join(directory,'volumes',secondVolume,'installs'),'a file, not the folder',{mode:0o600});
  // What an Engine rebuilds by itself (#1803, ADR 0048): its uv cache, with a relative link inside it, the dependency
  // environment its own install committed, with an absolute link into the Engine's image and a file hard-linked from the
  // cache as uv links it, and an isolated tool environment. None of it is archived.
@@ -958,7 +960,7 @@ if(args[0]==='compose') {
  assert.ok(entries.includes('work/first/co-first/report.md'),'a file also linked into a cache keeps its name outside it');
  assert.ok(!entries.some(entry=>entry==='opt/data/'||entry.startsWith('opt/data/')),'the new layout holds no opt/data');
  // No Engine's rebuildable content and no link member at all: a restore refuses one, and never follows one (#1803).
- assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)(\/|$)/.test(entry)),'the archive holds nothing an Engine rebuilds');
+ assert.ok(!entries.some(entry=>/^engines\/[^/]+\/(cache|installs|environments)\//.test(entry)),'the archive holds nothing an Engine rebuilds');
  assert.ok(entries.includes('work/second-company/ag-second/fixtures/engines/first/cache/kept.md'),'a nested path that ends like a left-out folder is kept');
  for(const name of ['ab','x1']) assert.ok(entries.includes(`engines/first/agents/${name}`),`the archive keeps engines/first/agents/${name}`);
  for(const name of ['latest.md','climbs','absolute','SOUL.md.copy','a*','x[1]']) assert.ok(!entries.includes(`engines/first/agents/${name}`),`the archive leaves out engines/first/agents/${name}`);
@@ -994,7 +996,8 @@ if(args[0]==='compose') {
  assert.deepEqual(readdirSync(join(directory,'volumes',firstVolume)).sort(),['agents']);
  assert.equal(readFileSync(join(directory,'volumes',firstVolume,'agents','SOUL.md'),'utf8'),'the team says this');
  assert.equal(statSync(join(directory,'volumes',firstVolume,'agents','SOUL.md')).mode & 0o777,0o600);
- assert.deepEqual(readdirSync(join(directory,'volumes',secondVolume)).sort(),['profiles']);
+ assert.deepEqual(readdirSync(join(directory,'volumes',secondVolume)).sort(),['installs','profiles']);
+ assert.equal(readFileSync(join(directory,'volumes',secondVolume,'installs'),'utf8'),'a file, not the folder');
  assert.equal(readFileSync(join(directory,'volumes',secondVolume,'profiles','co-second','memories','MEMORY.md'),'utf8'),'the second team says this');
  assert.equal(readFileSync(join(directory,'.engines/first/.env'),'utf8'),firstEnv);
  assert.equal(readFileSync(join(directory,'.engines/second-company/.env'),'utf8'),secondEnv);
@@ -1019,6 +1022,14 @@ if(args[0]==='compose') {
  const failed=spawnSync('sh',['scripts/install.sh','restore',archive],{cwd:directory,env:{...env,FAIL_EXTRACTION:'1'},encoding:'utf8'});
  assert.equal(failed.status,9,failed.stderr);
  assert.doesNotMatch(readFileSync(join(directory,'commands'),'utf8'),/"up"/);
+ // A name with a line break cannot be one line of tar's list: the backup stops and names it, rather than leave it out
+ // (#1803), and writes no archive.
+ writeFileSync(join(directory,'volumes/gtmworks-folder-first/co-first/two\nlines.md'),'kept by its Agent');
+ const archives=readdirSync(join(directory,'backups')).length;
+ const broken=run('backup');
+ assert.notEqual(broken.status,0,broken.stdout);
+ assert.match(broken.stderr,/A file name holds a line break, so the backup cannot hold it: rename it, then back up again\. work\/first\/co-first\/two\nlines\.md/);
+ assert.equal(readdirSync(join(directory,'backups')).length,archives,'no archive is written');
  assert.equal(existsSync(join(directory,'.install-lock')),false);
 });
 

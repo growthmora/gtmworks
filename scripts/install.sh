@@ -1573,15 +1573,25 @@ backup_archive() {
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
       cd /
       # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
-      set -- \( \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
+      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
         -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
-      # Every name of a file with several but its first, then every entry archived, each by its own path: tar reads a
-      # pattern to leave out against the end of every path (`-X`), so it is given the names to keep instead, none twice.
-      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + \
-        | sort | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
+      # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
+      # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
+      roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
+      find $roots \( "$@" \) -prune -o -name "*
+*" -print > /tmp/broken
+      if [ -s /tmp/broken ]; then
+        echo "A file name holds a line break, so the backup cannot hold it: rename it, then back up again. $(head -c 300 /tmp/broken)" >&2
+        exit 1
+      fi
+      # Each walk is written whole before it is read, so one that fails stops the backup instead of leaving a part out.
+      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered
+      # Every name of a file with several but its first.
+      sort /tmp/numbered | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
+      find engines work \( "$@" \) -prune -o ! -type l -print > /tmp/found
       {
         find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list
-        find engines work \( "$@" \) -prune -o ! -type l -print | awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names -
+        awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names /tmp/found
       } > /tmp/entries
       tar -czf - --no-recursion -T /tmp/entries
     ' > .install-lock/backup.tgz || return 1
