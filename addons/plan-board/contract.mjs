@@ -23,6 +23,11 @@ export const gateHeaders=Object.freeze({
  // let through before a turn-off never writes after the Company's data was erased, even once it is installed again. A
  // visitor's request names none.
  onSince:'x-gtmworks-on-since',
+ // An Agent mentioned on a Plan card (#1384), acting for the person the gate names, who mentioned it: the Agent and the
+ // mention its Run answers (a row of public.plan_board_mentions). Only gtmworks's route for the Agent's tools writes
+ // them (lib/plan-board-agent.mjs), and with them the Add-on answers its Agent routes alone (routes/agent.mjs).
+ agent:'x-gtmworks-agent',
+ mention:'x-gtmworks-mention',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -226,8 +231,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
- * receives email at, or '' while its owner set none (#1396).
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,receiving:string}|null}
+ * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
+ * a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,receiving:string,agent:string|null,mention:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -239,6 +245,10 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),
-  receiving:mailDomain.test(read(gateHeaders.receiving).toLowerCase())?read(gateHeaders.receiving).toLowerCase():''};
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
+ if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
+ const receiving=read(gateHeaders.receiving).toLowerCase();
+ return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),receiving:mailDomain.test(receiving)?receiving:'',
+  agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
 }

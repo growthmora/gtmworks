@@ -106,6 +106,27 @@ test('Regenerate never cuts a message sent after it from another tab: the row is
  assert.deepEqual(rows(session),['user REPLY reply one','assistant reply one','user REPLY reply two','assistant reply two']);
 });
 
+test('a cut refused busy is sent again only after the session is read again: a message written meanwhile is never cut by Regenerate',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ const row=userRowIds(session)[0];
+ const held=fake.settings.sessions.get(session).messages;
+ fake.settings.chat.busyCut=()=>{ held.push({role:'user',content:'written meanwhile',row_id:Math.max(...held.map(each=>each.row_id??0))+1}); };
+ assert.equal((await rerunTurn({conversation,row,text:'one\nREPLY again',latest:true})).state,'missing');
+ assert.equal(held.filter(each=>each.role==='user').map(each=>each.content.split('\n').at(-1)).join('|'),'REPLY reply one|written meanwhile');
+});
+
+test('an edit refused busy is sent again once the session is read again, and goes on from its words',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await said(conversation,'one\nREPLY reply one');
+ await said(conversation,'two\nREPLY reply two');
+ fake.settings.chat.busyCut=()=>{};
+ await rerun(conversation,userRowIds(session)[0],'one, edited\nREPLY after the busy');
+ assert.deepEqual(rows(session),['user REPLY after the busy','assistant after the busy']);
+});
+
 test('a Conversation this process has not opened is not open',async()=>{
  assert.deepEqual(await rerunTurn({conversation:randomUUID(),row:1,text:'words'}),{state:'notOpen'});
 });
