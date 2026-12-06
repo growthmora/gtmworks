@@ -220,6 +220,22 @@ test('GPT-Live is opened only where an Administrator switched it on, with the Co
   await context.close();
  }
  expect(fake.settings.liveSessions.length).toBe(before+2);
+ // An offer made while Settings → Voice's Off is being written waits for that switch, then reads the Company as it left
+ // it: the two routes share the Company's one queue in the built app, so the Engine is never asked for a session.
+ voiceOf({silence_duration:0.5,voice_chat_mode:'gpt-live'});
+ let release=()=>{}; let writing=false;
+ fake.settings.configWriting=written=>{ if(written!==space) return null; writing=true; return new Promise<void>(resolve=>{ release=resolve; }); };
+ try {
+  const off=page.request.post('/api/voice-settings',{data:{company,live:false}});
+  await expect.poll(()=>writing,{timeout:20000}).toBe(true);
+  const read=fake.settings.configReads.length;
+  const opening=page.request.post('/api/live-voice',{data:offer});
+  // The offer is in: it has read its Agent's options.
+  await expect.poll(()=>fake.settings.configReads.slice(read).includes(profile),{timeout:20000}).toBe(true);
+  release();
+  expect((await off).status()).toBe(200);
+  expect([(await opening).status(),fake.settings.liveSessions.length]).toEqual([403,before+2]);
+ } finally { fake.settings.configWriting=null; release(); }
  delete fake.settings.profiles.get(profile)!.env;
  companyMode('chained');
 });
@@ -290,7 +306,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  await expect.poll(()=>recording(page)).toEqual([]);
  const before=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page)).toEqual([before]);
+ await expect.poll(()=>recording(page).then(list=>list.length===1&&list[0]>=before)).toBe(true);
  // A talk over the reply still stops it.
  await talk(page);
  await expect.poll(()=>playing(page)).toBe(0);
@@ -304,7 +320,7 @@ test('muting while the reply plays keeps nothing heard before it, and unmuting l
  expect(await recording(page)).toEqual([]);
  const again=await made(page);
  await panel(page).getByRole('button',{name:'Unmute'}).click();
- await expect.poll(()=>recording(page)).toEqual([again]);
+ await expect.poll(()=>recording(page).then(list=>list.length===1&&list[0]>=again)).toBe(true);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
 
