@@ -19,6 +19,11 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+// Aleem, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of RS
+// Learning's boards (multi is a Member of both, so RS Learning's gate would let it in).
+const theirs='/c/aleem/plan/addon';
+const theirGateOn=()=>query(`insert into public.company_addons(company_id,addon,turned_on) values ('10000000-0000-0000-0000-000000000003','plan-board',true)
+ on conflict (company_id,addon) do update set turned_on=true`);
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
 
@@ -93,7 +98,9 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   expect(first.status()).toBe(200);
   const image=(await first.json()).background.image as string;
   expect(stored()).toContain(image);
-  for(const [reader,status] of [[viewer.page.request,200],[visitor,200],[other.page.request,404]] as const) expect((await reader.get(`${addon}/api/files/${image}`)).status(),String(status)).toBe(status);
+  for(const [reader,status] of [[viewer.page.request,200],[visitor,200]] as const) expect((await reader.get(`${addon}/api/files/${image}`)).status(),String(status)).toBe(status);
+  theirGateOn();
+  expect((await other.page.request.get(`${theirs}/api/files/${image}`)).status()).toBe(404);
   // Not an image: refused, and nothing kept; a Viewer stores nothing.
   expect((await upload(Buffer.from('<svg/>'),'image/svg+xml')).status()).toBe(400);
   expect((await upload(png,'image/png',viewer.page.request)).status()).toBe(403);
@@ -162,7 +169,8 @@ test('through the gate, a board is exported as JSON and as CSV by whoever reads 
   expect(text).toContain(`${card.id},1,"'=1+1 launch, ""teaser""",${origin}${frame}/c/${card.id},,Ideas,,مراجع`);
   // A Viewer reads the board, so exports it; another Company gets the missing page.
   expect((await call(viewer.page.request,'GET',`boards/${board}/export.json`)).status).toBe(200);
-  expect((await other.page.request.get(`${addon}/api/boards/${board}/export.csv`)).status()).toBe(404);
+  theirGateOn();
+  for(const kind of ['json','csv']) expect((await other.page.request.get(`${theirs}/api/boards/${board}/export.${kind}`)).status(),kind).toBe(404);
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
 });
 
