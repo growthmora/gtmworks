@@ -16,6 +16,8 @@ const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 // The web app as this container reaches it. A write names it as its origin, as the page's own does: the gate refuses one
 // whose origin is another host than the one it was sent to (lib/app-origin.mjs crossSiteWrite).
 const app='http://localhost:3000';
+const engineManagement=process.env.HERMES_MANAGEMENT_ADDRESS||'http://gtmworks-engine-first:9119';
+const {companyProfile}=await import(`${process.cwd()}/lib/agent-toolsets.mjs`);
 const answerText=`Install proof answer ${randomUUID().slice(0,8)}`;
 const until=async(what,read,seconds)=>{
  for(let left=seconds;left>0;left--) { const found=await read(); if(found) return found; await new Promise(resolve=>setTimeout(resolve,1000)); }
@@ -72,6 +74,11 @@ try {
  const lead=Array.isArray(leads)?leads[0]:undefined;
  assert.ok(lead,`a Company of the Administrator's has the Plan board on and a main Agent (${owned.length} owned, ${on.length} with the Plan board on)`);
  const first=owned.find(row=>row.company_id===lead.company_id);
+ // The main Agent's own profile answers on the fake model served here: the Engine's root config is not a profile's, and
+ // a Run on a profile with no model fails before the model is asked (noModel).
+ const pointed=await fetch(`${engineManagement}/api/config?profile=${companyProfile(lead.company_id)}`,{method:'PUT',headers:{Authorization:`Bearer ${process.env.ENGINE_KEY}`,'Content-Type':'application/json'},
+  body:JSON.stringify({config:{model:{provider:'custom',default:'fake-model',base_url:'http://web:8080/v1',api_key:'fake-model-key',context_length:128000}}})});
+ assert.equal(pointed.status,200,'the main Agent\'s profile points at the fake model');
  const prefix=`/c/${first.companies.slug}/plan/addon/api`;
  const send=async(method,path,body)=>{
   const answer=await fetch(`${app}${prefix}/${path}`,{method,headers:{cookie,origin:app,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
