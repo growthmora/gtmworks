@@ -290,7 +290,7 @@ export const customFieldsStore=({inCompany})=>({
    if(body.value===undefined) throw new Refused(400,'valueInvalid');
    const value=await valueOf(db,field,body.value);
    const was=await keptValue(db,card.id,field.id);
-   const same=value===null?was===null:was!==null&&(value.column==='date_value'?was.shown===value.shown:String(was.shown)===String(value.shown));
+   const same=value===null?was===null:was!==null&&(value.column==='date_value'?was.shown===value.shown:(value.column==='number_value'?Number(was.shown)===Number(value.shown):String(was.shown)===String(value.shown)));
    if(same) return cardRead(db,card.id);
    if(value===null) await db.query('delete from plan_board.card_field_values where card_id=$1 and field_id=$2',[card.id,field.id]);
    else await db.query(`insert into plan_board.card_field_values(company_id,board_id,card_id,field_id,${value.column},set_by) values ($1,$2,$3,$4,$5,$6)

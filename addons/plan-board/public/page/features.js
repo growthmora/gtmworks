@@ -9,6 +9,7 @@ import { held } from './state.js';
 // sync and the Map, each built into the board and turned on or off for it by its Admins; everyone else reads which are
 // on. A feature that is off is offered nowhere on the board (each area asks `featureOn`). Nothing else can be added to a
 // board: the panel lists these five and no catalogue.
+// The same five, in the same order, as `boardFeatures` in ../../contract.mjs, which the page cannot import: change both.
 export const features = ['customFields', 'voting', 'cardAging', 'calendarSync', 'map'];
 const words = {
   customFields: ['featureCustomFields', 'featureCustomFieldsSaid'], voting: ['featureVoting', 'featureVotingSaid'],
