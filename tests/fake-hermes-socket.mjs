@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
 // line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
-// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 11 of the
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 12 of the
 // probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
@@ -22,7 +22,7 @@ const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user 
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
 // A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
-// model's rate limit ended (11.3).
+// model's rate limit ended (12.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
 const rateLimited='HTTP 429: Rate limit reached for requests';
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
@@ -113,6 +113,8 @@ export function chatSocket(settings,engine) {
   epoch:hex(12),rows:0,
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
+  // The sessions session.branch made, by the idempotency key that asked for each.
+  branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
   // Run once before the next session.events.since is answered, with the live session it asks for: a test begins a turn
   // there, as a turn the Engine began while a socket that came back was still asking what it missed.
@@ -159,7 +161,7 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 11.3).
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 12.3).
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
   ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
@@ -295,7 +297,7 @@ export function chatSocket(settings,engine) {
   if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
- // A turn whose model calls the provider refused for its rate limit, every try (11.1–11.3): the Engine's waits and status
+ // A turn whose model calls the provider refused for its rate limit, every try (12.1–12.3): the Engine's waits and status
  // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
  async function limitedTurn(chat,text,resetsAt) {
   state.held.delete(chat.live);
@@ -413,7 +415,7 @@ export function chatSocket(settings,engine) {
    const text=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
-   // A rewind (Desktop's regenerate and Retry, 11.4–11.6): the session is cut before the person's row named, which must
+   // A rewind (Desktop's regenerate and Retry, 12.4–12.6): the session is cut before the person's row named, which must
    // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
    // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
    let survivors=null;
@@ -522,6 +524,37 @@ export function chatSocket(settings,engine) {
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    return ok({output:''}),true;
+  }
+  // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
+  // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same
+  // `idempotency_key` asked again answers the same session (11.7), and a session with nothing to copy is refused (11.10).
+  case 'session.branch': {
+   const chat=chatOf(); if(!chat) return true;
+   const key=typeof params.idempotency_key==='string'&&params.idempotency_key?params.idempotency_key:null;
+   const answer=(child,count)=>ok({session_id:child.live,stored_session_id:child.stored,title:settings.sessionTitles.get(`${child.profile}:${child.stored}`)??'',
+    parent:chat.stored,message_count:count,info:infoOf(child),messages:history(child)});
+   const before=key?state.branches.get(key):undefined;
+   if(before) return answer(before,history(before).length),true;
+   const rows=(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&typeof message.content==='string'&&message.content.trim());
+   if(!rows.length) return fail(4008,'nothing to branch — send a message first'),true;
+   const count=Number.isInteger(params.count)&&params.count>0?Math.min(params.count,rows.length):rows.length;
+   // A title another session of the profile holds is refused (hermes_state_titles.py: set_session_title raises on a
+   // conflict, and _branch_live answers 5008); read in code, not run by the probe.
+   const name=typeof params.name==='string'?params.name:'';
+   if(name&&[...settings.sessionTitles].some(([held,taken])=>taken===name&&held.startsWith(`${chat.profile}:`))) return fail(5008,`branch failed: Title '${name}' is already in use by another session.`),true;
+   const stored=`${chat.stored.split('_').slice(0,2).join('_')}_${hex(6)}`;
+   settings.sessions.set(stored,{profile:chat.profile,messages:[],started_at:at(),source:'tui',model:chat.model,parent_session_id:chat.stored});
+   state.made.add(stored);
+   // Each carried row keeps its own message id from the original, under its new row number (the probe's line 11.3): a
+   // row of this fake that has none is named by its row number there.
+   for(const {id:_id,row_id:_row,...row} of rows.slice(0,count)) { const rowId=++state.rows; settings.sessions.get(stored).messages.push({...row,message_uid:row.message_uid??_id,id:rowId,row_id:rowId}); }
+   const parentTitle=settings.sessionTitles.get(`${chat.profile}:${chat.stored}`)??'branch';
+   settings.sessionTitles.set(`${chat.profile}:${stored}`,name||`${parentTitle} (branch)`);
+   const child=liveChat(stored,chat.profile); child.socket=ws; child.titled=true;
+   if(key) state.branches.set(key,child);
+   answer(child,count);
+   broadcast('sessions.changed',{reason:'created',session_id:stored});
+   return true;
   }
   // The Engine's projects (#1497, section 7 of the probe): one store for each profile, which checks no folder on disk.
   case 'projects.list': case 'projects.get': case 'projects.create': case 'projects.update': case 'projects.archive':

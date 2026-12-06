@@ -35,6 +35,7 @@ import { useConversationRename } from '@/app/conversation-rename';
 import { useConversationDelete } from '@/app/conversation-delete';
 import { toast } from '@/app/toast';
 import { useRouter } from 'next/navigation';
+import { BranchConfirm, branchAsked as askedOf, useConversationBranches } from '@/app/conversation-branch';
 
 // The record as the loaded transcript keeps it current, and how it asks for the reply after a send.
 type Live={record:ConversationRecord,asked:()=>void,sending:Send,engine?:true,steer?:Steer};
@@ -195,7 +196,7 @@ function rememberPage(storage:string,page:EnginePage) {
 }
 // The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
 // read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
-function useEnginePage(company:string,conversation:string) {
+function useEnginePage(company:string,conversation:string,besides?:()=>void) {
  const storage=engineKey(company,conversation);
  // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
  // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A
@@ -236,7 +237,7 @@ function useEnginePage(company:string,conversation:string) {
  const refresh=async():Promise<Refreshed>=>{
   const held=rememberedPage(storage);
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
-  void readUsage();
+  void readUsage(); besides?.();
   const readNow=await read(0);
   // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
   // later read can answer, so the read ends.
@@ -579,7 +580,14 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const {slug,agent,company,conversation,writer,suggest,live:store}=useView();
  const {record,sending,release,end,claim,handed}=useConversationRecord({company,initial});
  const {c}=useConversationText(); const {t}=useI18n();
- const engine=useEnginePage(company,conversation.id);
+ // Where this Conversation parts from its person's others (#1491), read beside its usage after each read of its messages.
+ const branches=useConversationBranches(company,conversation.id);
+ const [branchAsked,setBranchAsked]=useState<ReturnType<typeof askedOf>|null>(null);
+ // One new Conversation's id for each reply, kept while the page is open: a confirm opened again after an answer was
+ // lost names the same branch, so the Engine makes no second one.
+ const branchIds=useRef(new Map<number,string>());
+ const branchIdOf=(reply:number)=>{ const held=branchIds.current.get(reply)??crypto.randomUUID(); branchIds.current.set(reply,held); return held; };
+ const engine=useEnginePage(company,conversation.id,()=>void branches.read());
  // A Run's end reads the session again; the messages sent before it then leave the drawn list, as the session holds them.
  // A Run's end reads the session again; a sent message leaves the drawn list only once a read holds it (below).
  // The reply's wait (#1066): from the live read's end of a Run it saw working until the reply is drawn (lib/waits).
@@ -899,7 +907,9 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    card:run.asking?<AskingCard key={run.asking.card.id} company={company} conversation={conversation.id} asking={run.asking} writer={writer} chips={agent?.main===true} settle={run.settle}/>:undefined}),
    ending:ending??undefined,stopped:ending&&!limited&&run.unfinished?.outcome==='stopped'?(run.unfinished.said?'reply':'before'):null,
    ...(run.retry?{retrying:{at:run.retry.at,cancel:()=>void cancelRetry()}}:{}),...(ending&&limited?{limit:{...(run.unfinished?.resetsAt?{resets:run.unfinished.resetsAt}:{})}}:{}),again:asking||!run.unfinished?.run||!answers(retried,run.unfinished)?undefined:()=>void askAgain(),
-   retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}/>}
+   retry:cutAgain&&!asking?()=>void askAgain():undefined,question:run.asking?.card.kind==='question'&&!run.asking.settled?run.asking.card.run:undefined}}
+   branching={{lines:branches.lines,ask:reply=>setBranchAsked(askedOf(shown.messages,reply,!engine.hasMore,branchIdOf(reply.id)))}}/>}
+  {branchAsked&&<BranchConfirm company={company} slug={slug} conversation={conversation.id} asked={branchAsked} agent={conversation.agent_name} close={()=>setBranchAsked(null)}/>}
   {run.lostRun&&<p className="note convo-status" role="alert" data-outcome="lost">{c('conversationTurnLost',conversation.agent_name)}{writer&&<> <button type="button" className="link-btn" disabled={discarding} onClick={()=>void discardLost()}>{c('conversationDiscard')}</button></>}</p>}
   {noReply&&!ending&&<p className="note convo-status" role="alert" data-outcome="no-reply">{c('conversationNoReply')} <button type="button" className="link-btn" disabled={asking} onClick={()=>void askAgain()}>{c('conversationTryAgain')}</button></p>}
   {engine.failed&&engine.page&&<p className="note convo-status" role="alert" data-outcome="refresh" data-refresh>{c('conversationNoRefresh')} <button type="button" className="link-btn" onClick={engine.refresh}>{c('conversationTryAgain')}</button></p>}

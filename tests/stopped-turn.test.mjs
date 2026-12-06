@@ -60,7 +60,7 @@ test('the row that closes a turn cut short after its calls is told from a stop',
 });
 
 test('the row the Engine closes a turn a rate limit ended with is told, and is no stop (#1493)', () => {
- // As the probe's line 11.3 reads it: the failed-turn boundary, its error surfaced with the limit's code and reset.
+ // As the probe's line 12.3 reads it: the failed-turn boundary, its error surfaced with the limit's code and reset.
  const limited={role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',
   display_metadata:{error_surface:{layer:'provider',code:'rate_limit',retryable:true,resets_at:1765000000}}};
  assert.equal(isLimitRow(limited),true);

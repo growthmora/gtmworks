@@ -42,9 +42,9 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, and lines
-11.1 and 11.3 to 11.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
-nor 11.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and lines
+12.1 and 12.3 to 12.6 (not 4.8 to 4.11, which read the plugin inside the real Engine, nor 7.8, a model of the session's own,
+nor 12.2, the Engine's own waits before a rate limit ends the turn, which the fake does not play; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
 here at a pin bump fails that test until the fake learns it. On a rootless Docker run it as `STACK_PUBLISH=1 STACK_INTERNAL=0 sh docs/engine-probes/conversation-socket/run.sh`.
@@ -222,7 +222,28 @@ WebRTC offer goes to the Engine, which opens the session with the Company's key;
 is a turn of the Conversation. Nothing is called on the socket for voice, and `voice.voice_chat_mode` is the
 Administrator's switch.
 
-## 11. A rate limit's reset (#1493)
+## 11. A branch (#1491)
+
+Hermes Desktop's "branch from here" (`tui_gateway/methods_session_branch.py`), run on 2026-12-05 on the same pinned image.
+`session.branch` takes a live session and copies the first `count` rows of its history that a person reads (a person's
+or an Agent's row with words; a tool's row and a call with no words are not copied) into a new stored session of the
+same profile. gtmworks counts those rows in the session's messages route, the read `lib/engine/sessions.mjs` makes, up
+to the reply a person branches from.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Branch | `session.branch {session_id, count, name, idempotency_key}` on the parent's live session | `{session_id, stored_session_id, title, parent, message_count, info, messages}`. `parent` is the parent's stored id; `title` is the `name` sent; `message_count` is `count`. |
+| The new session | `GET /api/sessions/<id>/messages` | The carried rows, the last of them the reply branched from. Each keeps the parent's `message_uid` and `timestamp`. |
+| Its stored row | `GET /api/sessions/<id>` and the profile's list | `parent_session_id` is the parent's stored id on both, and `started_at` is after the last carried row. |
+| Asked again | the same call with the same `idempotency_key` | The same session. |
+| A turn in it | `prompt.submit` on its live id; later `session.resume` of its stored id on another socket | Each turn ran there; the parent's rows are as before. |
+| Nothing to copy | `session.branch` of a session with no message | Error `4008`, "nothing to branch — send a message first". |
+
+So the Engine keeps where a branch parts: its row names the parent, and its last carried row is the reply, under the
+same `message_uid`. gtmworks stores neither (ADR 0033): its row for the new Conversation names only its person, its
+Agent and its session.
+
+## 12. A rate limit's reset (#1493)
 
 Run on 2026-12-05, with the whole probe again (sections 1 to 9 printed the lines of section 4 as before, line 4.10 with
 the plugin's newer words). The fake model's `LIMIT <seconds>` line refuses every model call of the message 429, the
@@ -339,7 +360,7 @@ approval route to `approval.respond`.
 # 4. The run
 
 The lines below are the first of two runs, which printed the same answers and left no container, volume or network
-behind; section 11 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent and the shape of each answer.
+behind; section 12 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent and the shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -434,14 +455,26 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 10.13 the same status after voice.voice_chat_mode chained: 200 mode chained, available true, model gpt-live-1, keys available, mode, model, ok, reason, voice
 10.14 POST /api/audio/transcribe, no speech-to-text provider: 400 No STT provider available. Install faster-whisper for free local transcription, configure HERMES_LOCAL_STT_COMMAND or install a local whispe
 10.15 POST /api/audio/speak: 400 TTS chunk 1 failed (edge): No TTS provider available. Enable Edge TTS with: hermes pm install --extra edge-tts or run 'hermes setup tts' and
---- 11. a rate limit's reset
-11.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
-11.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
-11.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
-11.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
-11.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
-11.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
-11.6 the same row cut a second time: error 4018: target user message is no longer in session history
+
+--- 11. a branch
+11.1 the parent's rows, as the messages route gives them: user, assistant(no words), tool(no words), assistant, user, assistant, user, assistant
+11.2 session.branch {session_id, count, name, idempotency_key} answers: session_id, stored_session_id, title, parent, message_count, info, messages; parent is the parent's stored id: true; title "Probe · branch"; message_count 4 (count 4)
+11.3 the branch's stored messages: user "first reply", assistant "first reply", user "second reply", assistant "second reply"; the last is the reply branched from: true
+11.4 each carried message keeps the parent's: message_uid: true; timestamp: true
+11.5 the branch's stored row: parent_session_id is the parent's: true; source tui; title "Probe · branch"; started after its last carried message: true
+11.6 the profile's session list holds it: yes; its row names parent_session_id: true; started_at: number
+11.7 the same branch asked again with its key: the same session: true
+11.8 a turn in the branch: "only in the branch"; the parent's rows are as before: true
+11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
+11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
+--- 12. a rate limit's reset
+12.1 a turn whose model calls are all refused 429 with a reset ahead ends with message.complete: status error; error_surface layer, code, retryable, provider, model, provider_label, resets_at; code rate_limit, retryable true; resets_at in epoch seconds, ahead of the end: true; the same for the session's first message: error rate_limit
+12.2 before it ends, the Engine itself waits and tries again: 2 waits told by status.update; the last: "❌ Rate limited after 3 retries — HTTP 429: Rate limit reached for requests (resets in <time>)"; under a minute: true
+12.3 the session holds afterwards: user, assistant, user, assistant(failed_turn); session.history's failed_turn row carries display_metadata.error_surface, code rate_limit, the same resets_at: true; persisted_turn.user_row_id is the person's row: true
+12.4 after the reset, prompt.submit {text, truncate_before_row_id: the person's row, confirm_truncate: true} answers: status, survivor_user_row_ids, user_row_id, status streaming; the turn ends "after the reset"; the session holds user, assistant, user, assistant
+12.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
+12.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
+12.6 the same row cut a second time: error 4018: target user message is no longer in session history
 ```
 
 # 5. The load (#1473)
