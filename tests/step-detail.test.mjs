@@ -68,3 +68,18 @@ test('a private key is left out whole, not its first line alone',()=>{
  assert.deepEqual(detail.fields,[{name:'path',text:'id_rsa'},{name:'output',text:'before\n\nafter'}]);
  assert.ok(!JSON.stringify(detail).includes('MIIEowIBAAKCAQEA1x'));
 });
+
+test('a secret whose value is on the line after its name is left out with its name',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:'name: shop\npassword:\n  not-for-the-browser\nport: 80'},ended:true,failed:false});
+ assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'name: shop\nport: 80'});
+ assert.ok(!JSON.stringify(detail).includes('not-for-the-browser'));
+});
+
+test('a long answer is read once along it: 64,000 letters in one line take well under a second',()=>{
+ for(const long of ['x'.repeat(200000),'ab1-'.repeat(50000),`https://${'a'.repeat(100000)}`]) {
+  const started=performance.now();
+  stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:long},ended:true,failed:false});
+  assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
+ }
+ assert.equal(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'see postgresql://user:pa55word@db:5432/app'},ended:true,failed:false}).fields.length,1,'a sign-in in an address is still left out');
+});

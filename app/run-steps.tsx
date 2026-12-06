@@ -65,7 +65,9 @@ function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,deta
 // A Step's line (#1329): Hermes's label where it gave one, its raw line otherwise; pressing it opens it beneath (#1475).
 function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:StepOpening,c:StepsText,cb:StepsBidiText}) {
  const detail=useId(); const [open,setOpen]=useState(false);
- const [loaded,setLoaded]=useState<StepDetail|null|undefined>(undefined);
+ // What the session read gave: undefined before a read, null while one is on its way, 'failed' when it did not answer,
+ // which the next press reads again.
+ const [loaded,setLoaded]=useState<StepDetail|null|'failed'|undefined>(undefined);
  const live=opening?.live?.(step);
  // A Step of the open Turn still running (`started` in a reply once it is in is one that never ended, as today).
  const running=step.state==='started'&&!!opening?.live;
@@ -73,7 +75,7 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
  const press=()=>{
   setOpen(!open);
   const load=opening?.load;
-  if(!open&&!live&&load&&loaded===undefined) { setLoaded(null); load(index).then(got=>setLoaded(got),()=>setLoaded(null)); }
+  if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
  };
  const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
  const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span></span>:null)
@@ -81,7 +83,7 @@ function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:Step
  return <li className={`step step--${step.state==='failed'?'skipped':running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
   <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
   {state}
-  {opens&&open&&<Opened step={step} running={running} detail={live??loaded??null} id={detail} c={c} cb={cb}/>}
+  {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??null} id={detail} c={c} cb={cb}/>}
  </li>;
 }
 

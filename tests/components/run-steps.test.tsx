@@ -276,3 +276,20 @@ test('the Team chat\'s Steps are not its reader\'s own Conversation: a Step with
  expect(document.querySelectorAll('.steps__list .step__open').length).toBe(1);
  expect(fetched).not.toHaveBeenCalled();
 });
+
+test('a Step whose read did not answer is read again when it is opened again', async () => {
+ let tries = 0;
+ vi.stubGlobal('fetch', vi.fn(async () => ++tries === 1 ? new Response('{"state":"notNow"}', { status: 503 })
+  : new Response(JSON.stringify({ state: 'found', detail: detail(1) }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+ const screen = await drawn('en', { list: opened, seconds: 41 });
+ await screen.getByRole('button', { expanded: false }).click();
+ const button = screen.getByRole('button', { name: 'terminal · ls -la /work', exact: true });
+ await button.click();
+ const panel = () => document.getElementById(button.element().getAttribute('aria-controls') ?? '');
+ await expect.poll(() => tries).toBe(1);
+ await expect.poll(() => panel()?.textContent).toBe('terminal · ls -la /work');
+ await button.click();
+ await button.click();
+ await expect.poll(() => panel() ? names(panel()!) : []).toEqual(['Command', 'Output']);
+ expect(tries).toBe(2);
+});
