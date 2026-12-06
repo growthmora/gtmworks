@@ -1,0 +1,6 @@
+{
+ "issue": 1491,
+ "date": "2026-12-05",
+ "en": { "title": "Branch a Conversation from a reply", "body": "Under an Agent's reply, ⋯ opens a new Conversation of your own that goes on from that reply, and the original stays as it was." },
+ "ar": { "title": "فرّع المحادثة من رد", "body": "تحت رد الوكيل، ⋯ بتفتحلك محادثة جديدة بتاعتك بتكمّل من الرد ده، والمحادثة الأصلية بتفضل زي ما هي." }
+}
