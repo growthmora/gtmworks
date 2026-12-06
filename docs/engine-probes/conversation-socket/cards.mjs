@@ -1,6 +1,6 @@
 // Probe of #1488: the cards a Turn leaves, on the Engine's socket (/api/ws), driven as docs/engine-probes/conversation-socket/
 // probe.mjs drives it, on a throwaway Engine of the pinned image with the fake model. Run it through cards.sh beside it.
-// It prints section 7 of docs/engine-probes/conversation-socket.md: a Turn that hands work to a sub-agent, a Turn that
+// It prints section 8 of docs/engine-probes/conversation-socket.md: a Turn that hands work to a sub-agent, a Turn that
 // writes two files and edits one, and a session the Engine compacted, each as the socket sends it and as the session's
 // read gives it back. One line per answer, with no ids and no times, so two runs print the same lines.
 import {randomUUID} from 'node:crypto';

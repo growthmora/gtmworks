@@ -1,0 +1,6 @@
+{
+ "issue": 1497,
+ "date": "2026-12-05",
+ "en": { "title": "Open a folder as a project", "body": "Where your Company's conversations run on the Engine's socket, the + under Projects in the sidebar opens a folder of an agent's work folder as a project, its conversations work in that folder and sit under it, and each project has a name, a colour and an idea, IDEA.md, that you write or let the agent draft." },
+ "ar": { "title": "افتح فولدر كبروجكت", "body": "في الشركات اللي محادثاتها شغالة على سوكيت المحرك، علامة + تحت البروجكتات في الشريط الجانبي بتفتح فولدر من فولدر شغل الوكيل كبروجكت، ومحادثاته بتشتغل في الفولدر ده وبتظهر تحته، وكل بروجكت ليه اسم ولون وفكرة، IDEA.md، تكتبها إنت أو تخلّي الوكيل يكتبها." }
+}
