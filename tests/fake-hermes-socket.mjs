@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 // only: gtmworks's own code reaches it through lib/engine/transport.mjs's engineSocket, never through this file.
 //
 // A turn plays the probe's own fake model (docs/engine-probes/engine-stack/fake-model.mjs): the person's text is read
-// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), and `DELAY` holds
-// the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
+// line by line, `CALL <tool> <json>` calls that tool, `REPLY <text>` is the answer (default "fake reply"), `LIMIT <seconds>`
+// refuses its model calls as a provider's rate limit until that long after the message's first turn (section 15 of the
+// probe: the Engine's own waits are not played, the turn ends at once), and `DELAY` holds the turn's first model call. The probe held it for that many seconds; here it is held until the test releases it
 // (`release(live id)`), is steered or stopped, so no test waits a fixed time. Its answers and its stored rows are the ones
 // the probe's lines print; where a part was read in the Engine's code and not run by the probe, its comment says so.
 // Each `THINK <text>` line is the model's reasoning (#1487), read in the Engine's code: streamed before that hold, or after
@@ -26,8 +27,10 @@ const approvalDenied=`BLOCKED: Action denied by user.${stopAction}`;
 const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user answered (the attached client cannot answer approval requests (update the Hermes app)).${stopAction}`;
 // Read in code, not run: an approval nobody answers within its time limit (approvals.timeout, 300 s by default).
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
-// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md).
+// A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md), and so does a turn the
+// model's rate limit ended (15.3).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+const rateLimited='HTTP 429: Rate limit reached for requests';
 // Read in code, not run by the probe (tui_gateway/session_auto_continue.py, session_history.py): the note a turn the
 // Engine's process death cut is sent again with, when a resume finds its crash marker fresh.
 const autoContinueNote=prompt=>`[System note: Your previous turn was interrupted mid-run — the app or its backend process stopped before the turn could finish. Some of the work may already be complete; check the current state before redoing anything, then finish the task. The interrupted request was:]\n\n${prompt}`;
@@ -91,7 +94,7 @@ function pythonJson(value) {
  if(value&&typeof value==='object') return `{${Object.entries(value).map(([key,item])=>`${JSON.stringify(key)}: ${pythonJson(item)}`).join(', ')}}`;
  return JSON.stringify(value??null);
 }
-// A file tool's diff as the Engine renders it on tool.complete and keeps it on the tool's row (line 15.6): coloured, its
+// A file tool's diff as the Engine renders it on tool.complete and keeps it on the tool's row (line 16.6): coloured, its
 // first line "┊ review diff", then the file named a/<path> → b/<path>, then the hunk. A new file's hunk is @@ -0,0.
 const paint=(colour,text)=>`\u001b[${colour}m${text}\u001b[0m`;
 // One hunk for the whole file: the lines both share at its start and end as context, those between removed and added.
@@ -105,9 +108,9 @@ function inlineDiff(path,before,after) {
   ...old.slice(0,head).map(same),...old.slice(head,old.length-tail).map(line=>paint('38;2;255;255;255;48;2;119;20;20',`-${line}`)),
   ...now.slice(head,now.length-tail).map(line=>paint('38;2;255;255;255;48;2;19;87;20',`+${line}`)),...old.slice(old.length-tail).map(same)].join('\n');
 }
-// The Engine's file tools write only under its safe root (line 15.6's probe was refused elsewhere).
+// The Engine's file tools write only under its safe root (line 16.6's probe was refused elsewhere).
 const safeRoot='/work';
-// What a tool's call is shown as while it runs (subagent.tool's tool_preview, line 15.3): the first line of its first
+// What a tool's call is shown as while it runs (subagent.tool's tool_preview, line 16.3): the first line of its first
 // argument with words.
 const previewOf=args=>{ const first=Object.values(args??{}).find(value=>typeof value==='string'); return typeof first==='string'?first.split('\n')[0].slice(0,80):''; };
 
@@ -146,7 +149,8 @@ function planOf(text) {
  const delay=lines.findIndex(line=>line.startsWith('DELAY '));
  const thinkOf=(from,to)=>lines.slice(from,to).filter(line=>line.startsWith('THINK ')).map(line=>`${line.slice(6)}\n`);
  const think=delay<0?[thinkOf(0),[]]:[thinkOf(0,delay),thinkOf(delay)];
- return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT')};
+ return {held:delay>=0,calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply',think,kept:!lines.includes('UNKEPT'),
+  limit:Number(lines.find(line=>line.startsWith('LIMIT '))?.slice(6))||0};
 }
 
 /**
@@ -167,7 +171,7 @@ export function chatSocket(settings,engine) {
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
   // `label`: Hermes's label of a call to it, as a connected app's is (#1329): {kind, app, action, preview}.
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},label?:(args:any)=>any,run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
-  // The sub-agents a delegate_task call runs (the probe's section 8, lines 15.1 to 15.5), by their id: each plays its goal as a turn's text
+  // The sub-agents a delegate_task call runs (the probe's section 8, lines 16.1 to 16.5), by their id: each plays its goal as a turn's text
   // is played, after the Turn that dispatched it ended; a `DELAY` line of its goal holds it there until
   // `release(<its id>)`, and a `FAIL` line ends it failed.
   subagents:/** @type {Map<string,{goal:string,delegation:string,live:string}>} */(new Map()),
@@ -193,6 +197,8 @@ export function chatSocket(settings,engine) {
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
+  // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
+  limits:/** @type {Map<string,number>} */(new Map()),
   // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
   // note (desktop.auto_continue, on by default, within 15 minutes, session_auto_continue.py). A test turns it off.
   autoContinue:true,
@@ -212,6 +218,11 @@ export function chatSocket(settings,engine) {
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
+  // waiting on, or drops the socket under it.
+  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // How many session.history reads were answered: a test knows a held read's answer is on its way.
+  historiesAnswered:0,
   // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
@@ -221,7 +232,7 @@ export function chatSocket(settings,engine) {
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
-  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ push(chat,{role:'user',content:text}); void play(chat,text); },
+  begin:(/** @type {any} */ chat,/** @type {string} */ text)=>{ chat.userRow=push(chat,{role:'user',content:text}); void play(chat,text); },
  };
  const at=()=>Date.now()/1000;
  const open=ws=>ws&&ws.readyState===1;
@@ -246,7 +257,9 @@ export function chatSocket(settings,engine) {
  const broadcast=(type,payload)=>{
   for(const ws of state.sockets) if(open(ws)) ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type,session_id:'',payload}}));
  };
- const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
+ // A row's display_kind and display_metadata ride along where it has them (a failed_turn row keeps its error, 15.3).
+ const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null,
+  ...(message.display_kind?{display_kind:message.display_kind}:{}),...(message.display_metadata?{display_metadata:message.display_metadata}:{})});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
  const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
@@ -298,8 +311,8 @@ export function chatSocket(settings,engine) {
  };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
 
- // delegate_task on the socket always runs in the background (line 15.1): it answers at once, its sub-agents' spawn and
- // start come while the Turn runs, and the rest of their events after it ended (15.2).
+ // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
+ // start come while the Turn runs, and the rest of their events after it ended (16.2).
  function delegate(chat,args) {
   // Each task's goal is the words the card shows; what the fake plays (CALL, DELAY, FAIL, REPLY lines) is its context,
   // or its goal when it has none.
@@ -319,8 +332,8 @@ export function chatSocket(settings,engine) {
    subagent_ids:subs.map(sub=>sub.id),control_hint:'',live_transcripts:[],live_transcripts_hint:''};
  }
  // The sub-agents of one delegate_task, run: each sends its Steps (subagent.tool), its progress and its end on the
- // parent's session, then the result is stored as a row of its own (async_delegation_complete, 15.5) and the Engine
- // begins a Turn of its own that answers it (15.4).
+ // parent's session, then the result is stored as a row of its own (async_delegation_complete, 16.5) and the Engine
+ // begins a Turn of its own that answers it (16.4).
  async function children(chat,delegation,subs) {
   const started=Date.now(); let failed=0;
   await Promise.all(subs.map(async sub=>{
@@ -348,8 +361,8 @@ export function chatSocket(settings,engine) {
   push(chat,row);
   return play(chat,text,answer);
  }
- // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (15.6): the stored row keeps
- // the diff in display_metadata.tool_result_metadata (15.7) and the answer names the file it wrote (resolved_path).
+ // write_file, patch and edit_file write the work folder's file and answer as the Engine's do (16.6): the stored row keeps
+ // the diff in display_metadata.tool_result_metadata (16.7) and the answer names the file it wrote (resolved_path).
  function fileTool(name,args) {
   const path=String(args?.path??'');
   if(!path.startsWith(`${safeRoot}/`)||path.includes('..')) return {answer:{success:false,error:`Refusing to write ${path}: outside HERMES_WRITE_SAFE_ROOT (${safeRoot})`}};
@@ -420,6 +433,11 @@ export function chatSocket(settings,engine) {
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
   emit(chat,'message.start',{turn_id:hex(12)});
+  if(plan.limit) {
+   if(!state.limits.has(text)) state.limits.set(text,Math.ceil(at()+plan.limit));
+   const resetsAt=state.limits.get(text);
+   if(at()<resetsAt) return limitedTurn(chat,text,resetsAt);
+  }
   const thinks=lines=>{ for(const piece of lines.join('').match(/\S+\s*/g)??[]) emit(chat,'reasoning.delta',{text:piece}); };
   thinks(plan.think[0]);
   // The reasoning rides on the first assistant row the turn writes.
@@ -473,7 +491,26 @@ export function chatSocket(settings,engine) {
   const next=chat.steers.shift()??chat.queue.shift();
   // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
   if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { push(chat,{role:'user',content:next}); return play(chat,next); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+ }
+
+ // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
+ // lines are left out, and it ends at once with the failed_turn row, which keeps the error's surface, and the reset.
+ async function limitedTurn(chat,text,resetsAt) {
+  state.held.delete(chat.live);
+  const userRow=chat.userRow;
+  const surface={layer:'provider',code:'rate_limit',retryable:true,provider:'custom',model:chat.model,provider_label:'custom',resets_at:resetsAt};
+  const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error:rateLimited,error_surface:surface}});
+  emit(chat,'status.update',{kind:'lifecycle',text:`❌ Rate limited after 3 retries — ${rateLimited} (resets in ~1m)`});
+  emit(chat,'message.complete',{text:`custom rate-limited every one of 3 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model.\n\nProvider said: ${rateLimited}`,
+   usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
+   error:rateLimited,recoverable:true,error_surface:surface});
+  chat.running=false; chat.interrupted=false;
+  emit(chat,'session.info',infoOf(chat));
+  const next=chat.steers.shift()??chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
+  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
  }
 
 
@@ -604,9 +641,23 @@ export function chatSocket(settings,engine) {
    const text=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
-   const userRowId=push(chat,{role:'user',content:text});
+   // A rewind (Desktop's regenerate and Retry, 15.4–15.6): the session is cut before the person's row named, which must
+   // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
+   // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
+   let survivors=null;
+   if(params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null) {
+    if(params.confirm_truncate!==true) return fail(4028,'truncation requires confirm_truncate=true'),true;
+    const rows=store(chat)?.messages??[];
+    const at=rows.findIndex(row=>row.role==='user'&&row.row_id===Number(params.truncate_before_row_id));
+    if(at<0) return fail(4018,'target user message is no longer in session history'),true;
+    const kept=rows.slice(0,at);
+    if(!kept.some(row=>row.role==='user')&&params.confirm_empty_truncate!==true) return fail(4028,'truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended'),true;
+    rows.splice(at);
+    survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
+   }
+   const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
    if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
-   ok({status:'streaming',user_row_id:userRowId});
+   ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
    void play(chat,text);
    return true;
   }
@@ -667,9 +718,12 @@ export function chatSocket(settings,engine) {
    return ok(usageOf(chat)),true;
   }
   case 'session.history': {
+   const holding=state.beforeHistory; state.beforeHistory=null;
+   if(holding) await holding(ws);
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
-   return ok({count:messages.length,messages}),true;
+   ok({count:messages.length,messages}); state.historiesAnswered++;
+   return true;
   }
   // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   case 'commands.catalog': {
