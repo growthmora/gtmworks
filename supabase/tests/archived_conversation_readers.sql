@@ -33,6 +33,7 @@ insert into decisions
   'public.stop_conversation_handovers(uuid,uuid)','public.can_see_conversation_agent(uuid,uuid)','public.lead_key_settle(uuid)','public.conversation_agent_access(uuid)',
   'public.pin_run_model(uuid,uuid)','public.refuse_run_model(uuid,uuid)','public.refuse_conversation_model(uuid,uuid,jsonb)','public.answer_agent_request(uuid,bigint,boolean,text)']) fn
  union all select 'public.start_engine_conversation(uuid,uuid,uuid,text)','exempt','a send on the Engine (#876, #883) in the one Conversation its caller names: the app brings an archived one back in its Engine, where the mark is kept since #1098, and it lists no Conversations'
+ union all select 'public.branch_conversation(uuid,uuid,uuid,uuid,text)','exempt','a branch (#1491) of the one Conversation its caller names, archived or not, into a new row of theirs: it reads that row for its Agent and lists no Conversations'
  union all select 'public.record_permission_allowed(uuid,uuid,text[])','exempt','who allowed a command for good on the one Conversation its caller names (#883): it reads that row for its Agent, archived or not, and lists no Conversations'
  union all select fn,'exempt','the Agent''s hold for an Always allow on the one Conversation its caller names (#1125): it reads that row for its Agent, archived or not, and lists no Conversations' from unnest(array[
   'public.begin_permission_delivery(uuid,uuid)','public.end_permission_delivery(uuid,uuid,timestamptz)']) fn
