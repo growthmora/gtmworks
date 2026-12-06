@@ -52,11 +52,18 @@ test('no filter shows every card; each option of the reading narrows them (#1390
  ])) assert.deepEqual(shown(value),expected,value);
 });
 
-test('Any match shows a card matching any option, Exact match one matching every option; the keyword always narrows (#1390)',()=>{
- assert.deepEqual(shown(`member:me,label:${blue}`),['late','done','soon','week']);
- assert.deepEqual(shown(`member:me,label:${blue},match:exact`),[]);
+test('each part narrows; Any match takes any chosen label and member, Exact match all of them; the keyword narrows (#1390)',()=>{
+ // Parts narrow one another, whatever the mode; options of one part are any of them.
+ assert.deepEqual(shown(`member:me,label:${red}`),['late']);
+ assert.deepEqual(shown('member:me,due:overdue'),['late']);
+ assert.deepEqual(shown('due:overdue,due:day'),['late','soon']);
+ assert.deepEqual(shown('complete:yes,complete:no'),cards.map(card=>card.id));
+ // Labels and members: any of them, or all of them in Exact match.
+ assert.deepEqual(shown(`label:${red},label:${blue}`),['late','done','week']);
  assert.deepEqual(shown(`label:${red},label:${blue},match:exact`),['done']);
- assert.deepEqual(shown('member:me,due:overdue,match:exact'),['late']);
+ assert.deepEqual(shown(`member:me,member:${other}`),['late','done','soon']);
+ assert.deepEqual(shown(`member:me,member:${other},match:exact`),['soon']);
+ assert.deepEqual(shown('member:none,label:none'),['month','none']);
  // The keyword finds a card's name, description, label names and member names, folded, in English and Arabic.
  assert.deepEqual(shown('keyword:WEEK'),['soon','week']);
  assert.deepEqual(shown('keyword:urgent'),['late','done']);

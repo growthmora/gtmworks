@@ -222,25 +222,36 @@ export function mePage(at,which,settings) {
   +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
 }
 /** The search's operators, as its help lists them (#1390, ../search-query.mjs): each as it is written, what it adds to the search, and its words. */
-const searchHelp=/** @type {const} */([['@name','@','searchOpMember'],['#label','#','searchOpLabel'],['board:name','board:','searchOpBoard'],['list:name','list:','searchOpList'],
- ['name:word','name:','searchOpName'],['description:word','description:','searchOpDescription'],['checklist:word','checklist:','searchOpChecklist'],['comment:word','comment:','searchOpComment'],
- ['has:…','has:','searchOpHas'],['due:…','due:','searchOpDue'],['created:…','created:','searchOpCreated'],['edited:…','edited:','searchOpEdited'],['is:…','is:','searchOpIs'],['sort:…','sort:','searchOpSort']]);
 /**
- * The search page (#1390): what was searched, in a box to search again, which cards it shows (open or archived) and how
- * they are sorted, the cards and boards found, which page/search.js reads from the API and draws, and the operators'
- * help, each pressed to add it to the search. In colour-blind mode when the person turned it on.
+ * The search's operators, as its help lists them in the reading's order (#1390, ../search-query.mjs): each as it is
+ * written, what pressing it adds to the search, and its words. The last two lines are about every operator.
+ */
+const searchHelp=/** @type {const} */([['@membername','@','searchOpMember'],['#labelname','#','searchOpLabel'],['board:id','board:','searchOpBoard'],['list:name','list:','searchOpList'],
+ ['has:attachments','has:attachments','searchOpHas'],['due:day','due:day','searchOpDue'],['created:day','created:day','searchOpCreated'],['edited:day','edited:day','searchOpEdited'],
+ ['description:','description:','searchOpParts'],['is:open','is:open','searchOpOpen'],['is:complete','is:complete','searchOpComplete'],['is:incomplete','is:incomplete','searchOpIncomplete'],
+ ['is:archived','is:archived','searchOpArchived'],['is:starred','is:starred','searchOpStarred'],['sort:created','sort:created','searchOpSort'],['-has:members','-has:members','searchOpNot'],['"…"','"','searchOpQuotes']]);
+/**
+ * The search page (#1390): what was searched, in a box to search again, the page's own filters as the reading records
+ * them (last updated, a board, closed boards and archived cards, starred boards only, card descriptions, the sort) in
+ * the same form, so the page's address holds them; the cards and boards found, which page/search.js reads from the API
+ * and draws; and the operators' help, each pressed to add it to the search. In colour-blind mode when the person turned it on.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} q @param {{colourBlind:boolean}} settings
  */
 export function searchPage(at,q,settings) {
  const t=wordsOf(at.language);
- const choice=(/** @type {string} */ id,/** @type {string} */ label,/** @type {Array<[string,string]>} */ options)=>`<span class="search-choice"><label for="${id}">${escape(t(label))}</label> <select id="${id}">`
+ const choice=(/** @type {string} */ name,/** @type {string} */ label,/** @type {Array<[string,string]>} */ options)=>`<span class="search-choice"><label for="search-${name}">${escape(t(label))}</label> <select id="search-${name}" name="${name}">`
   +options.map(([value,word])=>`<option value="${value}">${escape(t(word))}</option>`).join('')+'</select></span>';
+ const box=(/** @type {string} */ name,/** @type {string} */ label,checked=false)=>`<label class="search-choice"><input type="checkbox" id="search-${name}" name="${name}" value="1"${checked?' checked':''}> ${escape(t(label))}</label>`;
  return page(at,t('searchTitle'),`${meNav(t,'search')}<main class="home search-page${settings.colourBlind?' colour-blind':''}" id="search-page"><header><h1>${escape(t('searchTitle'))}</h1></header>`
-  +`<form class="search-form" id="search-form" role="search" method="get" action="search"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
-  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPlaceholder'))}">`
-  +`<button type="submit" class="primary">${escape(t('search'))}</button></form>`
-  +`<div class="search-filters">${choice('search-show','searchShow',[['open','searchShowOpen'],['archived','searchShowArchived']])}`
-  +`${choice('search-sort','sortCards',[['edited','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}</div>`
+  +`<form class="search-form" id="search-form" role="search" method="get" action="search"><div class="search-row"><label class="visually-hidden" for="search-page-q">${escape(t('search'))}</label>`
+  +`<input type="search" id="search-page-q" name="q" dir="auto" maxlength="500" autocomplete="off" value="${escape(q)}" placeholder="${escape(t('searchPagePlaceholder'))}">`
+  +`<button type="submit" class="primary">${escape(t('search'))}</button></div>`
+  +`<div class="search-filters">${choice('updated','searchByUpdated',[['','searchUpdatedAny'],['day','searchUpdatedDay'],['week','searchUpdatedWeek'],['month','searchUpdatedMonth'],['year','searchUpdatedYear']])}`
+  +`${choice('board','searchByBoard',[['','searchFindBoard']])}${box('closed','searchClosed')}${box('starred','searchStarredOnly')}`
+  // Descriptions are searched unless turned off: the box sends 1, and its hidden twin 0 when it is not checked.
+  +`<input type="hidden" name="descriptions" value="0" id="search-descriptions-off">${box('descriptions','searchDescriptions',true)}`
+  +`${choice('sort','searchSort',[['','searchSortEdited'],['created','searchSortCreated'],['due','searchSortDue']])}`
+  +`<button type="button" id="search-clear">${escape(t('searchClearAll'))}</button></div><p class="note">${escape(t('searchCardsOnly'))}</p></form>`
   +`<p class="note" id="search-said" role="status" aria-live="polite"></p><div id="search-results"></div>`
   +`<details class="search-help" id="search-help"><summary>${escape(t('searchHelp'))}</summary><p class="note">${escape(t('searchHelpSaid'))}</p><dl>`
   +searchHelp.map(([shown,added,word])=>`<dt><button type="button" class="search-op" data-op="${escape(added)}" aria-label="${escape(t('searchOpUse',shown))}"><code dir="ltr">${escape(shown)}</code></button></dt><dd>${escape(t(word))}</dd>`).join('')

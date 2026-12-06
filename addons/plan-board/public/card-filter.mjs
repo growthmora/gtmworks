@@ -3,9 +3,11 @@ import { folded } from './folded.mjs';
 // The board's filter (#1390, spec #1365 story 75): which of a board's Plan cards are shown while it is on. Its choices
 // are a keyword; members (no members, the person's own cards, each member); complete or not; due dates (no dates,
 // overdue, due in the next day, week or month); labels (no labels, each label); and activity (active in the last week,
-// two weeks or four weeks, or without activity in the last four weeks). With Any match a card is shown when it matches
-// any chosen option; with Exact match, when it matches every one. The keyword always narrows: a card shown holds it in
-// its name, its description, a label's name or a member's name. The filter is kept in the board's address
+// two weeks or four weeks, or without activity in the last four weeks). Each part with options chosen narrows the cards:
+// a card is shown when it matches one of that part's options. The match mode is about labels and members, as the reading
+// says it: with Any match ("Matches any label and any member") a card matches when it has any chosen label or member;
+// with Exact match ("Matches all labels and all members") only when it has every one. The keyword narrows too: a card
+// shown holds it in its name, its description, a label's name or a member's name. The filter is kept in the board's address
 // (`?filter=…`), so it holds when the board is read again, as a card opens and closes, and in every view of the board.
 // This file imports only folded.mjs: the page reads it, and tests/plan-board-filter.test.mjs.
 
@@ -81,13 +83,11 @@ export function shownBy(card,filter,{me=null,now=Date.now(),labelName=()=>'',per
  /** @type {Record<string,()=>boolean>} */
  const dueTests={none:()=>due===null,overdue:()=>due!==null&&due<now&&!card.complete,day:()=>due!==null&&due>=now&&due<now+day,
   week:()=>due!==null&&due>=now&&due<now+7*day,month:()=>due!==null&&due>=now&&due<inMonth.getTime()};
- const tests=[
-  ...filter.members.map(one=>one==='none'?members.length===0:members.includes(one==='me'?me??'':one)),
-  ...filter.labels.map(one=>one==='none'?labels.length===0:labels.includes(one)),
-  ...filter.complete.map(one=>Boolean(card.complete)===(one==='yes')),
-  ...filter.due.map(one=>dueTests[one]()),
-  ...filter.active.map(one=>touched!==null&&(one==='stale'?touched<now-activeDays[one]*day:touched>=now-activeDays[one]*day)),
- ];
- if(!tests.length) return true;
- return filter.exact?tests.every(Boolean):tests.some(Boolean);
+ /** Whether a part matches: none of its options chosen, one of them (all of them for members and labels in Exact match). @param {boolean[]} tests @param {boolean} [all] */
+ const part=(tests,all=false)=>!tests.length||(all?tests.every(Boolean):tests.some(Boolean));
+ return part(filter.members.map(one=>one==='none'?members.length===0:members.includes(one==='me'?me??'':one)),filter.exact)
+  &&part(filter.labels.map(one=>one==='none'?labels.length===0:labels.includes(one)),filter.exact)
+  &&part(filter.complete.map(one=>Boolean(card.complete)===(one==='yes')))
+  &&part(filter.due.map(one=>dueTests[one]()))
+  &&part(filter.active.map(one=>touched!==null&&(one==='stale'?touched<now-activeDays[one]*day:touched>=now-activeDays[one]*day)));
 }

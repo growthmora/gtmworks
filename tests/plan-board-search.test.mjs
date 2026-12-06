@@ -15,6 +15,7 @@ test('words and quoted phrases are words; each operator of the search is read wi
   ['has=attachments','has=description','has=cover','has=members','has=stickers','has=checklists','has=comments']);
  assert.deepEqual(terms('due:day due:week due:month due:overdue due:complete due:incomplete due:14 created:week edited:3 is:archived is:starred is:open'),
   ['due=day','due=week','due=month','due=overdue','due=complete','due=incomplete','due=14','created=week','edited=3','is=archived','is=starred','is=open']);
+ assert.deepEqual(terms('member:Mona label:Video label:red is:complete is:incomplete'),['member=Mona','label=video','label=red','is=complete','is=incomplete']);
  assert.deepEqual(terms('-#Urgent -@me -has:cover -"old plan" -word'),['-label=urgent','-member=me','-has=cover','-text=old plan','-text=word']);
 });
 

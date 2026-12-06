@@ -49,15 +49,24 @@ const toggle = (part, value, on) => { const next = copy(); next[part] = on ? [..
 /** The button's words and the banner, for the filter and the board as they are now. */
 function drawState() {
   const on = filterOn(held.filter);
-  button.replaceChildren(el('span', { text: t('boardFilter') }), on ? el('span', { class: 'filter-count', 'aria-hidden': 'true', text: String(filterCount(held.filter)) }) : null);
-  button.setAttribute('aria-label', on ? t('boardFilterOn', String(filterCount(held.filter))) : t('boardFilter'));
+  button.replaceChildren(el('span', { text: t('boardFilter') }), on ? el('span', { class: 'filter-count', 'aria-hidden': 'true', text: String(filterCount(held.filter)) }) : '');
+  button.setAttribute('aria-label', on ? t('boardFilterOn', String(filterCount(held.filter))) : t('boardFilterLabel'));
+  button.title = on ? t('filterApplied') : t('boardFilterLabel');
   button.classList.toggle('on', on);
   banner.hidden = !on || !held.board;
   if (banner.hidden) { banner.replaceChildren(); return; }
-  const cards = held.board.lists.flatMap(list => list.cards);
-  banner.replaceChildren(el('p', { text: t('filterShowing', String(cards.filter(shown).length), String(cards.length)) }),
-    el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', text: t('clearFilters'), onclick: () => clearFilter() }));
+  const cards = held.board.lists.flatMap(list => list.cards), matching = cards.filter(shown).length;
+  banner.replaceChildren(el('p', { text: t('filterShowing', String(matching), String(cards.length)) }),
+    el('button', { type: 'button', class: 'filter-clear', id: 'filter-clear', text: t('clearFilters'), onclick: () => clearFilter() }),
+    // No card matches: the reading's words for it.
+    matching === 0 ? el('p', { class: 'filter-nothing', id: 'filter-nothing' }, el('strong', { text: t('filterNothing') }), ' ', t('filterNothingSaid'), ' ', t('filterTryAnother')) : '');
 }
+/** Under a list's head while the filter is on: how many of its cards match (#1390). */
+export const listMatches = list => {
+  if (!filterOn(held.filter)) return null;
+  const count = list.cards.filter(shown).length;
+  return el('p', { class: 'filter-list-count', text: t(count === 1 ? 'filterListMatch' : 'filterListMatches', String(count)) });
+};
 
 /** One option of the panel: a checkbox and its words, checked while it is chosen. */
 const option = (part, value, ...words) => el('li', {}, el('label', { class: 'filter-option' },
@@ -71,12 +80,13 @@ function drawPanel() {
   const people = board ? (board.members.length ? board.members : board.people.map(person => person.id)).map(personOf) : [];
   const keyword = el('input', { type: 'search', id: 'filter-keyword', dir: 'auto', maxlength: '200', autocomplete: 'off', value: held.filter.keyword,
     placeholder: t('keywordPlaceholder'), 'aria-describedby': 'filter-keyword-said', oninput: event => apply({ ...copy(), keyword: event.target.value.replace(/\s+/g, ' ').trim() }) });
-  const match = exact => el('label', { class: 'filter-option' },
-    el('input', { type: 'radio', name: 'filter-match', value: exact ? 'exact' : 'any', checked: held.filter.exact === exact, 'aria-describedby': `filter-match-${exact ? 'exact' : 'any'}-said`,
-      onchange: () => apply({ ...copy(), exact }) }),
-    el('span', {}, el('span', { text: t(exact ? 'filterExactMatch' : 'filterAnyMatch') }), el('span', { class: 'note', id: `filter-match-${exact ? 'exact' : 'any'}-said`, text: t(exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid') })));
+  // The match mode, about labels and members: its words say what the chosen one does.
+  const matchSaid = el('p', { class: 'note', id: 'filter-match-said', text: t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid') });
+  const match = el('select', { id: 'filter-match', 'aria-describedby': 'filter-match-said', onchange: event => apply({ ...copy(), exact: event.target.value === 'exact' }) },
+    el('option', { value: 'any', selected: !held.filter.exact, text: t('filterAnyMatch') }), el('option', { value: 'exact', selected: held.filter.exact, text: t('filterExactMatch') }));
   panel.replaceChildren(
     el('header', { class: 'filter-head' }, el('h2', { id: 'filter-title', text: t('filterTitle') }),
+      el('button', { type: 'button', class: 'filter-clear-all', id: 'filter-clear-all', text: t('filterClearAll'), onclick: () => clearFilter() }),
       el('button', { type: 'button', class: 'filter-close', 'aria-label': t('close'), text: '×', onclick: () => closeFilter() })),
     el('div', { class: 'filter-group' }, el('label', { for: 'filter-keyword', text: t('filterKeyword') }), keyword,
       el('p', { class: 'note', id: 'filter-keyword-said', text: t('filterKeywordSaid') })),
@@ -88,12 +98,13 @@ function drawPanel() {
     group(t('labels'), option('labels', 'none', el('span', { text: t('filterNoLabels') })),
       (board?.labels ?? []).map(label => option('labels', label.id, chip(label)))),
     group(t('filterActive'), filterChoices.active.map(value => option('active', value, el('span', { text: t({ week: 'activeWeek', twoWeeks: 'filterActiveTwoWeeks', fourWeeks: 'filterActiveFourWeeks', stale: 'filterStale' }[value]) })))),
-    el('fieldset', { class: 'filter-group filter-match' }, el('legend', { text: t('filterMatch') }), match(false), match(true)));
+    el('div', { class: 'filter-group filter-match' }, el('label', { for: 'filter-match', text: t('filterMatch') }), match, matchSaid));
 }
 /** The panel's boxes as the filter is now, the keyword's too unless it is being typed. */
 function syncPanel() {
   for (const box of panel.querySelectorAll('input[data-part]')) box.checked = held.filter[box.dataset.part].includes(box.dataset.value);
-  for (const radio of panel.querySelectorAll('input[name="filter-match"]')) radio.checked = (radio.value === 'exact') === held.filter.exact;
+  const match = panel.querySelector('#filter-match');
+  if (match) { match.value = held.filter.exact ? 'exact' : 'any'; panel.querySelector('#filter-match-said').textContent = t(held.filter.exact ? 'filterExactMatchSaid' : 'filterAnyMatchSaid'); }
   const keyword = panel.querySelector('#filter-keyword');
   if (keyword && document.activeElement !== keyword) keyword.value = held.filter.keyword;
 }

@@ -6,6 +6,8 @@ export const searchRoutes=[
  ['GET',/^\/api\/search$/,async(store,by,_,request)=>{
   const asked=new URL(request.url??'/','http://plan-board').searchParams;
   const limit=Number(asked.get('limit'));
-  return [200,await store.search(by,asked.get('q')??'',{limit:Number.isSafeInteger(limit)&&limit>0?limit:undefined})];
+  // The search page's own filters (store/search.mjs, pageFiltersOf).
+  const filters=Object.fromEntries(['updated','board','closed','starred','descriptions','sort'].map(name=>[name,asked.get(name)]));
+  return [200,await store.search(by,asked.get('q')??'',{limit:Number.isSafeInteger(limit)&&limit>0?limit:undefined,filters})];
  }],
 ];

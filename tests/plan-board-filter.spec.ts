@@ -32,7 +32,7 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  const text=await answer.text();
  return {status:answer.status(),body:text?JSON.parse(text):null};
 }
-type Found={search:{terms:unknown[],sort:string,unknown:string[]},cards:Array<{id:string,name:string,archived:boolean,board:{id:string,name:string},list:{id:string,name:string},labels:Array<{name:string,colour:string}>}>,boards:Array<{id:string,name:string,starred:boolean}>};
+type Found={search:{terms:unknown[],sort:string,unknown:string[]},cards:Array<{id:string,name:string,archived:boolean,board:{id:string,name:string},list:{id:string,name:string},labels:Array<{name:string,colour:string}>}>,boards:Array<{id:string,name:string,starred:boolean,closed:boolean,updated:string}>};
 const search=async(request:APIRequestContext,q:string)=>(await call(request,'GET',`search?q=${encodeURIComponent(q)}`)).body as Found;
 const cardsFound=async(request:APIRequestContext,q:string)=>(await search(request,q)).cards.map(card=>card.name).sort();
 const inHours=(hours:number)=>new Date(Date.now()+hours*3600000).toISOString();
@@ -54,7 +54,7 @@ test('through the gate, the search finds cards and boards with every operator, A
   const video=(await call(member.request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
   expect((await call(member.request,'POST',`cards/${reel}/labels`,{label:video})).status).toBe(200);
   expect((await call(member.request,'POST',`cards/${reel}/comments`,{body:'Looks good to me'})).status).toBe(201);
-  const checklist=(await call(member.request,'POST',`cards/${reel}/checklists`,{name:'Before posting'})).body.id as string;
+  const checklist=(await call(member.request,'POST',`cards/${reel}/checklists`,{name:'Before posting'})).body.made.id as string;
   expect((await call(member.request,'POST',`checklists/${checklist}/items`,{name:'Caption draft'})).status).toBe(201);
   expect((await call(member.request,'POST',`cards/${reel}/attachments`,{url:'https://example.com/brief'})).status).toBe(201);
   expect((await call(member.request,'PUT',`cards/${reel}/cover`,{colour:'teal'})).status).toBe(200);
@@ -64,8 +64,10 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect((await call(member.request,'PATCH',`cards/${arabic}`,due(inHours(-5)))).status).toBe(200);
   expect((await call(member.request,'POST',`cards/${arabic}/members`,{person:people.manager})).status).toBe(200);
   const done=await card(review,'Done teaser');
-  expect((await call(member.request,'PATCH',`cards/${done}`,due(inHours(-30)))).status).toBe(200);
-  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true})).status).toBe(200);
+  const doneDue=inHours(-30);
+  expect((await call(member.request,'PATCH',`cards/${done}`,due(doneDue))).status).toBe(200);
+  // A card with a due date is marked complete naming the due date it was seen with.
+  expect((await call(member.request,'PATCH',`cards/${done}`,{complete:true,due:doneDue})).status).toBe(200);
   const archived=await card(doing,'Archived reel');
   expect((await call(member.request,'PATCH',`cards/${archived}`,{archived:true})).status).toBe(200);
   // A private board of the Administrator's, and a closed board: neither is found by the Member.
@@ -98,6 +100,7 @@ test('through the gate, the search finds cards and boards with every operator, A
    ['due:day',['Reel script']],['due:week',['Reel script']],['due:overdue',['خطةُ إعلانِ الأسبوع']],['due:complete',['Done teaser']],
    ['due:incomplete',['Reel script','خطةُ إعلانِ الأسبوع']],['due:1',['Reel script']],
    ['created:day',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],['edited:week board:ramadan',['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']],
+   ['is:complete board:ramadan',['Done teaser']],['is:incomplete board:ramadan',['Reel script','خطةُ إعلانِ الأسبوع']],['-has:members board:ramadan',['Done teaser']],
    ['is:archived',['Archived reel']],['is:archived reel',['Archived reel']],['is:open reel',['Reel script']],
   ] as Array<[string,string[]]>) expect(await cardsFound(member.request,q),q).toEqual([...names].sort());
   // Sorted: by due date, the undated last.
@@ -109,8 +112,22 @@ test('through the gate, the search finds cards and boards with every operator, A
   expect((await search(owner.request,'campaign')).boards.map(one=>one.name)).toEqual(['Hidden campaign','Ramadan campaign']);
   expect((await search(member.request,'campaign is:starred')).boards).toEqual([]);
   expect((await call(member.request,'PUT',`boards/${board}/star`,{starred:true})).status).toBe(200);
-  expect((await search(member.request,'campaign is:starred')).boards).toEqual([{id:board,name:'Ramadan campaign',starred:true}]);
+  expect((await search(member.request,'campaign is:starred')).boards).toMatchObject([{id:board,name:'Ramadan campaign',starred:true,closed:false}]);
+  expect(Date.parse((await search(member.request,'campaign')).boards[0].updated)).toBeGreaterThan(Date.now()-3600000);
   expect((await search(member.request,'@me campaign')).boards).toEqual([]);
+  // The search page's own filters, as the reading records them: closed boards and archived cards, starred boards only,
+  // one board, the last updated, descriptions left out, the sort; with any of them, cards only.
+  const filtered=async(q:string,filters:string)=>(await call(member.request,'GET',`search?q=${encodeURIComponent(q)}&${filters}`)).body as Found;
+  const names=(found:Found)=>found.cards.map(one=>one.name).sort();
+  expect(names(await filtered('reel','closed=1'))).toEqual(['Archived reel','Reel on a closed board','Reel script']);
+  expect(names(await filtered('reel','starred=1'))).toEqual(['Reel script']);
+  expect(names(await filtered('reel',`board=${closing}&closed=1`))).toEqual(['Reel on a closed board']);
+  expect(names(await filtered('hook','descriptions=0'))).toEqual([]);
+  expect(names(await filtered('hook','descriptions=1'))).toEqual(['Reel script']);
+  expect(names(await filtered('board:ramadan','updated=day'))).toEqual(['Done teaser','Reel script','خطةُ إعلانِ الأسبوع']);
+  expect((await filtered('board:ramadan','sort=due')).cards.map(one=>one.name)).toEqual(['Done teaser','خطةُ إعلانِ الأسبوع','Reel script']);
+  expect((await filtered('campaign','updated=week')).boards).toEqual([]);
+  for(const filters of ['updated=decade','board=ramadan','closed=yes','sort=name']) expect(await call(member.request,'GET',`search?q=reel&${filters}`),filters).toEqual({status:400,body:{error:'filterInvalid'}});
   // What is not understood is said back, and finds nothing of itself; a search too long is refused.
   expect((await search(member.request,'reel due:tomorrow')).search.unknown).toEqual(['due:tomorrow']);
   expect(await call(member.request,'GET',`search?q=${'a'.repeat(501)}`)).toEqual({status:400,body:{error:'searchTooLong'}});
@@ -149,6 +166,9 @@ for(const language of ['en','ar'] as const) {
    const labelled=await make(list,`Labelled ${language}`);
    const label=(await call(request,'POST',`boards/${board}/labels`,{name:`Urgent ${language}`,colour:'red'})).body.id as string;
    await call(request,'POST',`cards/${labelled}/labels`,{label});
+   const video=(await call(request,'POST',`boards/${board}/labels`,{name:`Video ${language}`,colour:'sky'})).body.id as string;
+   await call(request,'POST',`cards/${labelled}/labels`,{label:video});
+   await call(request,'POST',`cards/${mine}/labels`,{label});
    const complete=await make(other,`Finished ${language}`);
    await call(request,'PATCH',`cards/${complete}`,{complete:true});
    const plain=await make(other,`إعلانُ ${language}`);
@@ -156,6 +176,7 @@ for(const language of ['en','ar'] as const) {
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
    const fronts=inner.locator('#canvas .card');
+   const names=fronts.locator('.card-title-text');
    await expect(fronts).toHaveCount(4);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // The Filter button opens the filter, its keyword box with the focus.
@@ -165,44 +186,59 @@ for(const language of ['en','ar'] as const) {
    const panel=inner.getByRole('dialog',{name:t.filterTitle});
    await expect(panel).toBeVisible();
    await expect(panel.getByRole('searchbox',{name:t.filterKeyword})).toBeFocused();
-   await expect(panel.locator('legend')).toHaveText([t.members,t.filterStatus,t.filterDue,t.labels,t.filterActive,t.filterMatch]);
+   await expect(panel.locator('legend')).toHaveText([t.members,t.filterStatus,t.filterDue,t.labels,t.filterActive]);
+   const match=panel.getByLabel(t.filterMatch);
+   await expect(match).toHaveValue('any');
+   await expect(inner.locator('#filter-match-said')).toHaveText(t.filterAnyMatchSaid);
    await expect(panel.locator('fieldset').nth(2).locator('label')).toHaveText([t.datesNone,t.overdue,t.dueNextDay,t.filterDueWeek,t.dueNextMonth]);
    await expect(panel.locator('fieldset').nth(4).locator('label')).toHaveText([t.activeWeek,t.filterActiveTwoWeeks,t.filterActiveFourWeeks,t.filterStale]);
    // A keyword, folded: the Arabic name is found without its marks.
    await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('اعلان');
-   await expect(fronts).toHaveText([`إعلانُ ${language}`]);
+   await expect(names).toHaveText([`إعلانُ ${language}`]);
    const banner=inner.locator('#filter-banner');
    await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
    await expect.poll(()=>filterInAddress(page)).toBe(`keyword:${encodeURIComponent('اعلان')}`);
    await panel.getByRole('searchbox',{name:t.filterKeyword}).fill('');
-   // Cards assigned to me, and a label: Any match shows either, Exact match both.
-   await panel.getByRole('checkbox',{name:t.filterAssignedToMe}).check();
-   await expect(fronts).toHaveText([`Mine late ${language}`]);
+   // Labels: Any match shows a card with either, Exact match a card with both; each part narrows the others.
    await panel.getByRole('checkbox',{name:`Urgent ${language}`}).check();
-   await expect(fronts).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
+   await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatches,'2'),fill(t.filterListMatches,'0')]);
+   await panel.getByRole('checkbox',{name:`Video ${language}`}).check();
+   await expect(names).toHaveText([`Mine late ${language}`,`Labelled ${language}`]);
    await expect(button).toHaveAccessibleName(fill(t.boardFilterOn,'2'));
-   await panel.getByRole('radio',{name:t.filterExactMatch}).check();
+   await match.selectOption('exact');
+   await expect(inner.locator('#filter-match-said')).toHaveText(t.filterExactMatchSaid);
+   await expect(names).toHaveText([`Labelled ${language}`]);
+   await expect(inner.locator('.filter-list-count')).toHaveText([fill(t.filterListMatch,'1'),fill(t.filterListMatches,'0')]);
+   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'1','4'));
+   await match.selectOption('any');
+   await panel.getByRole('checkbox',{name:t.filterAssignedToMe,exact:true}).check();
+   await expect(names).toHaveText([`Mine late ${language}`]);
+   await panel.getByRole('checkbox',{name:`Video ${language}`}).uncheck();
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
+   // Nothing matches: the banner says so.
    await expect(fronts).toHaveCount(0);
-   await expect(banner.locator('p')).toHaveText(fill(t.filterShowing,'0','4'));
-   await panel.getByRole('radio',{name:t.filterAnyMatch}).check();
-   await panel.getByRole('checkbox',{name:t.filterAssignedToMe}).uncheck();
-   await panel.getByRole('checkbox',{name:`Urgent ${language}`}).uncheck();
+   await expect(inner.locator('#filter-nothing')).toHaveText(`${t.filterNothing} ${t.filterNothingSaid} ${t.filterTryAnother}`);
+   // Clear all, in the panel, clears every part.
+   await panel.locator('#filter-clear-all').click();
+   await expect(fronts).toHaveCount(4);
+   await expect(banner).toBeHidden();
    // Complete or not, due dates, no labels and no members.
-   await panel.getByRole('checkbox',{name:t.statusComplete}).check();
-   await expect(fronts).toHaveText([`Finished ${language}`]);
-   await panel.getByRole('checkbox',{name:t.statusComplete}).uncheck();
-   await panel.getByRole('checkbox',{name:t.overdue}).check();
-   await expect(fronts).toHaveText([`Mine late ${language}`]);
-   await panel.getByRole('checkbox',{name:t.overdue}).uncheck();
-   await panel.getByRole('checkbox',{name:t.filterNoMembers}).check();
-   await panel.getByRole('checkbox',{name:t.filterNoLabels}).check();
-   await panel.getByRole('radio',{name:t.filterExactMatch}).check();
-   await expect(fronts).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).check();
+   await expect(names).toHaveText([`Finished ${language}`]);
+   await panel.getByRole('checkbox',{name:t.statusComplete,exact:true}).uncheck();
+   await panel.getByRole('checkbox',{name:t.overdue,exact:true}).check();
+   await expect(names).toHaveText([`Mine late ${language}`]);
+   await panel.getByRole('checkbox',{name:t.overdue,exact:true}).uncheck();
+   await panel.getByRole('checkbox',{name:t.filterNoMembers,exact:true}).check();
+   await panel.getByRole('checkbox',{name:t.filterNoLabels,exact:true}).check();
+   await match.selectOption('exact');
+   await expect(names).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
    await page.screenshot({path:test.info().outputPath(`filter-${language}.png`)});
    // Kept in the address: it holds through a reload, and as a card opens and closes.
    await expect.poll(()=>filterInAddress(page)).toBe('member:none,label:none,match:exact');
    await page.reload();
-   await expect(fronts).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
+   await expect(names).toHaveText([`Finished ${language}`,`إعلانُ ${language}`]);
    await fronts.first().click();
    await expect(inner.locator('.card-window')).toBeVisible();
    await expect.poll(()=>new URL(page.url()).pathname).toBe(`${frame}/c/${complete}`);
@@ -220,7 +256,7 @@ for(const language of ['en','ar'] as const) {
 
    // Search: the box at the top offers what it finds as the person types, and Enter opens the search page.
    const box=inner.getByRole('searchbox',{name:t.search}).first();
-   await box.fill('mine');
+   await box.fill(`mine ${language}`);
    const offered=inner.locator('#search-suggestions');
    await expect(offered.locator('.search-card-name')).toHaveText([`Mine late ${language}`]);
    await expect(offered.getByRole('link',{name:t.searchAll})).toBeVisible();
@@ -234,19 +270,33 @@ for(const language of ['en','ar'] as const) {
    // An operator from the help, and an Arabic word written without its marks.
    const help=inner.locator('#search-help');
    await help.locator('summary').click();
-   await expect(help.locator('dt code')).toHaveText(['@name','#label','board:name','list:name','name:word','description:word','checklist:word','comment:word','has:…','due:…','created:…','edited:…','is:…','sort:…']);
+   await expect(help.locator('dt code')).toHaveText(['@membername','#labelname','board:id','list:name','has:attachments','due:day','created:day','edited:day','description:',
+    'is:open','is:complete','is:incomplete','is:archived','is:starred','sort:created','-has:members','"…"']);
    const field=inner.locator('#search-page-q');
    await field.fill('');
-   await help.getByRole('button',{name:fill(t.searchOpUse,'board:name')}).click();
-   await expect(field).toHaveValue('board:');
-   await field.pressSequentially(`filter اعلان`);
+   await help.getByRole('button',{name:fill(t.searchOpUse,'list:name')}).click();
+   await expect(field).toHaveValue('list:');
+   await field.pressSequentially(`done اعلان ${language}`);
    await field.press('Enter');
    await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`إعلانُ ${language}`]);
-   // Archived cards are shown when asked for: the choice is written in the search itself.
+   // Archived cards are shown with the page's filter for closed boards and archived cards; it is kept in the address.
    await call(request,'PATCH',`cards/${plain}`,{archived:true});
-   await inner.getByLabel(t.searchShow).selectOption('archived');
-   await expect(inner.locator('#search-page-q')).toHaveValue('board:filter اعلان is:archived');
+   await page.reload();
+   await expect(inner.locator('#search-nothing')).toBeVisible();
+   await expect(inner.locator('#search-said')).toHaveText(fill(t.searchFound,'0','0'));
+   const closedToo=inner.locator('#search-closed');
+   await expect(closedToo).toHaveAccessibleName(t.searchClosed);
+   await closedToo.check();
    await expect(inner.locator('#search-cards .search-archived')).toHaveText([t.searchArchivedBadge]);
+   await expect.poll(()=>new URL(page.url()).searchParams.get('closed')).toBe('1');
+   await expect(inner.locator('#search-page-q')).toHaveValue(`list:done اعلان ${language}`);
+   // Starred boards only: this board is not starred, so nothing; Clear all filters brings the card back without them.
+   await inner.locator('#search-starred').check();
+   await expect(inner.locator('#search-nothing')).toBeVisible();
+   await inner.locator('#search-clear').click();
+   await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`list:done اعلان ${language}`]]);
+   await closedToo.check();
+   await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`إعلانُ ${language}`]);
    await page.screenshot({path:test.info().outputPath(`search-${language}.png`)});
    // Its link opens the card on its board.
    await inner.locator('#search-cards .search-card-name').click();

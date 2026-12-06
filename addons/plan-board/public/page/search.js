@@ -1,11 +1,10 @@
-import { api, el, t } from './shared.js';
+import { api, el, locale, t } from './shared.js';
 import { chip, datesBadge } from './front-parts.js';
 
 // The Plan board's search (#1390, spec #1365 story 76), on every page of a person's: the box at the top offers the first
-// cards and boards found as the person types, and Enter opens the search page, which draws all of them, which cards it
-// shows (open or archived) and their sort, and the operators' help. What is found is only what the person may see
-// (store/search.mjs). The page's choices are operators of the search itself (`is:archived`, `sort:due`), so the address
-// says all of it and a link to it finds the same.
+// cards and boards found as the person types, and Enter opens the search page, which draws all of them with its own
+// filters and the operators' help. What is found is only what the person may see (store/search.mjs). The page's filters
+// are fields of its form, so its address holds them and a link to it finds the same.
 const box = document.getElementById('search-q');
 const suggestions = document.getElementById('search-suggestions');
 const searchPage = document.getElementById('search-page');
@@ -24,10 +23,19 @@ const cardRow = card => el('li', { class: 'search-card', 'data-card': card.id },
   card.labels.length ? el('span', { class: 'front-labels' }, card.labels.map(label => chip(label))) : null,
   el('span', { class: 'note search-where' }, t('searchWhere', '⁨' + card.list.name + '⁩', '⁨' + boardName(card.board) + '⁩')),
   datesBadge(card),
-  card.archived ? el('span', { class: 'badge search-archived', text: t('searchArchivedBadge') }) : null);
-/** A board found: its name, which opens it, and its star when the person starred it. */
+  card.archived ? el('span', { class: 'badge search-archived', text: t('searchArchivedBadge') }) : null,
+  card.board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
+/** How long ago, in the person's words: "3 days ago". */
+const ago = iso => {
+  const seconds = (Date.parse(iso) - Date.now()) / 1000, say = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  for (const [unit, size] of [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(seconds) >= size) return say.format(Math.round(seconds / size), unit);
+  return say.format(Math.round(seconds), 'second');
+};
+/** A board found: its name, which opens it, its star when the person starred it, when it was last updated and whether it is closed. */
 const boardRow = board => el('li', { class: 'search-board', 'data-board': board.id },
-  el('a', { href: boardHref(board.id) }, el('bdi', { text: board.name })), board.starred ? el('span', { class: 'star', 'aria-label': t('searchStarred'), text: '★' }) : null);
+  el('a', { href: boardHref(board.id) }, el('bdi', { text: board.name })), board.starred ? el('span', { class: 'star', 'aria-label': t('searchStarred'), text: '★' }) : null,
+  board.updated ? el('span', { class: 'note search-updated', text: t('searchUpdated', ago(board.updated)) }) : null,
+  board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
 
 // ---------- the box at the top ----------
 let boxTurn = 0, typing = 0;
@@ -68,39 +76,68 @@ if (box && suggestions) {
 }
 
 // ---------- the search page ----------
+/** How many cards the page shows at first, and how many more each Show more adds. */
+const shownAtOnce = 25;
 if (searchPage) {
   const input = document.getElementById('search-page-q');
   const form = document.getElementById('search-form');
   const said = document.getElementById('search-said');
   const results = document.getElementById('search-results');
-  const show = document.getElementById('search-show'), sort = document.getElementById('search-sort');
-  const q = new URLSearchParams(location.search).get('q') ?? '';
-  /** The operator of a choice written in the search: `is:archived` or none, `sort:due` or none. */
-  const operatorOf = (name, typed) => [...typed.matchAll(new RegExp(`(?:^|\\s)(-?)${name}:([a-z]+)`, 'gi'))].at(-1);
-  const isArchived = typed => { const found = operatorOf('is', typed); return Boolean(found && (found[2].toLowerCase() === 'archived') !== (found[1] === '-') && found[2].toLowerCase() !== 'starred'); };
-  show.value = isArchived(q) ? 'archived' : 'open';
-  sort.value = ['created', 'due'].includes(operatorOf('sort', q)?.[2]?.toLowerCase()) ? operatorOf('sort', q)[2].toLowerCase() : 'edited';
-  /** The search with a choice of the page written in it, in place of the one it had. */
-  const withChoice = (typed, name, value) => [typed.replace(new RegExp(`(?:^|\\s)-?${name}:(${name === 'is' ? 'open|archived' : '[a-z]+'})(?=\\s|$)`, 'gi'), ' ').replace(/\s+/g, ' ').trim(), value].filter(Boolean).join(' ');
-  show.addEventListener('change', () => { input.value = withChoice(input.value, 'is', show.value === 'archived' ? 'is:archived' : ''); form.requestSubmit(); });
-  sort.addEventListener('change', () => { input.value = withChoice(input.value, 'sort', sort.value === 'edited' ? '' : `sort:${sort.value}`); form.requestSubmit(); });
+  const asked = new URLSearchParams(location.search);
+  const q = asked.get('q') ?? '';
+  const fields = ['updated', 'board', 'closed', 'starred', 'descriptions', 'sort'];
+  const descriptions = document.getElementById('search-descriptions'), descriptionsOff = document.getElementById('search-descriptions-off');
+  // The filters as the address holds them.
+  for (const name of ['updated', 'sort']) form.elements[name].value = asked.get(name) ?? '';
+  for (const name of ['closed', 'starred']) form.elements[name].checked = asked.get(name) === '1';
+  descriptions.checked = !asked.getAll('descriptions').includes('0');
+  const closedSaid = () => { const box = document.getElementById('search-closed'); box.title = box.checked ? t('searchClosed') : t('searchClosedOff'); };
+  closedSaid();
+  // Descriptions turned off are sent as 0; turned on, as nothing (the default).
+  const descriptionsSent = () => { descriptionsOff.disabled = descriptions.checked; };
+  descriptionsSent();
+  // Only the filters chosen go in the address: a choice left at its default is not sent.
+  form.addEventListener('submit', () => {
+    descriptionsSent();
+    descriptions.disabled = true;
+    for (const choice of form.querySelectorAll('select')) choice.disabled = !choice.value;
+  });
+  // A filter changed searches again.
+  for (const control of form.querySelectorAll('select, input[type="checkbox"]')) control.addEventListener('change', () => { descriptionsSent(); closedSaid(); if (input.value.trim()) form.requestSubmit(); });
+  document.getElementById('search-clear').addEventListener('click', () => {
+    form.elements.updated.value = ''; form.elements.board.value = ''; form.elements.sort.value = '';
+    form.elements.closed.checked = false; form.elements.starred.checked = false; descriptions.checked = true;
+    descriptionsSent(); closedSaid();
+    if (input.value.trim()) form.requestSubmit();
+  });
+  // The board filter offers the person's boards.
+  const boardChoice = form.elements.board;
+  api('GET', 'boards').then(boards => {
+    boardChoice.append(...boards.filter(board => !board.template).map(board => el('option', { value: board.id, text: board.name })));
+    boardChoice.value = asked.get('board') ?? '';
+  }, () => {});
   // An operator of the help is added to the search, the caret after it to write its value.
   for (const button of searchPage.querySelectorAll('.search-op')) button.addEventListener('click', () => {
     input.value = `${input.value.trim()} ${button.dataset.op}`.trimStart();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   });
-  (async () => {
+  let limit = shownAtOnce;
+  const read = async () => {
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
+    const filters = Object.fromEntries(fields.map(name => [name, name === 'descriptions' ? (asked.getAll(name).includes('0') ? '0' : '') : asked.get(name) ?? '']).filter(([, value]) => value));
     let found;
-    try { found = await api('GET', `search?${new URLSearchParams({ q })}`); }
+    try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(limit), ...filters })}`); }
     catch (error) { results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
     said.textContent = [t('searchFound', String(found.cards.length), String(found.boards.length)),
       found.search.unknown.length ? t('searchUnknown', found.search.unknown.join(' ')) : ''].filter(Boolean).join(' ');
-    results.replaceChildren(
-      el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
-        found.cards.length ? el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)) : el('p', { class: 'empty', text: t('noResults') })),
+    if (!found.cards.length && !found.boards.length) { results.replaceChildren(el('p', { class: 'empty', id: 'search-nothing', text: t('searchNothing') })); return; }
+    results.replaceChildren(...[
+      found.cards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
+        el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)),
+        found.cards.length === limit ? el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit += shownAtOnce; read(); } }) : null) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
-        el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : '');
-  })();
+        el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));
+  };
+  read();
 }

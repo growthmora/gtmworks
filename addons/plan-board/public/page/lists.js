@@ -11,7 +11,7 @@ import { drawHead } from './board-menu.js';
 import { fieldBadges } from './custom-fields.js';
 import { held } from './state.js';
 import { chip, datesBadge } from './front-parts.js';
-import { shown } from './filter.js';
+import { listMatches, shown } from './filter.js';
 
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
@@ -96,6 +96,8 @@ function drawList(list) {
   } else head.append(...headOf(list));
   const item = el('li', look, head);
   if (over) item.append(el('p', { class: 'limit-note', text: t('overLimit') }));
+  const matches = listMatches(list);
+  if (matches) item.append(matches);
   if (held.menu === list.id) item.append(drawMenu(list));
   // The board's names are the people's own words, each read in its own direction, whichever way the page reads.
   const cards = el('ol', { class: 'cards', 'data-cards': list.id, 'aria-label': t('cardsIn', list.name) });
