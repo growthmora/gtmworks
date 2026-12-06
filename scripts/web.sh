@@ -38,6 +38,9 @@ export GTMWORKS_VERSION=${GTMWORKS_VERSION:-0.0.1} GTMWORKS_UPDATE_SOURCE=${GTMW
 # lane's own (tests/lane.mjs planBoardHostOf) that only the app's gate calls, with a gate key the two alone hold.
 export PLAN_BOARD_ADDRESS=${PLAN_BOARD_ADDRESS:-http://127.0.0.$((130 + lane)):8644}
 export PLAN_BOARD_KEY=${PLAN_BOARD_KEY:-$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')}
+# Its photo library (#1382): the browser suite gives the app a key and its lane's fake library's address
+# (playwright.config.ts, tests/lane.mjs photosHostOf); a local run has neither, so no photo is offered, as on an install
+# whose owner set none, and a key set by hand reaches the library itself.
 plan_board_url=${PLAN_BOARD_ADDRESS#http://}
 # Its data is its own schema of the lane's database, reached by its own role (#1367, scripts/local-db.sh).
 plan_board_database=${PLAN_BOARD_DATABASE_URL:-postgresql://plan_board:plan-board-local@127.0.0.1:$((24322 + 100 * lane))/postgres}

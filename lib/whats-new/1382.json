@@ -1,0 +1,6 @@
+{
+ "issue": 1382,
+ "date": "2026-12-06",
+ "en": { "title": "A Plan board's background, print and export", "body": "Give a Plan board a colour, a gradient, your own image or a photo from the photo library, credited to its photographer. From the board menu, print the board, export it as JSON or CSV, or share its link and QR code. The photo library appears once the install owner adds its key." },
+ "ar": { "title": "خلفية بورد الخطة، والطباعة والتصدير", "body": "اختار لبورد الخطة لون أو تدرّج أو صورة من عندك أو صورة من مكتبة الصور، ومكتوب عليها اسم اللي صوّرها. ومن قايمة البورد اطبع البورد، أو صدّره JSON أو CSV، أو شارك لينكه وكود QR بتاعه. مكتبة الصور بتظهر لما صاحب التثبيت يضيف المفتاح بتاعها." }
+}

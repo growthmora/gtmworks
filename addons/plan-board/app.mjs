@@ -7,7 +7,9 @@ import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, pri
 import { Refused } from './refused.mjs';
 import { activityRoutes } from './routes/activity.mjs';
 import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
+import { backgroundsRoutes } from './routes/backgrounds.mjs';
 import { boardMenuRoutes } from './routes/board-menu.mjs';
+import { boardExportRoutes } from './routes/board-export.mjs';
 import { boardName, boardsRoutes } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarRoutes, calendarText } from './routes/calendar.mjs';
 import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.mjs';
@@ -59,7 +61,7 @@ export { boardName, cardEmail, version };
 // The service worker that shows a person's desktop notifications (#1377), served at the Add-on's root so its scope is
 // the whole Plan board.
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/sw.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -90,6 +92,8 @@ const routes=[
  ...commentsRoutes,
  ...attachmentsRoutes,
  ...stickersRoutes,
+ ...backgroundsRoutes,
+ ...boardExportRoutes,
  ...templatesRoutes,
  ...collectionsRoutes,
  ...calendarRoutes,
@@ -282,6 +286,8 @@ export function planBoardServer({key,store,receiving}) {
      const {link}=/** @type {{link:string|null}} */(body);
      body={link:link?calendarPath(key,link):null};
     }
+    // A file the route made (a board's CSV export, #1382) is sent as it is, with the type the route wrote.
+    if(Buffer.isBuffer(body)) return response.writeHead(status,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(request.method==='HEAD'?undefined:body);
     return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
     if(error instanceof Refused) {

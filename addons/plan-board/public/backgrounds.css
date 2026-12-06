@@ -1,0 +1,58 @@
+/* A board's background, and its print and export (#1382, #1701): an area's own look, beside app.css. */
+/* A board's background (#1382): a colour or a gradient of gtmworks's palette, or an image (an upload or a library photo)
+   covering the page behind the board. The board's head sits on a pane of its own, so its words read on any ground. */
+[data-ground="green"], body[data-ground-colour="green"] { --ground: var(--pb-colour-green); }
+[data-ground="amber"], body[data-ground-colour="amber"] { --ground: var(--pb-colour-amber); }
+[data-ground="red"], body[data-ground-colour="red"] { --ground: var(--pb-colour-red); }
+[data-ground="violet"], body[data-ground-colour="violet"] { --ground: var(--pb-colour-violet); }
+[data-ground="blue"], body[data-ground-colour="blue"] { --ground: var(--pb-colour-blue); }
+[data-ground="sky"], body[data-ground-colour="sky"] { --ground: var(--pb-colour-sky); }
+[data-ground="teal"], body[data-ground-colour="teal"] { --ground: var(--pb-colour-teal); }
+[data-ground="rose"], body[data-ground-colour="rose"] { --ground: var(--pb-colour-rose); }
+[data-ground="indigo"], body[data-ground-colour="indigo"] { --ground: var(--pb-colour-indigo); }
+[data-ground="slate"], body[data-ground-colour="slate"] { --ground: var(--pb-colour-slate); }
+[data-ground="dawn"], body[data-ground-colour="dawn"] { --ground: linear-gradient(135deg, var(--pb-colour-amber), var(--pb-colour-rose)); }
+[data-ground="ocean"], body[data-ground-colour="ocean"] { --ground: linear-gradient(135deg, var(--pb-colour-blue), var(--pb-colour-teal)); }
+[data-ground="meadow"], body[data-ground-colour="meadow"] { --ground: linear-gradient(135deg, var(--pb-colour-green), var(--pb-colour-sky)); }
+[data-ground="dusk"], body[data-ground-colour="dusk"] { --ground: linear-gradient(135deg, var(--pb-colour-violet), var(--pb-colour-indigo)); }
+body[data-ground="colour"] { background: var(--ground); background-attachment: fixed; }
+body[data-ground="image"] { background: var(--pb-column) var(--board-image) center / cover no-repeat fixed; }
+body:is([data-ground="colour"], [data-ground="image"]) .board-head,
+body:is([data-ground="colour"], [data-ground="image"]) .board > .back { padding: var(--pb-space-xs) var(--pb-space-sm); border-radius: var(--pb-radius-md); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
+body:is([data-ground="colour"], [data-ground="image"]) > .status, body:is([data-ground="colour"], [data-ground="image"]) > .hint { display: inline-block; padding: 2px var(--pb-space-sm); border-radius: var(--pb-radius-md); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); }
+.colours .swatch.ground { background: var(--ground); }
+.grounds { grid-template-columns: repeat(5, 1fr); }
+.board-credit { position: fixed; inset-block-end: var(--pb-space-sm); inset-inline-end: var(--pb-space-sm); z-index: 1; }
+.board-credit[hidden] { display: none; }
+.photo-credit { margin: 0; font-size: var(--pb-fs-xs); color: var(--pb-text-2); }
+.board-credit .photo-credit { padding: 2px var(--pb-space-sm); border-radius: var(--pb-radius-md); background: color-mix(in srgb, var(--pb-surface) 88%, transparent); color: var(--pb-text-1); }
+.board-background .field-name { margin: var(--pb-space-md) 0 var(--pb-space-xs); font-size: var(--pb-fs-sm); font-weight: var(--pb-fw-semibold); }
+.board-background > :first-child { margin-block-start: 0; }
+.photo-search { display: flex; gap: var(--pb-space-xs); margin-block-end: var(--pb-space-sm); }
+.photos { list-style: none; margin: 0 0 var(--pb-space-sm); padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--pb-space-sm); }
+.photo button { display: block; width: 100%; aspect-ratio: 3 / 2; padding: 0; overflow: hidden; border: 0; border-radius: var(--pb-radius-sm); background: var(--pb-column); }
+.photo button[aria-checked="true"] { outline: 2px solid var(--pb-focus); outline-offset: 2px; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo-by { margin: 2px 0 0; font-size: var(--pb-fs-xs); color: var(--pb-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Print and export (#1382): its links read as the menu's other items. */
+.board-background .wide { display: block; width: 100%; font-size: var(--pb-fs-sm); }
+.board-background .photo-search button { font-size: var(--pb-fs-sm); }
+.board-export .board-menu-items a.button { display: block; padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: none; color: inherit; font: inherit; font-weight: var(--pb-fw-regular); text-decoration: none; }
+.board-export .board-menu-items a.button:hover { background: var(--pb-hover); }
+.board-export .field { margin-block-start: var(--pb-space-md); }
+.board-export > button { margin-block-start: var(--pb-space-sm); width: 100%; font-size: var(--pb-fs-sm); }
+.board-export .qr { display: block; margin: var(--pb-space-md) auto 0; }
+/* A board printed (#1382): its name and its lists with their Plan cards, every list on the paper, and nothing that
+   changes it; its background is left off, so the ink goes on the work. */
+@media print {
+ body.printing-board { background: none !important; }
+ body.printing-board > :not(main), body.printing-board .board > :not(.board-head):not(.canvas),
+ body.printing-board .board-head > :not(h1), body.printing-board .add-list, body.printing-board .add-card, body.printing-board .composer,
+ body.printing-board .list-head button:not(.list-name), body.printing-board .card-backdrop { display: none !important; }
+ body.printing-board .list-name { border: 0; background: none; padding: 0; font-weight: var(--pb-fw-semibold); }
+ body.printing-board .board-head { background: none !important; padding: 0 !important; }
+ body.printing-board .canvas { overflow: visible; }
+ body.printing-board .lists { width: auto; flex-wrap: wrap; }
+ body.printing-board .list { break-inside: avoid; box-shadow: none; border: 1px solid var(--pb-border-1); max-height: none; }
+ body.printing-board .cards { overflow: visible; }
+}

@@ -18,7 +18,7 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
 const fill=catalogue=>(name,...values)=>{ const said=catalogue[name]; assert.ok(said!==undefined,`${name} is in the catalogue`); return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''); };
-const kindsInMigration=[...readFileSync('addons/plan-board/migrations/0015_notifications.sql','utf8').match(/kind in \(([^)]+)\)/s)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
+const kindsInMigration=[...readFileSync('addons/plan-board/migrations/0016_notifications.sql','utf8').match(/kind in \(([^)]+)\)/s)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
 const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
 const board={id:'70000000-0000-4000-8000-000000000001',name:'Content plan'};
 const noteOf=(kind,about={})=>({id:1,kind,at:'2026-12-06T10:00:00.000Z',read:false,board,card:kind==='addedToBoard'||kind==='boardRole'?null:card,
