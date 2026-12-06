@@ -77,7 +77,8 @@ export async function branchConversation(db:Database,service:Service,{company,pe
  if(read.messages.length>=readMost) return refused('conversationBranchFailed',409);
  // A message the pages read twice (one that came in between two page reads) is counted once.
  const messages=once(read.messages);
- const shown=pageMessages(messages,[],[],found.agent_name,engine.profile,true).find(message=>message.id===reply);
+ // A branch is made only where the Conversation's Turns run on the socket (checked above).
+ const shown=pageMessages(messages,[],[],found.agent_name,{profile:engine.profile,socket:true},true).find(message=>message.id===reply);
  if(!shown||shown.author!=='agent'||shown.kind||shown.stopped||shown.cut||!shown.body.trim()||isAsked(shown)) return refused('conversationNotFound',404);
  const at=messages.findLastIndex((message:SessionMessage)=>message.role==='assistant'&&idOf(message)===reply);
  const count=messages.slice(0,at+1).filter(carried).length;

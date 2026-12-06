@@ -42,6 +42,7 @@ import { localeFor } from '@/lib/i18n.mjs';
 import { useReportRun } from '@/lib/live-runs';
 import { useArrivals, useSentIntoNewChat, type Arrival } from '@/lib/arrivals';
 import { useSending, type Send, type Sending } from '@/lib/sending';
+import { linkLabel, pastedContent } from '@/lib/attachments.mjs';
 import { ReadAloudButton, ReadingTag, requestOf, useReadingReply, useReadNewReplies } from '@/app/read-aloud';
 import { useVoiceLines, VoiceLine } from '@/app/live-voice';
 import { counted } from '@/lib/i18n.mjs';
@@ -286,13 +287,19 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
     {!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
-   {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=><span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></span>)}</div>}
+   {!!message.files?.length&&message.kind==='sending'&&<div className="msg-files">{message.files.map(file=>/^https?:\/\//i.test(file.name)
+    ?<span key={file.id} className="file-chip file-chip--ref"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.name)}</bdi></span>
+    :<span key={file.id} className="file-chip"><ShellIcon name="clip"/><bdi dir="auto">{pastedContent.test(file.name)?t('attachPasted'):file.name}</bdi></span>)}</div>}
    {/* A person's image on the Engine (#880) is drawn from the session that carried it to the Agent, as a thumbnail of
        itself; it has no name of its own there. */}
    {!!message.files?.length&&message.kind!=='sending'&&<div className="msg-files">{message.files.map(file=>file.key
     ?<a key={file.key} className="file-thumb" href={fileHref(file)} target="_blank" rel="noreferrer" aria-label={t('attachOpen',file.name||c('conversationImage',file.id+1))} data-file={file.key}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the file's own private route, never an optimised image */}
       <img src={fileHref(file)} alt={file.name||c('conversationImage',file.id+1)} loading="lazy"/></a>
+    // A Turn's link (#1494) is a filled chip that opens the person's own address; a file it carried stays the Engine's,
+    // in the session's attachments, and is named only, a large paste as "Pasted content".
+    :file.link?<a key={file.id} className="file-chip file-chip--ref" href={file.link} target="_blank" rel="noopener noreferrer"><ShellIcon name="link"/><bdi dir="ltr">{linkLabel(file.link)}</bdi></a>
+    :file.ref?<span key={file.id} className="file-chip" data-ref="file"><ShellIcon name="clip"/><bdi dir="auto">{file.pasted?t('attachPasted'):file.name}</bdi></span>
     :<a key={file.id} className="file-chip" href={fileHref(file)} target="_blank" rel="noreferrer"><ShellIcon name="clip"/><bdi dir="auto">{file.name}</bdi></a>)}</div>}
    {/* The Agent's own reaction to the person's message (#1492), with its face. */}
    <ReactionRow reaction={message.reaction} agent={conversation.agent_name} face={conversation.face} c={c}/>
@@ -521,7 +528,8 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
 export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
-export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer}) {
+// `anyFile`: the Company's Conversations run their Turns on the Engine's socket, so the box takes any file and links (#1494).
+export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean}) {
  const {t,language}=useI18n(); const {c}=useConversationText();
  // A Run waiting on its person's answer is not working (#138): the box keeps its send arrow, as the reference's does.
  const working=record?.asking?null:record?.working; const canStop=record?.canStop;
@@ -533,15 +541,15 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const references=useMemo(()=>referenceSource(company,conversation.id,conversation.agent_id),[company,conversation.id,conversation.agent_id]);
  const refreshList=useSidebarRefresh();
  return <>
-  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
+  {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={box} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={steer?.stop?{label:c('conversationStop',conversation.agent_name),run:steer.stop}:working&&canStop?{label:c('conversationStop',conversation.agent_name),run:async()=>{
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files):Promise<Sent>=>{
-   if(steer?.answer&&!files.length) return await steer.answer(message);
+  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} send={async(message,sendKey,files,_after,links):Promise<Sent>=>{
+   if(steer?.answer&&!files.length&&!links.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
-   if(!files.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
+   if(!files.length&&!links.length&&/^\/\w/.test(typed)&&!/^\/agent(\s|$)/.test(typed)) {
     const after=record?.messages.at(-1)?.id??null;
     const {failure,answer}=await runCommand({company,conversation:conversation.id,...(conversation.agent_id?{agent:conversation.agent_id}:{}),text:typed,sendKey});
     if(failure||!answer) return failure??'conversationFailed';
@@ -564,8 +572,10 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      return null;
     }
    }
-   const settled=sending?.(sendKey,message,files);
-   const {failure,answer}=files.length?await postMessageWithFilesAnswer({company,conversation:conversation.id,message,sendKey},files):await postMessageAnswer({company,conversation:conversation.id,message,sendKey});
+   // A message on its way names its files and its links under it, as it will once sent.
+   const settled=sending?.(sendKey,message,[...files,...links.map(link=>({name:link}))]);
+   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{})};
+   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);
    // A Run whose end the page was told before this answer (#1101) is not followed again: a read would find no Run and
    // take back the line its end gave.
    const over=settled?.(failure,answer)===true;

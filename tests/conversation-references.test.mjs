@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkReferences, letImagesGo, oneSendAtATime, prepareReferences, referenceEngine, toolsOf, workEntries } from '../lib/conversation-references.mjs';
+import { checkReferences, letImagesGo, oneSendAtATime, prepareAttachments, prepareReferences, referenceEngine, toolsOf, workEntries } from '../lib/conversation-references.mjs';
 import { leadingReferences, referenceText, referenceWords, referencesIn, sameSentWords } from '../lib/reference-text.mjs';
 import { conversationTitle } from '../lib/conversation-title.mjs';
 
@@ -102,6 +102,26 @@ test('a file and a folder are staged on the Engine and named by the reference it
  const tried=[];
  await letImagesGo(async path=>{ tried.push(path); if(path==='a') throw new Error('gone'); },['a','b']);
  assert.deepEqual(tried,['a','b']);
+});
+
+// What a person attached in the box (#1494) is staged the same way: files and links head the words, the images go last.
+test('a message\'s attached files and links head its words as the Engine\'s references; its images are staged last, after the retry is let go',async()=>{
+ const order=[]; const detached=[];
+ const engine={attach:async staged=>{ order.push(`${staged.image?'image':'file'} ${staged.name}`); return staged.image?{state:'attached',ref:`/i/${staged.name}`}:{state:'attached',ref:`@file:/a/${staged.name}`}; },
+  detach:async path=>{ detached.push(path); },hold:()=>{ order.push('hold'); }};
+ const body=new Uint8Array([1]);
+ const ready=await prepareAttachments(engine,{text:'What sold best?',files:[{name:'shot.png',type:'image/png',body},{name:'week1.csv',type:'text/csv',body}],links:['https://a.example/(x)'],refs:['@file:/a/kept.txt']});
+ assert.deepEqual(ready,{state:'ready',text:'@file:/a/kept.txt\n@file:/a/week1.csv\n@url:`https://a.example/(x)`\n\nWhat sold best?',images:['/i/shot.png']});
+ assert.deepEqual(order,['file week1.csv','hold','image shot.png']);
+ // Images alone go with the Engine's own words for them; nothing attached leaves the words as they are.
+ assert.deepEqual(await prepareAttachments(engine,{text:'',files:[{name:'a.png',type:'image/png',body}],links:[],refs:[]}),{state:'ready',text:'What do you see in this image?',images:['/i/a.png']});
+ assert.deepEqual(await prepareAttachments(engine,{text:'hello',files:[],links:[],refs:[]}),{state:'ready',text:'hello',images:[]});
+ // A file the Engine refuses sends nothing, and the images already staged for the message are let go.
+ const refusing={...engine,attach:async staged=>staged.name==='b.png'?{state:'refused'}:engine.attach(staged)};
+ assert.deepEqual(await prepareAttachments(refusing,{text:'two',files:[{name:'a.png',type:'image/png',body},{name:'b.png',type:'image/png',body}],links:[],refs:[]}),{state:'refused'});
+ assert.deepEqual(detached,['/i/a.png']);
+ const lost={...engine,attach:async()=>({state:'unreachable'})};
+ assert.deepEqual(await prepareAttachments(lost,{text:'one',files:[{name:'c.csv',type:'text/csv',body}],links:[],refs:[]}),{state:'unreachable'});
 });
 
 test('"@" lists one folder of the Agent\'s own work folder, newest first, images told apart; tools as the Engine lists them',async()=>{

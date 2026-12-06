@@ -374,6 +374,25 @@ with Cancel, and at the reset it calls the same reload as its Retry button, the 
 the timer: nothing goes on the wire. It does not retry a reset more than a timer's limit away (2^31 ms), nor once a newer
 message, a manual Retry or a running turn makes it no longer the last.
 
+## 18. Attachments (#1494)
+
+Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
+(`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
+`apps/desktop/src/app/chat/composer/large-paste.ts`, `hooks/use-composer-url-dialog.ts`). Each call takes the live
+`session_id`; what the model was then asked is read from the fake model's own record.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 18.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
+| Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
+| A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
+| A link | `@url:<link>` at the head of the text | The Engine fetches the page with its own web tool when the turn runs (`agent/context_references.py`, `tools/web_tools.py web_extract_tool`) and puts its words in the model's call. On this stack, which has no route out, it put "--- Context Warnings --- - @url:<link>: no content extracted" there instead. |
+| The record | `GET /api/sessions/<id>/messages` | A person's row keeps its text as sent, each `@file:` and `@url:` line included, and each image as an `@image:<path>` line after the words (`tui_gateway/session_history.py`). |
+
+So gtmworks sends each file once, with the message, and keeps no copy: the Engine holds it with the session.
+
 # 2. Read in code, not run
 
 - **The steer's other half.** `session.redirect` is in the pinned Engine and in its Desktop. It cancels only the model's
@@ -478,8 +497,9 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). The tables above give the parameters the probe sent
-and the shape of each answer.
+behind. Section 15 and line 4.10 are the run of 2026-12-05 (#1493). Section 18 (#1494) is from another run that day,
+in which sections 1 to 9 printed the same lines but 4.10. The tables above give the parameters the probe sent and the
+shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -631,6 +651,26 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 15.5 the same on a session whose first message it is: error 4028: truncation would erase the entire session transcript; resubmit with confirm_empty_truncate=true if this is intended
 15.5 with confirm_empty_truncate: true as well: status streaming; the turn ends "after the reset"; the session holds user, assistant
 15.6 the same row cut a second time: error 4018: target user message is no longer in session history
+--- 18. attachments
+18.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+18.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+18.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+18.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+18.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+18.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+18.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+18.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+18.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+18.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+18.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+18.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+18.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+18.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+18.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+18.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+18.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)
