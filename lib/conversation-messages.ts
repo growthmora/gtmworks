@@ -15,6 +15,7 @@ import { agentWords, isCutRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { speechParts } from './reply-speech.mjs';
 import { rowReactions } from './message-reactions.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
+import { skillInvocationText } from './skill-invocation.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
@@ -180,7 +181,8 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
    if(summary.test(body)) { shown.push({id:idOf(message),author:'engine',author_name:'',body:summaryText(textOf(message.content)),created_at:atOf(message),kind:'summary',turn:turnKey(turn)}); continue; }
    if(message.display_kind==='hidden'||kanbanNotice.test(body)) continue;
    const {files}=namedFiles(message,idOf(message),profile);
-   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person')}); }
+   // A Skill run from "/" is drawn as the invocation the person typed, never the Skill's whole message (#1490).
+   if(body.trim()||files.length) { const run=runOf(message); const row=run?null:rowOf(message); shown.push({id:idOf(message),author:'person',author_name:'',body:skillInvocationText(body)??body,created_at:atOf(message),turn:turnKey(turn),...(files.length?{files}:{}),...(run?{run}:{}),...(row!==null?{row}:{}),...reactionOn(message,'person')}); }
    continue;
   }
   const stoppedLater=(stopRow.get(turn)??-1)>index;

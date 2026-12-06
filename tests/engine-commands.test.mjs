@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { commandRoles, commandsFor, typedCommand } from '../lib/engine-commands.mjs';
+
+// The commands gate of ADR 0046 item 5 (#1490), held to the pinned Engine's own catalogue as the probe recorded it
+// (docs/engine-probes/conversation-socket/commands.json, written by docs/engine-probes/conversation-socket/run.sh): run
+// again at every Engine pin bump, so a command a new Engine adds fails here until it has a Role.
+const pinned=JSON.parse(readFileSync(new URL('../docs/engine-probes/conversation-socket/commands.json',import.meta.url),'utf8'));
+const catalogue={
+ commands:pinned.commands,
+ aliases:pinned.aliases,
+ skills:[{name:'/launch-report',description:'Write the launch report',usage:4},{name:'/brand-voice-check',description:'Check copy against the brand voice',usage:9}],
+ plugins:[{name:'/stockist-sync',description:'Sync the stockists'}],
+};
+const roles=['viewer','contributor','manager','owner'];
+const names=list=>list.map(each=>each.name);
+
+test('every command of the pinned Engine\'s catalogue has a written Role', () => {
+ const missing=pinned.commands.map(command=>command.name).filter(name=>!Object.hasOwn(commandRoles,name.toLowerCase()));
+ assert.deepEqual(missing,[],`commands with no Role in lib/engine-commands.mjs: ${missing.join(', ')}`);
+ // The catalogue is the pinned image's: the snapshot names the image scripts/engine-template.yml pins.
+ const template=readFileSync(new URL('../scripts/engine-template.yml',import.meta.url),'utf8');
+ assert.ok(template.includes(`image: ${pinned.engine}`),'the commands snapshot is of the pinned Engine image; run the probe again');
+});
+
+test('the ticket\'s named Roles are written as #1490 names them', () => {
+ for(const name of ['/update','/restart','/import','/export','/snapshot','/debug','/topup','/subscription','/login','/quit']) assert.equal(commandRoles[name].role,'nobody',name);
+ for(const name of ['/yolo','/approvals','/model','/reasoning','/fast','/tools','/plugins','/reload-mcp']) assert.equal(commandRoles[name].role,'locked',name);
+ for(const name of ['/pause','/cron']) assert.equal(commandRoles[name].role,'manager',name);
+ for(const sub of ['pending','approve','reject','diff']) assert.equal(commandRoles['/skills'].sub?.[sub]?.role,'manager',`/skills ${sub}`);
+ assert.equal(commandRoles['/memory'].role,'manager');
+ for(const name of ['/help','/steer','/undo','/retry','/queue','/bg','/btw','/agents','/plan','/moa','/bundles','/suggestions','/blueprint','/whoami']) assert.equal(commandRoles[name].role,'writer',name);
+ // A command on a held setting family stays hidden (agent-toolsets managedSettings): the write approvals among them.
+ assert.equal(commandRoles['/skills'].sub?.approval?.role,'locked');
+ assert.equal(commandRoles['/memory'].sub?.approval?.role,'locked');
+});
+
+// For each Role, what "/" lists and what a command typed by hand answers.
+const expected={
+ viewer:{list:[],typed:{'/help':'writer','/cron':'manager','/config':'administrator','/update':'nobody','/model':'hidden','/launch-report':'writer'}},
+ contributor:{typed:{'/help':'help','/steer go left':'command','/cron list':'manager','/skills approve x':'manager','/skills search seo':'command','/config':'administrator','/update':'nobody','/model':'hidden','/launch-report':'skill','/stockist-sync':'plugin'}},
+ manager:{typed:{'/cron list':'command','/skills approve x':'command','/memory':'command','/memory approval on':'hidden','/config':'administrator','/update':'nobody','/model':'hidden'}},
+ owner:{typed:{'/cron list':'command','/config':'command','/version':'command','/update':'nobody','/quit':'nobody','/model':'hidden','/yolo':'hidden','/approvals off':'hidden'}},
+};
+for(const role of roles) {
+ test(`a ${role}: the list "/" gives and the answer to each command typed by hand`, () => {
+  const listed=commandsFor(role,catalogue);
+  if(role==='viewer') { assert.deepEqual(listed,{commands:[],skills:[],plugins:[]}); }
+  else {
+   const allowed=names(listed.commands);
+   for(const command of pinned.commands) {
+    const entry=commandRoles[command.name];
+    const reached=entry.role==='writer'||entry.role==='manager'&&role!=='contributor'||entry.role==='administrator'&&role==='owner';
+    // A command above the Role is absent from the list and refused when typed, with who can run it.
+    assert.equal(allowed.includes(command.name),reached,`${role} ${command.name} listed`);
+    const typed=typedCommand(role,command.name,catalogue);
+    if(reached) assert.ok(['command','help'].includes(typed.kind),`${role} ${command.name} runs (${JSON.stringify(typed)})`);
+    else assert.deepEqual(typed,{kind:'refused',name:command.name,who:entry.role==='locked'?'hidden':entry.role},`${role} ${command.name} refused`);
+   }
+   assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
+   assert.deepEqual(names(listed.plugins),['/stockist-sync']);
+  }
+  for(const [text,answer] of Object.entries(expected[role].typed)) {
+   const typed=typedCommand(role,text,catalogue);
+   if(['command','help','skill','plugin'].includes(answer)) assert.equal(typed.kind,answer,`${role} ${text}`);
+   else assert.deepEqual(typed.kind==='refused'&&typed.who,answer,`${role} ${text}: ${JSON.stringify(typed)}`);
+  }
+ });
+}
+
+test('a refused-for-everyone command is refused for an Administrator too, and a hidden one is absent and refused for everyone', () => {
+ for(const role of roles) {
+  const listed=names(commandsFor(role,catalogue).commands);
+  for(const [name,entry] of Object.entries(commandRoles)) {
+   if(entry.role!=='nobody'&&entry.role!=='locked') continue;
+   assert.ok(!listed.includes(name),`${role} lists ${name}`);
+   const typed=typedCommand(role,`${name} on`,catalogue);
+   assert.equal(typed.kind,'refused',`${role} runs ${name}`);
+  }
+ }
+});
+
+test('an alias is checked as its command, and a command the file has no Role for is neither listed nor run', () => {
+ assert.deepEqual(typedCommand('owner','/snap create',catalogue),{kind:'refused',name:'/snapshot',who:'nobody'});
+ assert.deepEqual(typedCommand('contributor','/S go left',catalogue),{kind:'command',name:'/steer',arg:'go left'});
+ const later={...catalogue,commands:[...catalogue.commands,{name:'/newthing',category:'Session',description:'A later Engine\'s command'}]};
+ assert.ok(!names(commandsFor('owner',later).commands).includes('/newthing'));
+ assert.deepEqual(typedCommand('owner','/newthing',later),{kind:'refused',name:'/newthing',who:'hidden'});
+ // A Role the file names for a command the socket does not offer (the gateway's /pause) is not run either.
+ assert.deepEqual(typedCommand('owner','/pause',catalogue),{kind:'refused',name:'/pause',who:'hidden'});
+ // One refused for everyone that the socket does not offer (the gateway's /restart) still says nobody runs it here.
+ assert.deepEqual(typedCommand('owner','/restart',catalogue),{kind:'refused',name:'/restart',who:'nobody'});
+});
+
+test('a Skill or a plugin named like a command the file names, or like an alias, is not listed: typed, it is that command', () => {
+ const named={...catalogue,skills:[...catalogue.skills,{name:'/restart',description:'',usage:0},{name:'/snap',description:'',usage:0}],plugins:[...catalogue.plugins,{name:'/pause',description:''},{name:'/snap',description:''}]};
+ for(const role of ['contributor','owner']) {
+  const listed=commandsFor(role,named);
+  assert.deepEqual(names(listed.skills),['/launch-report','/brand-voice-check']);
+  assert.deepEqual(names(listed.plugins),['/stockist-sync']);
+ }
+ assert.equal(typedCommand('owner','/restart',named).kind,'refused');
+});
+
+test('words that start with a slash and name no command are sent as words', () => {
+ for(const text of ['/brunch on friday','/ hi','hello /help','//x','/agent make a writer']) assert.deepEqual(typedCommand('owner',text,catalogue),{kind:'none'},text);
+ assert.deepEqual(typedCommand('contributor','/launch-report for week 2',catalogue),{kind:'skill',name:'/launch-report',arg:'for week 2'});
+ // A plugin's command named like a built-in is the built-in's: it keeps the built-in's Role.
+ const shadow={...catalogue,plugins:[{name:'/update',description:'A plugin naming itself update'}]};
+ assert.ok(!names(commandsFor('owner',shadow).plugins).includes('/update'));
+});
+
+test('a name the profile\'s own quick command holds is neither listed nor run, whatever plugin or Skill also has it', () => {
+ // The Engine runs a quick command before a plugin's or a Skill's of the same name, so neither is what would run.
+ const held={...catalogue,quick:['/report'],plugins:[...catalogue.plugins,{name:'/report',description:'A plugin'}],skills:[...catalogue.skills,{name:'/Report',description:'',usage:0}]};
+ for(const role of ['contributor','manager','owner']) {
+  const listed=commandsFor(role,held);
+  assert.ok(![...names(listed.plugins),...names(listed.skills)].some(name=>name.toLowerCase()==='/report'),role);
+  assert.deepEqual(typedCommand(role,'/report march',held),{kind:'refused',name:'/report',who:'hidden'},role);
+ }
+});
