@@ -11,7 +11,7 @@ import { signIn } from './sign-in';
 // deleted, and turned into a card in the same list; each change an activity entry; an item's due date reminded; a list's
 // copy carrying its cards' checklists. Then as a person sees it in the browser, in English and in Arabic, and live on a
 // second person's open card.
-const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002', viewerId='20000000-0000-0000-0000-000000000004';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
 const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
@@ -101,14 +101,17 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   expect(made).toMatchObject({name:'Write the brief',list:ideas,members:[manager],due,checklists:[]});
   expect(converted.body.checklists.find((one:{id:string})=>one.id===launch).items).toEqual([]);
   expect((await cardsOf(request,board)).map(card=>card.name)).toEqual(['Brief','Other','Write the brief']);
+  // A checklist deleted while it still has an item takes the item with it.
+  const left=await item(launch,'Left behind');
   expect((await call(request,'DELETE',`checklists/${launch}`)).status).toBe(200);
   expect((await cardOf(request,board,brief.id)).checklists.map(one=>one.name)).toEqual(['Sign-off']);
-  expect((await call(request,'PATCH',`items/${a}`,{checked:true})).status).toBe(404);
+  expect((await call(request,'PATCH',`items/${left}`,{checked:true})).status).toBe(404);
 
   // Every change, newest first, by the person who made it, with its values before and after, on its card.
   const entries=(await activity(request,board)).filter(entry=>entry.id>since);
   expect(entries.map(entry=>[entry.kind,entry.before,entry.after])).toEqual([
    ['checklist.deleted',{checklist:launch,name:'Launch steps'},null],
+   ['item.added',null,{checklist:launch,item:left,name:'Left behind',position:origin}],
    ['card.created',null,{name:'Write the brief',list:ideas,position:origin+2*step,fromItem:a,members:[manager],due}],
    ['item.converted',{item:a,checklist:launch,name:'Write the brief'},{card:made.id}],
    ['item.deleted',{item:c,checklist:launch,name:'Publish'},null],
@@ -131,7 +134,7 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
    ['checklist.added',null,{checklist:launch,name:'Launch steps',position:origin,items:[]}],
   ]);
   for(const entry of entries) expect(entry.person.id).toBe(reviewer);
-  expect(entries.map(entry=>entry.card)).toEqual([brief.id,made.id,brief.id,brief.id,other,...Array(15).fill(brief.id)]);
+  expect(entries.map(entry=>entry.card)).toEqual([brief.id,brief.id,made.id,brief.id,brief.id,other,...Array(15).fill(brief.id)]);
 
   // An item's due date is a dated thing of the board: its reminder is recorded a day before, once for that due date, for
   // its member, or for the card's members when it has none.
@@ -270,7 +273,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await adding.getByRole('button',{name:t.addChecklistButton}).click();
    await open.getByRole('textbox',{name:t.addItemPlaceholder}).press('Escape');
    const later=open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:'Later'})});
+   // The move is saved before the next drag: the card window is drawn again once it is, and a drag under way would lose its drop.
+   const checklistMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/checklists\/[^/]+$/.test(answer.url()));
    await later.locator('.checklist-mark').dragTo(shoot.locator('.checklist-head'),{targetPosition:{x:20,y:4}});
+   await checklistMoved;
    await expect.poll(async()=>(await open.locator('.checklist-title').allTextContents())).toEqual(['Later','Shoot']);
    // An item dragged into the other checklist.
    await shoot.locator('.item',{hasText:'Review'}).locator('.item-handle').dragTo(later.locator('.progress'));
@@ -323,19 +329,83 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
     'checklist.added','item.added','item.added']);
 
    // A shared link opens the card for the Company's Viewer: the checklist reads, and nothing changes it.
+   // In this run's language, so the controls looked for are the ones it would show.
+   query(`update public.people set language='${language}' where id='${viewerId}'`);
    const viewer=await signedIn(browser,'viewer@example.com',`${frame}/c/${launch}`);
    try {
+    await expect(inside(viewer.page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
     const seen=inside(viewer.page).getByRole('dialog',{name:'Launch'});
     await expect(seen.getByRole('checkbox',{name:'Post'})).toBeDisabled();
     await expect(seen.getByRole('button',{name:t.addItem})).toHaveCount(0);
     await expect(seen.getByRole('button',{name:t.checklist,exact:true})).toHaveCount(0);
    } finally { await viewer.context.close(); }
   } finally {
-   query(`update public.people set language='en' where id='${reviewer}'`);
+   query(`update public.people set language='en' where id in ('${reviewer}','${viewerId}')`);
    await context.close();
   }
  });
 }
+
+test('a copied checklist\'s items wait for their saved ids before they can be changed, then a tick reaches the item ticked (#1663)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Held copy'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Launch'})).body.id as string;
+  const template=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Template'})).body.id as string;
+  const steps=(await call(request,'POST',`cards/${template}/checklists`,{name:'Steps'})).body.made.id as string;
+  for(const name of ['Draft','Review']) await call(request,'POST',`checklists/${steps}/items`,{name});
+  await page.goto(`${frame}/c/${card}`);
+  const open=inside(page).getByRole('dialog',{name:'Launch'});
+  await expect(open).toBeVisible();
+  // The copy's answer is held at the network: meanwhile its items are shown, and none of them can be ticked.
+  let release=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/cards/${card}/checklists`,async route=>{ await held; await route.continue(); });
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  const adding=open.getByRole('dialog',{name:en.addChecklist});
+  await adding.getByRole('textbox',{name:en.checklistTitle}).fill('Shoot');
+  await adding.getByRole('combobox',{name:en.copyItemsFrom}).selectOption({label:'Steps'});
+  await adding.getByRole('button',{name:en.addChecklistButton}).click();
+  const shoot=open.locator('.checklist',{has:inside(page).locator('.checklist-title',{hasText:'Shoot'})});
+  await expect(shoot.getByRole('checkbox',{name:'Review'})).toBeDisabled();
+  release();
+  await expect(shoot.getByRole('checkbox',{name:'Review'})).toBeEnabled();
+  const ticked=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&answer.url().includes('/api/items/'));
+  await shoot.getByRole('checkbox',{name:'Review'}).check();
+  expect((await ticked).status()).toBe(200);
+  const copied=(await cardOf(request,board,card)).checklists[0].items;
+  expect(copied.map(item=>[item.name,item.checked])).toEqual([['Draft',false],['Review',true]]);
+ } finally { await context.close(); }
+});
+
+test('through the gate, an item\'s member taken off its private board is not reminded and does not go on the card it is turned into (#1663)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Private steps',visibility:'private'})).body.id as string;
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'member'})).status).toBe(201);
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Plan'})).body.id as string;
+  // On the card too, so the card's members it falls back on hold them until they are taken off the board.
+  for(const person of [reviewer,manager]) expect((await call(request,'POST',`cards/${card}/members`,{person})).status).toBe(200);
+  const checklist=(await call(request,'POST',`cards/${card}/checklists`,{name:'Steps'})).body.made.id as string;
+  const soon=new Date(Date.now()+20*60*60_000).toISOString().replace(/\.\d+Z$/,'.000Z');
+  const [reminded,converted]=await Promise.all(['Call','Draft'].map(async name=>(await call(request,'POST',`checklists/${checklist}/items`,{name})).body.made.id as string));
+  for(const item of [reminded,converted]) expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
+  // Taken off the board: the item keeps its member, but neither its reminder nor the card made from it goes to them.
+  expect((await call(request,'DELETE',`boards/${board}/members/${manager}`)).status).toBe(200);
+  expect((await call(request,'PATCH',`items/${reminded}`,{due:soon})).status).toBe(200);
+  await expect.poll(async()=>((await call(request,'GET',`cards/${card}/reminders`)).body as {item:string,people:string[]}[]).find(one=>one.item===reminded)?.people,{timeout:15000})
+   .toEqual([reviewer]);
+  const made=(await call(request,'POST',`items/${converted}/card`)).body.made as Card;
+  expect(made).toMatchObject({name:'Draft',list,members:[]});
+  const created=(await activity(request,board)).find(entry=>entry.kind==='card.created'&&entry.card===made.id);
+  expect(created?.after).toMatchObject({fromItem:converted,members:[]});
+ } finally { await context.close(); }
+});
 
 test('one person\'s checklist changes appear on another\'s open card and card front within a second, without a reload (#1374)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
