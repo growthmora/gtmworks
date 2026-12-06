@@ -12,7 +12,9 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
 const service=createClient('http://gateway:8080',process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
-const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, appOrigin=process.env.APP_ORIGIN;
+const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+// The web app as this container reaches it. A write names it as its origin, as the page's own does: the gate refuses one
+// whose origin is another host than the one it was sent to (lib/app-origin.mjs crossSiteWrite).
 const app='http://localhost:3000';
 const answerText=`Install proof answer ${randomUUID().slice(0,8)}`;
 const until=async(what,read,seconds)=>{
@@ -71,9 +73,9 @@ try {
  const first=owned.find(row=>row.company_id===lead.company_id);
  const prefix=`/c/${first.companies.slug}/plan/addon/api`;
  const send=async(method,path,body)=>{
-  const answer=await fetch(`${app}${prefix}/${path}`,{method,headers:{cookie,origin:appOrigin,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const answer=await fetch(`${app}${prefix}/${path}`,{method,headers:{cookie,origin:app,'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
   const text=await answer.text();
-  return {status:answer.status,body:text?JSON.parse(text):null};
+  try { return {status:answer.status,body:text?JSON.parse(text):null}; } catch { throw new Error(`${method} ${path} answered HTTP ${answer.status}: ${text.slice(0,80)}`); }
  };
  const offered=await send('GET','me/agents');
  assert.ok(offered.body?.some(one=>one.id===lead.id),`the mention list offers the main Agent (HTTP ${offered.status})`);
