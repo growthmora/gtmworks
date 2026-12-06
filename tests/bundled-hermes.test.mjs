@@ -135,6 +135,8 @@ test('an Engine publishes no host port, joins its install network and its work n
   // #1483: every Agent learns by itself, both write approvals held off for every profile.
   skills:{auto_load:['company-knowledge','business-lines'],inline_shell:false,write_approval:false},
   memory:{write_approval:false},
+  // #1492: every Agent hears of a person's reaction at the start of its next Turn (docs/engine-probes/message-reactions.md).
+  display:{message_reactions:true},
   agent:{disabled_toolsets:['browser','tts','project','desktop_ui','catalog','onboarding']},
   plugins:{enabled:['gtmworks'],disabled:[]}});
  assert.deepEqual(managed.agent.disabled_toolsets,[...noAgentGets],'the managed list is the tools no Agent gets');

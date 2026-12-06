@@ -8,7 +8,9 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { counted } from '@/lib/i18n.mjs';
-import type { RunSteps } from '@/lib/conversations';
+import { CopyPill } from '@/app/reply-markdown';
+import type { RunStep, RunSteps } from '@/lib/conversations';
+import type { StepDetail, StepFieldName } from '@/lib/step-detail.mjs';
 
 export type StepsText=(key:string,...values:unknown[])=>string;
 export type StepsBidiText=(key:string,...values:ReactNode[])=>ReactNode[];
@@ -21,24 +23,81 @@ const justFor=700;
 export const rawLine=(step:{tool:string,preview:string|null},c:StepsText,cb:StepsBidiText):ReactNode[]=>
  step.preview?cb('stepLine',stepName(step.tool,c),step.preview):[<bdi key="tool">{stepName(step.tool,c)}</bdi>];
 
-function StepLabel({step,c,cb}:{step:RunSteps['list'][number],c:StepsText,cb:StepsBidiText}) {
+// What a Step opens to (#1475; design-reference-conversation 5-reading-a-reply.html "Steps"): `live` is what the open
+// Turn's read sent for it, `load` reads it from the session once the reply is in. While neither has it, a Step opens to
+// its raw line, as #1329 drew it.
+export type StepOpening={live?:(step:RunStep)=>StepDetail|undefined,load?:(index:number)=>Promise<StepDetail|null>};
+const fieldWords:Record<StepFieldName,{name:string,what:string}>={
+ query:{name:'stepFieldQuery',what:'stepWhatQuery'},command:{name:'stepFieldCommand',what:'stepWhatCommand'},path:{name:'stepFieldPath',what:'stepWhatPath'},
+ link:{name:'stepFieldLink',what:'stepWhatLink'},code:{name:'stepFieldCode',what:'stepWhatCode'},output:{name:'stepFieldOutput',what:'stepWhatOutput'},
+};
+const copyNames=(what:string,c:StepsText)=>({idle:c('stepCopyWhat',what),done:c('stepCopiedWhat',what),fail:c('stepNotCopiedWhat',what)});
+// One part with its small name and Copy, which copies exactly what it shows.
+function Field({name,what,text,term,c}:{name:string,what:string,text:string,term?:boolean,c:StepsText}) {
+ return <div className="fld"><div className="fld__h"><span className="fld__n">{name}</span><CopyPill text={text} names={copyNames(what,c)} c={c}/></div>
+  <pre className={`code${term?' term':''}`} dir="ltr">{text}</pre></div>;
+}
+function Opened({step,running,detail,id,c,cb}:{step:RunStep,running:boolean,detail:StepDetail|null,id:string,c:StepsText,cb:StepsBidiText}) {
+ const raw=useId(); const [rawOpen,setRawOpen]=useState(false);
+ const shown=detail?.fields.filter(field=>!running||field.name!=='output')??[];
+ const parts=detail?[
+  ...(detail.args?[<Field key="args" name={c('stepFieldArguments')} what={c('stepWhatArguments')} text={detail.args} c={c}/>]:[]),
+  ...(detail.answer&&!running?[<Field key="answer" name={c('stepFieldAnswer')} what={c('stepWhatAnswer')} text={detail.answer} c={c}/>]:[]),
+ ]:[];
+ // A call with nothing but its raw call shows its arguments and raw answer at once; any other keeps them one more press away.
+ const direct=!shown.length&&!detail?.links.length;
+ const seconds=detail?.seconds!=null&&detail.seconds>=1&&!running?c(...counted('stepsSeconds',Math.round(detail.seconds))):null;
+ const line=rawLine(step,c,cb);
+ return <div className="sdet" id={id}>
+  {running&&<p className="sdet__sum"><ShellIcon name="hourglass"/><span>{c('stepRunningNow')}</span></p>}
+  {step.state==='failed'&&detail?.error&&<p className="sdet__sum sdet__sum--fail"><ShellIcon name="alert"/><span dir="auto">{detail.error}</span></p>}
+  {shown.map(field=><Field key={field.name} name={c(fieldWords[field.name].name)} what={c(fieldWords[field.name].what)} text={field.text} term={field.name==='output'&&step.tool==='terminal'} c={c}/>)}
+  {!!detail?.links.length&&<div className="fld"><div className="fld__h"><span className="fld__n">{c('stepFieldLinks')}</span></div>
+   <ul className="links">{detail.links.map(link=><li key={link}><ShellIcon name="link"/><a href={link} target="_blank" rel="noreferrer" dir="ltr">{link.replace(/^https?:\/\//,'')}</a>
+    <CopyPill text={link} names={copyNames(c('stepWhatLink'),c)} c={c}/></li>)}</ul></div>}
+  {!!parts.length&&(direct?parts:<div className="sdet__raw">
+   <button type="button" className="link-btn" aria-expanded={rawOpen} aria-controls={raw} onClick={()=>setRawOpen(!rawOpen)}><ShellIcon name="code"/><span>{c('stepRaw')}</span><ShellIcon name="chevronDown" className="chev"/></button>
+   <div className="sdet__rawb" id={raw} hidden={!rawOpen}>{parts}</div></div>)}
+  <p className="sdet__meta">{seconds?cb('stepTook',<bdi key="line">{line}</bdi>,seconds):line}</p>
+ </div>;
+}
+
+// A Step's line (#1329): Hermes's label where it gave one, its raw line otherwise; pressing it opens it beneath (#1475).
+function Step({step,index,opening,c,cb}:{step:RunStep,index:number,opening?:StepOpening,c:StepsText,cb:StepsBidiText}) {
  const detail=useId(); const [open,setOpen]=useState(false);
- if(!step.label) return <span className="step__label">{rawLine(step,c,cb)}</span>;
- return <span className="step__label">
-  <button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={()=>setOpen(!open)}><bdi>{step.label}</bdi></button>
-  <span className="step__raw" id={detail} hidden={!open}>{rawLine(step,c,cb)}</span>
- </span>;
+ // What the session read gave: undefined before a read, null while one is on its way, 'failed' when it did not answer,
+ // which the next press reads again.
+ const [loaded,setLoaded]=useState<StepDetail|null|'failed'|undefined>(undefined);
+ const live=opening?.live?.(step);
+ // A Step of the open Turn still running (`started` in a reply once it is in is one that never ended, as today).
+ const running=step.state==='started'&&!!opening?.live;
+ const opens=!!step.label||!!live||!!opening?.load;
+ const press=()=>{
+  setOpen(!open);
+  const load=opening?.load;
+  if(!open&&!live&&load&&(loaded===undefined||loaded==='failed')) { setLoaded(null); load(index).then(got=>setLoaded(got??'failed'),()=>setLoaded('failed')); }
+ };
+ const line=step.label?<bdi>{step.label}</bdi>:rawLine(step,c,cb);
+ const state=step.state==='started'?(running?<span className="step__state step__state--run"><span>{c('stepRunning')}</span></span>:null)
+  :<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>;
+ return <li className={`step step--${step.state==='failed'?'skipped':running?'run':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
+  <span className="step__label">{opens?<button type="button" className="step__open" aria-expanded={open} aria-controls={detail} onClick={press}>{line}</button>:line}</span>
+  {state}
+  {opens&&open&&<Opened step={step} running={running} detail={live??(loaded==='failed'?null:loaded)??null} id={detail} c={c} cb={cb}/>}
+ </li>;
 }
 
 // `opened`: drawn open, as the live list it takes the place of was (#646); `toggled` hears each press.
-export function StepsList({steps,c,cb,opened=false,toggled}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void}) {
+export function StepsList({steps,c,cb,opened=false,toggled,opening}:{steps:RunSteps,c:StepsText,cb:StepsBidiText,opened?:boolean,toggled?:(open:boolean)=>void,opening?:StepOpening}) {
  const list=useId();
  const [open,setOpen]=useState(opened); const [openedAt,setOpenedAt]=useState<number|null>(null);
  useEffect(()=>{ if(openedAt===null) return; const timer=setTimeout(()=>setOpenedAt(null),justFor); return ()=>clearTimeout(timer); },[openedAt]);
- const count=steps.list.length;
+ // A live Turn's call running now is drawn at the list's end (#1475) but is not yet used: the count is of those that ended,
+ // and a list of only that call reads Running.
+ const count=steps.list.filter(step=>!(opening?.live&&step.state==='started')).length;
  // Each count takes its number's form (#1415): Egyptian Arabic's plural for three to ten (أدوات, دقايق, ثواني) and the
  // singular otherwise, as the reference does up to ten; English's plural from two.
- const used=c(...counted('stepsUsed',count));
+ const used=count||!steps.list.length?c(...counted('stepsUsed',count)):c('stepRunning');
  const minutes=Math.floor((steps.seconds??0)/60); const seconds=(steps.seconds??0)%60;
  const secondsText=c(...counted('stepsSeconds',seconds)); const minutesText=c(...counted('stepsMinutes',minutes));
  const took=steps.seconds===null?null:!minutes?secondsText:seconds?c('stepsMinutesSeconds',minutesText,secondsText):minutesText;
@@ -47,8 +106,6 @@ export function StepsList({steps,c,cb,opened=false,toggled}:{steps:RunSteps,c:St
    <span>{took?c('stepsUsedTook',used,took):used}</span><ShellIcon name="chevronDown" className="chev"/>
   </button>
   <ol className={`steps__list${open&&openedAt!==null?' is-just':''}`} id={list} hidden={!open}>{steps.list.map((step,index)=>
-   <li key={index} className={`step step--${step.state==='failed'?'skipped':step.state}`} style={{'--i':index} as CSSProperties}><span className="step__dot" aria-hidden="true"/>
-    <StepLabel step={step} c={c} cb={cb}/>
-    {step.state!=='started'&&<span className="step__state">{step.state==='done'?<><ShellIcon name="check" className="step__ck"/>{c('stepDone')}</>:c('stepSkipped')}</span>}</li>)}</ol>
+   <Step key={step.call??index} step={step} index={index} opening={opening} c={c} cb={cb}/>)}</ol>
  </div>;
 }
