@@ -69,7 +69,7 @@ export const cardsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown}} body
    */
   addCard:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,undefined,{cards:true});
+   const list=await lockedList(db,by,listId,undefined,{cards:'added'});
    if(list.archivedAt) throw notFound();
    const name=nameOf(body.name,16384);
    if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');

@@ -203,7 +203,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
   sortCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
    if(!order) throw new Refused(400,'sortInvalid');
@@ -222,7 +222,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{which?:unknown,board?:unknown}} body
    */
   archiveCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    if(body.which!=='all'&&body.which!=='complete') throw new Refused(400,'whichInvalid');
    const cards=await db.query(`update plan_board.cards set archived_at=now() where list_id=$1 and archived_at is null${body.which==='complete'?' and complete':''} returning id`,[list.id]);

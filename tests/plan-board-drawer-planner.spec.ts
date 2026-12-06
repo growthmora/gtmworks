@@ -237,6 +237,80 @@ test('through the gate, the split screen\'s layout is the person\'s own, kept an
 });
 
 const inside=(page:Page)=>page.frameLocator('iframe');
+test('through the gate, a Drawer\'s cards are sorted and archived as on any board, and its one list stays as it is (#1808)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const drawer=await drawerOf(request);
+  for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
+  const made:Card[]=[];
+  for(const name of ['Cherry','apple','Banana']) made.push((await call(request,'POST',`lists/${drawer.list}/cards`,{name,at:'top'})).body as Card);
+  const [cherry,apple]=made;
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Banana','apple','Cherry']);
+
+  // Sorted by name, then by due date (the cards with one first).
+  expect((await call(request,'POST',`lists/${drawer.list}/sort`,{by:'name',board:drawer.board})).status).toBe(200);
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['apple','Banana','Cherry']);
+  for(const card of [cherry,apple]) await call(request,'PATCH',`cards/${card.id}`,{dates:{start:null,due:'2027-04-01T08:00:00.000Z',repeat:null,reminder:null}});
+  expect((await call(request,'POST',`lists/${drawer.list}/sort`,{by:'due',board:drawer.board})).status).toBe(200);
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['apple','Cherry','Banana']);
+
+  // Its one list itself is not renamed, archived, moved, copied, coloured, limited, pinned, collapsed or watched, and
+  // its cards have no other list of it to go to.
+  const board=(await call(request,'POST','boards',{name:'Beside the Drawer'})).body.id as string;
+  const inbox=(await call(request,'POST',`boards/${board}/lists`,{name:'Inbox'})).body.id as string;
+  for(const [method,path,body] of [
+   ['PATCH',`lists/${drawer.list}`,{name:'Renamed'}],['PATCH',`lists/${drawer.list}`,{archived:true}],
+   ['PATCH',`lists/${drawer.list}`,{position:5}],['PATCH',`lists/${drawer.list}`,{board,position:1}],
+   ['POST',`lists/${drawer.list}/copy`,{name:'Another'}],['PATCH',`lists/${drawer.list}`,{colour:'teal'}],
+   ['PATCH',`lists/${drawer.list}`,{cardLimit:3}],['PATCH',`lists/${drawer.list}`,{pinned:true}],
+   ['PATCH',`lists/${drawer.list}`,{collapsed:true}],['PATCH',`lists/${drawer.list}`,{watching:true}],
+   ['POST',`lists/${drawer.list}/move-cards`,{list:inbox}],
+  ] as const) expect(await call(request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:'drawerList'}});
+
+  // The complete cards archived, then all the rest.
+  const done=(await drawerOf(request)).cards.find(card=>card.name==='apple') as Card;
+  await call(request,'PATCH',`cards/${apple.id}`,{complete:true,due:done.due});
+  expect((await call(request,'POST',`lists/${drawer.list}/archive-cards`,{which:'complete',board:drawer.board})).body).toEqual({cards:[apple.id]});
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['Cherry','Banana']);
+  expect((await call(request,'POST',`lists/${drawer.list}/archive-cards`,{which:'all',board:drawer.board})).body.cards).toHaveLength(2);
+  expect((await drawerOf(request)).cards).toEqual([]);
+ } finally { await context.close(); }
+});
+
+test('a Drawer card\'s page offers only its cards\' acts on the list menu, and they sort and archive them (#1808)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const drawer=await drawerOf(request);
+  for(const card of drawer.cards) await call(request,'PATCH',`cards/${card.id}`,{archived:true});
+  const made:Card[]=[];
+  for(const name of ['Cherry','apple','Banana']) made.push((await call(request,'POST',`lists/${drawer.list}/cards`,{name,at:'top'})).body as Card);
+  query(`update public.people set language='en' where id='${reviewer}'`);
+  await page.goto(`${frame}/c/${made[0].id}`);
+  const inner=page.frameLocator('iframe');
+  await expect(inner.getByRole('dialog').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  const names=()=>inner.locator('#canvas .list .card .card-name');
+  await expect(names()).toHaveText(['Banana','apple','Cherry']);
+  const menu=async()=>{ await inner.locator('.list-menu-button').click(); return inner.getByRole('menu'); };
+  // Only add a card, sort, and archive all or the complete cards: nothing that changes the list itself.
+  const open=await menu();
+  await expect(open.getByRole('menuitem')).toHaveText([en.menuAddCard,en.sortBy,en.archiveAllCards,en.archiveCompleteCards]);
+  await expect(open.getByRole('menuitemcheckbox')).toHaveCount(0);
+  await open.getByRole('menuitem',{name:en.sortBy}).click();
+  await inner.getByRole('dialog',{name:en.sortBy.replace(/…$/,'')}).getByRole('button',{name:en.sortName}).click();
+  await expect(names()).toHaveText(['apple','Banana','Cherry']);
+  await expect(inner.locator('#status')).toHaveText('');
+  expect((await drawerOf(request)).cards.map(card=>card.name)).toEqual(['apple','Banana','Cherry']);
+  await (await menu()).getByRole('menuitem',{name:en.archiveAllCards}).click();
+  await inner.getByRole('dialog',{name:en.archiveAllCards.replace(/…$/,'')}).getByRole('button',{name:en.archiveCardsButton}).click();
+  await expect(names()).toHaveCount(0);
+  await expect(inner.locator('#status')).toHaveText('');
+  await expect.poll(async()=>(await drawerOf(request)).cards.length).toBe(0);
+ } finally { await context.close(); }
+});
+
 const edgeOf=(inner:FrameLocator,panel:string)=>inner.locator(`.split-edge[data-panel="${panel}"]`);
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
