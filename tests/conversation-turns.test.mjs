@@ -483,6 +483,23 @@ test('an image whose take-back the Engine refuses keeps the next message unsent,
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
 });
 
+// #1696 review: a Conversation whose image is still staged is not let go with the oldest, so when it is opened again its
+// next message still waits for that image to be taken back.
+test('a Conversation with an image not yet taken back is kept past the Conversations held, and its next message goes without it',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const tooLarge={name:'huge.png',type:'image/png',base64:Buffer.alloc(25*1024*1024+1,1).toString('base64')};
+ fake.settings.chat.detachRefused=2;
+ assert.equal((await sendTurn({conversation,text:'two images',files:[pixel,tooLarge]})).state,'fileRefused');
+ for(let n=0;n<500;n++) await openTurns(connection,{conversation:randomUUID(),session:null});
+ await openTurns(connection,{conversation,session});
+ assert.equal((await sendTurn({conversation,text:'REPLY too soon'})).state,'unreachable');
+ assert.equal(liveOf(session).images.length,1,'the image the Engine would not take back is still staged');
+ await sendTurn({conversation,text:'REPLY words alone'});
+ await ended(conversation);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(each=>each.role==='user').map(each=>each.content),['REPLY words alone']);
+});
+
 test('a message sent while a Turn runs keeps its own images: the Engine takes them with it when it is queued',async()=>{
  const conversation=randomUUID();
  const {session}=await openTurns(connection,{conversation,session:null});
