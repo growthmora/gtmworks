@@ -58,20 +58,21 @@ const bellOf=t=>`<div class="top-bar"><div class="bell-place"><button type="butt
  +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div></div>`;
 /**
  * A page of the Add-on, in the person's language and direction and their light or dark. Its script is native ES modules
- * (#1701): app.js on every page, and on a board's page (`board`) the board's own, page/start.js, first. The Company's
+ * (#1701): app.js on every page, and before it the page's own (`script`). The Company's
  * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
  * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {boolean} [board] @param {{layout:unknown}|null} [split]
+ * @param {boolean} [canChange] @param {''|'start'|'me'} [script] the page's own module under page/, a board's (`start`) or a
+ * person's own pages' (`me`, #1395) @param {{layout:unknown}|null} [split]
  */
-function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
+function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const t=wordsOf(at.language);
  const scheme=at.theme==='device'?'light dark':at.theme;
  // The words the page's script draws the board with, in the person's language.
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${board?'<script type="module" src="page/start.js"></script>':''}`
+  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${script?`<script type="module" src="page/${script}.js"></script>`:''}`
   +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script>'}</head>`
@@ -99,22 +100,22 @@ function page(at,title,body,canChange=writes(at.role),board=false,split=null) {
  * write (from scratch or from a template, #1383), the gallery of the Company's templates the person reads, each made into
  * a board from there, its boards in one collection when one is chosen, its closed boards, each opened to reopen or delete
  * it, and its collections, which a Member who makes boards makes, renames and deletes (#1383). A Guest sees no collection.
- * In the split screen with the person's layout (#1394).
+ * In the split screen with the person's layout (#1394). It is the person's Home (#1395): above the Company's boards, the
+ * boards they viewed lately and those they starred, each a tile that opens it; and the way to My cards and My activity.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
- * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown}} [more]
+ * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[],layout?:unknown,recent?:Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>}} [more]
  */
-export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null}={}) {
+export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[],layout=null,recent=[]}={}) {
  const t=wordsOf(at.language);
  const makes=makesBoards(at.role);
- const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}><a href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
-  +`${board.starred?`<span class="star-mark" aria-hidden="true">★</span>`:''}</a></li>`;
+ const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
  // A Company Administrator sees and removes the Company's Guests (#1371).
  const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
- const list=listed.length?`<ul class="boards">${listed.map(link).join('')}</ul>`
+ const list=listed.length?`<ul class="boards board-tiles">${listed.map(link).join('')}</ul>`
   :`<p class="empty">${escape(t(collection?'noBoardsInCollection':at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
  // A board starts blank or from one of the gallery's templates, with its cards unless they are left out.
  const startFrom=templates.length?`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
@@ -151,9 +152,68 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
   +(makes?`<form method="post" action="collections" class="row make-collection"><label for="collection-name">${escape(t('collectionName'))}</label>`
    +`<input id="collection-name" name="name" type="text" dir="auto" maxlength="100" required autocomplete="off"><button type="submit">${escape(t('makeCollection'))}</button></form>`:'')
   +`<p class="note">${escape(t('collectionsSaid'))}</p></details>`;
+ // Home's own rows (#1395): the boards viewed lately, the latest first, and the starred ones; shown only on the whole
+ // list, not in one collection. A Guest's boards are of a Company they are not a member of, and said so.
+ const tiles=(/** @type {string} */ name,/** @type {string} */ title,/** @type {Array<Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>>} */ shown)=>shown.length&&!collection
+  ?`<section class="home-row ${name}" aria-labelledby="${name}-title"><h2 id="${name}-title">${escape(t(title))}</h2><ul class="board-tiles">`
+   +shown.map(board=>`<li>${boardTile(t,board)}</li>`).join('')+'</ul></section>':'';
+ const rows=tiles('recent','recentlyViewed',recent)+tiles('starred-boards','starredBoards',listed.filter(board=>board.starred));
+ const listTitle=collection?'':`<h2 class="boards-title" id="company-boards-title">${escape(t(at.role===guest?'guestBoards':'companyBoards'))}</h2>`
+  +(at.role===guest?`<p class="note">${escape(t('guestBoardsSaid'))}</p>`:'');
  const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
- return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${error}${gallery}${filter}${heading}${list}${closedBoards}${managed}</main>`,writes(at.role),false,
+ return page(at,t('planBoards'),`${meNav(t,'home')}<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${error}${rows}${listTitle}${filter}${heading}${list}${gallery}${closedBoards}${managed}</main>`,writes(at.role),'',
   {layout});
+}
+/**
+ * A board's tile on Home (#1395): its name on its background (a colour, an uploaded image or a library photo's small
+ * size), marked when the person starred it, opening the board; a library photo with its credit beside it. @param {(name:string,...values:string[])=>string} t
+ * @param {Pick<import('./db.mjs').Board,'id'|'name'|'starred'|'background'>} board
+ */
+function boardTile(t,board) {
+ const ground=board.background??null;
+ const image=ground&&'image' in ground?`api/files/${ground.image}`:ground&&'photo' in ground?ground.photo.thumb:null;
+ const look=ground&&'colour' in ground?` data-ground="${escape(ground.colour)}"`
+  :image?` data-ground="image" style="${escape(`--board-image:url("${image.replace(/["\\]/g,'\\$&')}")`)}"`:'';
+ return `<a href="b/${escape(board.id)}"${look} aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
+  +`${board.starred?'<span class="star-mark" aria-hidden="true">★</span>':''}</a>`+(ground&&'photo' in ground?photoCredit(t,ground.photo):'');
+}
+/**
+ * A library photo's attribution beside its tile, as on its board (#1382): "Photo by <its photographer> on <the library>",
+ * each linked, outside the link that opens the board. @param {(name:string,...values:string[])=>string} t
+ * @param {{by:string,byLink:string,link:string}} photo
+ */
+function photoCredit(t,photo) {
+ const library=(()=>{ try { const url=new URL(photo.link); return `${url.origin}/?${url.searchParams}`; } catch { return photo.link; } })();
+ const out=(/** @type {string} */ href,/** @type {string} */ text)=>`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(text)}</a>`;
+ const parts=[`<bdi>${out(photo.byLink,photo.by)}</bdi>`,out(library,t('photoLibraryName'))];
+ return `<p class="photo-credit">${escape(t('photoBy','{0}','{1}')).replace(/\{([01])\}/g,(_,at)=>parts[Number(at)])}</p>`;
+}
+/**
+ * The way between a person's own pages (#1395): Home (the Company's boards), their cards, their activity and their
+ * settings, the one they are on marked. @param {(name:string,...values:string[])=>string} t @param {'home'|MePage} on
+ */
+const meNav=(t,on)=>`<nav class="me-nav" aria-label="${escape(t('yourPages'))}">`
+ +[['home','./','homeTab'],['cards','cards','myCards'],['activity','activity','myActivity'],['settings','settings','settingsTab']]
+  .map(([name,href,word])=>`<a href="${href}" id="nav-${name}"${name===on?' aria-current="page"':''}>${escape(t(word))}</a>`).join('')+'</nav>';
+/** @typedef {'cards'|'activity'|'settings'} MePage */
+/**
+ * A person's own pages (#1395): their cards (every open Plan card they are a member of, with its filters and sorts) and
+ * their activity (what they did across the boards they read), which page/me.js reads from the API and draws; and their
+ * settings: the theme, which is gtmworks's own, and Accessibility, colour-blind friendly mode, which page/me.js saves.
+ * In colour-blind mode when the person turned it on. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at
+ * @param {MePage} which @param {{colourBlind:boolean}} settings
+ */
+export function mePage(at,which,settings) {
+ const t=wordsOf(at.language);
+ const title=t({cards:'myCards',activity:'myActivity',settings:'settingsTab'}[which]);
+ const own=which==='settings'
+  ?`<section class="setting-group" aria-labelledby="appearance-title"><h2 id="appearance-title">${escape(t('appearance'))}</h2><p class="note">${escape(t('themeSaid'))}</p></section>`
+   +`<section class="setting-group" aria-labelledby="accessibility-title"><h2 id="accessibility-title">${escape(t('accessibility'))}</h2>`
+   +`<label class="switch"><input type="checkbox" id="colour-blind-setting" aria-describedby="colour-blind-said"${settings.colourBlind?' checked':''}> ${escape(t('colourBlind'))}</label>`
+   +`<p class="note" id="colour-blind-said">${escape(t('colourBlindSaid'))}</p></section>`
+  :'<p class="empty">…</p>';
+ return page(at,title,`${meNav(t,which)}<main class="home mine${settings.colourBlind?' colour-blind':''}" id="mine" data-page="${which}"><header><h1>${escape(title)}</h1></header>`
+  +`<div id="mine-body">${own}</div></main>`,writes(at.role),'me');
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
@@ -170,7 +230,7 @@ export function boardPage(at,board,card,settings) {
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
-  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),true,at.role===visitor?null:{layout:settings.layout??null});
+  +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null});
 }
 /**
  * A private board's address opened by a Member of the Company who is not on it: nothing of the board is shown, and

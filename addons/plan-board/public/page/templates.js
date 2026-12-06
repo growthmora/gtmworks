@@ -1,7 +1,7 @@
 import { api, boardPage, el, failedWith, t } from './shared.js';
 import { boardId, write } from './board.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
-import { visibilityWord } from './sharing.js';
+import { visibilityWord } from './activity-words.js';
 import { isAdmin, visiting } from './who.js';
 import { held } from './state.js';
 
