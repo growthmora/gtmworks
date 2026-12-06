@@ -191,6 +191,8 @@ export const mailDomain=/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9
  * to, and nothing of any person or Company; the Add-on finds which board or card the address is.
  */
 export const emailInPath='/email-in';
+/** The largest message the install takes, whole, as the gate passes it on and the Add-on reads it: 1 MiB. */
+export const largestMessage=1024*1024;
 /**
  * Whether a message received came through the gate (`emailInPath`): the receiving domain and the addresses it was
  * delivered to, or null. @param {Record<string,string|string[]|undefined>} headers @param {string} key

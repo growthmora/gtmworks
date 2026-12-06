@@ -1,10 +1,9 @@
+import { largestMessage } from './contract.mjs';
 // Email in (#1396, spec #1365 story 98): a message the install received, as the install's mail service passed it on whole
 // (RFC 5322 with MIME, RFC 2045 to 2047), read for what the Plan board takes from it: who sent it, the addresses it was
 // sent to, its subject and its text. Written here with Node's own decoders, as the Add-on's image has nothing beyond Node.
 // Its attachments are not read.
 
-/** The largest message the Add-on reads: 1 MiB, as the gate passes it on (lib/plan-board-email.mjs). */
-export const largestMessage=1024*1024;
 /** The longest text a message gives a card's description or a comment. */
 const longestText=16384;
 

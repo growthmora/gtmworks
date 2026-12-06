@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { cameThroughGate, cameWithMail, emailInPath, guest, visitor, visitorPath } from './contract.mjs';
+import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
@@ -20,7 +20,7 @@ import { collectionsRoutes } from './routes/collections.mjs';
 import { commentsRoutes } from './routes/comments.mjs';
 import { descriptionFilesRoutes } from './routes/description-files.mjs';
 import { emailRoutes } from './routes/email.mjs';
-import { largestMessage, readMessage } from './mail-in.mjs';
+import { readMessage } from './mail-in.mjs';
 import { guestsRoutes } from './routes/guests.mjs';
 import { labelsRoutes } from './routes/labels.mjs';
 import { listsRoutes } from './routes/lists.mjs';
