@@ -1,0 +1,11 @@
+{
+  "calendarLink": "Sync to personal calendar",
+  "calendarSaid": "Add this board's cards and checklist items that have a due date to your own calendar. The link is yours alone: anyone who has it sees them.",
+  "calendarOff": "You have no calendar link to this board.",
+  "makeCalendarLink": "Make a calendar link",
+  "yourCalendarLink": "Your calendar link",
+  "regenerateCalendarLink": "Regenerate link",
+  "calendarRegenerated": "A new link was made. The old one no longer works.",
+  "switchOffCalendar": "Switch off",
+  "calendarSwitchedOff": "Your calendar link is switched off. It no longer works."
+}

@@ -1,9 +1,9 @@
 import { test, expect, freshSeed } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
 // #1391 (spec #1365 story 77): the Plan board's keyboard shortcuts, among them undo (Z), redo (Shift+Z) and repeat (R),
 // read from the activity record. First at the Add-on's HTTP interface through gtmworks's gate (each an activity entry,
@@ -11,8 +11,9 @@ import { signIn } from './sign-in';
 // Arabic right to left: every shortcut does what it says, and the shortcuts list opens with ? and names every one.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const catalogues=cataloguesOf('addons/plan-board/messages');
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 /** One value read from the lane's database. */
 const cell=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-Atc',sql],{encoding:'utf8'}).trim();

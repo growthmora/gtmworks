@@ -56,6 +56,25 @@ export async function stopConversationTurn(db:Database,steer:Steer):Promise<{sto
  return stopped==='unreachable'?{error:'conversationEngineNotReached',status:502}:{stopped:stopped==='stopped'};
 }
 
+// Steer (#1499): the person's words sent into the Conversation's running Turn on the Engine's socket, which the Agent reads
+// after its current Step and goes on with, unstopped. Checked as a stop is: the person may write in the Company, the
+// Conversation is theirs (the row is read with their session), and the Turn named is the one it has open; the holder
+// checks again that it still runs as the words go (lib/engine/turns/steer.mjs). Nothing of it is kept here: the Engine
+// keeps the words as the person's own row where they landed.
+export async function steerConversationTurn(db:Database,steer:Steer&{text:string}):Promise<{steered:string}|Refused> {
+ const {data:writer}=await db.rpc('conversation_can_write',{c:steer.company});
+ if(!writer) return {error:'conversationNotAllowed',status:403};
+ const {data:found}=await db.from('conversations').select('agent_id').eq('id',steer.conversation).eq('company_id',steer.company).maybeSingle<{agent_id:string|null}>();
+ if(!found?.agent_id) return {error:'conversationNotFound',status:404};
+ if(openTurn(steer.conversation)!==steer.run) return {error:'steerNotRunning',status:409};
+ const target=await agentEngine(db,{company:steer.company,agent:found.agent_id});
+ if(target.state==='missing') return {error:'conversationNotFound',status:404};
+ if(target.state!=='found') return {error:'conversationEngineNotReached',status:502};
+ const steered=await target.engine.turns.steer({conversation:steer.conversation,turn:steer.run,text:steer.text});
+ if(steered.state==='steered') return {steered:steered.steer};
+ return steered.state==='unreachable'?{error:'conversationEngineNotReached',status:502}:{error:'steerNotRunning',status:409};
+}
+
 // Discard (#1407): the turn the Engine lost in a restart, which holds this Conversation's other messages back, is let go
 // with the Engine's own acknowledgement (resolve-unknown, as Hermes Desktop's Discard sends it); the Engine never runs it
 // again and runs the messages behind it in order. The browser names only the Run; that it is a lost turn of this

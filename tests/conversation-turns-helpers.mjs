@@ -40,7 +40,7 @@ export async function until(check,what) {
 }
 // What a reader sees of a Conversation: each event in its own words, without its number.
 export const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='thought'?`thought ${event.text}`:event.kind==='end'?`end ${event.outcome}`
- :event.kind==='asking'?`asks ${event.ask.kind}`:event.kind==='settled'?`settled ${'answers' in event.settled?JSON.stringify(event.settled.answers):'choice' in event.settled?event.settled.choice:'expired' in event.settled?'expired':'closed'}`
+ :event.kind==='steer'?`steer ${event.steer.state}`:event.kind==='asking'?`asks ${event.ask.kind}`:event.kind==='settled'?`settled ${'answers' in event.settled?JSON.stringify(event.settled.answers):'choice' in event.settled?event.settled.choice:'expired' in event.settled?'expired':'closed'}`
  :`${event.step.tool} ${event.step.state}`);
 export const ended=(conversation,count=1)=>until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length>=count,'the Turn to end');
 // The live session the fake holds for a stored one, to hold or release its Turn as the probe's slow model did.

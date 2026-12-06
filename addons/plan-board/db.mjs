@@ -1,33 +1,5 @@
+import { areaStores } from './areas.mjs';
 import { storeFrame } from './store/frame.mjs';
-import { migrationsStore } from './store/migrations.mjs';
-import { boardsStore } from './store/boards.mjs';
-import { boardMenuStore } from './store/board-menu.mjs';
-import { activityStore } from './store/activity.mjs';
-import { labelsStore } from './store/labels.mjs';
-import { attachmentsStore } from './store/attachments.mjs';
-import { backgroundsStore } from './store/backgrounds.mjs';
-import { stickersStore } from './store/stickers.mjs';
-import { commentsStore } from './store/comments.mjs';
-import { cardsStore } from './store/cards.mjs';
-import { descriptionFilesStore } from './store/description-files.mjs';
-import { listsStore } from './store/lists.mjs';
-import { remindersStore } from './store/reminders.mjs';
-import { membersStore } from './store/members.mjs';
-import { invitesStore } from './store/invites.mjs';
-import { guestsStore } from './store/guests.mjs';
-import { cardActionsStore } from './store/card-actions.mjs';
-import { bulkStore } from './store/bulk.mjs';
-import { checklistsStore } from './store/checklists.mjs';
-import { eraseStore } from './store/erase.mjs';
-import { drawerStore } from './store/drawer.mjs';
-import { plannerStore } from './store/planner.mjs';
-import { splitStore } from './store/split.mjs';
-import { templatesStore } from './store/templates.mjs';
-import { collectionsStore } from './store/collections.mjs';
-import { calendarStore } from './store/calendar.mjs';
-import { undoStore } from './store/undo.mjs';
-import { notificationsStore } from './store/notifications.mjs';
-
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
 // Add-on's own role, which reaches nothing of gtmworks's but the Companies its rows belong to, and whether the Plan board
@@ -60,46 +32,18 @@ import { notificationsStore } from './store/notifications.mjs';
 // transaction, and reaches the person's open pages and the browsers they allowed once it has committed.
 //
 // This file is the store's one entry (#1701): it puts the store together from its areas under store/, one file per
-// area, and says nothing else. addons/plan-board/README.md says which area lives where; a change of one area edits its
-// file alone.
+// area, each found by its `<area>Store` (areas.mjs, #1821), and says nothing else. addons/plan-board/README.md says which
+// area lives where; a change of one area edits its file alone, and a new area adds its file with no line here.
 export { mayAdd, mayComment } from './store/access.mjs';
 /** @typedef {import('./store/frame.mjs').Asker} Asker */
 /** @typedef {import('./store/boards.mjs').Board} Board */
 /** @typedef {import('./store/access.mjs').Access} Access */
 
+const stores=await areaStores();
+
 /** @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
 export function boardStore(url) {
  const frame=storeFrame(url);
  const {pool}=frame;
- return {
-  ...migrationsStore(frame),
-  ...boardsStore(frame),
-  ...boardMenuStore(frame),
-  ...activityStore(frame),
-  ...labelsStore(frame),
-  ...attachmentsStore(frame),
-  ...backgroundsStore(frame),
-  ...stickersStore(frame),
-  ...commentsStore(frame),
-  ...cardsStore(frame),
-  ...descriptionFilesStore(frame),
-  ...listsStore(frame),
-  ...remindersStore(frame),
-  ...membersStore(frame),
-  ...invitesStore(frame),
-  ...guestsStore(frame),
-  ...cardActionsStore(frame),
-  ...bulkStore(frame),
-  ...checklistsStore(frame),
-  ...drawerStore(frame),
-  ...plannerStore(frame),
-  ...splitStore(frame),
-  ...eraseStore(frame),
-  ...templatesStore(frame),
-  ...collectionsStore(frame),
-  ...calendarStore(frame),
-  ...undoStore(frame),
-  ...notificationsStore(frame),
-  end:()=>pool.end(),
- };
+ return Object.assign({},...stores.map(area=>area.value(frame)),{end:()=>pool.end()});
 }

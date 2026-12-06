@@ -1,0 +1,6 @@
+{
+ "issue": 1499,
+ "date": "2026-12-06",
+ "en": { "title": "Steer your Agent while it works", "body": "While your Agent is working on a reply, write in the box and press Steer (or Ctrl+Enter): it reads your words after the step it is on and carries on in the new direction, without being stopped." },
+ "ar": { "title": "وجّه الوكيل بتاعك وهو شغال", "body": "وإنت الوكيل بتاعك شغال على رد، اكتب في الخانة ودوس «وجّه» (أو Ctrl+Enter): هيقرا كلامك بعد الخطوة اللي هو فيها ويكمّل في الاتجاه الجديد، من غير ما يقف." }
+}
