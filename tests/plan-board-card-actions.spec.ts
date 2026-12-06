@@ -440,17 +440,18 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(card.getByText(t.cardArchived)).toHaveCount(0);
    await expect.poll(()=>cardNames(inner,'Ideas')).toEqual(['Brief v2','Week 1 brief']);
    await card.getByRole('group',{name:t.actions}).getByRole('button',{name:t.archiveCard}).click();
-   await card.getByRole('button',{name:t.deleteCard,exact:true}).click();
+   await card.getByRole('button',{name:t.delete,exact:true}).click();
    const confirm=card.getByRole('dialog',{name:t.deleteCardTitle});
    await expect(confirm.getByText(t.deleteCardSure)).toBeVisible();
    await page.screenshot({path:test.info().outputPath(`plan-board-card-delete-${language}.png`)});
-   await confirm.getByRole('button',{name:t.deleteCard}).click();
+   await confirm.getByRole('button',{name:t.delete,exact:true}).click();
    await expect(card).toHaveCount(0);
    await expect(inner.locator('#status')).toHaveText(t.cardDeleted);
    // Its mirror went with it; the archived Duplicate is in Archived items, and opens from there.
    await expect.poll(async()=>(await contents(request,elsewhere)).lists[0].cards.map(card=>card.name)).toEqual(['Brief for them','Leaving']);
-   await inner.getByRole('button',{name:t.archivedItems}).click();
-   await inner.locator('#archived').getByRole('button',{name:fill(t.openCard,'Duplicate')}).click();
+   await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+   await inner.locator('#menu-archived').click();
+   await inner.locator('#archive-list').getByRole('button',{name:fill(t.openCard,'Duplicate')}).click();
    await expect(inner.getByRole('dialog',{name:'Duplicate'}).getByText(t.cardArchived)).toBeVisible();
    const kinds=(await activity(request,board)).map(entry=>entry.kind);
    expect(kinds.slice(0,8)).toEqual(['card.deleted','card.archived','card.restored','card.archived','card.moved','card.archived','card.merged','card.renamed']);

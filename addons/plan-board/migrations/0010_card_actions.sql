@@ -59,12 +59,19 @@ alter table plan_board.card_votes force row level security;
 create policy own_company on plan_board.card_votes using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
 
--- The actions' activity kinds are added to those the activity already allows, whichever migrations allowed them, so a
--- migration of another ticket applied before this one keeps its own.
-do $$ declare allowed text; begin
- select substring(pg_get_constraintdef(oid) from '(ARRAY\[.*\])') into allowed from pg_constraint
-  where conrelid='plan_board.activity'::regclass and conname='activity_kind_check';
- alter table plan_board.activity drop constraint activity_kind_check;
- execute format('alter table plan_board.activity add constraint activity_kind_check check (kind = any (%s || %L::text[]))',allowed,
-  array['card.restored','card.deleted','card.template','card.merged','card.voted','card.unvoted']);
-end $$;
+-- Every act of the open card is an entry of the board's activity (contract.mjs activityKinds holds the same list): the
+-- board menu's kinds (0009_board_menu.sql) and the card's actions'.
+alter table plan_board.activity drop constraint activity_kind_check;
+alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
+ 'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
+ 'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
+ 'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
+ 'member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added','card.label_removed','label.created','label.changed','label.deleted',
+ 'card.start_changed','card.due_changed','card.completed','card.repeat_changed','card.reminder_changed','card.repeated',
+ 'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
+ 'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
+ 'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
+ 'card.described','card.file_added',
+ 'card.restored','card.deleted',
+ 'card.template','card.merged','card.voted','card.unvoted'));

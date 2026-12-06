@@ -463,9 +463,15 @@ test('a Turn the Fallback model answered is one line in the Activity log, though
  try {
   const conversation=fresh();
   await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  const second=await context.newPage(); await open(second,conversation);
   await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
-  await send(page,'REPLY answered on the fallback');
+  await send(page,'DELAY 30\nREPLY answered on the fallback');
+  await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+  // A second tab follows the same Turn as it runs: only the tab that sent it logs the move. It opens once the Turn has
+  // begun (a tab open before the first message does not yet follow a Turn another tab starts, #1699).
+  const second=await context.newPage(); await open(second,conversation);
+  await expect(second.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+  await expect(second.locator('.msg[data-author=agent]')).toHaveCount(0);
+  fake.settings.chat.release(liveOf(storedOf(conversation))!.live);
   for(const tab of [page,second]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/answered on the fallback/,{timeout:20000});
   await expect.poll(()=>moves().length,{timeout:20000}).toBe(before+1);
   expect(moves().at(-1)).toEqual({details:{from_provider:'custom',from_model:'fake-model',to_provider:'anthropic',to_model:'claude-sonnet-4-6'}});
