@@ -44,10 +44,10 @@ const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1
 // The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
 // answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
 const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`,moa:arg=>arg};
-// The notice a built-in's `send` comes with (line 16.17: /moa's model for this one turn).
+// The notice a built-in's `send` comes with (line 17.17: /moa's model for this one turn).
 const sendingNotices={moa:'MoA one-shot queued with preset default; previous model will be restored after this turn.'};
-// The slash worker's progress line before a /skills answer (lines 16.25 to 16.34), and the write-approval review's words
-// (hermes_cli/write_approval_commands.py, lines 16.25 to 16.34).
+// The slash worker's progress line before a /skills answer (lines 17.25 to 17.34), and the write-approval review's words
+// (hermes_cli/write_approval_commands.py, lines 17.25 to 17.34).
 const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
@@ -212,9 +212,9 @@ export function chatSocket(settings,engine) {
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
   beforeOneshot:/** @type {(()=>Promise<unknown>)|null} */(null),
-  // Hermes's own commands (#1502, the probe's lines 16.x): what a /btw's side question answers (the fake model's
-  // default, line 16.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
-  // processes /agents reads (16.13, 16.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
+  // Hermes's own commands (#1502, the probe's lines 17.x): what a /btw's side question answers (the fake model's
+  // default, line 17.9) and, while a test holds it, nothing yet (`release('btw')`); the sub-agents and background
+  // processes /agents reads (17.13, 17.14); the Skill writes held for approval in a profile's pending/ folder, by their id,
   // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
   btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
   subagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
@@ -427,9 +427,9 @@ export function chatSocket(settings,engine) {
  }
 
 
- // The write approvals' review in a chat (/skills pending|approve|reject|diff, /memory pending; lines 16.25 to 16.34), as
+ // The write approvals' review in a chat (/skills pending|approve|reject|diff, /memory pending; lines 17.25 to 17.34), as
  // hermes_cli/write_approval_commands.py answers it for the session's profile. A Skill approved is the profile's from
- // then on (16.29); one rejected is gone (16.31). Any other /skills word is the slash worker's: null.
+ // then on (17.29); one rejected is gone (17.31). Any other /skills word is the slash worker's: null.
  function pendingReview(chat,name,words) {
   const [sub='',target='']=words.map(word=>word.toLowerCase());
   if(name==='memory') return ['','pending'].includes(sub)?'No pending memory writes.':null;
@@ -699,14 +699,14 @@ export function chatSocket(settings,engine) {
    if(Object.hasOwn(sendingCommands,name)) return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
    if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
-   // The gateway's emergency stop is no command of the socket's (16.22 to 16.24).
+   // The gateway's emergency stop is no command of the socket's (17.22 to 17.24).
    if(!state.commands.includes(name)) return ok({output:`Unknown command /${name} — nothing was sent. Did you mean /paste?\nType /help for the full list.`}),true;
    if(name==='skills'||name==='memory') { const review=pendingReview(chat,name,rest); if(review!==null) return ok({output:review}),true; }
    return ok({output:state.outputs.get(name)??''}),true;
   }
-  // A side task (lines 16.x): its id at once, its answer later on the asking session (_spawn_side_agent). /bg runs the
-  // prompt in a stored session of its own, `bg_<6 hex>`, of the same profile, which any socket may resume (16.1 to 16.7);
-  // /btw answers from the session as it is, adds no row to it and leaves its turn running (16.8 to 16.12).
+  // A side task (lines 17.x): its id at once, its answer later on the asking session (_spawn_side_agent). /bg runs the
+  // prompt in a stored session of its own, `bg_<6 hex>`, of the same profile, which any socket may resume (17.1 to 17.7);
+  // /btw answers from the session as it is, adds no row to it and leaves its turn running (17.8 to 17.12).
   case 'prompt.background': case 'prompt.btw': {
    const chat=chatOf(); if(!chat) return true;
    const text=typeof params.text==='string'?params.text:'';
@@ -731,7 +731,7 @@ export function chatSocket(settings,engine) {
    }
    return true;
   }
-  // What runs beside the session (/agents, 16.13 and 16.14).
+  // What runs beside the session (/agents, 17.13 and 17.14).
   case 'subagent.list': { const chat=chatOf(); if(!chat) return true; return ok({subagents:state.subagents,delegations:[]}),true; }
   case 'process.list': { const chat=chatOf(); if(!chat) return true; return ok({processes:state.processes}),true; }
   // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).

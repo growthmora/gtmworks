@@ -374,7 +374,7 @@ test('11. a branch answers as the pinned Engine did, and leaves its parent as it
 });
 
 
-test('16. Hermes\'s own commands answer as the pinned Engine did', async()=>{
+test('17. Hermes\'s own commands answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const live=(await create(socket)).session_id;
  // The probe's own shortening (own-commands.mjs `plain`, `short`).
@@ -387,60 +387,60 @@ test('16. Hermes\'s own commands answer as the pinned Engine did', async()=>{
 
  const bg=await socket.call('prompt.background',{session_id:live,text:`${mark()}\nREPLY done in the background`});
  const task=bg.result.task_id;
- line('16.1','prompt.background {session_id, text} answers',`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
+ line('17.1','prompt.background {session_id, text} answers',`${Object.keys(bg.result).join(', ')}; task_id ${plain(task)}`);
  const done=await event('background.complete',payload=>payload.task_id===task);
- line('16.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${cut(done.text)}"`);
+ line('17.2','the background.complete event on the parent session carries',`${Object.keys(done).sort().join(', ')}; text "${cut(done.text)}"`);
  const listed=await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`);
- line('16.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
+ line('17.5','the profile\'s session list holds it',listed.sessions.some(one=>one.id===task)?'yes':'no');
  const resumed=await socket.must('session.resume',{session_id:task,profile:PROFILE});
  const again=await turn(socket,resumed.session_id,`${mark()}\nREPLY the background session goes on`);
  assert.equal(again.complete.text,'the background session goes on');
  assert.deepEqual((await storedMessages(task)).filter(message=>typeof message.content==='string'&&message.content.trim()).map(message=>message.content.split('\n').at(-1)),
   ['REPLY done in the background','done in the background','REPLY the background session goes on','the background session goes on']);
- line('16.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''})));
+ line('17.7','prompt.background with no text',errorOf(await socket.call('prompt.background',{session_id:live,text:''})));
 
  const btw=await socket.call('prompt.btw',{session_id:live,text:'What did you reply first?'});
- line('16.8','prompt.btw {session_id, text} during a Turn answers',`${Object.keys(btw.result).join(', ')}; task_id ${plain(btw.result.task_id)}`);
+ line('17.8','prompt.btw {session_id, text} during a Turn answers',`${Object.keys(btw.result).join(', ')}; task_id ${plain(btw.result.task_id)}`);
  const side=await event('btw.complete',payload=>payload.task_id===btw.result.task_id);
- line('16.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${cut(side.question)}"; text "${cut(side.text)}"`);
- line('16.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''})));
+ line('17.9','the btw.complete event carries',`${Object.keys(side).sort().join(', ')}; question "${cut(side.question)}"; text "${cut(side.text)}"`);
+ line('17.12','prompt.btw with no text',errorOf(await socket.call('prompt.btw',{session_id:live,text:''})));
 
  const subagents=await socket.must('subagent.list',{session_id:live});
- line('16.13','subagent.list {session_id} answers',`${Object.keys(subagents).join(', ')}; ${subagents.subagents.length} sub-agents`);
+ line('17.13','subagent.list {session_id} answers',`${Object.keys(subagents).join(', ')}; ${subagents.subagents.length} sub-agents`);
  const processes=await socket.must('process.list',{session_id:live});
- line('16.14','process.list {session_id} answers',`${Object.keys(processes).join(', ')}; ${processes.processes.length} processes`);
+ line('17.14','process.list {session_id} answers',`${Object.keys(processes).join(', ')}; ${processes.processes.length} processes`);
 
  const exec=async(id,command)=>{
   const result=await socket.must('slash.exec',{session_id:live,command});
   line(id,`slash.exec {command: ${plain(command)}} answers`,result.type?`type ${result.type}; ${Object.keys(result).join(', ')}; message "${cut(result.message,100)}"${result.notice?`; notice "${cut(result.notice,120)}"`:''}`:`output "${cut(result.output,240)}"`);
  };
- await exec('16.17','/moa which headline is better');
+ await exec('17.17','/moa which headline is better');
  const catalog=await socket.must('commands.catalog',{session_id:live});
- line('16.22','commands.catalog lists /pause',catalog.pairs.some(pair=>pair[0]==='/pause')?'yes':'no');
- await exec('16.23','/pause');
- await exec('16.24','/pause off');
+ line('17.22','commands.catalog lists /pause',catalog.pairs.some(pair=>pair[0]==='/pause')?'yes':'no');
+ await exec('17.23','/pause');
+ await exec('17.24','/pause off');
 
  // A held Skill write, as tools/write_approval.py stage_write keeps it in the profile's pending/skills.
- await exec('16.25','/skills pending');
+ await exec('17.25','/skills pending');
  const stage=(id,name,description)=>{
   const content=`---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nA Skill held for approval by the probe.\n`;
   fake.settings.chat.pendingSkills.set(id,{profile:PROFILE,name,content,summary:`create '${name}' — ${description} (${content.length} chars)`});
  };
  stage('0a1b2c3d','probe-held-skill','A Skill the probe held for approval.');
  stage('4e5f6a7b','probe-rejected-skill','A second held Skill the probe rejects.');
- await exec('16.26','/skills pending');
- await exec('16.27','/skills diff 0a1b2c3d');
- await exec('16.28','/skills approve 0a1b2c3d');
+ await exec('17.26','/skills pending');
+ await exec('17.27','/skills diff 0a1b2c3d');
+ await exec('17.28','/skills approve 0a1b2c3d');
  const after=await socket.must('commands.catalog',{session_id:live});
  const skillNames=async()=>{ const got=await manage(`/api/skills?profile=${PROFILE}`); return (Array.isArray(got)?got:got.skills??[]).map(skill=>skill.name); };
  const skills=await skillNames();
- line('16.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
- await exec('16.30','/skills reject 4e5f6a7b');
+ line('17.29','the approved Skill afterwards',`commands.catalog lists /probe-held-skill: ${Object.hasOwn(after.skills??{},'/probe-held-skill')?'yes':'no'}; GET /api/skills lists it: ${skills.includes('probe-held-skill')?'yes':'no'}`);
+ await exec('17.30','/skills reject 4e5f6a7b');
  const later=await skillNames();
- line('16.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
- await exec('16.32','/skills pending');
- await exec('16.33','/memory pending');
- await exec('16.34','/skills approve nothing-held');
+ line('17.31','the rejected Skill afterwards',`GET /api/skills lists it: ${later.includes('probe-rejected-skill')?'yes':'no'}`);
+ await exec('17.32','/skills pending');
+ await exec('17.33','/memory pending');
+ await exec('17.34','/skills approve nothing-held');
  await socket.close();
 });
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
