@@ -65,8 +65,6 @@ IMAGE_STARTS = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jp
 # Where an image the Agent may hand is read from, besides the work folder: the Engine's own data (where its image tool
 # keeps what it made) and its temporary folder.
 ENGINE_DATA = os.environ.get("HERMES_HOME", "/opt/data")
-# Where the image a card is made from is saved for the Agent's vision tool, one file per act.
-SEEN = os.path.join(tempfile.gettempdir(), "gtmworks-plan-images")
 ENDED = "This Run has ended, so the Plan card can no longer be read or commented on."
 UNREACHABLE = "gtmworks did not answer just now. Try again in a moment."
 
@@ -314,6 +312,16 @@ def _image_file(path):
     return (name, data, kind) if kind else None
 
 
+def _seen_folder() -> str:
+    """Where the image a card is made from is saved for the Agent's vision tool: a media cache of the profile's own home,
+    the only place the Engine's vision tool reads on a host path when the Agent's commands run in a sandbox."""
+    try:
+        from hermes_constants import get_hermes_home
+        return os.path.join(str(get_hermes_home()), "cache", "gtmworks-plan-images")
+    except ImportError:
+        return os.path.join(tempfile.gettempdir(), "gtmworks-plan-images")
+
+
 def _seen_image(grant: dict, read: dict) -> dict:
     """The image a card is made from, saved where the Agent's vision tool reads it: its path in the read."""
     request = urllib.request.Request(f"{ADDRESS}/api/plan-board/agent/image", method="GET",
@@ -328,13 +336,14 @@ def _seen_image(grant: dict, read: dict) -> dict:
     kind = str((read.get("image") or {}).get("type") or "")
     extension = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}.get(kind, "img")
     # Saved in a folder of the Engine's own, never through a link put in its place, and read by its owner alone.
-    path = os.path.join(SEEN, f"{grant['mention']}.{extension}")
+    seen = _seen_folder()
+    path = os.path.join(seen, f"{grant['mention']}.{extension}")
     try:
-        os.makedirs(SEEN, mode=0o700, exist_ok=True)
-        found = os.lstat(SEEN)
+        os.makedirs(seen, mode=0o700, exist_ok=True)
+        found = os.lstat(seen)
         if not stat.S_ISDIR(found.st_mode) or found.st_uid != os.getuid():
             return {**read, "image": {"error": "The image could not be saved to read."}}
-        os.chmod(SEEN, 0o700)
+        os.chmod(seen, 0o700)
         saved = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         try:
             os.write(saved, data)

@@ -15,7 +15,7 @@ import { held } from './state.js';
 const role = document.body.dataset.role;
 export const actsOffered = Boolean(role) && !['guest', 'viewer', 'visitor'].includes(role) && !visitor;
 /** The person's own acts on this board that they have not decided yet, and whether they are an Administrator. */
-const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false };
+const mine = { acts: [], administrator: false, read: '', timer: 0, reading: false, changed: 0 };
 /** How often the person's acts are read while one is still working. */
 const poll = 2000;
 const working = act => act.state === 'waiting' || act.state === 'working';
@@ -32,10 +32,14 @@ export async function readActs() {
   clearTimeout(mine.timer);
   if (mine.reading) return;
   mine.reading = true;
+  // A read that began before the person asked or decided an act may not hold that change: it is dropped, and read again.
+  const since = mine.changed;
+  let stale = false;
   try {
     const read = await api('GET', `boards/${boardId}/acts`);
     const said = JSON.stringify(read);
-    if (said !== mine.read) {
+    if (since !== mine.changed) stale = true;
+    else if (said !== mine.read) {
       mine.read = said;
       mine.acts = read.acts;
       mine.administrator = read.administrator;
@@ -44,7 +48,8 @@ export async function readActs() {
   } catch { /* read again below while one works */ }
   finally {
     mine.reading = false;
-    if (mine.acts.some(working)) mine.timer = setTimeout(readActs, poll);
+    if (stale) readActs();
+    else if (mine.acts.some(working)) mine.timer = setTimeout(readActs, poll);
   }
 }
 function redraw() {
@@ -58,6 +63,7 @@ async function ask(path, body, headers) {
   try {
     const made = await api('POST', path, body, false, headers);
     if (!mine.acts.some(act => act.id === made.id)) mine.acts = [...mine.acts, made];
+    mine.changed++;
     mine.read = '';
     redraw();
     say(t(workingWords[made.act]));
@@ -69,6 +75,7 @@ async function decide(act, how) {
   try {
     await api('POST', `acts/${act.id}/${how}`);
     mine.acts = mine.acts.filter(one => one.id !== act.id);
+    mine.changed++;
     mine.read = '';
     redraw();
     say(t(how === 'add' ? 'actAdded' : 'actDismissed'));

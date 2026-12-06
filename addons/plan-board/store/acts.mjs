@@ -41,8 +41,11 @@ const longest=16384;
 /** How an act stands, as gtmworks's worker wrote it: waiting for its Run, working, or how its Run ended. */
 const stateSql=`case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end`;
 /** An act as the person's page draws it. */
-const actColumns=`x.id,x.act,x.card_id as card,x.list_id as list,x.asked_at as "askedAt",x.suggestion,
- x.suggestion_file is not null as "suggestedImage",x.image is not null as "sentImage",coalesce(${stateSql},'refused') as state`;
+/** What the Agent suggested is offered only once its Run completed: until then the Agent may still replace it, and a Run
+ * refused (its card moved to another board, say) offers nothing. */
+const offered=`coalesce(n.outcome='completed',false)`;
+const actColumns=`x.id,x.act,x.card_id as card,x.list_id as list,x.asked_at as "askedAt",case when ${offered} then x.suggestion end as suggestion,
+ ${offered} and x.suggestion_file is not null as "suggestedImage",x.image is not null as "sentImage",coalesce(${stateSql},'refused') as state`;
 const actOf=row=>({...row,askedAt:new Date(row.askedAt).toISOString()});
 
 /**
@@ -81,8 +84,9 @@ export const withdrawMovedActs=async(db,{card,list})=>{
 };
 /** One of the person's own acts, locked for their decision: undecided. @param {Connection} db @param {Asker} by @param {string} id */
 async function ownAct(db,by,id) {
- const [act]=await db.query(`select x.id,x.act,x.board_id as board,x.card_id as card,x.list_id as list,x.image,x.image_type,x.image_size,x.suggestion,x.suggestion_file,x.suggestion_type,x.suggestion_size
-  from plan_board.agent_acts x where x.id=$1 and x.company_id=$2 and x.person_id=$3 and x.decided_at is null for update`,[idOf(id),by.company,by.person]);
+ const [act]=await db.query(`select x.id,x.act,x.board_id as board,x.card_id as card,x.list_id as list,x.image,x.image_type,x.image_size,x.suggestion,x.suggestion_file,x.suggestion_type,x.suggestion_size,
+  ${offered} as offered from plan_board.agent_acts x left join public.plan_board_acts n on n.id=x.id
+  where x.id=$1 and x.company_id=$2 and x.person_id=$3 and x.decided_at is null for update of x`,[idOf(id),by.company,by.person]);
  if(!act) throw notFound();
  return act;
 }
@@ -200,12 +204,15 @@ export const actsStore=({inCompany})=>({
 
   /**
    * An image of one of the person's own undecided acts, for their page: the cover the Agent made (`suggested`), or the
-   * picture they sent for a card (`sent`). Null when there is none. @param {Asker} by @param {string} id @param {'suggested'|'sent'} which
+   * picture they sent for a card (`sent`), while they still read its board; a cover only once its Run completed. @param {Asker} by @param {string} id @param {'suggested'|'sent'} which
    */
   actImage:(by,id,which)=>inCompany(by,async db=>{
-   const [found]=await db.query(`select ${which==='sent'?'x.image as file,x.image_type as type':'x.suggestion_file as file,x.suggestion_type as type'}
-    from plan_board.agent_acts x where x.id=$1 and x.company_id=$2 and x.person_id=$3 and x.decided_at is null`,[idOf(id),by.company,by.person]);
-   if(!found?.file) throw notFound();
+   const [found]=await db.query(`select x.board_id as board,${which==='sent'?'x.image as file,x.image_type as type':`x.suggestion_file as file,x.suggestion_type as type,${offered} as offered`}
+    from plan_board.agent_acts x left join public.plan_board_acts n on n.id=x.id
+    where x.id=$1 and x.company_id=$2 and x.person_id=$3 and x.decided_at is null`,[idOf(id),by.company,by.person]);
+   if(!found?.file||(which==='suggested'&&!found.offered)) throw notFound();
+   // Only while the person still reads the act's board: one taken off a private board reads nothing of it.
+   await readBoard(db,by,found.board);
    return {file:found.file,type:found.type,name:which==='sent'?'image':'cover'};
   },{snapshot:true}),
 
@@ -218,7 +225,7 @@ export const actsStore=({inCompany})=>({
   addAct:(by,id)=>inCompany(by,async db=>{
    asksAgent(by);
    const act=await ownAct(db,by,id);
-   if(!act.suggestion&&!act.suggestion_file) throw new Refused(409,'nothingSuggested');
+   if(!act.offered||(!act.suggestion&&!act.suggestion_file)) throw new Refused(409,'nothingSuggested');
    const asked=act.suggestion??{};
    let card;
    if(act.act==='summary') {

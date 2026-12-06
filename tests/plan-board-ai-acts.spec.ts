@@ -225,6 +225,9 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   expect((await call(admin.request,'PATCH',`cards/${moving}`,{board:elsewhere,list:there,position:1})).status).toBe(200);
   await expect.poll(()=>laneRows(`select outcome from public.plan_board_acts where id='${movingAct.body.id}'`)[0]?.outcome??null,{timeout:45000}).toBe('refused');
   fake.settings.planHold=false; fake.settings.planRelease!();
+  // Refused, it offers nothing to add, whatever its Run handed before the move.
+  expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual([expect.objectContaining({id:movingAct.body.id,suggestion:null,suggestedImage:false})]);
+  expect(await call(admin.request,'POST',`acts/${movingAct.body.id}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
