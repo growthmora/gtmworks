@@ -1,11 +1,20 @@
 import { api, canChange, el, failedWith, say, t } from './shared.js';
 import { write } from './board.js';
 import { fileAddress, stickerImage } from './lists.js';
-import { attaching, cardWindow, drawCard, openPopover, ownStickers, redrawFront, saveCard, stickerWords, when } from './card.js';
+import { cardWindow, drawCard, openPopover, redrawFront, saveCard, when } from './card.js';
 import { imageTypes } from './description.js';
 import { held } from './state.js';
 
 // A Plan card's attachments, cover and stickers (#1375, #1701).
+// The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
+Object.assign(held, { viewing: null, droppingOver: false });
+// The link being typed in the Attach popover, kept while the board is drawn again under it (a change by someone else).
+Object.assign(held, { linkDraft: { url: '', text: '' } });
+export const attaching = new Map();
+export const ownStickers = JSON.parse(document.getElementById('stickers')?.textContent || '[]');
+export const stickerWords = name => t(`sticker${name[0].toUpperCase()}${name.slice(1)}`);
+/** The person's own uploaded stickers, read when the Stickers popover first opens. */
+Object.assign(held, { myStickers: null });
 const largestFile = 10 * 1024 * 1024;
 const isImage = attachment => imageTypes.includes(attachment.type);
 const inViewer = attachment => attachment.file && (isImage(attachment) || attachment.type === 'application/pdf');

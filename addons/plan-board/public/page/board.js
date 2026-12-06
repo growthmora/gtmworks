@@ -14,9 +14,7 @@ Object.assign(held, { board: null });
 // What is open on the board: the card composer (its list and where it adds), the list composer, the list whose
 // name is being changed, and the list whose menu is open. The board menu's own state is with it, below.
 Object.assign(held, { composer: null, draft: '', addingList: false, listDraft: '', renaming: null, menu: null });
-// Which panel of the open list menu shows (#1380): its acts, or one act's own panel; and the collapsed lists a Viewer
-// opened on this page for themselves.
-Object.assign(held, { panel: 'menu' });
+// The collapsed lists a Viewer opened on this page for themselves.
 export const openedHere = new Set();
 Object.assign(held, { dragged: false, dragging: false });
 export const listOf = id => held.board.lists.find(list => list.id === id);

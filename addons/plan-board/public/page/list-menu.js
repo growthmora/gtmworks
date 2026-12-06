@@ -5,6 +5,8 @@ import { draw, warnPast } from './lists.js';
 import { held } from './state.js';
 
 // A list's menu (#1380, #1701), the card composer, adding a list, and archiving one.
+// Which panel of the open list menu shows (#1380): its acts, or one act's own panel.
+Object.assign(held, { panel: 'menu' });
 const listColours = ['green', 'amber', 'red', 'violet', 'blue', 'sky', 'teal', 'rose', 'indigo', 'slate'];
 const colourWord = colour => t(`colour${colour[0].toUpperCase()}${colour.slice(1)}`);
 /** Closes the menu and puts the focus back on its button. */

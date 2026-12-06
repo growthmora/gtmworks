@@ -4,7 +4,7 @@ import { coverOf, draw, drawFront, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
-import { drawChecklists } from './checklists.js';
+import { drawChecklists, forgetChecklists, savedAs } from './checklists.js';
 import { cardKeys } from './card-keys.js';
 import { historyBox, startHistory, watchCard } from './comments.js';
 import { startDrag } from './drag.js';
@@ -36,22 +36,6 @@ export const labelText = label => label.name || colourWords(label.colour);
 
 /** The open card: its id, the popover open in it, and what the popovers hold while they are open. */
 Object.assign(held, { opened: null, popover: null, editing: null, search: '', windowKept: null });
-// The attachment shown in the viewer (#1375), the files of each card being sent, and whether files are dragged over.
-Object.assign(held, { viewing: null, droppingOver: false });
-// The link being typed in the Attach popover, kept while the board is drawn again under it (a change by someone else).
-Object.assign(held, { linkDraft: { url: '', text: '' } });
-export const attaching = new Map();
-export const ownStickers = JSON.parse(document.getElementById('stickers')?.textContent || '[]');
-export const stickerWords = name => t(`sticker${name[0].toUpperCase()}${name.slice(1)}`);
-/** The person's own uploaded stickers, read when the Stickers popover first opens. */
-Object.assign(held, { myStickers: null });
-// Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
-// being edited, and the item or checklist a popover is about.
-Object.assign(held, { addingItem: null, editingItem: null, renamingChecklist: null, popoverFor: null });
-/** The id each checklist or item added on the page was saved with, by the one it had until then (focus follows it). */
-export const savedAs = new Map();
-/** Clears what the card's checklists hold open, when another card opens or this one closes. */
-const forgetChecklists = () => { held.addingItem = null; held.editingItem = null; held.renamingChecklist = null; held.popoverFor = null; };
 let colourBlind = boardPage.classList.contains('colour-blind');
 export const cardOf = id => { for (const list of held.board?.lists ?? []) { const card = list.cards.find(one => one.id === id); if (card) return { card, list }; } return null; };
 /** A card on the board, or one of its archived cards (#1379), which opens saying it is archived. */

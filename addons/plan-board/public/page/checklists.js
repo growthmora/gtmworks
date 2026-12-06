@@ -1,10 +1,17 @@
 import { between, canChange, el, say, t } from './shared.js';
 import { saved } from './changes.js';
 import { warnPast } from './lists.js';
-import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, savedAs, when } from './card.js';
+import { cardOf, cardWindow, day, drawCard, initials, localDate, localTime, openPopover, personOf, saveCard, when } from './card.js';
 import { held } from './state.js';
 
 // The open card's checklists and their items (#1374, #1701).
+// Its checklists (#1374): the item composer open (its checklist and what is typed), the item and the checklist title
+// being edited, and the item or checklist a popover is about.
+Object.assign(held, { addingItem: null, editingItem: null, renamingChecklist: null, popoverFor: null });
+/** The id each checklist or item added on the page was saved with, by the one it had until then (focus follows it). */
+export const savedAs = new Map();
+/** Clears what the card's checklists hold open, when another card opens or this one closes. */
+export const forgetChecklists = () => { held.addingItem = null; held.editingItem = null; held.renamingChecklist = null; held.popoverFor = null; };
 const hiddenKey = 'plan-board:hide-checked';
 const hidden = new Set((() => { try { const kept = JSON.parse(localStorage.getItem(hiddenKey) || '[]'); return Array.isArray(kept) ? kept : []; } catch { return []; } })());
 const keepHidden = () => { try { localStorage.setItem(hiddenKey, JSON.stringify([...hidden].slice(-500))); } catch { /* kept for this page alone */ } };
