@@ -13,7 +13,7 @@ import { ReplyFiles } from '@/app/reply-files';
 import { Bubble } from '@/app/reply-markdown';
 import { AgentBubble } from '@/app/agent-reply';
 import { artifactsBefore } from '@/lib/reply-embeds.mjs';
-import { MessageBox, postMessage, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
+import { MessageBox, postMessage, referenceIcons, postMessageAnswer, postMessageWithFilesAnswer, type MessageBoxHandle, type ReferenceList, type ReferenceSource, type Sent, type SlashList, type SlashSource } from '@/app/conversation-composer';
 import { leadingReferences } from '@/lib/reference-text.mjs';
 import { addCommandNote, useCommandNotes, type CommandNote } from '@/lib/command-notes';
 import { isAsked, readAloudable, type ConversationMessage, type LeadCard, type RunStepCard, type RunStepSignIn } from '@/lib/conversations';
@@ -250,7 +250,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
        showed them (design-reference-conversation: "above the bubble in a sent message"). */}
    {(()=>{ const {references,words}=leadingReferences(message.body); return <>
-    {references.length>0&&<div className="msg-refs">{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={sentReferenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
+    {references.length>0&&<div className="msg-refs">{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}
@@ -397,7 +397,6 @@ function CutNote({agent,again}:{agent:string,again?:()=>void}) {
 // and a message that begins with "/" run there first. A command's words come back as a quiet line of the thread; a
 // Skill's run, or a command that writes a message, is the Conversation's next Turn; a refusal says who can run it; and
 // words that name no command (`words`) go as a message, as they were typed.
-const sentReferenceIcons={file:'file',folder:'folder',image:'image',url:'link',tool:'bolt'} as const;
 const commandRefusals={writer:'commandRefusedWriter',manager:'commandRefusedManager',administrator:'commandRefusedAdministrator',nobody:'commandRefusedNobody',hidden:'commandRefusedHidden'} as const;
 type CommandAnswer={state:'words'}|{state:'refused',name:string,who:keyof typeof commandRefusals}|{state:'output',name:string,output:string}|{state:'prefill',name:string,text:string}|{state:'started',name:string,run?:string,queued?:boolean,row?:number};
 function slashSource(company:string,conversation:string,agent:string|null):SlashSource {

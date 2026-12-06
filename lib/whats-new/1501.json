@@ -2,5 +2,5 @@
  "issue": 1501,
  "date": "2026-12-06",
  "en": { "title": "Add files, folders and links to a message with @", "body": "Type @ in a conversation to pick a file or folder from your agent's work folder, a link, an image or one of its tools; each shows as a chip, and the agent reads it with your message." },
- "ar": { "title": "ضيف ملفات وفولدرات ولينكات لرسالتك بـ @", "body": "اكتب @ في المحادثة واختار ملف أو فولدر من فولدر شغل وكيلك، أو لينك، أو صورة، أو أداة من أدواته؛ كل واحدة بتظهر كشريحة، والوكيل بيقراها مع رسالتك." }
+ "ar": { "title": "ضيف ملفات وفولدرات ولينكات لرسالتك بـ @", "body": "اكتب @ في المحادثة واختار ملف أو فولدر من فولدر شغل وكيلك، أو لينك، أو صورة، أو أداة من أدواته؛ كل واحدة بتظهر فوق كلامك، والوكيل بيقراها مع رسالتك." }
 }

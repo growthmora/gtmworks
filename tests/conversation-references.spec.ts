@@ -113,6 +113,10 @@ test('a path outside the Agent\'s own work folder is not offered nor accepted, a
  await box(page).press('Enter');
  await expect(page.getByText('Only files and folders inside the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
  await expect(box(page)).toHaveValue('@file:../other/MEMORY.md read this');
+ await box(page).fill('@file:/etc/passwd read this');
+ await box(page).press('Escape');
+ await box(page).press('Enter');
+ await expect(page.getByText('Only files and folders inside the agent’s own work folder can be added with @.')).toBeVisible({timeout:20000});
  await box(page).fill('@diff please');
  await box(page).press('Escape');
  await box(page).press('Enter');

@@ -147,7 +147,7 @@ function referenceSuggestions(q:string,known:{folder:string,list:ReferenceList}|
   .map(tool=>({kind:'tools' as const,insert:'',reference:{kind:'tool' as const,value:tool.name,description:tool.description}}));
  return [...files,...folders,...images,...tools];
 }
-const referenceIcons={file:'file',folder:'folder',image:'image',url:'link',tool:'bolt'} as const;
+export const referenceIcons={file:'file',folder:'folder',image:'image',url:'link',tool:'bolt'} as const;
 const referenceName=(reference:Reference)=>reference.kind==='url'?reference.value.replace(/^https?:\/\//i,''):reference.value.replace(/\/+$/,'').split('/').at(-1)||reference.value;
 // design-reference: mentionMenu. A Conversation's "@" offers the Agents the Member sees, "/" their Commands. Each name
 // and command is narrowed by what follows the token.
