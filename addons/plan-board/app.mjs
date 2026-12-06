@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,8 +41,9 @@ const escape=(/** @type {string} */ text)=>text.replace(/[&<>"']/g,mark=>`&#${ma
 
 // The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
 /** @type {Record<string,{type:string,body:Buffer}>} */
+// The QR code of a card's link is drawn by the Add-on's own module (#1379); a description's Markdown by its own (#1373);
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them.
-const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -110,7 +111,7 @@ const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:
 function boardPage(at,board,card,settings) {
  const t=wordsOf(at.language);
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
- return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}"`
+ return page(at,board.name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
   +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(board.name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
@@ -256,6 +257,8 @@ const id=`(${uuid.source.slice(1,-1)})`;
 const pageOf=request=>pageNamed(request.headers['x-plan-board-page']);
 /** A page's name as it gives it, or nothing. @param {unknown} page */
 const pageNamed=page=>typeof page==='string'&&/^[0-9a-f]{32}$/.test(page)?page:undefined;
+/** A Plan card's JSON export (#1379). @type {(store:BoardStore,by:Asker,ids:string[])=>Promise<[number,unknown]>} */
+const cardExport=async(store,by,[card])=>[200,await store.card(by,card)];
 // A Company Viewer is at most an Observer on every board: their every change is refused before the board is asked, but
 // asking to join a board and leaving one, which a Viewer may (the last element, true).
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
@@ -315,6 +318,15 @@ const routes=[
  ['POST',new RegExp(`^/api/cards/${id}/labels$`,'i'),async(store,by,[card],request)=>[200,await store.addCardLabel(by,card,await bodyOf(request))]],
  ['DELETE',new RegExp(`^/api/cards/${id}/labels/${id}$`,'i'),async(store,by,[card,label])=>[200,await store.removeCardLabel(by,card,label)]],
  ['GET',new RegExp(`^/api/cards/${id}/reminders$`,'i'),async(store,by,[card])=>[200,await store.reminders(by,card)]],
+ // The open card's actions (#1379): its export, a copy and a mirror of it, merging another into it, votes, and deleting
+ // it from the archive. Moving, archiving, restoring and making it a template are its PATCH.
+ ['GET',new RegExp(`^/api/cards/${id}$`,'i'),cardExport],
+ ['POST',new RegExp(`^/api/cards/${id}/copy$`,'i'),async(store,by,[card],request)=>[201,await store.copyCard(by,card,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/cards/${id}/mirror$`,'i'),async(store,by,[card],request)=>[201,await store.mirrorCard(by,card,await bodyOf(request))]],
+ ['POST',new RegExp(`^/api/cards/${id}/merge$`,'i'),async(store,by,[card],request)=>[200,await store.mergeCard(by,card,await bodyOf(request))]],
+ ['PUT',new RegExp(`^/api/cards/${id}/vote$`,'i'),async(store,by,[card])=>[200,await store.vote(by,card,true)]],
+ ['DELETE',new RegExp(`^/api/cards/${id}/vote$`,'i'),async(store,by,[card])=>[200,await store.vote(by,card,false)]],
+ ['DELETE',new RegExp(`^/api/cards/${id}$`,'i'),async(store,by,[card])=>[200,await store.deleteCard(by,card)]],
  // An image put on a card from its description's editor (#1373): the file's own bytes, its name in the address.
  ['POST',new RegExp(`^/api/cards/${id}/files$`,'i'),async(store,by,[card],request)=>
   [201,await store.addFile(by,card,{name:new URL(request.url??'/','http://plan-board').searchParams.get('name'),bytes:await bytesOf(request)})]],
@@ -368,10 +380,22 @@ export function boardName(value) {
 }
 
 /**
- * The Add-on's server: its pages, API and socket, for what came through gtmworks's gate with the install's key.
- * @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>}} options
+ * A Plan card's own email address (#1379, Share): mail sent to it is a comment on the card once the install receives
+ * email (#1396), at the domain the install receives it at. The card's id, and a mark made from it with the install's key
+ * that nobody without the key can make, so an address is not guessed from a card's id.
+ * @param {string} key the install's gate key @param {string} domain @param {string} card
  */
-export function planBoardServer({key,store}) {
+export function cardEmail(key,domain,card) {
+ const mark=createHmac('sha256',key).update(`plan-board card email ${card}`).digest('hex').slice(0,16);
+ return `${card.replaceAll('-','')}.${mark}@${domain}`;
+}
+
+/**
+ * The Add-on's server: its pages, API and socket, for what came through gtmworks's gate with the install's key. With
+ * `receiving`, the domain the install receives email at (#1396), a card's export carries its own email address.
+ * @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>,receiving?:string}} options
+ */
+export function planBoardServer({key,store,receiving}) {
  const largestForm=8*1024;
  /** A posted form's fields, or null when it is not a form or is too large. @param {import('node:http').IncomingMessage} request */
  async function formOf(request) {
@@ -496,8 +520,15 @@ export function planBoardServer({key,store}) {
    if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
    if(method!=='GET'&&!viewerMay&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
    try {
-    const [status,body,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    const [status,routed,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
     for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
+    let body=routed;
+    // A card's export: its email address only once the install receives email, to someone who may change the card (a
+    // Member or Admin of its board, as the store says).
+    if(route===cardExport) {
+     const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
+     body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
+    }
     return json(response,status,request.method==='HEAD'?undefined:body);
    } catch(error) {
     if(error instanceof Refused) {
@@ -586,6 +617,9 @@ export function planBoardServer({key,store}) {
      if(narrowing.has(entry.kind)&&!socket.destroyed) socket.end(frame(8,Buffer.from([0x03,0xe8])));
     },
     lost:()=>socket.destroy(),
+    // A card a mirror on this board shows was changed (#1379): the page reads the board again, which shows it as it is
+    // now to whoever may see it.
+    mirror:()=>send({kind:'mirror'}),
    }):()=>{};
    const beat=board?setInterval(()=>send({kind:'beat'}),beatEvery):null;
    socket.once('close',()=>{ unwatch(); if(beat) clearInterval(beat); });
