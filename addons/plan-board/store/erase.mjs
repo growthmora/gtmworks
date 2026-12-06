@@ -59,6 +59,9 @@ export const eraseStore=({pool})=>({
      // The people's own choices made before the request go with them, by the same cutoff (#1372); one set after it stays.
      await client.query(`delete from plan_board.person_settings s using public.addon_erasures e
       where e.id=$1 and s.company_id=e.company_id and s.set_at<=e.requested_at`,[id]);
+     // So do the browsers people allowed to show their notifications (#1377); a board's notifications went with it.
+     await client.query(`delete from plan_board.push_subscriptions s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
      // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
      // too; a board made later lists it again.
      if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[id])).rowCount) {

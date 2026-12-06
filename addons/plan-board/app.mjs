@@ -18,6 +18,8 @@ import { guestsRoutes } from './routes/guests.mjs';
 import { labelsRoutes } from './routes/labels.mjs';
 import { listsRoutes } from './routes/lists.mjs';
 import { membersRoutes } from './routes/members.mjs';
+import { notificationsRoutes } from './routes/notifications.mjs';
+import { pushKeys } from './push.mjs';
 import { id, pageOf } from './routes/requests.mjs';
 import { stickersRoutes } from './routes/stickers.mjs';
 import { ownStickers } from './stickers.mjs';
@@ -51,8 +53,10 @@ export { boardName, cardEmail, version };
 // The QR code of a card's link is drawn by the Add-on's own module (#1379); a description's Markdown by its own (#1373);
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
 // app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
-const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+// The service worker that shows a person's desktop notifications (#1377), served at the Add-on's root so its scope is
+// the whole Plan board.
+const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/sw.js','text/javascript; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -83,6 +87,7 @@ const routes=[
  ...commentsRoutes,
  ...attachmentsRoutes,
  ...stickersRoutes,
+ ...notificationsRoutes,
 ];
 
 /**
@@ -92,6 +97,8 @@ const routes=[
  */
 export function planBoardServer({key,store,receiving}) {
  const largestForm=8*1024;
+ // The install's push key's public half, which a browser subscribes with (#1377); its private half signs every message.
+ const pushKey=pushKeys(key).publicKey;
  /** A posted form's fields, or null when it is not a form or is too large. @param {import('node:http').IncomingMessage} request */
  async function formOf(request) {
   if(!String(request.headers['content-type']??'').startsWith('application/x-www-form-urlencoded')) return null;
@@ -180,6 +187,7 @@ export function planBoardServer({key,store,receiving}) {
   }
   // Who the gate said the person is, and the Company's boards: the API every later route of the board reads people from.
   if(reading&&path==='/api/me') return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({person:at.person,company:at.company,role:at.role,language:at.language,version}));
+  if(reading&&path==='/api/push'&&at.person) return json(response,200,{key:pushKey});
   if(reading&&path==='/api/boards') {
    const closed=new URL(request.url??'/','http://plan-board').searchParams.get('closed')==='1';
    // Read before the answer starts, so a refusal is still the missing page.

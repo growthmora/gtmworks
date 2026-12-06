@@ -1,0 +1,253 @@
+import { mentionsIn } from '../comments.mjs';
+import { browserKeys, pushAddress } from '../push.mjs';
+import { Refused } from '../refused.mjs';
+import { idOf, readsBoardOf } from './access.mjs';
+
+// The Plan board's notifications (#1377, spec #1365 story 89, #1701): what reaches a person about what someone else did
+// on a board they read, made from the board's activity in the transaction that made the change, and a Plan card's due
+// date coming (the reminders, store/reminders.mjs). Each reaches its person once its transaction has committed: the bell
+// of every page they have open (live.mjs) and the browsers they allowed to show it (the push, ../push.mjs).
+//
+// Who is told of what (the reading's types the built features raise; the pull request of #1377 says which scenario each
+// was written from):
+// - `mentioned`: the people a comment mentions, or a card's description newly mentions;
+// - `addedToCard`, `removedFromCard`: the person put on or taken off a card; `itemAssigned`: the person a checklist
+//   item is given to;
+// - `commented`, `cardMoved` (to another list), `cardArchived`, `cardRestored`, `cardCompleted`, `dueChanged` (a due
+//   date set), `attachmentAdded`: who follows the card, its members and whoever watches it, its list or its board;
+// - `cardAdded`: whoever watches the list a card is added to, or its board;
+// - `addedToBoard`, `boardRole`: the person put on a board, or given another role on it;
+// - `dueSoon`, `itemDueSoon`: a reminder of a card's or a checklist item's due date, to whom it is for.
+// Never the person who did it, and only people who read the board; each person once for each change, the first kind
+// above that is theirs. A person reads their own notifications alone, and only those of boards they still read.
+/** @typedef {import('./frame.mjs').Asker} Asker */
+/** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {import('./frame.mjs').Entry} Entry */
+/** @typedef {import('./frame.mjs').Note} Note */
+/** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+
+/** Every kind of notification, as the database checks them (migrations/0014_notifications.sql). */
+export const noteKinds=Object.freeze(['mentioned','addedToCard','removedFromCard','itemAssigned','commented','cardAdded','cardMoved',
+ 'cardArchived','cardRestored','cardCompleted','dueChanged','attachmentAdded','addedToBoard','boardRole','dueSoon','itemDueSoon']);
+/** The bell's filter: each choice and the kinds it shows; none shows them all. */
+export const noteFilters=Object.freeze({
+ mentions:Object.freeze(['mentioned']),
+ comments:Object.freeze(['commented']),
+ assigned:Object.freeze(['addedToCard','removedFromCard','itemAssigned']),
+ dates:Object.freeze(['dueSoon','itemDueSoon','dueChanged']),
+ cards:Object.freeze(['cardAdded','cardMoved','cardArchived','cardRestored','cardCompleted','attachmentAdded']),
+ boards:Object.freeze(['addedToBoard','boardRole']),
+});
+/** The most a page of the bell reads at once. */
+const longestPage=100;
+
+/**
+ * A notification as its person's bell reads it: its kind, when, whether it was read, the board and card it is about with
+ * their names now, who did it with their name now, and what else it says (a comment's text as it is now, while it is
+ * there). With the Company and person it is for, which the bell leaves out.
+ */
+const noteColumns=`n.id,n.kind,n.made_at as at,n.read_at is not null as read,n.company_id as company,n.person_id as person,
+ json_build_object('id',b.id,'name',b.name) as board,
+ case when c.id is null then null else json_build_object('id',c.id,'name',c.name,'number',c.number) end as card,
+ case when n.actor_id is null then null else json_build_object('id',n.actor_id,'name',(select p.name from plan_board.people p where p.company_id=n.company_id and p.person_id=n.actor_id)) end as actor,
+ n.about||case when n.about ? 'comment' then jsonb_build_object('text',(select left(m.body,600) from plan_board.comments m where m.id=(n.about->>'comment')::uuid)) else '{}'::jsonb end as about`;
+const noteFrom=`plan_board.notifications n join plan_board.boards b on b.id=n.board_id left join plan_board.cards c on c.id=n.card_id`;
+/** Whether the notification's person still reads its board (access.mjs). */
+const stillReads=`exists(select 1 from plan_board.people p where p.company_id=n.company_id and p.person_id=n.person_id and ${readsBoardOf('n.board_id')})`;
+/** A notification row as it is sent. @param {any} row @returns {Note} */
+const noteOf=row=>({...row,at:new Date(row.at).toISOString()});
+
+/**
+ * Notifications made in a transaction, each for one person, kept to be sent once it has committed.
+ * @param {Connection} db @param {string} company @param {{board:string,card?:string|null,activity?:number|null,actor?:string|null}} about
+ * @param {Array<{person:string,kind:string,about?:object}>} told
+ */
+async function made(db,company,{board,card=null,activity=null,actor=null},told) {
+ if(!told.length) return;
+ const ids=await db.query(`insert into plan_board.notifications(company_id,person_id,board_id,card_id,activity_id,actor_id,kind,about)
+  select $1,x.person,$2,$3,$4,$5,x.kind,coalesce(x.about,'{}'::jsonb) from jsonb_to_recordset($6::jsonb) as x(person uuid,kind text,about jsonb)
+  on conflict (activity_id,person_id) do nothing returning id`,[company,board,card,activity,actor,JSON.stringify(told)]);
+ if(ids.length) db.notes.push(...(await db.query(`select ${noteColumns} from ${noteFrom} where n.id=any($1::bigint[]) order by n.id`,[ids.map(row=>row.id)])).map(noteOf));
+}
+/** Of these people, those of the Company who read the board. @param {Connection} db @param {string} company @param {string} board @param {string[]} people */
+async function readersOf(db,company,board,people) {
+ if(!people.length) return new Set();
+ return new Set((await db.query(`select p.person_id from plan_board.people p where p.company_id=$1 and p.person_id=any($3::uuid[]) and ${readsBoardOf('$2::uuid')}`,
+  [company,board,people])).map(row=>row.person_id));
+}
+/** A list's name now. @param {Connection} db @param {unknown} list */
+const listName=async(db,list)=>typeof list==='string'?(await db.query('select name from plan_board.lists where id=$1',[list]))[0]?.name??null:null;
+
+/**
+ * The notifications one change of a board's activity makes, in the transaction that made it (activity.mjs).
+ * @param {Connection} db @param {Asker} by @param {Entry} entry
+ */
+export async function notifyOf(db,by,entry) {
+ if(!by.person) return;
+ const before=/** @type {Record<string,any>} */(entry.before??{}), after=/** @type {Record<string,any>} */(entry.after??{});
+ const {board,card}=entry;
+ /** @type {Map<string,{kind:string,about:object}>} */
+ const told=new Map();
+ /** @param {Iterable<unknown>} people @param {string} kind @param {object} [about] */
+ const tell=(people,kind,about={})=>{ for(const person of people) if(typeof person==='string'&&person!==by.person&&!told.has(person)) told.set(person,{kind,about}); };
+ // Who follows the card: its members, and whoever watches it, its list or its board.
+ const followers=async()=>card?(await db.query(`select person_id from plan_board.card_members where card_id=$1
+  union select person_id from plan_board.card_watchers where card_id=$1
+  union select w.person_id from plan_board.list_watchers w join plan_board.cards c on c.list_id=w.list_id where c.id=$1
+  union select person_id from plan_board.board_watchers where board_id=$2`,[card,board])).map(row=>row.person_id):[];
+ switch(entry.kind) {
+  case 'comment.added': {
+   const [comment]=await db.query('select mentions from plan_board.comments where id=$1',[after.comment]);
+   tell(comment?.mentions??[],'mentioned',{comment:after.comment});
+   tell(await followers(),'commented',{comment:after.comment});
+   break;
+  }
+  case 'card.described': {
+   const had=new Set(mentionsIn(String(before.description??'')));
+   tell(mentionsIn(String(after.description??'')).filter(person=>!had.has(person)),'mentioned',{description:true});
+   break;
+  }
+  case 'card.member_added': tell([after.person],'addedToCard'); break;
+  case 'card.member_removed': tell([before.person],'removedFromCard'); break;
+  case 'item.member_changed': {
+   if(!after.member) break;
+   const [item]=await db.query('select name from plan_board.checklist_items where id=$1',[after.item]);
+   tell([after.member],'itemAssigned',{item:item?.name??''});
+   break;
+  }
+  case 'card.created': {
+   // Whoever watches the list it is added to, or its board.
+   tell((await db.query(`select person_id from plan_board.list_watchers where list_id=$1 union select person_id from plan_board.board_watchers where board_id=$2`,
+    [entry.list,board])).map(row=>row.person_id),'cardAdded',{list:await listName(db,entry.list)});
+   break;
+  }
+  case 'card.moved': {
+   // To another list: on the board it is on now (a move to another board is told on the board it went to, without the
+   // name of the list it left, which that board's readers may not read).
+   if(after.board&&after.board!==board) break;
+   if(before.list===after.list) break;
+   tell(await followers(),'cardMoved',{from:before.board&&before.board!==board?null:await listName(db,before.list),to:await listName(db,after.list)});
+   break;
+  }
+  case 'card.archived': if(after.archived) tell(await followers(),'cardArchived'); break;
+  case 'card.restored': tell(await followers(),'cardRestored'); break;
+  case 'card.completed': if(after.complete) tell(await followers(),'cardCompleted'); break;
+  case 'card.due_changed': if(after.due) tell(await followers(),'dueChanged',{due:after.due}); break;
+  case 'card.attachment_added': tell(await followers(),'attachmentAdded',{name:after.attachment?.name??''}); break;
+  case 'member.added': tell([after.person],'addedToBoard',{role:after.role}); break;
+  case 'member.role': tell([after.person],'boardRole',{role:after.role}); break;
+  default: return;
+ }
+ const readers=await readersOf(db,by.company,board,[...told.keys()]);
+ await made(db,by.company,{board,card,activity:entry.id,actor:by.person},[...told].filter(([person])=>readers.has(person)).map(([person,{kind,about}])=>({person,kind,about})));
+}
+
+/**
+ * The notifications of reminders that came due (store/reminders.mjs), in the transaction that recorded them: each to the
+ * people it is for, who read its board then.
+ * @param {Connection} db @param {string} company
+ * @param {Array<{board:string,card:string,due:Date,people:string[],item?:string|null}>} reminded
+ */
+export async function notifyReminded(db,company,reminded) {
+ for(const one of reminded) {
+  const [item]=one.item?await db.query('select name from plan_board.checklist_items where id=$1',[one.item]):[];
+  const readers=await readersOf(db,company,one.board,[...new Set(one.people)]);
+  await made(db,company,{board:one.board,card:one.card},[...readers].map(person=>({person,kind:one.item?'itemDueSoon':'dueSoon',
+   about:{due:new Date(one.due).toISOString(),...(one.item?{item:item?.name??''}:{})}})));
+ }
+}
+
+/** @param {StoreFrame} frame */
+export const notificationsStore=({inCompany,noticers})=>({
+
+  /**
+   * The person's notifications, newest first, of the boards they still read: a page of them (`before` the id of the
+   * last one read), only the unread ones, only one `filter`'s kinds (noteFilters); and how many are unread in all.
+   * @param {Asker} by @param {{before?:number,unread?:boolean,filter?:string|null,limit?:number}} [page]
+   */
+  notifications:(by,{before,unread=false,filter=null,limit=50}={})=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   if(filter!==null&&!Object.hasOwn(noteFilters,filter)) throw new Refused(400,'filterInvalid');
+   const kinds=filter?noteFilters[/** @type {keyof typeof noteFilters} */(filter)]:noteKinds;
+   const rows=await db.query(`select ${noteColumns} from ${noteFrom} where n.company_id=$1 and n.person_id=$2 and ($3::bigint is null or n.id<$3)
+    and ($4::boolean is false or n.read_at is null) and n.kind=any($5::text[]) and ${stillReads} order by n.id desc limit $6`,
+   [by.company,by.person,before??null,unread,kinds,Math.min(Math.max(limit,1),longestPage)]);
+   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
+   return {unread:count.unread,notifications:rows.map(noteOf).map(({company:_,person:__,...note})=>note)};
+  },{snapshot:true}),
+  /**
+   * One of the person's notifications marked read, or unread again; the same as it is writes nothing. Answers how many
+   * are unread now. @param {Asker} by @param {string} id @param {{read?:unknown}} body
+   */
+  markNote:(by,id,body)=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   if(!/^\d{1,18}$/.test(id)) throw new Refused(404,'notFound');
+   if(typeof body.read!=='boolean') throw new Refused(400,'readInvalid');
+   const [found]=await db.query(`update plan_board.notifications n set read_at=case when $4 then coalesce(n.read_at,now()) else null end
+    where n.id=$1 and n.company_id=$2 and n.person_id=$3 and ${stillReads} returning n.id`,[id,by.company,by.person,body.read]);
+   if(!found) throw new Refused(404,'notFound');
+   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
+   return {id:Number(found.id),read:body.read,unread:count.unread};
+  }),
+  /**
+   * Every notification of the person marked read, or those of one card (`card`), as a card's group in the bell marks
+   * them. @param {Asker} by @param {{card?:unknown}} body
+   */
+  markAllNotes:(by,body)=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   const card=body.card===undefined||body.card===null?null:typeof body.card==='string'?idOf(body.card):(()=>{ throw new Refused(400,'cardInvalid'); })();
+   await db.query(`update plan_board.notifications n set read_at=now() where n.company_id=$1 and n.person_id=$2 and n.read_at is null
+    and ($3::uuid is null or n.card_id=$3)`,[by.company,by.person,card]);
+   const [count]=await db.query(`select count(*)::int as unread from plan_board.notifications n where n.company_id=$1 and n.person_id=$2 and n.read_at is null and ${stillReads}`,[by.company,by.person]);
+   return {unread:count.unread};
+  }),
+  /**
+   * Told of each of the person's notifications once it is committed, until the returned function is called: an open
+   * page's bell (live.mjs). @param {{company:string,person:string}} by @param {(note:Note)=>void} told
+   */
+  noticed:(by,told)=>{
+   const key=`${by.company} ${by.person}`;
+   const set=noticers.get(key)??new Set();
+   noticers.set(key,set);
+   set.add(told);
+   return ()=>{ set.delete(told); if(!set.size) noticers.delete(key); };
+  },
+
+  // ---------- the browsers a person allowed to show their notifications (the push) ----------
+
+  /**
+   * A browser the person allowed to show the Plan board's notifications: its push address and keys, as its push
+   * service gave them, and the person's language, which its notifications are written in. A browser is one person's: one
+   * that was another person's of the Company is theirs from now on.
+   * @param {Asker&{language?:string}} by @param {{endpoint?:unknown,keys?:any}} body
+   */
+  subscribe:(by,body)=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   const endpoint=pushAddress(body.endpoint);
+   if(!endpoint) throw new Refused(400,'pushAddressInvalid');
+   const keys=browserKeys(body.keys?.p256dh,body.keys?.auth);
+   if(!keys) throw new Refused(400,'pushKeysInvalid');
+   await db.query(`insert into plan_board.push_subscriptions(company_id,person_id,endpoint,p256dh,auth,language) values ($1,$2,$3,$4,$5,$6)
+    on conflict (company_id,endpoint) do update set person_id=excluded.person_id,p256dh=excluded.p256dh,auth=excluded.auth,language=excluded.language,made_at=now()`,
+   [by.company,by.person,endpoint,keys.p256dh,keys.auth,by.language==='ar'?'ar':'en']);
+   return {subscribed:true};
+  }),
+  /** A browser of the person's that no longer shows their notifications. @param {Asker} by @param {{endpoint?:unknown}} body */
+  unsubscribe:(by,body)=>inCompany(by,async db=>{
+   if(!by.person) throw new Refused(404,'notFound');
+   if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
+   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
+   return {subscribed:false};
+  }),
+  /**
+   * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
+   * notification is committed. @param {string} company @param {string} person
+   * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar'}>>}
+   */
+  browsersOf:(company,person)=>inCompany({company},db=>db.query('select endpoint,p256dh,auth,language from plan_board.push_subscriptions where company_id=$1 and person_id=$2',
+   [company,person]),{snapshot:true}),
+  /** A browser its push service says is gone (404 or 410): it shows nothing more. @param {string} company @param {string} endpoint */
+  browserGone:(company,endpoint)=>inCompany({company},async db=>{ await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2',[company,endpoint]); },{fenced:false}),
+  /** Whoever sends every notification on to its person's browsers (the push). @param {(note:Note)=>void} told */
+  noticeAll:told=>{ const set=noticers.get('*')??new Set(); noticers.set('*',set); set.add(told); return ()=>set.delete(told); },
+});
