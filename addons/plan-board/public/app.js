@@ -38,9 +38,9 @@
   /**
    * One call of the Add-on's API. A write of the board's queue (`own`) names this page, so its change comes back on the
    * socket marked as the page's own and counted as one on its way; any other write's change comes back as anyone's would.
-   * A file (an image put in a description, #1373) goes as its own bytes; anything else as JSON.
    */
   async function api(method, path, body, own = false) {
+    // A file (an image put in a description, #1373) goes as its own bytes; anything else as JSON.
     const file = body instanceof Blob;
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
       method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), ...(own ? { 'X-Plan-Board-Page': pageId } : {}) },
@@ -2735,7 +2735,6 @@
       'checklist.deleted': 'didChecklistDeleted', 'item.added': 'didItemAdded', 'item.renamed': 'didItemRenamed', 'item.checked': 'didItemChecked',
       'item.unchecked': 'didItemUnchecked', 'item.moved': 'didItemMoved', 'item.deleted': 'didItemDeleted', 'item.member_changed': 'didItemMember',
       'item.due_changed': 'didItemDue', 'item.converted': 'didItemConverted',
-      // A card's description and the images put in it (#1373).
       'card.described': 'didCardDescribed', 'card.file_added': 'didCardFileAdded',
     };
     /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */

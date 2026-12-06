@@ -273,6 +273,12 @@ const settingsOf=row=>/** @type {Settings} */(Object.fromEntries(Object.keys(set
  */
 const roleOn=(by,member)=>member||by.role==='owner'?actingRole(by.role,member??'observer'):null;
 /**
+ * The role a person acts in on a board, as roleOn gives it, or Member for a Member of the Company not on a board that is
+ * not private whose Company editing is on (#1381). @param {Asker} by @param {BoardRole|null|undefined} member
+ * @param {{companyEditing:boolean,visibility:string}} board @returns {BoardRole|null}
+ */
+const roleWith=(by,member,board)=>roleOn(by,member)??(board.companyEditing&&board.visibility!=='private'&&Boolean(by.person)&&by.role!=='visitor'&&by.role!=='viewer'?'member':null);
+/**
  * What the person asking may do on a board: their role on it (null when they are not on it and are no Company
  * Administrator), whether they are its member, whether they read it, whether it is closed, and its settings. A Member of
  * the Company who is not on a board that is not private, whose Company editing is on, acts on it as a Member (#1381).
@@ -291,11 +297,8 @@ async function accessOf(db,by,id,{lock=false}={}) {
  // lock then reads what a change committed meanwhile gave or took, not what there was when it started to wait.
  const [board]=await db.query(`select ${boardColumns} from plan_board.boards b where b.id=$1`,[found.id]);
  const [{role:member}={role:null}]=by.person?await db.query('select role from plan_board.members where board_id=$1 and person_id=$2',[board.id,by.person]):[];
- /** @type {BoardRole|null} */
- let role=roleOn(by,member);
- const inCompany=Boolean(by.person)&&by.role!=='visitor';
- if(role===null&&board.companyEditing&&board.visibility!=='private'&&inCompany&&by.role!=='viewer') role='member';
- const reads=role!==null||board.visibility==='public'||(board.visibility==='company'&&inCompany);
+ const role=roleWith(by,member,board);
+ const reads=role!==null||board.visibility==='public'||(board.visibility==='company'&&Boolean(by.person)&&by.role!=='visitor');
  return {id:board.id,name:board.name,visibility:board.visibility,role,member:Boolean(member),reads,closed:board.closedAt!==null,
   description:board.description,madeAt:new Date(board.madeAt).toISOString(),madeBy:board.madeBy,settings:settingsOf(board)};
 }
@@ -605,17 +608,18 @@ export function boardStore(url) {
    finally { client.release(); }
   },
   /**
-   * The Company's boards the person reads, each with the person's role on it (#1642): every one for a Company
-   * Administrator; for anyone else those they are on and those of the Company or public. The open ones, the person's
-   * starred boards first (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first.
+   * The Company's boards the person reads, each with the person's role on it: every one for a Company Administrator; for
+   * anyone else those they are on and those of the Company or public. The open ones, the person's starred boards first
+   * (#1381), each group oldest first; or, with `closed`, the closed ones, latest closed first.
    * @param {Asker} by @param {{closed?:boolean}} [options] @returns {Promise<Board[]>}
    */
-  boards:(by,{closed=false}={})=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,m.role as member,
+  boards:(by,{closed=false}={})=>inCompany(by.company,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,
+   b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
    where b.company_id=$1 and ($2 or b.visibility<>'private' or m.role is not null)
    and (b.closed_at is not null)=$4 order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
-  [by.company,by.role==='owner',by.person||null,closed])).map(row=>boardOf(row,roleOn(by,row.member)))),
+  [by.company,by.role==='owner',by.person||null,closed])).map(row=>boardOf(row,roleWith(by,row.member,row)))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that
@@ -1583,7 +1587,6 @@ export function boardStore(url) {
      await recordActivity(db,by,{board:row.id,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
     }
    }
-   // Its copier was just put on it as Admin, as on a board they make.
    return boardOf(row,roleOn(by,'admin'));
   }),
   /**

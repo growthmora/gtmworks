@@ -46,7 +46,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
- 'card.restored','card.deleted','card.described','card.file_added']);
+ 'card.described','card.file_added',
+ 'card.restored','card.deleted']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
