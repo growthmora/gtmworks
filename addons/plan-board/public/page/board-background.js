@@ -3,6 +3,7 @@ import { boardId, write } from './board.js';
 import { fileAddress } from './lists.js';
 import { imageTypes } from './description.js';
 import { held } from './state.js';
+import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
 
 // A board's background (#1382, spec #1365 story 19): drawn behind the board from its read, and changed from the board
 // menu's Background panel by its Members and Admins: a colour or a gradient, an image they upload, or a photo of the
@@ -58,7 +59,7 @@ function setGround(method, body, headers) {
     if (made) held.board.background = made.background;
     else held.board.background = before;
     drawBackground();
-    held.redrawMenu?.();
+    redrawPanel();
     return made;
   });
 }
@@ -66,19 +67,18 @@ const searchPhotos = async (more = false) => {
   const turn = ++photos.turn;
   photos.busy = true; photos.failed = false;
   if (!more) { photos.found = []; photos.page = 0; }
-  held.redrawMenu?.();
+  redrawPanel();
   try {
     const read = await api('GET', `photos?q=${encodeURIComponent(photos.query)}&page=${photos.page + 1}`);
     if (turn !== photos.turn) return;
     photos.found = [...photos.found, ...read.photos.filter(one => !photos.found.some(known => known.id === one.id))];
     photos.page += 1; photos.more = read.more;
   } catch { if (turn === photos.turn) photos.failed = true; }
-  finally { if (turn === photos.turn) { photos.busy = false; held.redrawMenu?.(); } }
+  finally { if (turn === photos.turn) { photos.busy = false; redrawPanel(); } }
 };
 
-/** The board menu's Background panel. @param {HTMLElement} body @param {() => void} redraw */
-export function drawBackgroundPanel(body, redraw) {
-  held.redrawMenu = redraw;
+/** The board menu's Background panel, drawn again when what it shows changes. @param {HTMLElement} body */
+function drawBackgroundPanel(body) {
   body.classList.add('board-background');
   const ground = held.board.background;
   const chosen = name => Boolean(ground && 'colour' in ground && ground.colour === name);
@@ -126,4 +126,16 @@ export function drawBackgroundPanel(body, redraw) {
     photos.more ? el('button', { type: 'button', class: 'wide', id: 'more-photos', disabled: photos.busy, text: t('morePhotos'), onclick: () => searchPhotos(true) }) : null].filter(Boolean));
 }
 /** The panel opened: the library's newest photos are shown before anything is searched. */
-export function openBackground() { if (photosOffered && canChange && !photos.page && !photos.busy) searchPhotos(); }
+function openBackground() { if (photosOffered && canChange && !photos.page && !photos.busy) searchPhotos(); }
+
+/** Drawn again while it is open: it follows the board's background, keeping a photo search being typed. */
+function redrawPanel() { if (held.menuPanel === 'background') drawBoardMenu(); }
+
+/** The board's background drawn with its head, and the Background panel added to the board menu. */
+export function start() {
+  heads.push(() => { drawBackground(); redrawPanel(); });
+  morePanels.push({
+    name: 'background', title: 'boardBackground', draw: drawBackgroundPanel, open: openBackground,
+    item: () => canChange && !closed ? el('button', { type: 'button', id: 'menu-background', text: t('boardBackground'), onclick: () => showPanel('background') }) : null,
+  });
+}

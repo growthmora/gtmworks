@@ -51,7 +51,7 @@ export const visitor='visitor';
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0014_backgrounds.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0015_backgrounds.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -69,7 +69,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
- 'card.template','card.merged','card.voted','card.unvoted','board.background']);
+ 'card.template','card.merged','card.voted','card.unvoted','board.background','board.template']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -93,9 +93,11 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * the card open, #1644), the board's read, the page's own files (its Markdown reader among them, #1376), the images its
  * Plan cards' descriptions show (#1373), gtmworks's own stickers (#1375), and a file of a public board (an attachment, a
  * cover or a person's sticker on it, #1375), which the Add-on serves a visitor for a public board alone. The page's own
- * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens.
+ * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens. And
+ * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
+ * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|app\\.js|page/[a-z-]+\\.js|markdown\\.js|app\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|app\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

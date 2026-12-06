@@ -1,0 +1,69 @@
+import { api, boardPage, el, failedWith, t } from './shared.js';
+import { boardId, write } from './board.js';
+import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
+import { visibilityWord } from './sharing.js';
+import { isAdmin, visiting } from './who.js';
+import { held } from './state.js';
+
+// Board templates (#1383, spec #1365 story 13): a template board says so under its head, with Create board from
+// template for a Member of the Company who makes boards; its Admins make a board a template, and turn it back, from
+// the board menu. The Company's gallery of templates is on its boards page (../../pages.mjs).
+const companyRole = document.body.dataset.role;
+const makesBoards = !visiting && companyRole !== 'viewer' && companyRole !== 'guest';
+const banner = el('div', { class: 'template-banner', id: 'template-banner', role: 'status', hidden: true });
+
+/** The banner of a template board, drawn with the board's head. */
+function drawBanner() {
+  const template = Boolean(held.board?.template);
+  banner.hidden = !template;
+  if (!template) return;
+  banner.replaceChildren(el('span', { class: 'badge template', text: t('templateBadge') }), el('p', { text: t('templateBanner') }),
+    makesBoards ? el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null);
+}
+/** A board made a template, or turned back, by one of its Admins. */
+async function setTemplate(template) {
+  const before = held.board.template;
+  held.board.template = template;
+  drawBanner();
+  const made = await write('PUT', `boards/${boardId}/template`, { template });
+  if (!made) { held.board.template = before; drawBanner(); held.menuSaid = t('saveFailed'); }
+  drawBoardMenu();
+}
+// Create board from template: by the name and visibility chosen, with its cards or without them; the new board opens.
+// What is chosen is kept while the panel is drawn again (a refusal said), and set afresh each time it is opened.
+let draft = null;
+let making = false;
+function drawFromTemplate(body) {
+  draft ??= { name: held.board.name, visibility: 'company', cards: true };
+  const name = el('input', { type: 'text', id: 'from-template-name', dir: 'auto', maxlength: '200', value: draft.name, oninput: () => { draft.name = name.value; } });
+  const seen = el('select', { id: 'from-template-visibility', onchange: () => { draft.visibility = seen.value; } },
+    ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one), selected: one === draft.visibility })));
+  const keep = el('input', { type: 'checkbox', id: 'from-template-cards', checked: draft.cards, onchange: () => { draft.cards = keep.checked; } });
+  // One board made per press: a second press, or Enter, while it is being made does nothing.
+  const go = async () => {
+    const named = name.value.replace(/\s+/g, ' ').trim();
+    if (!named) return name.focus();
+    if (making) return;
+    making = true;
+    held.menuSaid = '';
+    try { const made = await api('POST', `boards/${boardId}/from-template`, { name: named, visibility: seen.value, cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
+    catch (error) { making = false; held.menuSaid = failedWith(error); drawBoardMenu(); }
+  };
+  name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
+  body.append(el('label', { for: 'from-template-name', text: t('boardName') }), name, el('label', { for: 'from-template-visibility', text: t('visibility') }), seen,
+    el('label', { class: 'toggle' }, keep, el('span', { text: t('keepCards') })), el('p', { class: 'note', text: t('fromTemplateSaid') }),
+    el('button', { type: 'button', class: 'primary', id: 'from-template-button', text: t('copyBoardButton'), onclick: go }));
+}
+
+morePanels.push({
+  name: 'fromTemplate', title: 'createBoardFromTemplate', draw: drawFromTemplate,
+  // Its Admins make it a template, or turn it back; and from a template, a board is made here too.
+  item: () => [
+    isAdmin && !closed ? el('button', { type: 'button', id: 'menu-template', 'aria-pressed': String(Boolean(held.board.template)),
+      text: t(held.board.template ? 'convertToBoard' : 'makeTemplate'), onclick: () => setTemplate(!held.board.template) }) : null,
+    held.board.template && makesBoards ? el('button', { type: 'button', id: 'menu-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null],
+});
+heads.push(drawBanner);
+
+/** What this area sets going once every area of the page is read: the banner under the board's head. */
+export function start() { boardPage.querySelector('.board-head').after(banner); }

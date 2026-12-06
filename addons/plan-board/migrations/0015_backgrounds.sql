@@ -29,4 +29,4 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
- 'card.template','card.merged','card.voted','card.unvoted','board.background'));
+ 'card.template','card.merged','card.voted','card.unvoted','board.background','board.template'));

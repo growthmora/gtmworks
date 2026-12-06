@@ -2,9 +2,9 @@ import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { listDropped } from './copies.mjs';
+import { boardCopied, listDropped } from './copies.mjs';
 import { spread } from './positions.mjs';
-import { cardColumns, listColumns, mirrored, nameOf } from './rows.mjs';
+import { cardColumns, mirrored, nameOf } from './rows.mjs';
 
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
 // closing, deleting and joining, and its archived items.
@@ -111,22 +111,15 @@ export const boardMenuStore=({inCompany})=>({
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
    // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774).
-   const columns=['description',...Object.values(settingColumns),'background_colour','background_photo'].join(',');
-   const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${columns})
-    select company_id,$2,$3,$4,${columns} from plan_board.boards where id=$1 returning id,name,made_at,visibility`,[source.id,name,by.person,visibility]);
-   await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
-   await recordActivity(db,by,{board:row.id,kind:'board.created',after:{name,visibility,copiedFrom:source.id,cards:keepCards}});
-   for(const list of await db.query('select id from plan_board.lists where board_id=$1 and archived_at is null order by pinned desc,position,created_at,id',[source.id])) {
-    const [copy]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,colour,collapsed,pinned,card_limit,created_by)
-     select company_id,$2,name,position,colour,collapsed,pinned,card_limit,$3 from plan_board.lists where id=$1 returning ${listColumns}`,[list.id,row.id,by.person]);
-    await recordActivity(db,by,{board:row.id,list:copy.id,kind:'list.created',after:{name:copy.name,position:copy.position,copiedFrom:list.id}});
-    if(!keepCards) continue;
-    for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
-     const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
-      select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,row.id,copy.id,by.person]);
-     await recordActivity(db,by,{board:row.id,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
-    }
-   }
+   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),'background_colour','background_photo'],
+    after:{name,visibility,copiedFrom:source.id,cards:keepCards},eachList:async(from,copy,board)=>{
+     if(!keepCards) return;
+     for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
+       select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      await recordActivity(db,by,{board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
+     }
+    }});
    return boardOf(row,roleOn(by,'admin'));
   }),
   /**

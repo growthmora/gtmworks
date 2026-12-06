@@ -43,6 +43,8 @@ const sentenceKeys = {
   'card.template': 'didCardTemplate', 'card.merged': 'didCardMerged', 'card.voted': 'didCardVoted', 'card.unvoted': 'didCardUnvoted',
   // A board's background (#1382).
   'board.background': 'didBoardBackground',
+  // Board templates (#1383).
+  'board.template': 'didBoardTemplate',
 };
 /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
 const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -58,6 +60,8 @@ function sentenceOf(entry) {
   const card = entry.cardName ?? named, list = entry.listName ?? (entry.card ? '…' : named), subject = entry.subjectName ?? '…';
   let key = sentenceKeys[entry.kind] ?? 'didSomething', detail = '', extra = '';
   if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
+  if (entry.kind === 'board.created' && after.fromTemplate) key = 'didBoardFromTemplate';
+  if (entry.kind === 'board.template' && after.template === false) key = 'didBoardUntemplated';
   if (['list.renamed', 'card.renamed', 'board.renamed'].includes(entry.kind)) detail = before.name ?? '';
   else if (entry.kind === 'list.copied') detail = before.name ?? '';
   else if (entry.kind === 'board.visibility') detail = visibilityWord(after.visibility);

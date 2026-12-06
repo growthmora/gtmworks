@@ -59,25 +59,62 @@ function page(at,title,body,canChange=writes(at.role),board=false) {
 }
 /**
  * The Company's boards, the person's starred ones first and marked (#1381), the form that makes one for a Member who may
- * write, and the closed boards, each opened to reopen or delete it.
- * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {boolean} refused
+ * write (from scratch or from a template, #1383), the gallery of the Company's templates the person reads, each made into
+ * a board from there, its boards in one collection when one is chosen, its closed boards, each opened to reopen or delete
+ * it, and its collections, which a Member who makes boards makes, renames and deletes (#1383). A Guest sees no collection.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {import('./db.mjs').Board[]} boards @param {string} said what went wrong, or ''
  * @param {import('./db.mjs').Board[]} [closed]
+ * @param {{collections?:Array<{id:string,name:string,boards:string[]}>,collection?:{id:string,name:string}|null,templates?:import('./db.mjs').Board[]}} [more]
  */
-export function homePage(at,boards,refused=false,closed=[]) {
+export function homePage(at,boards,said='',closed=[],{collections=[],collection=null,templates=[]}={}) {
  const t=wordsOf(at.language);
+ const makes=makesBoards(at.role);
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}><a href="b/${escape(board.id)}" aria-label="${escape(t(board.starred?'openStarredBoard':'openBoard',board.name))}"><bdi>${escape(board.name)}</bdi>`
   +`${board.starred?`<span class="star-mark" aria-hidden="true">★</span>`:''}</a></li>`;
  // A Company Administrator sees and removes the Company's Guests (#1371).
  const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
- const list=boards.length?`<ul class="boards">${boards.map(link).join('')}</ul>`
-  :`<p class="empty">${escape(t(at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
- const make=makesBoards(at.role)?`<form class="make" method="post" action="boards"><label for="board-name">${escape(t('boardName'))}</label>`
+ const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
+  +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
+ const listed=boards.filter(board=>!board.template);
+ const list=listed.length?`<ul class="boards">${listed.map(link).join('')}</ul>`
+  :`<p class="empty">${escape(t(collection?'noBoardsInCollection':at.role===guest?'noGuestBoards':'noBoards'))}</p>`;
+ // A board starts blank or from one of the gallery's templates, with its cards unless they are left out.
+ const startFrom=templates.length?`<label for="board-template">${escape(t('startFrom'))}</label><select id="board-template" name="template"><option value="">${escape(t('blankBoard'))}</option>`
+  +templates.map(one=>`<option value="${escape(one.id)}">${escape(one.name)}</option>`).join('')+'</select>'
+  +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`:'';
+ const make=makes?`<form class="make" method="post" action="boards"><label for="board-name">${escape(t('boardName'))}</label>`
   +`<input id="board-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off">`
-  +`<label for="board-visibility">${escape(t('visibility'))}</label><select id="board-visibility" name="visibility">`
-  +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>'
-  +`<button type="submit">${escape(t('makeBoard'))}</button>${refused?`<p class="error" role="alert">${escape(t('boardNameNeeded'))}</p>`:''}</form>`:'';
+  +`<label for="board-visibility">${escape(t('visibility'))}</label>${visibilityChoice('board-visibility')}${startFrom}`
+  +`<button type="submit">${escape(t('makeBoard'))}</button></form>`:'';
+ const error=said?`<p class="error" role="alert">${escape(said)}</p>`:'';
+ // The gallery: each template opened to see it, and made into a board here.
+ const gallery=templates.length?`<section class="templates" aria-labelledby="templates-title"><h2 id="templates-title">${escape(t('templates'))}</h2><ul class="template-tiles">`
+  +templates.map(one=>`<li data-template="${escape(one.id)}"><a href="b/${escape(one.id)}" aria-label="${escape(t('openTemplate',one.name))}"><bdi>${escape(one.name)}</bdi></a>`
+   +`<span class="badge template">${escape(t('templateBadge'))}</span>`
+   +(makes?`<details><summary>${escape(t('useTemplate'))}</summary><form method="post" action="boards"><input type="hidden" name="template" value="${escape(one.id)}">`
+    +`<label for="from-${escape(one.id)}-name">${escape(t('boardName'))}</label><input id="from-${escape(one.id)}-name" name="name" type="text" dir="auto" maxlength="200" required autocomplete="off" value="${escape(one.name)}">`
+    +`<label for="from-${escape(one.id)}-visibility">${escape(t('visibility'))}</label>${visibilityChoice(`from-${escape(one.id)}-visibility`)}`
+    +`<label class="toggle"><input type="checkbox" name="cards" value="1" checked> <span>${escape(t('keepCards'))}</span></label>`
+    +`<p class="note">${escape(t('fromTemplateSaid'))}</p><button type="submit">${escape(t('copyBoardButton'))}</button></form></details>`:'')+'</li>').join('')
+  +'</ul></section>':'';
+ // The boards page filtered by one collection, or showing them all.
+ const filter=at.role!==guest&&collections.length?`<form class="collection-filter" method="get" action="./"><label for="collection-filter">${escape(t('collection'))}</label>`
+  +`<select id="collection-filter" name="collection"><option value="">${escape(t('allCollections'))}</option>`
+  +collections.map(one=>`<option value="${escape(one.id)}"${one.id===collection?.id?' selected':''}>${escape(one.name)}</option>`).join('')+'</select>'
+  +`<button type="submit">${escape(t('filterBoards'))}</button></form>`:'';
+ const heading=collection?`<h2 class="boards-title"><bdi>${escape(collection.name)}</bdi></h2>`:'';
+ const managed=at.role===guest?'':`<details class="collections"${collection?' open':''}><summary>${escape(t('collectionsCount',String(collections.length)))}</summary>`
+  +(collections.length?`<ul class="collection-list">${collections.map(one=>`<li data-collection="${escape(one.id)}">`
+   +(makes?`<form method="post" action="collections/${escape(one.id)}" class="row"><input name="name" type="text" dir="auto" maxlength="100" required value="${escape(one.name)}" aria-label="${escape(t('renameCollectionNamed',one.name))}">`
+    +`<button type="submit">${escape(t('renameCollection'))}</button></form>`
+    +`<form method="post" action="collections/${escape(one.id)}/delete"><button type="submit" class="danger" aria-label="${escape(t('deleteCollectionNamed',one.name))}">${escape(t('delete'))}</button></form>`
+    :`<bdi>${escape(one.name)}</bdi>`)
+   +` <span class="note">${escape(t('collectionBoards',String(one.boards.length)))}</span></li>`).join('')}</ul>`:`<p class="empty">${escape(t('noCollections'))}</p>`)
+  +(makes?`<form method="post" action="collections" class="row make-collection"><label for="collection-name">${escape(t('collectionName'))}</label>`
+   +`<input id="collection-name" name="name" type="text" dir="auto" maxlength="100" required autocomplete="off"><button type="submit">${escape(t('makeCollection'))}</button></form>`:'')
+  +`<p class="note">${escape(t('collectionsSaid'))}</p></details>`;
  const closedBoards=closed.length?`<details class="closed-boards"><summary>${escape(t('closedBoards',String(closed.length)))}</summary><ul class="boards">${closed.map(link).join('')}</ul></details>`:'';
- return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${list}${closedBoards}</main>`);
+ return page(at,t('planBoards'),`<main class="home"><header><h1>${escape(t('planBoards'))}</h1>${guests}</header>${make}${error}${gallery}${filter}${heading}${list}${closedBoards}${managed}</main>`);
 }
 const visibilityWords=/** @type {const} */({private:'visibilityPrivate',company:'visibilityCompany',public:'visibilityPublic'});
 /**
