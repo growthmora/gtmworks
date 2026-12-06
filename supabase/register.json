@@ -584,6 +584,12 @@
     "guest_invitations": {
      "why": "The board and role a Guest link of gtmworks's was made for, kept until the Guest who claims it lands on that board (#1371)."
     },
+    "board_stars": {
+     "why": "Which Plan boards each person starred (#1381), their own, so their starred boards come first in their list of boards."
+    },
+    "board_watchers": {
+     "why": "Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it."
+    },
     "checklists": {
      "why": "A Plan card's checklists, named and ordered by the people who use them (#1374)."
     },

@@ -159,7 +159,7 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
   // On the Plan board, the board they were invited to, as a Member, and no other: not the Company's, not a public one.
   expect((await call(guest,'GET','me')).body.role).toBe('guest');
   expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([board]);
-  expect((await call(guest,'GET',`boards/${board}`)).body.you).toEqual({role:'member',member:true});
+  expect((await call(guest,'GET',`boards/${board}`)).body.you).toMatchObject({role:'member',member:true,mayAdd:false});
   expect(laneRows(`select kind,after from plan_board.activity where board_id='${board}' and kind='member.joined'`)).toEqual([{kind:'member.joined',after:{person:guestId,role:'member',guest:true}}]);
   expect(laneRows('select board_id,email from plan_board.guest_invitations order by email')).toEqual([{board_id:companyBoard,email:'later@example.com'},{board_id:publicBoard,email}]);
   expect((await call(guest,'POST',`boards/${board}/lists`,{name:'From Sara'})).status).toBe(201);
@@ -174,6 +174,14 @@ test('through the gate, a board Admin invites a Guest by email, who lands on tha
    }
    for(const path of [`${addon}/b/${other}`,`${frame}/b/${other}`]) expect((await guest.get(path)).status(),path).toBe(404);
   }
+  // Company editing (#1381) makes a Member of the Company a Member of the board unasked; never a Guest, who is no Member
+  // of the Company: the board is still the missing page to them, and they join it no more than they read it.
+  expect((await call(admin.request,'PATCH',`boards/${companyBoard}`,{companyEditing:true})).status).toBe(200);
+  for(const [method,path,body] of [['GET',`boards/${companyBoard}`],['POST',`boards/${companyBoard}/lists`,{name:'x'}],['POST',`boards/${companyBoard}/join`]] as Array<[string,string,unknown]>) {
+   expect((await call(guest,method,path,body)).status,`${method} ${path}`).toBe(404);
+  }
+  expect((await call(guest,'GET','boards')).body.map((one:{id:string})=>one.id)).toEqual([board]);
+  expect((await call(admin.request,'PATCH',`boards/${companyBoard}`,{companyEditing:false})).status).toBe(200);
   // A Plan card of their board opens at its own address, through the frame and inside it; one of another board does not.
   for(const path of [`${addon}/c/${draft.body.id}`,`${frame}/c/${draft.body.id}`]) expect((await guest.get(path)).status(),path).toBe(200);
   const elsewhere=(await call(admin.request,'POST',`boards/${companyBoard}/lists`,{name:'Theirs'})).body.id;

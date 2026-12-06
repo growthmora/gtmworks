@@ -23,13 +23,14 @@ create policy own_company on plan_board.guest_invitations using (company_id=null
 -- Inviting a Guest is in the board's activity, for its Admins alone (contract.mjs, adminsAlone).
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
- 'list.archived','list.restored','card.created','card.moved','card.renamed',
- 'list.copied','list.sorted','list.colourChanged','list.collapsed','list.expanded','list.pinned','list.unpinned',
- 'list.watched','list.unwatched','list.limitChanged','card.archived',
- 'board.visibility','member.added','member.role','member.removed','member.left','member.joined','link.made','link.deleted','join.asked','join.declined',
- 'card.member_added','card.member_removed','card.label_added',
- 'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.completed',
- 'card.repeat_changed','card.reminder_changed','card.repeated',
+ 'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
+ 'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
+ 'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
+ 'member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added','card.label_removed','label.created','label.changed','label.deleted',
+ 'card.start_changed','card.due_changed','card.completed','card.repeat_changed','card.reminder_changed','card.repeated',
+ 'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
- 'card.described','card.file_added','guest.invited'));
+ 'card.described','card.file_added',
+ 'card.restored','card.deleted','guest.invited'));
