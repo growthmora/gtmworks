@@ -503,10 +503,13 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const inputText=input=>typeof input==='string'?input:Array.isArray(input)?(input.at(-1)?.content??[]).flatMap(part=>part.type==='text'?[part.text]:[]).join(''):String(input);
  /** @type {(()=>void)[]} */
  const heldStarts=[];
- const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,lost?:boolean,discarded?:boolean,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,restart:()=>{},unknownResolutions:/** @type {{run:string,body:string}[]} */([]),runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
+ const settings={version:'0.23.0',status:200,key:'test-only-key',features:{run_submission:true,run_events_sse:true},requests:/** @type {{method?:string,path?:string,authorization?:string,session?:string,idempotency?:string}[]} */([]),runs:/** @type {{id:string,profile?:string,key?:string,session?:string,sessionId?:string,lost?:boolean,discarded?:boolean,liveDone?:boolean,liveFailed?:boolean,turnStarted?:boolean,liveEnded?:boolean,released?:boolean,release?:(value?:unknown)=>void,writingReleased?:boolean,resumeWriting?:(value?:unknown)=>void,input:any,instructions?:string,told?:string[],card?:{title:string,body?:string,assignee:string},history?:{role:string,content:string}[],body?:string,reads:number,stopped?:boolean,output?:string,asked:{prompt_id:string,question:string,choices:string[],multi_select:boolean,answer?:string,settled:'answered'|'expired'|null,live?:boolean}[],approvals:{request_id:string,description:string,command:string,kept:string[],choices:string[],choice?:string,settled:'answered'|'expired'|null,live?:boolean}[]}[]} */([]),pendingReads:0,loseStarts:0,restart:()=>{},unknownResolutions:/** @type {{run:string,body:string}[]} */([]),runsAtOnce:0,sessionQueueLimit:32,heldElsewhere:/** @type {((run:string)=>boolean)|null} */(null),openNow:0,openAtMost:0,answerDelay:0,managed:/** @type {{method?:string,path?:string}[]} */([]),managedFail:/** @type {((method:string,path:string)=>number|null)|null} */(null),managedDelay:/** @type {((method:string,path:string)=>number|PromiseLike<unknown>|null)|null} */(null),
   // The most rows a cron job's run history lists (#535: the pinned Engine lists 100 at most).
-  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,
-  release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
+  cronRunsAtMost:100,startDelay:0,holdStarts:false,answerStarts:()=>{ for(const answer of heldStarts.splice(0)) answer(); },stallEvents:false,liveSteps:/** @type {(input:string)=>{tool:string,preview?:string|null,failed?:boolean}[]} */(()=>[]),livePace:10,liveHold:false,writingHold:false,
+  release(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.released=true; run.release?.(); } },
+  // `writingHold` keeps a Run working after its reply's first word until `releaseWriting(run)`, so a page can come back
+  // while the reply is surely still being written (#1284).
+  releaseWriting(/** @type {string} */ id) { const run=settings.runs.find(each=>each.id===id); if(run) { run.writingReleased=true; run.resumeWriting?.(); } },reply:/** @type {(input:string,answers:(string|null)[],choices:(string|null)[],told:{success:boolean,error?:string,name?:string,profile?:string}[])=>string} */(input=>`Reply to: ${input}`),
   // How a finished run ends and the usage it reports; a run cleared from runs is one Hermes lost (404).
   // A run first asks the questions `questions` gives for its input (clarify, #138), one at a time, as the pinned release
   // does: it stays running with the question in pending_controls until it is answered on the run's clarify route,
@@ -666,6 +669,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   webhooksOn:false,webhooks:/** @type {Map<string,{name:string,prompt:string,deliver:string}>} */(new Map()),
   mainModel:/** @type {{provider:string,model:string}} */({provider:'auto',model:'default-model'}),
   screens:/** @type {Map<string,{running?:boolean,supported?:boolean,missing?:string[],holder?:'agent'|'human',viewer?:string|null}>} */(new Map()),
+  // The wake word's listener (#1506; tui_gateway/methods_voice.py wake.*): one per Engine, owned by the connection that
+  // armed it, `available` false as an Engine with no detector or no speech-to-text on its launch profile, the PCM bytes
+  // each feed brought, and `hear()`, which hears the phrase: the detector pauses and wake.detected goes to the owner.
+  wake:{available:true,enabled:false,phrase:'hey hermes',owner:/** @type {import('ws').WebSocket|null} */(null),paused:false,fed:/** @type {number[]} */([]),starts:0,stops:0,
+   hear(){
+    if(!this.owner||this.paused) return false;
+    this.paused=true;
+    this.owner.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'wake.detected',session_id:'',payload:{phrase:this.phrase,profile:null,start_new_session:true}}}));
+    return true;
+   }},
   screenCalls:/** @type {{method:string,params:any,token:string|null}[]} */([]),chatRefused:false,screenStartDelay:0,screenPictureUrl:/** @type {string|null} */(null),screenGrabs:0,
   // #713: the live stream (/api/display/ws, hermes_cli/web_routers/display.py): every ticket display.observe minted, and
   // every keyboard and pointer message that reached a Screen, which the Engine lets through only from the viewer holding
@@ -1255,6 +1268,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(run.stopped) break;
    push(run.id,{event:'message.delta',delta:piece});
    written+=piece;
+   if(settings.writingHold&&!run.writingReleased) await new Promise(resolve=>{ run.resumeWriting=resolve; });
   }
   if(run.stopped) { if(!run.botChat) closeStopped(found,{waiting,stepped,written}); run.liveEnded=true; endEvents(run.id,'run.cancelled'); return; }
   found.messages.push({role:'assistant',content:reply,finish_reason:'stop',timestamp:at()});
@@ -2950,10 +2964,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   if(settings.chatRefused) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return; }
   sockets.handleUpgrade(request,socket,head,ws=>{
    chat.opened(ws);
+   // The Engine lets the wake listener go when the connection that armed it goes.
+   ws.on('close',()=>{ if(settings.wake.owner===ws) settings.wake.owner=null; });
    // The viewer ids display.observe minted on this connection: acquire and release take only those (methods_display.py
    // _foreign_viewer_id), so an id read off the wire or minted for another connection is refused.
    const minted=new Set();
-   ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true}}}));
+   // `replay_epoch` names this Engine process's numbering of events (tui_gateway/entry.py, event_replay.py): a client
+   // that comes back to a new one knows the Engine restarted.
+   ws.send(JSON.stringify({jsonrpc:'2.0',method:'event',params:{type:'gateway.ready',payload:{heartbeat:true,replay_epoch:chat.state.epoch}}}));
    ws.on('message',async raw=>{
     let call; try { call=JSON.parse(String(raw)); } catch { return; }
     // The client's answer to one of the Engine's own requests (an approval, a clarify; #1462).
@@ -2981,6 +2999,24 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
      settings.botMarks.set(target,mark);
      if(typeof params.description==='string'&&settings.profiles.has(target)) settings.profiles.get(target).description=params.description;
      return ok({ok:true,name:target,applied:{ui_meta:!!ui},ui_meta:mark,revisions:Object.fromEntries(Object.keys(mark).map(key=>[key,1]))});
+    }
+    // The wake word's listener (#1506): not profile-scoped, as the pinned Engine's.
+    if(call.method.startsWith('wake.')) {
+     const wake=settings.wake; const owns=wake.owner===ws;
+     if(call.method==='wake.start') {
+      if(!wake.available) return ok({started:false,reason:'unavailable',hint:'Wake word needs speech-to-text configured',capture:'client'});
+      if(wake.owner&&!owns&&wake.owner.readyState===wake.owner.OPEN) return ok({started:false,reason:'owned',owner_surface:'gui'});
+      wake.owner=ws; wake.paused=false; wake.starts+=1; if(params.persist===true) wake.enabled=true;
+      return ok({started:true,phrase:wake.phrase,provider:'openwakeword',owner_surface:'gui',enabled_persisted:params.persist===true,capture:'client',sample_rate:16000,frame_length:1280});
+     }
+     if(call.method==='wake.feed') {
+      if(!owns) return ok({fed:false,reason:'not_owner'});
+      wake.fed.push(Buffer.from(String(params.pcm??''),'base64').length);
+      return ok({fed:true,reason:null});
+     }
+     if(call.method==='wake.resume') { if(owns) wake.paused=false; return ok({resumed:owns,reason:owns?null:'not_owner'}); }
+     if(call.method==='wake.stop') { if(owns) { wake.owner=null; wake.stops+=1; } const persisted=params.persist===true&&wake.enabled; if(persisted) wake.enabled=false; return ok({stopped:owns,reason:owns?null:'not_owner',disabled_persisted:persisted}); }
+     return fail(-32601,`unknown method: ${call.method}`);
     }
     const name=typeof params.profile==='string'?params.profile:'';
     if(!settings.profiles.has(name)) return fail(4064,`Profile '${name}' does not exist.`);

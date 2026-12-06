@@ -525,6 +525,63 @@ await main(async()=>{
  const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
  answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
  await reopen.close();
+ // --- 12. The wake word (#1506) -----------------------------------------------------------------------------------------
+ // The socket's wake methods (tui_gateway/methods_voice.py wake.*, tools/wake_word.py), called as Hermes Desktop's renderer
+ // calls them for a remote Engine (apps/desktop/src/store/wake-word.ts, src/lib/wake-client-capture.ts): surface "gui",
+ // client capture, so the page's microphone is fed to the Engine's detector with wake.feed. The stack has no route out.
+ say('--- 12. wake word');
+ let wakeSocket=openSocket(); await wakeSocket.ready;
+ const wakeAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const wakeStatus=async(params={})=>{
+  const got=await wakeSocket.call('wake.status',{surface:'gui',client_capture:true,...params});
+  if(got.error) return wakeAnswer(got);
+  const {available,enabled,listening,capture,phrase,provider,hint,frame_length:frame,sample_rate:rate}=got.result;
+  return `available ${available}, enabled ${enabled}, listening ${listening}, capture ${capture}, phrase "${phrase}", provider ${provider}, frames ${frame} at ${rate} Hz, hint "${short(hint)}"`;
+ };
+ answer('12.1','wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it',await wakeStatus());
+ answer('12.2','wake.start {surface: gui, client_capture: true, persist: true}',wakeAnswer(await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true})));
+ // A speech-to-text provider on the Agent's own profile, as gtmworks sets the Company's (lib/company-speech.mjs).
+ await must('give the profile speech-to-text',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the profile an OpenAI voice key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.3','wake.status with {profile} named, the Agent\'s profile holding speech-to-text',await wakeStatus({profile:PROFILE}));
+ answer('12.4','wake.feed with no listener armed',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+ answer('12.5','wake.stop with no listener armed',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+ // The same on the launch profile: its own speech-to-text, then the gesture again. Its detector installs at first use.
+ await must('give the launch profile speech-to-text',manage('/api/config',{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the launch profile an OpenAI voice key',manage('/api/env',{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.6','wake.status once the launch profile holds speech-to-text, the Engine still running',await wakeStatus());
+ // The launch profile's key reaches the Engine's own process at its next start.
+ await wakeSocket.close(); await restartEngine();
+ wakeSocket=openSocket(); await wakeSocket.ready;
+ answer('12.7','wake.status after the Engine restarted',await wakeStatus());
+ const armed=await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true},240000);
+ answer('12.8','wake.start {persist: true} again, no route out for its first-use install',wakeAnswer(armed).replace(/(uv sync exited \d+).*$/,'$1'));
+ const launchWake=(await must('read the launch profile config',manage('/api/config'))).wake_word??{};
+ answer('12.9','the launch profile\'s wake_word.enabled after the gesture',JSON.stringify(launchWake.enabled));
+ if(armed.result?.started) {
+  const other=openSocket(); await other.ready;
+  answer('12.10','wake.start from a second socket while the first listens',wakeAnswer(await other.call('wake.start',{surface:'gui',client_capture:true})));
+  answer('12.11','wake.feed of 80 ms of silence from the owner',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+  answer('12.12','wake.stop from the owner',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+  await other.close();
+ }
+ await wakeSocket.close();
+
+ // --- 13. What a plugin adds around the box (#1503) ---------------------------------------------------------------------
+ // In Hermes Desktop a plugin's banner above the box, its attach-menu rows, its pills and its send middleware are the
+ // plugin's desktop half (`<plugin>/desktop/plugin.js`), code the Desktop's renderer runs (apps/desktop/src/app/chat/
+ // composer/contrib.ts). A web client reaches that code only through `/api/desktop-plugins/*`, which the Engine serves
+ // on its Webapp surface alone (hermes_cli/web_server_surface.py). This reads what the socket and the management
+ // listener gtmworks reaches give a client: the socket's two plugin lists, and that door.
+ say('--- 13. what a plugin adds around the box');
+ const plugged=openSocket(); await plugged.ready;
+ const pluginList=await plugged.call('plugins.list',{});
+ answer('13.1','plugins.list answers',pluginList.error?`error ${pluginList.error.code}: ${short(pluginList.error.message)}`:`${Object.keys(pluginList.result).sort().join(', ')}; each row ${[...new Set((pluginList.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ const managed=await plugged.call('plugins.manage',{action:'list'});
+ answer('13.2','plugins.manage {action: list} answers',managed.error?`error ${managed.error.code}: ${short(managed.error.message)}`:`${Object.keys(managed.result).sort().join(', ')}; each row ${[...new Set((managed.result.plugins??[]).flatMap(row=>Object.keys(row)))].sort().join(', ')}`);
+ await plugged.close();
+ const desktopPlugins=await manage('/api/desktop-plugins/root');
+ answer('13.3','GET /api/desktop-plugins/root on the management listener',`${desktopPlugins.status}${desktopPlugins.status<300?` ${short(desktopPlugins.text)}`:''}`);
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);
