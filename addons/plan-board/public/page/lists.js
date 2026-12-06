@@ -1,7 +1,10 @@
-import { canChange, canvas, el, say, t } from './shared.js';
+import { canChange, canvas, colourOf, el, locale, say, t } from './shared.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
-import { cardOf, openCard, redraw, saveCard } from './card.js';
+import { cardOf, chip, initials, labelText, openCard, personOf, redraw, saveCard } from './card.js';
+import { roleOf } from '../card-role.mjs';
+import { drawBar, isSelected, selectFront } from './bulk.js';
+import { openQuick } from './quick-editor.js';
 import { startDrag } from './drag.js';
 import { drawHead } from './board-menu.js';
 import { held } from './state.js';
@@ -9,6 +12,7 @@ import { held } from './state.js';
 // The board drawn (#1368, #1381, #1701): its lists, their heads and card counts, and each Plan card's front, with its
 // cover, stickers, badges and age.
 export function draw(focus) {
+  const onFront = focus === undefined ? frontFocus() : null;
   // Typing in a composer goes on in the one drawn in its place, where the caret was.
   const typing = focus === undefined && document.activeElement?.matches?.('.add-list input, .composer textarea') ? document.activeElement : null;
   focus ??= document.activeElement?.closest?.('.add-list input') ? '.add-list input' : document.activeElement?.closest?.('.composer textarea') ? '.composer textarea' : undefined;
@@ -20,8 +24,10 @@ export function draw(focus) {
   for (const cards of canvas.querySelectorAll('[data-cards]')) cards.scrollTop = kept.get(cards.dataset.cards) ?? 0;
   holdPinned();
   drawHead();
+  drawBar();
   redraw();
   if (focus) canvas.querySelector(focus)?.focus();
+  onFront?.();
   if (typing) canvas.querySelector(focus)?.setSelectionRange(typing.selectionStart, typing.selectionEnd, typing.selectionDirection);
 }
 
@@ -107,13 +113,20 @@ function drawList(list) {
 /**
  * A Plan card's front on its list (#1372): it opens the card at its own address on a press, or Enter once it has focus.
  * As the board's settings say (#1381): its cover, half (a band above its name) or full (the whole front, its name over
- * it), unless the board turns covers off (#1375); its name; whether it is complete, when the board shows that; and, with
- * card aging on, how long nobody has changed it (a week, two, four or more), which fades or wears it. Its badges follow
- * its name (badgesOf). The stickers placed on it (#1375) sit over it, and a Member drags one to move it. A mirror
- * (#1379) shows the card it shows and that card's board, or that it shows a card the person may not see.
+ * it), unless the board turns covers off (#1375); its name; and, with card aging on, how long nobody has changed it (a
+ * week, two, four or more), which fades or wears it. The stickers placed on it (#1375) sit over it, and a Member drags
+ * one to move it. A mirror (#1379) shows the card it shows and that card's board, or that it shows a card the person
+ * may not see.
+ * Everything the card holds shows on it (#1378, story 32): its labels, as bars or with their names (`;` turns their
+ * names on and off), its name, its badges and its members' faces; while the board shows the complete status, a box
+ * marks it complete or not, checked on a complete card. A Member presses its edit button, or E, for the quick editor,
+ * and Shift with a press (or Shift and Enter) selects it among the cards changed together (story 35). A card named
+ * three hyphens is a separator, drawn as a line across its list, and one named by a web address is a link card, to
+ * that page or to one of the Company's Plan boards (story 36, card-role.mjs).
  */
 export function drawFront(card) {
   const mirror = card.mirrorOf ? card.mirror ?? { hidden: true } : null;
+  const role = mirror ? null : roleOf(card.name, location.origin);
   const name = mirror ? (mirror.hidden ? t('mirrorHidden') : mirror.name) : card.name;
   const open = () => {
     if (!mirror) return openCard(card.id);
@@ -121,21 +134,41 @@ export function drawFront(card) {
     // The card it shows opens at its own address: on this board in place, on another as its page.
     if (cardOf(mirror.id)) openCard(mirror.id); else location.assign(new URL(`c/${mirror.id}`, document.baseURI));
   };
+  // Shift with a press selects the card, or lets it go, among those changed together (#1378).
+  const press = event => {
+    if (held.dragged) return;
+    if (event.shiftKey && canChange && !card.id.startsWith('pending-')) { event.preventDefault(); selectFront(card); return; }
+    open();
+  };
   // As the board's settings say (#1381): with card aging on, how long nobody has changed it fades or wears it, and a
   // complete card says so when the board shows that. A mirror's age and completeness are its card's, which it does not hold.
   const settings = held.board.settings ?? {};
   const age = !mirror && settings.cardAging && settings.cardAging !== 'off' ? ageOf(card.touched) : 0;
-  const cover = mirror || settings.covers === false ? null : coverOf(card);
-  const front = el('li', { class: `card${cover ? ` has-cover cover-${card.cover.size}` : ''}${mirror ? ' mirror' : ''}${mirror?.hidden ? ' hidden-mirror' : ''}`, 'data-card': card.id, dir: 'auto', 'data-age': age || undefined, tabindex: '0',
-    'aria-label': mirror?.hidden ? t('mirrorHidden') : t('openCard', name ?? ''), 'data-cover-colour': cover ? card.cover?.colour ?? undefined : undefined,
-    onclick: () => { if (!held.dragged) open(); },
-    onkeydown: event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); open(); } } },
-  cover && el('span', { class: 'card-cover', 'aria-hidden': 'true' }, cover.image ? el('img', { src: cover.image, alt: '', draggable: 'false' }) : null),
-  el('span', { class: 'card-name', text: name }), badgesOf(card, mirror));
-  if (!mirror && card.complete && settings.showComplete !== false) {
-    front.classList.add('complete');
-    front.append(el('span', { class: 'badge complete-badge', role: 'img', 'aria-label': t('cardComplete'), title: t('cardComplete') }));
+  const cover = mirror || role || settings.covers === false ? null : coverOf(card);
+  const selected = isSelected(card.id);
+  // A board's preview is the board the name now names: one it linked before a rename is not shown in its place.
+  const kind = role?.role === 'board' && card.linked?.board !== role.board ? 'link' : role?.role;
+  const said = kind === 'separator' ? t('separatorCard') : mirror?.hidden ? t('mirrorHidden') : t('openCard', kind === 'board' ? card.linked.hidden ? t('boardHidden') : card.linked.name : name ?? '');
+  const front = el('li', { class: `card${cover ? ` has-cover cover-${card.cover.size}` : ''}${mirror ? ' mirror' : ''}${mirror?.hidden ? ' hidden-mirror' : ''}${kind ? ` ${kind}-card` : ''}${selected ? ' selected' : ''}`,
+    'data-card': card.id, dir: 'auto', 'data-age': age || undefined, tabindex: '0', 'aria-label': selected ? t('selectedCard', said) : said,
+    'data-cover-colour': cover ? card.cover?.colour ?? undefined : undefined,
+    onclick: press,
+    onkeydown: event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); press(event); } } });
+  if (kind === 'separator') {
+    front.append(el('span', { class: 'separator-line', 'aria-hidden': 'true' }));
+    if (canChange) front.append(editButton(card, t('separatorCard')));
+    return front;
   }
+  const marked = !mirror && settings.showComplete !== false;
+  if (marked && card.complete) front.classList.add('complete');
+  front.append(...[
+    cover && el('span', { class: 'card-cover', 'aria-hidden': 'true' }, cover.image ? el('img', { src: cover.image, alt: '', draggable: 'false' }) : null),
+    !mirror && labelsOf(card),
+    kind === 'link' ? linkOf(role.url) : kind === 'board' ? boardLinkOf(card.linked) : el('span', { class: 'card-name' },
+      marked && (canChange || card.complete) && completeBox(card, name),
+      el('span', { class: 'card-title-text', text: name })),
+    badgesOf(card, mirror)].filter(Boolean));
+  if (canChange && !card.id.startsWith('pending-')) front.append(editButton(card, name ?? ''));
   if (card.stickers?.length) {
     front.append(el('span', { class: 'stickers', 'aria-hidden': 'true' }, card.stickers.map(sticker => {
       const image = el('img', { class: 'sticker', src: stickerImage(sticker), alt: '', draggable: 'false', 'data-sticker': sticker.id,
@@ -145,6 +178,71 @@ export function drawFront(card) {
     })));
   }
   return front;
+}
+/**
+ * Where the keyboard is on a card front, to put it back once the front is drawn again (#1378): on the front itself, or
+ * on its complete box or its link, so the arrow keys, E and `;` go on working there. Returns nothing when the focus is elsewhere.
+ */
+export function frontFocus() {
+  const active = document.activeElement;
+  const front = active?.closest?.('#canvas [data-card]');
+  if (!front) return null;
+  const id = front.dataset.card, part = active.matches('.front-complete') ? ' .front-complete' : active.matches('.link-preview a, .board-preview a') ? ' .card-name a' : '';
+  return () => (canvas.querySelector(`[data-card="${CSS.escape(id)}"]${part}`) ?? canvas.querySelector(`[data-card="${CSS.escape(id)}"]`))?.focus();
+}
+/** The edit button on a card front, shown under the pointer or with the front's focus: the quick editor (#1378). */
+const editButton = (card, name) => el('button', { type: 'button', class: 'front-edit front-act', 'aria-label': t('quickEdit', name), title: t('quickEdit', name),
+  onclick: event => { event.stopPropagation(); if (!held.dragged) openQuick(card.id); } });
+/**
+ * The complete box before a card's name (#1378, story 33): checked on a complete card; a Member checks it or not. A card
+ * with a due date is marked naming it, as its dates are; one with none is marked complete itself.
+ */
+function completeBox(card, name) {
+  const box = el(canChange ? 'button' : 'span', { class: 'front-complete front-act', role: 'checkbox', 'aria-checked': String(Boolean(card.complete)),
+    'aria-label': t('markComplete', name ?? ''), title: card.complete ? t('markIncomplete') : t('markCompleteShort') });
+  if (!canChange) return box;
+  box.type = 'button';
+  box.addEventListener('click', event => {
+    event.stopPropagation();
+    if (held.dragged || card.id.startsWith('pending-')) return;
+    card.complete = !card.complete;
+    draw();
+    saveCard(card, '', 'PATCH', card.due ? { complete: card.complete, due: card.due } : { complete: card.complete });
+  });
+  return box;
+}
+/** Whether a card front shows its labels' names, as the person last chose with `;` on this browser (#1378). */
+const namesKey = 'plan-board:label-names';
+Object.assign(held, { labelNames: (() => { try { return localStorage.getItem(namesKey) === 'true'; } catch { return false; } })() });
+/** Label names shown on every card front, or bars alone, as `;` turns them (#1378). */
+export function toggleLabelNames() {
+  held.labelNames = !held.labelNames;
+  try { localStorage.setItem(namesKey, String(held.labelNames)); } catch { /* kept for this page alone */ }
+  draw();
+  say(t(held.labelNames ? 'labelNamesShown' : 'labelNamesHidden'));
+}
+/** A card's labels on its front, in the board's order: bars of their colours, or chips with their names. */
+function labelsOf(card) {
+  const labels = held.board.labels.filter(label => card.labels?.includes(label.id));
+  if (!labels.length) return null;
+  return el('ul', { class: `front-labels${held.labelNames ? ' named' : ''}`, 'aria-label': t('labels') },
+    labels.map(label => { const colour = colourOf(label.colour);
+      return el('li', {}, held.labelNames ? chip(label) : el('span', { class: `label-bar pattern-${colour.hue}`, role: 'img', 'aria-label': labelText(label), title: labelText(label), style: `--label: ${colour.value}; --ink: ${colour.ink}` })); }));
+}
+/** A press on a link of a front follows it; with Shift it selects the card instead, as a press on the front does. */
+const shiftToFront = event => { if (event.shiftKey) event.preventDefault(); else event.stopPropagation(); };
+/** A link card's front (#1378): the site it points to and its address, which opens the page beside the board. */
+function linkOf(url) {
+  const address = new URL(url);
+  return el('span', { class: 'card-name link-preview' },
+    el('a', { href: address.href, target: '_blank', rel: 'noopener noreferrer', class: 'front-act', dir: 'ltr', onclick: shiftToFront },
+      el('span', { class: 'link-site', text: address.hostname }), el('span', { class: 'link-address', text: address.href })));
+}
+/** A link to a Plan board of the Company (#1378): its name and a way to it, or that it is a board the person may not see. */
+function boardLinkOf(linked) {
+  return el('span', { class: 'card-name board-preview' }, el('span', { class: 'badge', text: t('boardTag') }), ' ',
+    linked.hidden ? el('span', { class: 'muted', text: t('boardHidden') })
+      : el('a', { href: new URL(`b/${linked.board}`, document.baseURI).href, class: 'front-act', dir: 'auto', text: linked.name, onclick: shiftToFront }));
 }
 /** How old a Plan card is for card aging: 0 under a week since it was last changed, then 1, 2 (two weeks) and 3 (four). */
 export const ageOf = touched => {
@@ -215,25 +313,52 @@ export const progressOf = card => { const items = (card.checklists ?? []).flatMa
 /** How many votes a card has, in the words of the page's language for that number (#1379). */
 export const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'votesFew' }[new Intl.PluralRules(document.documentElement.lang).select(count)] ?? 'votesCount', String(count));
 /**
- * A card front's badges: a mark when the card has a description, read out as such (#1373), how many files and links
- * are attached (#1375), how many of its checklist items are ticked of all of them, marked once all are (#1374), the
- * eye of a card the person watches (#1376); and the template badge, its votes, and for a mirror the board of the card
- * it shows (#1379).
+ * A card front's badges, in the order recorded (#1378, story 32): the eye of a card the person watches (#1376), its
+ * dates in their state, a mark when it has a description (#1373), how many comments it has (#1376), how many files and
+ * links are attached (#1375), how many of its checklist items are ticked of all of them, marked once all are (#1374),
+ * its votes and the template badge, and for a mirror the board of the card it shows (#1379); then its members' faces.
  */
 function badgesOf(card, mirror = null) {
   const badges = [];
+  if (card.watching) badges.push(el('span', { class: 'mark watching-mark', role: 'img', title: t('watchingCard'), 'aria-label': t('watchingCard'), text: '◉' }));
+  // A complete card's dates say so only when the board shows complete status (#1381).
+  const completeShown = held.board.settings?.showComplete !== false;
+  const dates = mirror ? (mirror.hidden ? null : datesBadge({ due: mirror.due, complete: completeShown && mirror.complete })) : datesBadge(completeShown ? card : { start: card.start, due: card.due });
+  if (dates) badges.push(dates);
   if (!mirror && card.description) badges.push(el('span', { class: 'badge-description', role: 'img', 'aria-label': t('hasDescription'), title: t('hasDescription') }));
+  if (!mirror && card.comments > 0) badges.push(el('span', { class: 'badge-comments', role: 'img', 'aria-label': t('commentsBadge', card.comments), title: t('commentsBadge', card.comments) },
+    el('span', { class: 'bubble', 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true', text: String(card.comments) })));
   const { done, total } = progressOf(card);
   const count = card.attachments?.length ?? 0;
   if (count) badges.push(el('span', { class: 'badge-attachments', role: 'img', 'aria-label': t('attachmentsBadge', count), title: t('attachmentsBadge', count) },
     clip(), el('span', { 'aria-hidden': 'true', text: String(count) })));
   if (total) badges.push(el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
     el('span', { 'aria-hidden': 'true', text: '☑ ' }), el('bdi', { dir: 'ltr', text: t('cardCount', done, total) })));
-  if (card.watching) badges.push(el('span', { class: 'mark watching-mark', role: 'img', title: t('watchingCard'), 'aria-label': t('watchingCard'), text: '◉' }));
+  if (card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));
   if (mirror) badges.push(el('span', { class: 'badge mirror', title: t('mirrorOf'), text: mirror.hidden ? t('mirrorBadge') : t('mirrorFrom', mirror.boardName) }));
-  if (card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
-  return badges.length ? el('div', { class: 'badges' }, badges) : null;
+  // Up to three faces, then how many more (#1378).
+  const shown = card.members?.length > 3 ? card.members.slice(0, 2) : card.members ?? [];
+  const more = (card.members?.length ?? 0) - shown.length;
+  const faces = !mirror && card.members?.length ? el('ul', { class: 'faces front-faces', 'aria-label': t('members') },
+    shown.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face small', role: 'img', title: person.name, 'aria-label': person.name, 'data-initials': initials(person.name) })); }),
+    more > 0 && el('li', {}, el('span', { class: 'face small more', role: 'img', 'aria-label': t('moreMembers', more), title: t('moreMembers', more), 'data-initials': `+${more}` }))) : null;
+  return badges.length || faces ? el('div', { class: 'badges' }, badges, faces) : null;
+}
+/** A date as a card front says it: its day and month, and its year when it is not this one. */
+const short = iso => { const at = new Date(iso); return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(at.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).format(at); };
+/**
+ * A card's dates on its front (#1378): its start and due date, or the one it has, coloured by its state: complete,
+ * overdue, due within a day, or none of those. Read out with its state.
+ */
+export function datesBadge(card) {
+  if (!card.start && !card.due) return null;
+  const now = Date.now(), due = card.due ? Date.parse(card.due) : null;
+  const state = card.complete ? 'done' : due === null ? 'start' : due < now ? 'overdue' : due - now < 86400000 ? 'soon' : 'due';
+  const text = card.start && card.due ? t('datesFromTo', short(card.start), short(card.due)) : card.due ? short(card.due) : t('startsOn', short(card.start));
+  const said = { start: text, done: t('dueDone', text), overdue: t('dueOverdue', text), soon: t('dueSoon', text), due: t('dueOn', text) }[state];
+  return el('span', { class: `badge dates-badge ${state}`, 'data-state': state, role: 'img', 'aria-label': said, title: said },
+    el('span', { class: 'clock', 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true', text }));
 }
 
 /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */

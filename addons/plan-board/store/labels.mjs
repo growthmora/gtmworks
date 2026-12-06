@@ -40,32 +40,38 @@ const lockedLabel=async(db,by,id)=>{
  return label;
 };
 
+/** A label of the card's board put on a Plan card. Already on it, nothing is written. @param {Connection} db @param {Asker} by @param {string} cardId @param {{label?:unknown}} body */
+export async function labelOn(db,by,cardId,body) {
+ const card=await lockedCard(db,by,cardId);
+ if(card.mirror_of) throw new Refused(400,'mirrorCard');
+ if(typeof body.label!=='string'||!uuid.test(body.label)) throw new Refused(400,'labelInvalid');
+ const [label]=await db.query(`select ${labelColumns} from plan_board.labels where id=$1 and board_id=$2`,[body.label.toLowerCase(),card.board]);
+ if(!label) throw new Refused(400,'labelInvalid');
+ const added=await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4)
+  on conflict do nothing returning label_id`,[by.company,card.board,card.id,label.id]);
+ if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.label_added',after:{label:label.id,name:label.name,colour:label.colour}});
+ return cardRead(db,card.id);
+}
+
+/** A label taken off a Plan card. Not on it, nothing is written. @param {Connection} db @param {Asker} by @param {string} cardId @param {string} labelId */
+export async function labelOff(db,by,cardId,labelId) {
+ const card=await lockedCard(db,by,cardId);
+ if(card.mirror_of) throw new Refused(400,'mirrorCard');
+ const [label]=await db.query(`select ${labelColumns} from plan_board.labels l join plan_board.card_labels x on x.label_id=l.id where x.card_id=$1 and l.id=$2`,[card.id,idOf(labelId)]);
+ if(label) {
+  await db.query('delete from plan_board.card_labels where card_id=$1 and label_id=$2',[card.id,label.id]);
+  await recordActivity(db,by,{...aboutCard(card),kind:'card.label_removed',before:{label:label.id,name:label.name,colour:label.colour}});
+ }
+ return cardRead(db,card.id);
+}
+
 /** @param {StoreFrame} frame */
 export const labelsStore=({inCompany})=>({
 
-  /** A label of the card's board put on a Plan card. Already on it, nothing is written. @param {Asker} by @param {string} cardId @param {{label?:unknown}} body */
-  addCardLabel:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   if(typeof body.label!=='string'||!uuid.test(body.label)) throw new Refused(400,'labelInvalid');
-   const [label]=await db.query(`select ${labelColumns} from plan_board.labels where id=$1 and board_id=$2`,[body.label.toLowerCase(),card.board]);
-   if(!label) throw new Refused(400,'labelInvalid');
-   const added=await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id) values ($1,$2,$3,$4)
-    on conflict do nothing returning label_id`,[by.company,card.board,card.id,label.id]);
-   if(added.length) await recordActivity(db,by,{...aboutCard(card),kind:'card.label_added',after:{label:label.id,name:label.name,colour:label.colour}});
-   return cardRead(db,card.id);
-  }),
-  /** A label taken off a Plan card. Not on it, nothing is written. @param {Asker} by @param {string} cardId @param {string} labelId */
-  removeCardLabel:(by,cardId,labelId)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId);
-   if(card.mirror_of) throw new Refused(400,'mirrorCard');
-   const [label]=await db.query(`select ${labelColumns} from plan_board.labels l join plan_board.card_labels x on x.label_id=l.id where x.card_id=$1 and l.id=$2`,[card.id,idOf(labelId)]);
-   if(label) {
-    await db.query('delete from plan_board.card_labels where card_id=$1 and label_id=$2',[card.id,label.id]);
-    await recordActivity(db,by,{...aboutCard(card),kind:'card.label_removed',before:{label:label.id,name:label.name,colour:label.colour}});
-   }
-   return cardRead(db,card.id);
-  }),
+  /** labelOn, above, in a transaction of its own. */
+  addCardLabel:(by,cardId,body)=>inCompany(by,db=>labelOn(db,by,cardId,body)),
+  /** labelOff, above, in a transaction of its own. */
+  removeCardLabel:(by,cardId,labelId)=>inCompany(by,db=>labelOff(db,by,cardId,labelId)),
 
   /** A new label of a board: one of the thirty colours and a name, which may be empty. @param {Asker} by @param {string} boardId @param {{name?:unknown,colour?:unknown}} body */
   makeLabel:(by,boardId,body)=>inCompany(by,async db=>{

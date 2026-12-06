@@ -16,6 +16,7 @@ import { membersStore } from './store/members.mjs';
 import { invitesStore } from './store/invites.mjs';
 import { guestsStore } from './store/guests.mjs';
 import { cardActionsStore } from './store/card-actions.mjs';
+import { bulkStore } from './store/bulk.mjs';
 import { checklistsStore } from './store/checklists.mjs';
 import { eraseStore } from './store/erase.mjs';
 import { drawerStore } from './store/drawer.mjs';
@@ -82,6 +83,7 @@ export function boardStore(url) {
   ...invitesStore(frame),
   ...guestsStore(frame),
   ...cardActionsStore(frame),
+  ...bulkStore(frame),
   ...checklistsStore(frame),
   ...drawerStore(frame),
   ...plannerStore(frame),

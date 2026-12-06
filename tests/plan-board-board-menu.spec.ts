@@ -364,8 +364,8 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    await expect.poll(()=>listNames(inner)).toEqual(['Ideas','Done']);
    const card=(named:string)=>inner.locator('.card',{hasText:named});
-   // The complete status shows on a front, as the board's setting says by default.
-   await expect(card('Finished').locator('.complete-badge')).toHaveAttribute('aria-label',t.cardComplete);
+   // The complete status shows on a front, as the board's setting says by default: its box checked (#1378).
+   await expect(card('Finished').getByRole('checkbox',{name:fill(t.markComplete,'Finished')})).toHaveAttribute('aria-checked','true');
 
    // Renamed in place.
    await inner.getByRole('button',{name:fill(t.renameBoard,name)}).click();
@@ -415,7 +415,7 @@ for(const language of ['en','ar'] as const) {
    await inner.locator('#setting-cardCounts').check();
    await expect(inner.locator('.list',{has:inner.locator('.list-name:text-is("Ideas")')}).locator('.count')).toHaveText('3');
    await inner.locator('#setting-showComplete').uncheck();
-   await expect(card('Finished').locator('.complete-badge')).toHaveCount(0);
+   await expect(card('Finished').locator('.front-complete')).toHaveCount(0);
    await inner.locator('#setting-cardAging').getByRole('radio',{name:t.agingFade}).check();
    await expect(card('Stale')).toHaveAttribute('data-age','2');
    // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.

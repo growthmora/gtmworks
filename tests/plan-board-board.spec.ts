@@ -453,7 +453,7 @@ async function drag(page:Page,from:{x:number,y:number},to:{x:number,y:number}) {
 }
 const middle=async(locator:ReturnType<FrameLocator['locator']>)=>{ const box=(await locator.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,box}; };
 const listNames=(board:FrameLocator)=>board.locator('.list .list-name').allTextContents();
-const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card').allTextContents();
+const cardNames=(board:FrameLocator,list:string)=>board.locator('.list',{has:board.locator(`.list-name:text-is("${list}")`)}).locator('.card .card-title-text').allTextContents();
 const scrollLeft=(board:FrameLocator)=>board.locator('#canvas').evaluate(canvas=>canvas.scrollLeft);
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
@@ -699,7 +699,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const renamed=inside(page).getByRole('dialog',{name:'Two final'});
    await renamed.getByRole('button',{name:t.closeCard}).click();
    await expect(renamed).toHaveCount(0);
-   await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"]`)).toHaveText('Two final');
+   await expect(inside(page).locator(`#canvas [data-card="${cards.Two}"] .card-title-text`)).toHaveText('Two final');
    await expect(inside(page).locator('#canvas')).toHaveJSProperty('inert',false);
    const kinds=(await activity(request,board)).map(entry=>entry.kind);
    expect(kinds.slice(0,17)).toEqual(['card.renamed','card.moved','card.repeated','card.reminder_changed','card.repeat_changed','card.due_changed','card.start_changed',

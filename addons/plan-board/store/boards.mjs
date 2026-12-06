@@ -4,7 +4,7 @@ import { Refused } from '../refused.mjs';
 import { accessOf, boardOf, mayAdd, mayComment, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { backgroundRead } from './backgrounds.mjs';
-import { cardColumns, cardOf, iso, labelColumns, listColumns, mirrored } from './rows.mjs';
+import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
 // board's whole contents as the page reads it, and watching its changes as they happen.
@@ -119,12 +119,13 @@ export const boardsStore=({inCompany,watchers})=>({
    const board={id:boardId,name};
    const lists=await db.query(`select ${listColumns},exists(select 1 from plan_board.list_watchers w where w.list_id=l.id and w.person_id=$2) as watching
     from plan_board.lists l where l.board_id=$1 order by l.pinned desc,l.position,l.created_at,l.id`,[board.id,by.person||null]);
-   // Each with when it was last changed, for card aging (#1381); a mirror with the card it shows (#1379).
-   const cards=await mirrored(db,by,await db.query(`select ${cardColumns},greatest(c.created_at,(select max(a.at) from plan_board.activity a where a.card_id=c.id)) as touched
-    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id]));
+   // Each with when it was last changed, for card aging (#1381); a mirror with the card it shows (#1379); a link to a
+   // board with that board as the person may see it (#1378).
+   const cards=await linked(db,by,await mirrored(db,by,await db.query(`select ${cardColumns},greatest(c.created_at,(select max(a.at) from plan_board.activity a where a.card_id=c.id)) as touched
+    from plan_board.cards c join plan_board.lists l on l.id=c.list_id where c.board_id=$1 and c.archived_at is null and l.archived_at is null order by c.position,c.created_at,c.id`,[board.id])));
    // Its archived cards of open lists, the last archived first (#1379): opened from Archived items, sent back or deleted.
-   const archivedCards=(await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
-    where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id]))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
+   const archivedCards=(await linked(db,by,await mirrored(db,by,await db.query(`select ${cardColumns},c.archived_at as "archivedAt" from plan_board.cards c join plan_board.lists l on l.id=c.list_id
+    where c.board_id=$1 and c.archived_at is not null and l.archived_at is null order by c.archived_at desc,c.id`,[board.id])))).map(card=>({...cardOf(card),archivedAt:iso(card.archivedAt)}));
    const [{voting}]=await db.query('select voting from plan_board.boards where id=$1',[board.id]);
    // Its background (#1382): a colour, an uploaded image or a library photo with whom it is by.
    const background=await backgroundRead(db,board.id);
