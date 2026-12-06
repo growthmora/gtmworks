@@ -168,6 +168,59 @@ test('through the gate, a list moves to another board only when the person is a 
  } finally { await Promise.all([admin.context.close(),member.context.close()]); }
 });
 
+// #1642: the Move list panel offers a board only to who may change its lists (a Member or Admin of it, or a Company
+// Administrator); a board they read or observe, which would refuse the move, is not offered. The listing gives each board
+// the person's role, as one board's read does.
+/** Opens the Move list panel of the list "Moving" on a board; the names of the boards its picker offers. */
+async function openMovePicker(page:Page,board:string,t:Record<string,string>) {
+ await page.goto(`${frame}/b/${board}`);
+ const inner=inside(page);
+ await inner.getByRole('button',{name:fill(t.listActions,'Moving'),exact:true}).click();
+ await inner.getByRole('menu',{name:fill(t.listActions,'Moving'),exact:true}).getByRole('menuitem',{name:t.moveList}).click();
+ const picker=inner.getByRole('dialog',{name:t.moveList.replace(/…$/,'')}).getByRole('combobox',{name:t.boardLabel});
+ return ()=>picker.locator('option').allTextContents();
+}
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`the Move list panel offers only the boards the person may change, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${people.manager}'`);
+  const admin=await signedIn(browser,'reviewer@example.com');
+  const member=await signedIn(browser,'manager@example.com');
+  const owner=await signedIn(browser,'omar@example.com');
+  const viewer=await signedIn(browser,'viewer@example.com');
+  try {
+   const board=async(name:string,visibility:string)=>(await call(admin.request,'POST','boards',{name,visibility})).body.id as string;
+   const from=await board(`Picker from ${language}`,'company'), mine=await board(`Picker mine ${language}`,'private'), led=await board(`Picker led ${language}`,'company');
+   const seen=await board(`Picker seen ${language}`,'company'), observed=await board(`Picker observed ${language}`,'company'), hidden=await board(`Picker hidden ${language}`,'private');
+   for(const [id,role] of [[from,'member'],[mine,'member'],[led,'admin'],[observed,'observer']] as const)
+    expect((await call(admin.request,'POST',`boards/${id}/members`,{person:people.manager,role})).status).toBe(201);
+   // A Company Viewer given Member by a row the API would refuse acts as the Observer they are at most.
+   query(`insert into plan_board.members(company_id,board_id,person_id,role,added_by) values ('10000000-0000-0000-0000-000000000001','${mine}','${people.viewer}','member','${people.reviewer}')`);
+   await call(admin.request,'POST',`boards/${from}/lists`,{name:'Moving'});
+   // Through the gate, each board the person reads carries their role on it: none on a board they only read.
+   const listed=new Map(((await call(member.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+   expect([from,mine,led,seen,observed].map(id=>listed.get(id))).toEqual(['member','member','admin',null,'observer']);
+   expect(listed.has(hidden)).toBe(false);
+   const ownerListed=new Map(((await call(owner.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+   expect([from,mine,led,seen,observed,hidden].map(id=>ownerListed.get(id))).toEqual(Array(6).fill('admin'));
+   const viewerListed=new Map(((await call(viewer.request,'GET','boards')).body as Array<{id:string,role:string|null}>).map(one=>[one.id,one.role]));
+   expect([mine,seen].map(id=>viewerListed.get(id))).toEqual(['observer',null]);
+   // In the browser, the picker offers the board itself and the boards they are a Member or Admin of, and no other.
+   const offered=await openMovePicker(member.page,from,t);
+   await expect(inside(member.page).locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   await expect.poll(offered).toEqual(expect.arrayContaining([fill(t.currentBoard,`Picker from ${language}`),`Picker mine ${language}`,`Picker led ${language}`]));
+   const names=await offered();
+   for(const name of [`Picker seen ${language}`,`Picker observed ${language}`,`Picker hidden ${language}`]) expect(names).not.toContain(name);
+   await member.page.screenshot({path:test.info().outputPath(`plan-board-move-picker-${language}.png`)});
+   // A Company Administrator may change every board: each is offered.
+   await expect.poll(await openMovePicker(owner.page,from,en))
+    .toEqual(expect.arrayContaining([`Picker mine ${language}`,`Picker led ${language}`,`Picker seen ${language}`,`Picker observed ${language}`,`Picker hidden ${language}`]));
+  } finally {
+   query(`update public.people set language='en' where id='${people.manager}'`);
+   await Promise.all([admin,member,owner,viewer].map(one=>one.context.close()));
+  }
+ });
+}
+
 test('through the gate, an Admin invites by name or email, changes roles, removes, keeps an invite link and answers requests; a member leaves; a board keeps an Admin',async({browser})=>{
  const admin=await signedIn(browser,'reviewer@example.com');
  const manager=await signedIn(browser,'manager@example.com');
@@ -375,6 +428,72 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   }
  });
 }
+
+// #1644: a Plan card has its own address (#1372), and a public board's card is read at it by anyone, as its board is: a
+// visitor signed out opens it alone, read only, while the same address of a card of a board that is not public is the
+// missing page through the gate and sign-in at gtmworks's frame, as the board's own address is.
+test('someone signed out, or no Member of the Company, opens a public board\'s card at its own address, and no other board\'s',async({browser,playwright})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const stranger=await browser.newContext({viewport:{width:1280,height:800}});
+ const visitor=await playwright.request.newContext({baseURL:new URL(admin.page.url()).origin});
+ try {
+  const cardOn=async(visibility:string,name:string)=>{
+   const board=(await call(admin.request,'POST','boards',{name:`${name} board`,visibility})).body.id as string;
+   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   return {board,card:(await call(admin.request,'POST',`lists/${list}/cards`,{name})).body.id as string};
+  };
+  const shared=await cardOn('public','Launch post'), kept=await cardOn('private','Pricing draft'), company=await cardOn('company','Team notes');
+  // Through the gate: the public board's card page is passed on to someone signed out; any other board's is not.
+  expect((await visitor.get(`${addon}/c/${shared.card}`)).status()).toBe(200);
+  for(const {card} of [kept,company]) {
+   const closed=await visitor.get(`${addon}/c/${card}`);
+   expect(closed.status(),card).toBe(404);
+   expect(await closed.text()).toBe('Not found');
+  }
+  // In the browser: the card's address, open on its board, read only, with nothing of the Company around it.
+  const page=await stranger.newPage();
+  await page.goto(`${frame}/c/${shared.card}`);
+  await expect(page).toHaveURL(new RegExp(`${frame}/c/${shared.card}$`));
+  const shown=inside(page);
+  const open=shown.getByRole('dialog',{name:'Launch post'});
+  await expect(open).toBeVisible();
+  await expect(shown.getByRole('heading',{level:1,name:'Launch post board'})).toBeVisible();
+  await expect(shown.getByText(en.publicReadOnly)).toBeVisible();
+  await expect(open.getByRole('textbox')).toHaveCount(0);
+  await expect(open.getByRole('button',{name:en.join})).toHaveCount(0);
+  await expect(shown.getByRole('button',{name:en.addList})).toHaveCount(0);
+  await page.screenshot({path:test.info().outputPath('plan-board-public-card.png')});
+  // Closed, it is the public board's own address.
+  await page.keyboard.press('Escape');
+  await expect(open).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${frame}/b/${shared.board}$`));
+  // A card of a private board, or of the Company's, goes to sign-in and back, as its board's address does.
+  for(const {card} of [kept,company]) {
+   await page.goto(`${frame}/c/${card}`);
+   await expect(page).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/c/${card}`)}$`));
+  }
+  // Someone signed in who is no Member of the Company is a visitor too: the public card is theirs to read, and any
+  // other board's card is the missing page.
+  const left=await signedIn(browser,'viewer@example.com');
+  query(`update public.members set removed_at=now() where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+  try {
+   await left.page.goto(`${frame}/c/${shared.card}`);
+   await expect(inside(left.page).getByRole('dialog',{name:'Launch post'})).toBeVisible();
+   await expect(inside(left.page).getByText(en.publicReadOnly)).toBeVisible();
+   for(const {card} of [kept,company]) expect((await left.page.goto(`${frame}/c/${card}`))?.status(),card).toBe(404);
+  } finally {
+   query(`update public.members set removed_at=null where person_id='${people.viewer}' and company_id=(select id from public.companies where slug='rs-learning')`);
+   await left.context.close();
+  }
+  // Made private, the public card's address is no longer read by its visitor.
+  expect((await call(admin.request,'PATCH',`boards/${shared.board}`,{visibility:'private'})).status).toBe(200);
+  expect((await visitor.get(`${addon}/c/${shared.card}`)).status()).toBe(404);
+  await page.goto(`${frame}/c/${shared.card}`);
+  await expect(page).toHaveURL(new RegExp(`/sign-in\\?next=${encodeURIComponent(`${frame}/c/${shared.card}`)}$`));
+ } finally {
+  await Promise.all([admin.context.close(),stranger.close(),visitor.dispose()]);
+ }
+});
 
 // A members read the Share dialog makes is held and answered after a visibility change is saved, with what it read
 // (private): whether it set out before the change was sent or while it was on its way, the control still says Public.
