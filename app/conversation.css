@@ -202,8 +202,24 @@
 .gw .lv__said { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--gw-fs-msg); line-height: 1.6; color: var(--gw-text-1); text-wrap: pretty; }
 .gw .lv__line.is-past .lv__said { -webkit-line-clamp: 1; color: var(--gw-text-2); font-size: var(--gw-fs-sm); }
 .gw .lv__hint { font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
-.gw .lv__sound { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw .lv__sound .gw-icon { width: 14px; height: 14px; }
+.gw :is(.lv__heard, .lv__sound) { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .lv__heard { color: var(--gw-text-1); }
+.gw :is(.lv__heard, .lv__sound) .gw-icon { width: 14px; height: 14px; }
+
+/* ---------- the head: the wake word's ear button and its status (#1506; 4-voice.html) ---------- */
+.gw .chat__end { position: absolute; inset-inline-end: 12px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; }
+.gw .ear-btn.is-on { background: var(--gw-bg-active); box-shadow: var(--gw-border-1) 0 0 0 1px inset; }
+.gw .ear-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0; padding-inline: 10px 12px; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-pane); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset, var(--gw-shadow-pill);
+  font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .ear-pill .gw-icon { width: 14px; height: 14px; }
+.gw .ear-pill .dot--run { width: 6px; height: 6px; background: var(--gw-text-2); }
+.gw .ear-pill--heard { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+@media (max-width: 767px) {
+  .gw .chat__end .ear-pill { position: fixed; z-index: 5; top: 60px; inset-inline: 0; width: max-content; margin-inline: auto; }
+}
 .gw .lv__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gw .lv__pair { display: contents; }
 .gw .lv__b--mute { order: 0; }

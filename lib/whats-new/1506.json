@@ -1,0 +1,6 @@
+{
+ "issue": 1506,
+ "date": "2026-12-06",
+ "en": { "title": "Say “hey hermes” to start talking", "body": "The ear in a chat’s head turns the wake word on: while your chat is open it listens, and saying “hey hermes” starts a live voice conversation with the agent. It is off whenever you open a chat, it is yours alone, and it stops when you leave the chat." },
+ "ar": { "title": "قول «hey hermes» عشان تبدأ تتكلم", "body": "الودن اللي فوق في الشات بتشغّل كلمة النداء: طول ما الشات مفتوح بتسمع، ولما تقول «hey hermes» بتبدأ محادثة صوتية مباشرة مع الوكيل. بتبقى مقفولة كل ما تفتح شات، وهي بتاعتك انت بس، وبتقف لما تخرج من الشات." }
+}

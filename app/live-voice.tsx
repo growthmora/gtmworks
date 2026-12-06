@@ -29,18 +29,26 @@ type Language='en'|'ar';
 
 type Phase='connecting'|'listening'|'muted'|'thinking'|'speaking';
 type Options=LiveVoiceOptions;
-type View={phase:Phase,muted:boolean,you:string,agent:string,heard:boolean,seconds:number,sound:Options['thinkingSound']};
+// `woke`: the phrase of the wake word that started it (#1506), shown over what is said.
+type View={phase:Phase,muted:boolean,you:string,agent:string,heard:boolean,seconds:number,sound:Options['thinkingSound'],woke?:string};
 const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
 
 // The page's one live voice conversation, and the line each one that was talked in leaves over its exchanges ("Voice
 // conversation · 3:42"), for this page's life: the exchanges themselves are the Conversation's messages.
 type Line={conversation:string,after:number|null|undefined,length:string|null};
-type Store={held:string|null,lines:Line[]};
-let store:Store={held:null,lines:[]};
+// `woke`: the wake word heard in a Conversation (#1506, app/wake-word.tsx), which starts its live voice conversation; `n`
+// tells one hearing from the next. `dictating`: the box dictates now, which pauses the wake word.
+type Store={held:string|null,lines:Line[],woke:{conversation:string,phrase:string,n:number}|null,dictating:boolean};
+let store:Store={held:null,lines:[],woke:null,dictating:false};
 const listeners=new Set<()=>void>();
 const put=(next:Partial<Store>)=>{ store={...store,...next}; listeners.forEach(listener=>listener()); };
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };
 const useStore=()=>useSyncExternalStore(subscribe,()=>store,()=>store);
+/** The wake word heard its phrase in this Conversation: its live voice conversation starts, as "Talk with" would. */
+export function wakeHeard(conversation:string,phrase:string) { put({woke:{conversation,phrase,n:(store.woke?.n??0)+1}}); }
+/** The box dictates, or no longer does: the wake word pauses meanwhile. */
+export function markDictating(on:boolean) { if(store.dictating!==on) put({dictating:on}); }
+export function useDictating() { return useStore().dictating; }
 /** Whether a live voice conversation is held in this Conversation now: the composer's area makes room for its panel. */
 export function useLiveHeld(conversation:string|undefined) { const {held}=useStore(); return !!conversation&&held===conversation; }
 /** The lines over each live voice conversation's exchanges in this Conversation: each is placed after the message that
@@ -374,11 +382,11 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  const seconds=useRef(0);
  const finishNow=useRef(finish);
  useEffect(()=>{ sendNow.current=send; startingNow.current=starting; finishNow.current=finish; });
- async function start() {
+ async function start(woke?:string) {
   if(!where||!target||call.current) return;
   startingNow.current(); stopReading({quiet:true});
   seconds.current=0;
-  setView({phase:'connecting',muted:false,you:'',agent:'',heard:false,seconds:0,sound:'none'});
+  setView({phase:'connecting',muted:false,you:'',agent:'',heard:false,seconds:0,sound:'none',woke});
   setSaid(c('liveSaidConnecting',where.agent.name));
   put({held:where.conversation,lines:[...store.lines,{conversation:where.conversation,after:undefined,length:null}]});
   setTimeout(()=>endButton.current?.focus({preventScroll:true}),0);
@@ -410,6 +418,14 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
   const timer=setInterval(()=>{ seconds.current+=1; setView(current=>current&&{...current,seconds:seconds.current}); },1000);
   return ()=>clearInterval(timer);
  },[counting]);
+ // The wake word heard its phrase in this Conversation (#1506): the conversation starts as Talk with starts it.
+ const {woke}=useStore(); const wokeSeen=useRef(woke?.n??0); const startNow=useRef(start);
+ useEffect(()=>{ startNow.current=start; });
+ useEffect(()=>{
+  if(!woke||woke.n===wokeSeen.current) return;
+  wokeSeen.current=woke.n;
+  if(woke.conversation===conversation) void startNow.current(woke.phrase);
+ },[woke,conversation]);
  // Leaving the Conversation ends it.
  useEffect(()=>()=>{ if(call.current) finishNow.current('ended',seconds.current); },[conversation]);
  if(!where||!target) return {button:null,panel:null};
@@ -423,6 +439,7 @@ export function useLiveVoice({target,send,starting}:{target?:DictationTarget,sen
  let caption:ReactNode;
  if(phase==='connecting') caption=<p className="lv__hint">{c('liveStarting',name)}</p>;
  else caption=<>
+  {view.woke&&<p className="lv__heard"><ShellIcon name="ear"/><span>{c('liveHeard',view.woke)}</span></p>}
   {phase==='speaking'?<>{view.you&&line(c('liveYou'),view.you,true)}{line(name,view.agent)}</>
    :view.you?line(c('liveYou'),view.you)
    :<p className="lv__hint">{muted?c('liveUnmuteHint',name):c('liveTalk',name)}</p>}

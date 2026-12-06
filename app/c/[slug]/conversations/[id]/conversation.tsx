@@ -25,6 +25,7 @@ import { postMessage, postMessageAnswer, postMessageWithFilesAnswer, type Messag
 import { ChatPlaceholder, ConversationComposer, ConversationTurns, useConversationRecord, useConversationText, type Steer, type ThreadConversation } from '@/app/conversation-thread';
 import { ReadAloudBar, ReadAloudNotSetUp, ReadAloudPlace } from '@/app/read-aloud';
 import { useLiveHeld } from '@/app/live-voice';
+import { WakeEar } from '@/app/wake-word';
 import { FirstRunToast } from '@/app/first-run-toast';
 import { TranscriptMoves } from '@/app/conversation-moves';
 import { ShellIcon } from '@/components/shell-icon';
@@ -78,6 +79,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
  return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
+  <WakeEar/>
   <Transcript>{children}</Transcript>
   <ChatComposer company={company} conversation={conversation} writer={writer} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;

@@ -446,6 +446,48 @@ await main(async()=>{
  answer('10.14','POST /api/audio/transcribe, no speech-to-text provider',`${transcribed.status} ${short(String(transcribed.json?.detail??JSON.stringify(transcribed.json)))}`);
  const spoken=await manage(`/api/audio/speak?profile=${PROFILE}`,{method:'POST',body:{text:'Hello from the probe.'},timeout:60000});
  answer('10.15','POST /api/audio/speak',`${spoken.status} ${spoken.json?.ok===true?`ok, ${spoken.json.mime_type}, provider ${spoken.json.provider}`:short(String(spoken.json?.detail??''))}`);
+
+ // --- 11. The wake word (#1506) -----------------------------------------------------------------------------------------
+ // The socket's wake methods (tui_gateway/methods_voice.py wake.*, tools/wake_word.py), called as Hermes Desktop's renderer
+ // calls them for a remote Engine (apps/desktop/src/store/wake-word.ts, src/lib/wake-client-capture.ts): surface "gui",
+ // client capture, so the page's microphone is fed to the Engine's detector with wake.feed. The stack has no route out.
+ say('--- 11. wake word');
+ let wakeSocket=openSocket(); await wakeSocket.ready;
+ const wakeAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const wakeStatus=async(params={})=>{
+  const got=await wakeSocket.call('wake.status',{surface:'gui',client_capture:true,...params});
+  if(got.error) return wakeAnswer(got);
+  const {available,enabled,listening,capture,phrase,provider,hint,frame_length:frame,sample_rate:rate}=got.result;
+  return `available ${available}, enabled ${enabled}, listening ${listening}, capture ${capture}, phrase "${phrase}", provider ${provider}, frames ${frame} at ${rate} Hz, hint "${short(hint)}"`;
+ };
+ answer('11.1','wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it',await wakeStatus());
+ answer('11.2','wake.start {surface: gui, client_capture: true, persist: true}',wakeAnswer(await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true})));
+ // A speech-to-text provider on the Agent's own profile, as gtmworks sets the Company's (lib/company-speech.mjs).
+ await must('give the profile speech-to-text',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the profile an OpenAI voice key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('11.3','wake.status with {profile} named, the Agent\'s profile holding speech-to-text',await wakeStatus({profile:PROFILE}));
+ answer('11.4','wake.feed with no listener armed',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+ answer('11.5','wake.stop with no listener armed',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+ // The same on the launch profile: its own speech-to-text, then the gesture again. Its detector installs at first use.
+ await must('give the launch profile speech-to-text',manage('/api/config',{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the launch profile an OpenAI voice key',manage('/api/env',{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('11.6','wake.status once the launch profile holds speech-to-text, the Engine still running',await wakeStatus());
+ // The launch profile's key reaches the Engine's own process at its next start.
+ await wakeSocket.close(); await restartEngine();
+ wakeSocket=openSocket(); await wakeSocket.ready;
+ answer('11.7','wake.status after the Engine restarted',await wakeStatus());
+ const armed=await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true},240000);
+ answer('11.8','wake.start {persist: true} again, no route out for its first-use install',wakeAnswer(armed).replace(/(uv sync exited \d+).*$/,'$1'));
+ const launchWake=(await must('read the launch profile config',manage('/api/config'))).wake_word??{};
+ answer('11.9','the launch profile\'s wake_word.enabled after the gesture',JSON.stringify(launchWake.enabled));
+ if(armed.result?.started) {
+  const other=openSocket(); await other.ready;
+  answer('11.10','wake.start from a second socket while the first listens',wakeAnswer(await other.call('wake.start',{surface:'gui',client_capture:true})));
+  answer('11.11','wake.feed of 80 ms of silence from the owner',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+  answer('11.12','wake.stop from the owner',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+  await other.close();
+ }
+ await wakeSocket.close();
 });
 // A socket the Engine still holds open would keep the probe running.
 process.exit(0);

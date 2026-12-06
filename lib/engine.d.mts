@@ -123,6 +123,8 @@ export type Engine={
  screen?():Promise<ScreenRead>,
  wakeScreen?():Promise<ScreenWake>,
  screenPicture?():Promise<ScreenPicture>,
+ // The wake word's listener (#1506): one connection of its own, held while a person's page listens.
+ wakeListener?(hears:{heard:(phrase:string)=>void,ended:()=>void}):Promise<WakeListenerOpen>,
 };
 // An Agent's Screen (#712): its state, who controls it and why a start would be refused; a start; one picture.
 export type ScreenState={state:'none'|'asleep'|'awake',control:'agent'|'person',refusal:null|'missing'};
@@ -140,6 +142,12 @@ export type ScreenViewer={
  close():Promise<void>,
 };
 export type ScreenViewerOpen={state:'open',viewer:ScreenViewer}|{state:'asleep'|'missing'|'unreachable'};
+// The wake word's listener (#1506): armed for this connection with the phrase it listens for, or refused (unavailable on
+// this Engine, owned by another connection, failed); fed the page's 16 kHz mono PCM (false when the Engine refused it,
+// null when it did not answer); resumed after a voice conversation; stopped; closed.
+export type WakeStart={state:'listening',phrase:string}|{state:'unavailable'|'owned'|'failed'};
+export type WakeListener={start():Promise<WakeStart>,feed(pcm:Uint8Array):Promise<boolean|null>,resume():Promise<boolean>,stop():Promise<void>,close():void};
+export type WakeListenerOpen={state:'open',listener:WakeListener}|{state:'unreachable'};
 export type ScreenPicture={state:'found',type:string,body:Uint8Array}|{state:'asleep'|'withheld'|'failed'|'missing'|'unreachable'};
 export type RunEnd='completed'|'failed'|'no_model'|'no_credit'|'key_refused'|'model_missing'|'stopped'|'lost';
 export function endOf(run:Pick<RunState,'state'|'reply'|'noModel'|'modelRefused'>):RunEnd|null;
