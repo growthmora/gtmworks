@@ -221,6 +221,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await panel.getByRole('radio',{name:t.gradientDusk}).click();
    await expect(body).toHaveAttribute('data-ground-colour','dusk');
    await expect(theirs.locator('body')).toHaveAttribute('data-ground-colour','dusk');
+   // A background another sets while the panel is open is drawn in it, and a search being typed keeps its words, its
+   // focus and its caret.
+   const typed=panel.getByRole('searchbox',{name:t.searchPhotos});
+   await typed.fill('coast');
+   await typed.evaluate((element:HTMLInputElement)=>element.setSelectionRange(2,2));
+   expect((await call(watcher.page.request,'PUT',`boards/${board}/background`,{colour:'green'})).status).toBe(200);
+   await expect(panel.getByRole('radio',{name:t.colourGreen})).toHaveAttribute('aria-checked','true');
+   await expect(typed).toHaveValue('coast');
+   await expect(typed).toBeFocused();
+   expect(await typed.evaluate((element:HTMLInputElement)=>[element.selectionStart,element.selectionEnd])).toEqual([2,2]);
+   await typed.fill('');
 
    // An image of their own.
    await panel.locator('#background-file').setInputFiles({name:'ground.png',mimeType:'image/png',buffer:png});
