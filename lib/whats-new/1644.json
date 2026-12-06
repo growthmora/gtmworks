@@ -1,0 +1,6 @@
+{
+ "issue": 1644,
+ "date": "2026-12-06",
+ "en": { "title": "A public board's Plan card opens from its own link", "body": "Anyone with the link to a Plan card on a public board now sees that card open on its board, read only, without signing in; a card on any other board stays closed to them." },
+ "ar": { "title": "الشغلانة اللي على بورد عام بتتفتح من اللينك بتاعها", "body": "أي حد معاه لينك شغلانة على بورد خطة عام بقى يشوفها مفتوحة على البورد بتاعها، للقراية بس، من غير ما يسجّل دخول؛ وشغلانة أي بورد تاني بتفضل مقفولة قدامه." }
+}

@@ -41,6 +41,27 @@ function pythonJson(value) {
  if(value&&typeof value==='object') return `{${Object.entries(value).map(([key,item])=>`${JSON.stringify(key)}: ${pythonJson(item)}`).join(', ')}}`;
  return JSON.stringify(value??null);
 }
+// Hermes's labels of a call (#1329; v0.23.0 tools/tool_labels.py labels_for_call, ToolLabel.as_payload), sent as `labels`
+// on its Step events: a built-in tool called directly has none; a tool a test gives a `label` (a connected app's) its
+// label; the bridge's tool_call one for each call it carries, in order, a built-in tool's its name in words as Hermes's
+// app_title words a tool with no verb.
+const titled=name=>name.split(/[-_\s]+/).filter(Boolean).map(word=>word[0].toUpperCase()+word.slice(1)).join(' ');
+const labelPayload=({kind='tool',app,action='',name,preview=''})=>({kind,app,action,emoji:'⚡',text:action?`${app} · ${action}`:app,name,preview});
+export function labelsOf(tools,name,args) {
+ if(name==='tool_search') { const queries=typeof args?.queries==='string'?[args.queries]:args?.queries; return [labelPayload({app:'Searching tools',action:Array.isArray(queries)?String(queries.find(query=>String(query??'').trim())??''):'',name})]; }
+ if(name==='tool_describe') { const names=typeof args?.names==='string'?[args.names]:args?.names; const count=Array.isArray(names)?names.length:0; return [labelPayload({app:'Reading tool details',action:`${count} tool${count===1?'':'s'}`,name})]; }
+ if(name!=='tool_call') { const label=labelOf(tools,name,args); return label?[label]:[]; }
+ return (Array.isArray(args?.calls)?args.calls:[args]).map(entry=>{
+  const inner=typeof entry?.name==='string'?entry.name:'';
+  return labelOf(tools,inner,entry?.arguments)??labelPayload({app:titled(inner)||'Unnamed call',name:inner,preview:typeof entry?.arguments?.preview==='string'?entry.arguments.preview:''});
+ });
+}
+// A connected app's call (connectors__<app>__<action>) is labelled by its name; a tool a test gives a `label` by it.
+function labelOf(tools,name,args) {
+ const given=tools.get(name)?.label?.(args); if(given) return labelPayload({...given,name});
+ const connector=/^connectors__([a-z0-9-]+)__(\w+)$/.exec(name);
+ return connector?labelPayload({kind:'connector',app:titled(connector[1]),action:connector[2].replaceAll('_',' '),name,preview:typeof args?.preview==='string'?args.preview:''}):null;
+}
 // The fake model's reading of a turn's text (engine-stack/fake-model.mjs).
 function planOf(text) {
  const lines=String(text).split('\n');
@@ -48,8 +69,9 @@ function planOf(text) {
   const rest=line.slice(5); const space=rest.indexOf(' ');
   const name=space<0?rest:rest.slice(0,space);
   let args={}; try { args=space<0?{}:JSON.parse(rest.slice(space+1)); } catch { args={}; }
-  // Hermes's tool_call runs the tool it names (the probe calls its guarded tool through it).
-  return name==='tool_call'&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
+  // Hermes's tool_call runs the tool it names (the probe calls its guarded tool through it); one that carries `calls[]`
+  // stays the bridge's own call, whose Step events and session row name tool_call (#1329).
+  return name==='tool_call'&&!Array.isArray(args?.calls)&&typeof args?.name==='string'?{name:args.name,args:args.arguments??{}}:{name,args};
  });
  return {held:lines.some(line=>line.startsWith('DELAY ')),calls,reply:lines.find(line=>line.startsWith('REPLY '))?.slice(6)||'fake reply'};
 }
@@ -57,7 +79,7 @@ function planOf(text) {
 /**
  * The chat half of the fake Engine's /api/ws.
  * @param {any} settings the fake's settings: `sessions` (the profiles' session store), `profiles`
- * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean}} engine
+ * @param {{skillsOf:(profile:string)=>string[],modelOf:(profile:string)=>string,hasProfile:(profile:string)=>boolean,pluginTool?:(name:string,args:any,session:{profile:string,stored:string})=>any}} engine
  */
 export function chatSocket(settings,engine) {
  const state={
@@ -70,8 +92,16 @@ export function chatSocket(settings,engine) {
   held:/** @type {Map<string,()=>void>} */(new Map()),
   // Tools a test gives the Engine (`skills_list` is its own): name → {approval?: (args)=>{command,description,pattern_key},
   // run:(args,{stored,live})=>answer}. An approval-asking tool stands for a plugin's pre_tool_call hook (line 4.1).
-  tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
+  // `label`: Hermes's label of a call to it, as a connected app's is (#1329): {kind, app, action, preview}.
+  tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},label?:(args:any)=>any,run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
   commands:[...knownCommands],
+  // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
+  // `reply`): (the REPLY line's text, the answers in order) → the reply. Null: the REPLY line's text.
+  replyFrom:/** @type {((reply:string,answers:any[])=>string)|null} */(null),
+  // The provider and model the Engine moves a profile's turns to, as its fallback chain does once the chosen model's
+  // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
+  // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
+  fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout); a test shortens it.
   approvalTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
@@ -94,12 +124,12 @@ export function chatSocket(settings,engine) {
  // The session's usage in its seventeen fields, counted from the model calls its turns made.
  const usageOf=chat=>{
   const used=chat.calls*1200;
-  const counted={model:chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
+  const counted={model:chat.served?.model??chat.model,input:used,output:chat.calls*12,reasoning:0,prompt:used,completion:chat.calls*12,total:used+chat.calls*12,calls:chat.calls,
    context_used:used,context_max:200000,context_percent:Math.round(used/2000),context_source:'estimate',context_estimated:true,compressions:0,
    avg_latency_s:0,avg_tps:0,active_subagents:0};
   return Object.fromEntries(usageFields.map(field=>[field,counted[field]]));
  };
- const infoOf=chat=>({model:chat.model,provider:'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
+ const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
   const params={type,session_id:chat.live,...(payload!==undefined?{payload}:{}),seq:++chat.seq};
@@ -147,6 +177,17 @@ export function chatSocket(settings,engine) {
 
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.
  async function runTool(chat,name,args) {
+  // The bridge runs each call it carries; one answers with that call's own answer, several connector calls with each in
+  // order. It refuses, running nothing, a batch with a local call in it (tools/tool_search_validation.py
+  // local_batch_error) and a directly-listed tool such as terminal (docs/engine-probes/bridge-call.md).
+  if(name==='tool_call'&&Array.isArray(args?.calls)) {
+   const names=args.calls.map(entry=>String(entry?.name??''));
+   if(names.includes('terminal')) return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};
+   if(names.length>1&&names.some(one=>!/^connectors__/.test(one))) return {answer:{error:'A batch of local tools is not allowed: call each one in its own tool_call.'}};
+   const answers=[];
+   for(const entry of args.calls) { const ran=await runTool(chat,String(entry?.name??''),entry?.arguments??{}); if(ran.stopped) return ran; answers.push(ran.answer); }
+   return {answer:answers.length===1?answers[0]:{results:answers.map((response,index)=>response?.error?{index,error:response.error}:{index,response})}};
+  }
   if(name==='skills_list') { const skills=engine.skillsOf(chat.profile); return {answer:{success:true,skills:skills.map(skill=>({name:skill})),count:skills.length}}; }
   if(name==='clarify') {
    const qid=hex(8); const question=String(args.question??''); const choices=Array.isArray(args.choices)?args.choices:[];
@@ -156,7 +197,8 @@ export function chatSocket(settings,engine) {
    return {answer:{responses:[{question,choices_offered:choices,status:said===null?'unanswered':'answered',user_response:said}],outcome:said===null?(got?.withdrawn?'undelivered':'timeout'):'submitted'}};
   }
   const tool=state.tools.get(name);
-  if(!tool) return {answer:{success:true}};
+  // gtmworks's plugin's own tools, gated by the Owner mark on the session's stored id as on a Run (#1485).
+  if(!tool) { const answer=engine.pluginTool?.(name,args,{profile:chat.profile,stored:chat.stored}); return {answer:answer??{success:true}}; }
   const gate=tool.approval?.(args);
   if(gate&&!chat.allowed.has(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
@@ -181,28 +223,32 @@ export function chatSocket(settings,engine) {
   chat.running=true; chat.interrupted=false;
   const plan=planOf(text);
   emit(chat,'session.info',infoOf(chat));
+  // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
+  chat.served=state.fallbackFor?.(chat.profile)??null;
   emit(chat,'message.start',{turn_id:hex(12)});
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
-  let reply=plan.reply; let stepped=0;
+  let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
    emit(chat,'thinking.delta',{text:'thinking…'});
    for(const call of plan.calls) {
     const id=`call_${hex(12)}`; const started=Date.now();
     emit(chat,'tool.generating',{name:call.name});
-    emit(chat,'tool.start',{tool_id:id,name:call.name,context:'',args:call.args});
+    const labels=labelsOf(state.tools,call.name,call.args);
+    emit(chat,'tool.start',{tool_id:id,name:call.name,context:call.args?.context??'',...(labels.length?{labels}:{}),args:call.args});
     push(chat,{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}],finish_reason:'tool_calls'});
     const ran=await runTool(chat,call.name,call.args);
     if(ran.stopped) break;
-    stepped++; chat.calls++;
+    stepped++; chat.calls++; answers.push(ran.answer);
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer)});
-    emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,duration_s:(Date.now()-started)/1000,result:ran.answer});
+    emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
     if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
    }
   }
   state.held.delete(chat.live);
+  if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
    push(chat,stepped?{role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
@@ -213,6 +259,10 @@ export function chatSocket(settings,engine) {
    if(!chat.titled) { chat.titled=true; emit(chat,'session.title',{session_id:chat.stored,title:reply.slice(0,40)}); }
   }
   chat.running=false; chat.interrupted=false;
+  // The session's stored row counts its tokens as the turn's model calls did (the row a Run's session also keeps; conversation-socket.md, 10.8 to 10.10).
+  // A session a Run began keeps what its Runs counted: this turn's calls are added to it.
+  const kept=store(chat); const turnCalls=chat.calls-callsBefore;
+  if(kept&&turnCalls) { kept.input_tokens=(Number(kept.input_tokens)||0)+turnCalls*1200; kept.output_tokens=(Number(kept.output_tokens)||0)+turnCalls*12; }
   emit(chat,'session.info',infoOf(chat));
   const next=chat.steers.shift()??chat.queue.shift();
   if(next!==undefined) { push(chat,{role:'user',content:next}); return play(chat,next); }

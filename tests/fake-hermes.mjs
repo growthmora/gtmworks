@@ -6,7 +6,7 @@ import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
-import { chatSocket } from './fake-hermes-socket.mjs';
+import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 // The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
@@ -983,6 +983,16 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
  const madeAgent=(run,turn)=>{
   const asked=run.agent; const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`; const at=Date.now()/1000;
   push(run.id,{event:'tool.started',tool:'gtmworks_make_agent',tool_call_id:call,preview:asked.name});
+  const answer=makeAgentAnswer(run.profile,run.sessionId,asked,at);
+  run.told=[...(run.told??[]),answer];
+  push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
+  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
+   {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
+ };
+ // The plugin's make tool's own answer, in the session `session` of the profile `from` (a Run's, or a Turn's on the
+ // socket, #1485: the plugin reads the stored session id either way).
+ const makeAgentAnswer=(from,session,asked,at)=>{
+  const run={profile:from,sessionId:session};
   // The make tool is the main Agent's (#885): a mark that names its tools lets it only when `make` is among them (#1133).
   const held=settings.ownerSessions.get(run.profile)?.get(run.sessionId);
   const mark=held&&held.until<=Date.now()/1000?null:held;
@@ -1016,10 +1026,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     person:mark.person,agent_profile:profile,agent_name:name,setting:'made',old:null,new:null,old_chars:null,new_chars:null,at});
    answer={success:true,profile,name,speciality:settings.profiles.get(profile).description};
   }
-  run.told=[...(run.told??[]),answer];
-  push(run.id,{event:'tool.completed',tool:'gtmworks_make_agent',tool_call_id:call,error:answer.success!==true});
-  turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name:'gtmworks_make_agent',arguments:JSON.stringify(asked)}}],finish_reason:'tool_calls',timestamp:at},
-   {role:'tool',tool_call_id:call,tool_name:'gtmworks_make_agent',content:JSON.stringify(answer),timestamp:at});
+  return answer;
  };
  // The plugin's routine tool, called inside a Run's turn (#1352, `teamRoutineAsks`): the job on the named Agent's own
  // profile, as the Engine's create path for a named profile keeps it, and the act recorded as the route answers it.
@@ -1428,7 +1435,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(settings.sessionDeleteStatus) return send(response,settings.sessionDeleteStatus,{error:{message:'Service unavailable'}});
     if(settings.unknownProfiles.includes(owner)) return send(response,404,{error:'Unknown or unconfigured profile'});
     if(settings.sessions.get(id)?.profile!==owner) return send(response,404,{error:{message:`Session not found: ${id}`,code:'session_not_found'}});
-    if(settings.sessionsBusy.has(`${owner}:${id}`)) return send(response,409,{error:{message:`session '${id}' (or a delegate child) has an active turn lease or compression lock`,code:'session_active_turn'}});
+    // A socket Turn holds the same turn lease as a Run (conversation-socket.md, 10.6 and 10.7).
+    if(settings.sessionsBusy.has(`${owner}:${id}`)||[...settings.chat.live.values()].some(chat=>chat.stored===id&&chat.running)) return send(response,409,{error:{message:`session '${id}' (or a delegate child) has an active turn lease or compression lock`,code:'session_active_turn'}});
     settings.sessions.delete(id); settings.sessionTitles.delete(`${owner}:${id}`); settings.archivedSessions.delete(`${owner}:${id}`);
     return send(response,200,{object:'hermes.session.deleted',id,deleted:true});
    }
@@ -2042,6 +2050,19 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     // `inline_images=false` writes a message's parts as one text, each image an `[image]` line (#880,
     // tui_gateway/session_history.py _coerce_message_text with image_urls=False); the default inlines them.
     if(url.searchParams.get('inline_images')==='false') page=page.map(message=>Array.isArray(message.content)?{...message,content:message.content.map(part=>part?.type==='text'?part.text:['image_url','input_image','image'].includes(part?.type)?'\n[image]':`\n[${part?.type}]`).join('')}:message);
+    // Each bridge call's labels, by its id (#1329; hermes_cli/web_routers/sessions.py _with_tool_call_labels): only
+    // tool_call, tool_search and tool_describe are labelled in a read.
+    // A row a test stored with its labels keeps them.
+    page=page.map(message=>{
+     if(message.tool_call_labels) return message;
+     const labels=Object.fromEntries((Array.isArray(message.tool_calls)?message.tool_calls:[]).flatMap(call=>{
+      const name=call?.function?.name; if(!['tool_call','tool_search','tool_describe'].includes(name)||!call.id) return [];
+      let args={}; try { args=JSON.parse(call.function.arguments||'{}'); } catch { args={}; }
+      const given=labelsOf(settings.chat?.tools??new Map(),name,args&&typeof args==='object'?args:{});
+      return given.length?[[call.id,given]]:[];
+     }));
+     return Object.keys(labels).length?{...message,tool_call_labels:labels}:message;
+    });
     return send(response,200,{session_id:id,profile:found.profile,messages:page,pagination:{limit,offset,order:latest?'latest':'oldest',returned:page.length}});
    }
    // A profile's usage over the last `days` (#347): the sums of its sessions started since then, null with none, as
@@ -2842,6 +2863,9 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   skillsOf:profile=>[...new Set(skillFolders(profile).flatMap(owner=>[...(settings.skills.get(owner)||new Map()).keys()]))],
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
+  // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
+  // profile has the plugin loaded (`pluginsLoaded`).
+  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&settings.pluginsLoaded.has(profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{

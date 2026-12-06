@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { forgetListeners } from '../lib/engine/transport.mjs';
-import { followTurns, forgetTurns, heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { followTurns, forgetTurns, heldSession, openTurn, openTurns, openTurnsOf, sendTurn, stopTurn, turnEvents, turnRows, turnSettled, turnWaits } from '../lib/engine/turns.mjs';
 
 // The socket holder (#1473, ADR 0046 items 1 and 2): a private Conversation's Turns on the Engine's own chat socket,
 // driven through the Hermes wire fake as the probe recorded the pinned Engine (tests/fake-hermes-socket.mjs). Each case
@@ -27,7 +27,7 @@ async function until(check,what) {
  for(;;) { const got=check(); if(got) return got; if(Date.now()>ends) assert.fail(`waited for ${what}`); await new Promise(resolve=>setTimeout(resolve,5)); }
 }
 // What a reader sees of a Conversation: each event in its own words, without its number.
-const read=(conversation,since=0)=>turnEvents(conversation,since).map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='end'?`end ${event.outcome}`:`${event.step.tool} ${event.step.state}`);
+const read=(conversation,since=0)=>turnEvents(conversation,since).filter(event=>event.kind!=='served').map(event=>event.kind==='turn'?'turn':event.kind==='delta'?event.text:event.kind==='end'?`end ${event.outcome}`:`${event.step.tool} ${event.step.state}`);
 const ended=(conversation,count=1)=>until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length>=count,'the Turn to end');
 // The live session the fake holds for a stored one, to hold or release its Turn as the probe's slow model did.
 const liveOf=stored=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===stored);
@@ -260,11 +260,13 @@ test('a reply longer than the events kept is read back whole, from its Turn\'s s
  const words=Array.from({length:2500},(_,at)=>`w${at}`);
  await sendTurn({conversation,text:`CALL skills_list {}\nREPLY ${words.join(' ')}`});
  await ended(conversation);
+ await until(()=>turnEvents(conversation,0).at(-1).kind==='served','the model that served it');
  const events=turnEvents(conversation,0);
  assert.ok(events.length<=2000);
  assert.deepEqual(events.slice(0,3).map(event=>event.kind==='step'?`${event.step.tool} ${event.step.state}`:event.kind),['turn','skills_list started','skills_list done']);
  assert.equal(events.filter(event=>event.kind==='delta').map(event=>event.text).join(''),words.join(' '));
- assert.equal(events.at(-1).kind,'end');
+ // The Turn's end, and after it the model that served it.
+ assert.deepEqual(events.slice(-2).map(event=>event.kind),['end','served']);
 });
 
 test('a reader behind while a long reply is kept shorter is told each word once',async()=>{
@@ -391,4 +393,105 @@ test('an Engine that cannot be reached is answered unreachable, and nothing is s
  const gone={...connection,managementAddress:'http://127.0.0.1:9'};
  assert.deepEqual(await openTurns(gone,{conversation,session:null}),{state:'unreachable'});
  assert.deepEqual(await sendTurn({conversation,text:'hello'}),{state:'notOpen'});
+});
+
+// #1329: the socket's Step events carry Hermes's own labels (v0.23.0 tui_gateway/tool_progress.py, `labels`): a connected
+// app's call is its label, a built-in tool called directly has none and keeps its name, and the bridge's tool_call is one
+// Step for each call it carries, each with its own label and its own raw preview, as the session's read draws them.
+test('a Step reads Hermes\'s label from the socket, a call with none keeps its name, and a bridge call is each call it carries, each ending as its own answer',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('connectors__gmail__send_email',{run:args=>args.text==='Hello Karim'?{error:'no such address'}:{id:'m-1'}});
+ const calls=[
+  'CALL connectors__gmail__send_email {"context":"to mona@example.com","text":"Hello Mona"}',
+  'CALL skills_list {}',
+  'CALL tool_call {"calls":[{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Karim"}},{"name":"connectors__gmail__send_email","arguments":{"text":"Hello Hoda"}}]}'];
+ await sendTurn({conversation,text:`${calls.join('\n')}\nREPLY Sent.`});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state==='started').map(step=>[step.tool,step.label??null,step.preview]),[
+  ['connectors__gmail__send_email','Gmail · send email','to mona@example.com'],
+  ['skills_list',null,null],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Karim'],
+  ['connectors__gmail__send_email','Gmail · send email','Hello Hoda']]);
+ // Each call the bridge carried ends with it, by its own name and with its own answer, as the session's read draws it.
+ const bridged=steps.filter(step=>step.state==='started').slice(2).map(step=>step.call);
+ assert.deepEqual(steps.filter(step=>step.state!=='started'&&bridged.includes(step.call)).map(step=>[step.call,step.state]),[[bridged[0],'failed'],[bridged[1],'done']]);
+ assert.equal(new Set(steps.map(step=>step.call)).size,4);
+});
+
+// #1329: a bridge call refused as a whole, with no answer of each call, fails every call it carried, as the merge base's
+// one bridge Step did; one the bridge refuses runs none of them.
+test('a bridge call refused as a whole fails each call it carried, and runs none of them',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ let ran=0;
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>{ ran++; return {success:true}; }});
+ fake.settings.chat.tools.set('kanban_create',{run:()=>{ ran++; return {ok:true}; }});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}},{"name":"kanban_create","arguments":{"title":"b"}}]}\nREPLY Tried.'});
+ await ended(conversation);
+ const steps=turnEvents(conversation,0).filter(event=>event.kind==='step').map(event=>event.step);
+ assert.deepEqual(steps.filter(step=>step.state!=='started').map(step=>[step.tool,step.state]),[['cronjob_manage','failed'],['kanban_create','failed']]);
+ assert.equal(ran,0);
+ // A call that answers only success:false, with no error and no answer of each call, reads failed too.
+ fake.settings.chat.tools.set('cronjob_manage',{run:()=>({success:false})});
+ await sendTurn({conversation,text:'CALL tool_call {"calls":[{"name":"cronjob_manage","arguments":{"name":"a"}}]}\nREPLY Tried again.'});
+ await ended(conversation,2);
+ assert.deepEqual(turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state!=='started').at(-1).step.state,'failed');
+});
+
+// #1485: what leans on a Conversation's work reads its Turns from the holder: an Agent's face and the list's status.
+test('a Turn open is its Agent\'s work, waiting on its person while the Engine asks an approval, and none once it ends',async()=>{
+ const conversation=randomUUID(); const company=randomUUID(); const agent=randomUUID();
+ fake.settings.chat.tools.set('web_search',{approval:()=>({command:'web_search',description:'search the web',pattern_key:`web_search:${randomUUID()}`}),run:()=>({results:[]})});
+ try {
+  const opened=await openTurns(connection,{conversation,session:null,of:{company,agent}});
+  assert.equal(opened.state,'open');
+  assert.deepEqual(openTurnsOf(company),[]);
+  await sendTurn({conversation,text:'CALL web_search {"query":"courses"}\nREPLY found'});
+  const live=await until(()=>liveOf(opened.session),'the live session');
+  await until(()=>live.pending.size&&turnWaits(conversation),'the approval');
+  assert.deepEqual(openTurnsOf(company),[{conversation,agent}]);
+  assert.deepEqual(openTurnsOf(randomUUID()),[],'another Company\'s Agents do no work of it');
+  for(const pending of [...live.pending.values()]) pending.settle({choice:'once'},'resolved');
+  await ended(conversation);
+  assert.equal(turnWaits(conversation),false);
+  assert.deepEqual(openTurnsOf(company),[]);
+ } finally { fake.settings.chat.tools.delete('web_search'); }
+});
+
+test('a Turn the Engine moved to the Fallback model settles naming the provider and model that served it; a stopped one names none',async()=>{
+ const conversation=randomUUID();
+ const opened=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'REPLY on the chosen model'});
+ assert.deepEqual(await turnSettled(conversation,first.turn),{outcome:'done',served:{provider:'custom',model:'fake-model'}});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  const moved=await sendTurn({conversation,text:'REPLY on the fallback'});
+  assert.deepEqual(await turnSettled(conversation,moved.turn),{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+  const held=await sendTurn({conversation,text:'DELAY 30\nREPLY never'});
+  await until(()=>openTurn(conversation)===held.turn&&liveOf(opened.session)?.running,'the held Turn');
+  const settling=turnSettled(conversation,held.turn);
+  assert.equal(await stopTurn({conversation}),'stopped');
+  assert.deepEqual(await settling,{outcome:'stopped',served:null});
+ } finally { fake.settings.chat.fallbackFor=null; }
+ assert.deepEqual(read(conversation).filter(line=>line.startsWith('end')),['end done','end stopped']);
+});
+
+test('a Turn that ended while the socket was away, past what the Engine plays back, names the model that served it from the resumed session',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.fallbackFor=profile=>profile===PROFILE?{provider:'anthropic',model:'claude-sonnet-4-6'}:null;
+ try {
+  const away=await sendTurn({conversation,text:'DELAY 1\nREPLY gone'});
+  await until(()=>openTurn(conversation)===away.turn,'the Turn to open');
+  const settling=turnSettled(conversation,away.turn);
+  for(const ws of fake.settings.chat.sockets) ws.terminate();
+  await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+  fake.settings.chat.release(liveOf(session).live);
+  await until(()=>!liveOf(session).running,'the Turn to end');
+  // The Engine's ring moved past the Turn's end: the socket that comes back reads none of its events.
+  liveOf(session).ring.length=0;
+  assert.deepEqual(await settling,{outcome:'done',served:{provider:'anthropic',model:'claude-sonnet-4-6'}});
+ } finally { fake.settings.chat.fallbackFor=null; }
 });
