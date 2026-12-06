@@ -420,9 +420,11 @@ for(const language of ['en','ar'] as const) {
    await expect(card('Stale')).toHaveAttribute('data-age','2');
    // Its surface fades into its list; its words keep their full colour, as readable as a fresh card's.
    const look=(name:string)=>card(name).evaluate(element=>{ const style=getComputedStyle(element); return {opacity:style.opacity,color:style.color,background:style.backgroundColor}; });
-   const [stale,fresh]=[await look('Stale'),await look('Fresh')];
-   expect([stale.opacity,stale.color]).toEqual(['1',fresh.color]);
-   expect(stale.background).not.toBe(fresh.background);
+   // Read together and again until both are drawn: a card the board is drawing anew reads empty (#1730).
+   await expect.poll(async()=>{
+    const [stale,fresh]=[await look('Stale'),await look('Fresh')];
+    return [stale.opacity,stale.color!==''&&stale.color===fresh.color,stale.background!==''&&fresh.background!==''&&stale.background!==fresh.background];
+   }).toEqual(['1',true,true]);
    expect(await card('Fresh').getAttribute('data-age')).toBeNull();
    await inner.locator('#setting-commenting').getByRole('radio',{name:t.commentingObservers}).check();
    await expect.poll(async()=>(await call(admin.request,'GET',`boards/${board}`)).body.settings)
