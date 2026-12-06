@@ -446,7 +446,7 @@ test('a clarify is the Engine\'s request answered by its reply, and an approval 
  await socket.close();
 });
 
-test('12. attachments answer as the pinned Engine did', async()=>{
+test('13. attachments answer as the pinned Engine did', async()=>{
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const keys=value=>Object.keys(value).join(', ');
@@ -454,21 +454,21 @@ test('12. attachments answer as the pinned Engine did', async()=>{
  // The probe's own picture, so the byte counts it printed are this one's.
  const png=probePng();
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png.toString('base64'),filename:'shot.png'});
- line('12.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ line('13.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:Buffer.from('%PDF-1.4').toString('base64'),filename:'brief.pdf'});
- line('12.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
- for(const [id,label,name,type] of [['12.5','a PDF','brief.pdf','application/pdf'],['12.7','a CSV','week1.csv','text/csv'],
-  ['12.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-  ['12.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-  ['12.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
+ line('13.4','pdf.attach {session_id, content_base64, filename} answers',`error ${paged.error.code}: ${short(paged.error.message)}`);
+ for(const [id,label,name,type] of [['13.5','a PDF','brief.pdf','application/pdf'],['13.7','a CSV','week1.csv','text/csv'],
+  ['13.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ['13.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ['13.13','a large paste, as a text file','pasted_content.txt','text/plain']]) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,'Shop,Cans\n')});
   line(id,`file.attach {session_id, name, data_url} of ${label} answers`,`${keys(staged)}; attached ${staged.attached}, uploaded ${staged.uploaded}, name ${staged.name}, ref_text ${staged.ref_text.startsWith('@file:')?'"@file:<the path>"':JSON.stringify(staged.ref_text)}, the path ${staged.ref_path.includes('attachments/')?'in the session\'s attachments/':short(staged.ref_path)}`);
  }
  const big=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png,Buffer.alloc(26*1024*1024,1)]).toString('base64'),filename:'big.png'});
- line('12.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
+ line('13.17','image.attach_bytes of 26 MB',`error ${big.error.code}: ${short(big.error.message)}`);
  const imageRow=(await storedMessages(made.stored_session_id)).find(message=>message.role==='user'&&String(message.content).includes(imageMarker));
- line('12.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
+ line('13.18','the stored row of the turn that carried the image',`content text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`);
  await socket.close();
 });

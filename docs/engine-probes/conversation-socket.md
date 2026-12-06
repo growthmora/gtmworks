@@ -246,7 +246,41 @@ So the Engine keeps where a branch parts: its row names the parent, and its last
 same `message_uid`. gtmworks stores neither (ADR 0033): its row for the new Conversation names only its person, its
 Agent and its session.
 
-## 12. Attachments (#1494)
+## 12. The wake word (#1506)
+
+Run on 2026-12-06 on the same pinned image, as section 12 of the run, with the socket's wake methods
+(`tui_gateway/methods_voice.py` `wake.*`, `tools/wake_word.py`) called as Hermes Desktop's renderer calls them for a
+remote Engine (`apps/desktop/src/store/wake-word.ts`, `src/lib/wake-client-capture.ts`): surface `gui`, client capture.
+
+**How Desktop detects the wake word.** Not in the renderer. The Engine runs the detector (openWakeWord with the bundled
+`hey_hermes` model). An Engine with no microphone arms it with client capture: the Desktop opens the microphone
+(`getUserMedia`), brings it down to 16 kHz mono, cuts it into 80 ms frames of 16-bit PCM and sends them with
+`wake.feed`. When the detector hears the phrase it pauses and sends `wake.detected` on the connection that armed it; the
+Desktop then starts its voice conversation and, once it ends, calls `wake.resume`. Everything the renderer does runs in
+a browser, so a page can hold it as Desktop holds it.
+
+| Step | Method and parameters | What the Engine answered |
+| --- | --- | --- |
+| Status | `wake.status {surface: "gui", client_capture: true}` | `{available, enabled, listening, capture: "client", phrase: "hey hermes", provider: "openwakeword", frame_length: 1280, sample_rate: 16000, hint}`. On the launch profile as an install makes it, `available` is false: "Wake word needs speech-to-text configured". |
+| Arm | `wake.start {surface: "gui", client_capture: true, persist: true}` | Refused `{started: false, reason: "unavailable", hint}` while `available` is false. |
+| A profile named | `wake.status {profile}`, the Agent's profile holding speech-to-text | The same: the wake methods are not profile-scoped (no `_profile_scoped`), so they read the Engine's launch profile only. |
+| Not armed | `wake.feed`, `wake.stop` | `{fed: false, reason: "not_owner"}`, `{stopped: false, reason: "not_owner"}`. |
+| The launch profile | `stt` and its key set on the launch profile | Still `available: false` until the Engine restarts; after it, `available: true`. |
+| Arm again | `wake.start {persist: true}` | Error `5026`: the detector is installed at first use (`uv sync`), and the probe's stack has no route out. `wake_word.enabled` is now `true` on the launch profile: the gesture writes it, and without it every arm is refused `disabled`. |
+
+Read in the code, not run here (the detector could not install): the listener is one per Engine. The first connection
+to arm it owns it until `wake.stop`, its own close or a failed stream; any other connection's `wake.start` answers
+`{started: false, reason: "owned"}`. `wake.feed` takes base64 PCM of at most 64000 bytes (two seconds), 16 kHz only.
+
+**What gtmworks takes from this.** The ear is built on the Engine's own listener (`lib/engine/wake.mjs`,
+`lib/wake-stream.mjs`): gtmworks's web server holds one connection per listening page and feeds it what that page's
+microphone hears, and nothing is detected or kept by gtmworks. The phrase is the Engine's label for what its detector hears
+(`wake_phrase`: "purely cosmetic"); its bundled "hey hermes" names the Engine, which no page shows (#286), so the ear
+says "the wake word" then, and shows a phrase only when it does not name the Engine. What the Engine lacks for a team is written on #1506 for
+Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
+one person of a Company listens at a time.
+
+## 13. Attachments (#1494)
 
 Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 (`apps/desktop/src/app/session/hooks/use-prompt-actions/index.ts`, `submit.ts`,
@@ -256,7 +290,7 @@ Run on 2026-12-05, as Hermes Desktop attaches a person's files to a chat
 | Step | Method and parameters | What the Engine answered |
 | --- | --- | --- |
 | An image | `image.attach_bytes {session_id, content_base64, filename}` | `{attached: true, path, count, remainder, text, bytes, name, width, height, token_estimate}`. The image is written under the profile's `images/` and staged for the session's next message; `prompt.submit` takes it, a queued send included (`session_auto_continue.py` claims the staged images at the send). The fake model is not one the Engine reads pictures with, so its call holds a note naming the image and its path for the `vision_analyze` tool; the turn after holds nothing of it. Past 25 MB: error `4018` "image too large (… bytes; cap is 25 MB)". |
-| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 12.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
+| An image taken back | `image.detach {session_id, path}` | `{detached: true, count: 0}` (line 13.19): the next turn carries no image. gtmworks takes back the images it staged for a message that is then not sent. |
 | A PDF | `pdf.attach {session_id, content_base64, filename}` | Error `5028`: "pdftoppm not installed (poppler-utils package required)". **The pinned image cannot render a PDF's pages.** A PDF goes as any other file (next row), and the Agent reads it with its tools: the image holds `pypdf`. |
 | Any other file | `file.attach {session_id, name, data_url}` | `{attached: true, name, path, ref_path, ref_text, uploaded: true}`. The file is written under the session's `attachments/`; `ref_text` is `@file:<ref_path>`. Put at the head of the next `prompt.submit`'s text, a line each and a blank line before the words, as the Desktop puts it: a CSV's and a text file's words are inlined into the model's call; a PDF, an Excel workbook and a Word document are named with where they are on disk ("binary file, not inlined as text … Use your tools to work with it"), and the image holds `openpyxl`, `python-docx` and `pypdf` for reading them. The Engine copies a data URL of up to 256 MB. |
 | A large paste | the same, `name: pasted_content_<stamp>_<tag>.txt` | As a text file: its words are inlined. The Desktop names a paste over 3,000 characters this way and draws it as "Pasted content". |
@@ -276,6 +310,15 @@ So gtmworks sends each file once, with the message, and keeps no copy: the Engin
   gone may instead keep the request in `session.events.since`'s `open_requests` until a socket attaches or the
   approval's time limit ends. Either way, the tool does not run without a person's answer.
 - **Marking a socket session as an Administrator's.** It is the stored id (section 4). Not run.
+- **After a restart (#1486), read in the pinned Engine's code, not run by the probe.** `gateway.ready` names the process's
+  `replay_epoch` (`tui_gateway/entry.py`, `event_replay.py`): a new one after the Engine restarts, when every live session
+  and its numbering is gone. `session.active_list` lists the process's live sessions, each with its stored id
+  (`session_key`) and `status` `working`, `waiting`, `starting` or `idle` (`session_registry.py`). A request whose session
+  has no client attached waits in `open_requests` for the client's return (`session_transports.py`), and one the Engine
+  stops waiting on is cancelled on the wire, `request.cancel {id, method, reason}` (`server_requests.py`). A cold
+  `session.resume` of a session whose turn the process's death cut runs that turn again, with a note naming it, when
+  the cut is fresh (`desktop.auto_continue`, on, 15 minutes; `session_auto_continue.py`), and answers `auto_continue`.
+  The fake Engine speaks these as read (`tests/fake-hermes-socket.mjs`); a probe run at the next pin bump should record them.
 
 # 3. The answer for Omar
 
@@ -360,7 +403,7 @@ approval route to `approval.respond`.
 
 The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
 socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
-behind. Section 12 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
+behind. Section 13 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
 sections 1 to 9 printed the same lines but 4.10, whose refusal the plugin words since #1442. The tables above give the
 parameters the probe sent and the shape of each answer.
 
@@ -477,26 +520,36 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 11.8 a turn in the branch: "only in the branch"; the parent's rows are as before: true
 11.9 session.resume of the branch's stored id on another socket, then prompt.submit: "the branch again"
 11.10 session.branch of a session with no message: error 4008: nothing to branch — send a message first
---- 12. attachments
-12.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
-12.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
-12.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
-12.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
-12.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
-12.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-12.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
-12.8 the turn whose text starts with its ref_text gives the model: its words, inlined
-12.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
-12.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-12.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
-12.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
-12.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
-12.14 the turn whose text starts with its ref_text gives the model: its words, inlined
-12.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
-12.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
-12.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
-12.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
-12.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
+--- 12. wake word
+12.1 wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.2 wake.start {surface: gui, client_capture: true, persist: true}: {"started":false,"reason":"unavailable","hint":"Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs.","capture":"client"}
+12.3 wake.status with {profile} named, the Agent's profile holding speech-to-text: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.4 wake.feed with no listener armed: {"fed":false,"reason":"not_owner"}
+12.5 wake.stop with no listener armed: {"stopped":false,"reason":"not_owner","disabled_persisted":false}
+12.6 wake.status once the launch profile holds speech-to-text, the Engine still running: available false, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake word needs speech-to-text configured — run `hermes tools` (Voice section) or see the voice-mode docs."
+12.7 wake.status after the Engine restarted: available true, enabled false, listening false, capture client, phrase "hey hermes", provider openwakeword, frames 1280 at 16000 Hz, hint "Wake-word input device could not be resolved: No module named 'numpy'"
+12.8 wake.start {persist: true} again, no route out for its first-use install: error 5026: venv: uv sync exited 2
+12.9 the launch profile's wake_word.enabled after the gesture: true
+--- 13. attachments
+13.1 image.attach_bytes {session_id, content_base64, filename} answers: attached, path, count, remainder, text, bytes, name, width, height, token_estimate; attached true, count 1, text "[User attached image: upload_<name>.png"
+13.2 the next turn's model call holds: 0 image part(s); its text starts "[The user attached an image: upload_<name>.png] [Examine it with the vision_analyze tool using image_url: /opt/data/profiles/chat/images/upl"
+13.3 the turn after it holds: 0 image part(s), the note: false; an attachment goes with one turn only
+13.4 pdf.attach {session_id, content_base64, filename} answers: error 5028: pdftoppm not installed (poppler-utils package required)
+13.5 file.attach {session_id, name, data_url} of a PDF answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name brief.pdf, ref_text "@file:<the path>", the path in the session's attachments/
+13.6 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+13.7 file.attach {session_id, name, data_url} of a CSV answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.csv, ref_text "@file:<the path>", the path in the session's attachments/
+13.8 the turn whose text starts with its ref_text gives the model: its words, inlined
+13.9 file.attach {session_id, name, data_url} of an Excel workbook answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name week1.xlsx, ref_text "@file:<the path>", the path in the session's attachments/
+13.10 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+13.11 file.attach {session_id, name, data_url} of a Word document answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name plan.docx, ref_text "@file:<the path>", the path in the session's attachments/
+13.12 the turn whose text starts with its ref_text gives the model: a note: "binary file, not inlined as text." and where it is on disk, for its tools
+13.13 file.attach {session_id, name, data_url} of a large paste, as a text file answers: attached, name, path, ref_path, ref_text, uploaded; attached true, uploaded true, name pasted_content.txt, ref_text "@file:<the path>", the path in the session's attachments/
+13.14 the turn whose text starts with its ref_text gives the model: its words, inlined
+13.15 the Python modules the Engine's image holds for reading such files: openpyxl,docx,pypdf
+13.16 a turn whose text starts with "@url:<link>" gives the model: @url:<link> <marker> REPLY read the link --- Context Warnings --- - @url:<link>: no content extracted
+13.17 image.attach_bytes of 26 MB: error 4018: image too large (27263043 bytes; cap is 25 MB)
+13.18 the stored row of the turn that carried the image: content text "<marker>\nREPLY seen the image\n@image:/opt/data/profiles/chat/images/upload_<name>.png"
+13.19 image.detach {session_id, path} of a staged image answers: detached, count; detached true, count 0; the next turn holds 0 image part(s)
 ```
 
 # 5. The load (#1473)

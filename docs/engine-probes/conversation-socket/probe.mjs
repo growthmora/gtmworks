@@ -95,7 +95,7 @@ const short=text=>String(text??'').replace(/\bm-[0-9a-f]{8}\b/g,'<marker>').repl
 // (use-composer-url-dialog.ts). A large paste is a text file attached the same way (large-paste.ts). What the model was
 // then asked is read from the fake model's own record.
 async function attachments() {
- say('--- 12. attachments');
+ say('--- 13. attachments');
  const socket=openSocket(); await socket.ready;
  const made=await create(socket); const live=made.session_id;
  const lastUser=async marker=>{
@@ -113,29 +113,29 @@ async function attachments() {
  const files=[];
  // An image.
  const image=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'shot.png'});
- answer('12.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
+ answer('13.1','image.attach_bytes {session_id, content_base64, filename} answers',`${keys(image)}; attached ${image.attached}, count ${image.count}, text "${short(image.text).replace(/upload_\S+/,'upload_<name>.png')}"`);
  const imageMarker=mark();
  await turn(socket,live,`${imageMarker}\nREPLY seen the image`);
  const seen=await lastUser(imageMarker);
  const imageNote=text=>short(text.slice(0,text.indexOf(imageMarker)).replace(/upload_\w+\.png/g,'upload_<name>.png'));
- answer('12.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
+ answer('13.2','the next turn\'s model call holds',`${seen.images} image part(s); its text starts "${imageNote(seen.text)}"`);
  const nextMarker=mark(); await turn(socket,live,`${nextMarker}\nREPLY the turn after`);
  const nextSeen=await lastUser(nextMarker);
- answer('12.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
+ answer('13.3','the turn after it holds',`${nextSeen.images} image part(s), the note: ${nextSeen.text.includes('attached an image')}; an attachment goes with one turn only`);
  // A PDF of two pages.
  const brief=pdf(['Brief page one: tidewater cold brew','Brief page two: launch in May']);
  // pdf.attach renders the pages to pictures with poppler's pdftoppm (methods_prompt.py), when the image holds it.
  const paged=await socket.call('pdf.attach',{session_id:live,content_base64:brief.toString('base64'),filename:'brief.pdf'},180000);
- answer('12.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
+ answer('13.4','pdf.attach {session_id, content_base64, filename} answers',paged.error?`error ${paged.error.code}: ${short(paged.error.message)}`:`${keys(paged.result)}; pages_attached ${paged.result.pages_attached}, text "${paged.result.text}"`);
  if(!paged.error) await turn(socket,live,`${paged.result.text}\n\n${mark()}\nREPLY read the brief`);
- // So a PDF goes as any other file, below (12.5 on), and the Agent reads it with its own tools.
- files.unshift(['12.5','a PDF','brief.pdf','application/pdf',brief]);
+ // So a PDF goes as any other file, below (13.5 on), and the Agent reads it with its own tools.
+ files.unshift(['13.5','a PDF','brief.pdf','application/pdf',brief]);
  // Any other file: a spreadsheet as CSV and as a workbook, a Word document, a large paste.
  files.push(
-  ['12.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
-  ['12.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
-  ['12.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
-  ['12.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
+  ['13.7','a CSV','week1.csv','text/csv',`Shop,Cans\nHarbour Deli,${sheetMarker}\nNorth Pier,41\n`],
+  ['13.9','an Excel workbook','week1.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',xlsx([['Shop','Cans'],['Harbour Deli',sheetMarker],['North Pier',41]])],
+  ['13.11','a Word document','plan.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document',docx(['Launch plan',sheetMarker])],
+  ['13.13','a large paste, as a text file','pasted_content.txt','text/plain',`${sheetMarker}\n${'A long plan line.\n'.repeat(250)}`],
  );
  for(const [line,label,name,type,bytes] of files) {
   const staged=await socket.must('file.attach',{session_id:live,name,data_url:dataUrl(type,bytes)});
@@ -144,31 +144,31 @@ async function attachments() {
   await turn(socket,live,`${staged.ref_text}\n\n${marker}\nREPLY read ${name}`);
   const read=await lastUser(marker);
   const said=read.text.includes(sheetMarker)||read.text.includes('tidewater cold brew')?'its words, inlined':read.text.includes('binary file, not inlined')?`a note: "${short(read.text.slice(read.text.indexOf('binary file')).split('.')[0])}." and where it is on disk, for its tools`:short(read.text);
-  answer(String(Number(line.split('.')[1])+1).replace(/^/,'12.'),`the turn whose text starts with its ref_text gives the model`,said);
+  answer(String(Number(line.split('.')[1])+1).replace(/^/,'13.'),`the turn whose text starts with its ref_text gives the model`,said);
  }
  const python=docker('exec',engine.container,'/opt/hermes/.venv/bin/python','-c','import importlib.util as u; print(",".join(m for m in ["openpyxl","docx","pandas","pypdf","fitz"] if u.find_spec(m)))');
- answer('12.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
+ answer('13.15','the Python modules the Engine\'s image holds for reading such files',python.trim().split('\n').at(-1)||'none');
  // A link.
  const page=`${modelAddress.replace(/:\d+$/,':8080')}/probe-page`;
  const linkMarker=mark();
  await turn(socket,live,`@url:${page}\n\n${linkMarker}\nREPLY read the link`);
  const linked=await lastUser(linkMarker);
- answer('12.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
+ answer('13.16','a turn whose text starts with "@url:<link>" gives the model',short(linked.text.replaceAll(page,'<link>').replace(linkMarker,'<marker>')));
  // Past the Engine's limits.
  const big=Buffer.alloc(26*1024*1024,1);
  const bigImage=await socket.call('image.attach_bytes',{session_id:live,content_base64:Buffer.concat([png(),big]).toString('base64'),filename:'big.png'},120000);
- answer('12.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
+ answer('13.17','image.attach_bytes of 26 MB',bigImage.error?`error ${bigImage.error.code}: ${short(bigImage.error.message)}`:short(JSON.stringify(bigImage.result)));
  // The stored record of a turn that carried an image: what the session's messages route gives back.
  const stored=await storedMessages(made.stored_session_id);
  const imageRow=stored.find(message=>message.role==='user'&&String(JSON.stringify(message.content)).includes(imageMarker));
- answer('12.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
+ answer('13.18','the stored row of the turn that carried the image',imageRow?`content ${typeof imageRow.content==='string'?`text ${JSON.stringify(imageRow.content.replace(imageMarker,'<marker>').replace(/upload_\w+\.png/g,'upload_<name>.png'))}`:keys(imageRow.content)}`:'none found');
  // An image staged for a message that then is not sent (another of its files was refused) is taken back by its path,
  // so the next turn does not carry it (lib/engine/turns.mjs sendOnce).
  const staged=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'taken-back.png'});
  const detached=await socket.must('image.detach',{session_id:live,path:staged.path});
  const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
  const back=await lastUser(backMarker);
- answer('12.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
+ answer('13.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
  await socket.close();
 }
 
@@ -177,8 +177,8 @@ await main(async()=>{
  // A stack kept up for another try (KEEP=1) already has the profile.
  const have=await must('list profiles',manage('/api/profiles'));
  if(!(Array.isArray(have)?have:have.profiles).some(row=>row.name===PROFILE)) await makeProfile(PROFILE);
- // PROBE_ONLY=12 runs section 12 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
- if(process.env.PROBE_ONLY==='12') { await attachments(); return; }
+ // PROBE_ONLY=13 runs section 13 alone, against a stack kept up (stack.sh exec conversation-socket node …/probe.mjs).
+ if(process.env.PROBE_ONLY==='13') { await attachments(); return; }
 
  // --- 1. A turn, start to end -------------------------------------------------------------------------------------------
  say('--- 1. a turn, start to end');
@@ -612,6 +612,47 @@ await main(async()=>{
  const empty=await reopen.call('session.branch',{session_id:nothing.session_id,count:1});
  answer('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
  await reopen.close();
+ // --- 12. The wake word (#1506) -----------------------------------------------------------------------------------------
+ // The socket's wake methods (tui_gateway/methods_voice.py wake.*, tools/wake_word.py), called as Hermes Desktop's renderer
+ // calls them for a remote Engine (apps/desktop/src/store/wake-word.ts, src/lib/wake-client-capture.ts): surface "gui",
+ // client capture, so the page's microphone is fed to the Engine's detector with wake.feed. The stack has no route out.
+ say('--- 12. wake word');
+ let wakeSocket=openSocket(); await wakeSocket.ready;
+ const wakeAnswer=got=>got.error?`error ${got.error.code}: ${short(got.error.message)}`:JSON.stringify(got.result);
+ const wakeStatus=async(params={})=>{
+  const got=await wakeSocket.call('wake.status',{surface:'gui',client_capture:true,...params});
+  if(got.error) return wakeAnswer(got);
+  const {available,enabled,listening,capture,phrase,provider,hint,frame_length:frame,sample_rate:rate}=got.result;
+  return `available ${available}, enabled ${enabled}, listening ${listening}, capture ${capture}, phrase "${phrase}", provider ${provider}, frames ${frame} at ${rate} Hz, hint "${short(hint)}"`;
+ };
+ answer('12.1','wake.status {surface: gui, client_capture: true}, the launch profile as the install makes it',await wakeStatus());
+ answer('12.2','wake.start {surface: gui, client_capture: true, persist: true}',wakeAnswer(await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true})));
+ // A speech-to-text provider on the Agent's own profile, as gtmworks sets the Company's (lib/company-speech.mjs).
+ await must('give the profile speech-to-text',manage(`/api/config?profile=${PROFILE}`,{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the profile an OpenAI voice key',manage(`/api/env?profile=${PROFILE}`,{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.3','wake.status with {profile} named, the Agent\'s profile holding speech-to-text',await wakeStatus({profile:PROFILE}));
+ answer('12.4','wake.feed with no listener armed',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+ answer('12.5','wake.stop with no listener armed',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+ // The same on the launch profile: its own speech-to-text, then the gesture again. Its detector installs at first use.
+ await must('give the launch profile speech-to-text',manage('/api/config',{method:'PUT',body:{config:{stt:{enabled:true,provider:'openai'}}}}));
+ await must('give the launch profile an OpenAI voice key',manage('/api/env',{method:'PUT',body:{key:'VOICE_TOOLS_OPENAI_KEY',value:'sk-probe-not-a-real-key-0000000000'}}));
+ answer('12.6','wake.status once the launch profile holds speech-to-text, the Engine still running',await wakeStatus());
+ // The launch profile's key reaches the Engine's own process at its next start.
+ await wakeSocket.close(); await restartEngine();
+ wakeSocket=openSocket(); await wakeSocket.ready;
+ answer('12.7','wake.status after the Engine restarted',await wakeStatus());
+ const armed=await wakeSocket.call('wake.start',{surface:'gui',client_capture:true,persist:true},240000);
+ answer('12.8','wake.start {persist: true} again, no route out for its first-use install',wakeAnswer(armed).replace(/(uv sync exited \d+).*$/,'$1'));
+ const launchWake=(await must('read the launch profile config',manage('/api/config'))).wake_word??{};
+ answer('12.9','the launch profile\'s wake_word.enabled after the gesture',JSON.stringify(launchWake.enabled));
+ if(armed.result?.started) {
+  const other=openSocket(); await other.ready;
+  answer('12.10','wake.start from a second socket while the first listens',wakeAnswer(await other.call('wake.start',{surface:'gui',client_capture:true})));
+  answer('12.11','wake.feed of 80 ms of silence from the owner',wakeAnswer(await wakeSocket.call('wake.feed',{pcm:Buffer.alloc(2560).toString('base64'),sample_rate:16000})));
+  answer('12.12','wake.stop from the owner',wakeAnswer(await wakeSocket.call('wake.stop',{})));
+  await other.close();
+ }
+ await wakeSocket.close();
  await attachments();
 });
 // A socket the Engine still holds open would keep the probe running.

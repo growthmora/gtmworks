@@ -23,6 +23,9 @@ const approvalWithdrawn=`BLOCKED: Action approval was withdrawn before the user 
 const approvalTimedOut=`BLOCKED: Action timed out without user response.${stopAction} Silence is not consent.`;
 // A turn stopped before any step leaves this row (line 2.6, docs/engine-probes/stopped-turn.md).
 const failedTurnText='Your request was not processed. Send it again if you still want me to carry it out.';
+// Read in code, not run by the probe (tui_gateway/session_auto_continue.py, session_history.py): the note a turn the
+// Engine's process death cut is sent again with, when a resume finds its crash marker fresh.
+const autoContinueNote=prompt=>`[System note: Your previous turn was interrupted mid-run — the app or its backend process stopped before the turn could finish. Some of the work may already be complete; check the current state before redoing anything, then finish the task. The interrupted request was:]\n\n${prompt}`;
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
 const usageFields=['model','input','output','reasoning','prompt','completion','total','calls','context_used','context_max','context_percent',
  'context_source','context_estimated','compressions','avg_latency_s','avg_tps','active_subagents'];
@@ -36,7 +39,7 @@ const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${ar
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
-// The largest image image.attach_bytes takes (line 12.17).
+// The largest image image.attach_bytes takes (line 13.17).
 const attachImageMost=25*1024*1024;
 // The Engine's own requests are numbered srq-<12 hex> (server_requests.py), never like a client's integer ids.
 const requestPrefix='srq-';
@@ -124,13 +127,22 @@ export function chatSocket(settings,engine) {
   detachRefused:0,
   // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
   dropOnCommand:false,
+  // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
+  // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file the socket was given (#1494): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The pages an `@url:` reference fetches, by address, as the Engine's web extract gives them to the model (line
-  // 12.16): a page not here gives the probe's "no content extracted".
+  // 13.16): a page not here gives the probe's "no content extracted".
   pages:/** @type {Map<string,string>} */(new Map()),
+  // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
+  // note (desktop.auto_continue, on by default, within 15 minutes, session_auto_continue.py). A test turns it off.
+  autoContinue:true,
+  // The Engine's dashboard process restarts (#1486): every socket is cut, every live session and its numbering is
+  // gone, and a turn it was running stops where it was. The session store keeps the rows written so far, and the
+  // turn's crash marker (turn_marker.py), which the next resume of that session reads. Set below.
+  restart:()=>{},
   // The sessions session.branch made, by the idempotency key that asked for each.
   branches:/** @type {Map<string,any>} */(new Map()),
   release:(/** @type {string} */ live)=>{ const go=state.held.get(live); state.held.delete(live); go?.(); return !!go; },
@@ -143,6 +155,8 @@ export function chatSocket(settings,engine) {
   dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
+  // Awaited before the next session.resume is answered: a test holds the Engine resuming a session while a page reads.
+  beforeResume:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
@@ -166,6 +180,7 @@ export function chatSocket(settings,engine) {
  const infoOf=chat=>({model:chat.served?.model??chat.model,provider:chat.served?.provider??'custom',tools:{},skills:{},lazy:true,desktop_contract:8,profile_name:chat.profile,running:chat.running});
  // An event of a live session: numbered, kept for session.events.since, and written to the socket it is bound to, if any.
  const emit=(chat,type,payload)=>{
+  if(chat.gone) return;
   const params={type,session_id:chat.live,...(payload!==undefined?{payload}:{}),seq:++chat.seq};
   chat.ring.push(params);
   if(open(chat.socket)) chat.socket.send(JSON.stringify({jsonrpc:'2.0',method:'event',params}));
@@ -177,16 +192,16 @@ export function chatSocket(settings,engine) {
  const wire=message=>({role:message.role,text:typeof message.content==='string'?message.content:'',timestamp:message.timestamp,row_id:message.row_id??null});
  const history=chat=>(store(chat)?.messages??[]).filter(message=>['user','assistant'].includes(message.role)&&message.content).map(wire);
  // The stored row carries its number as the Engine's session messages do (`id`), and the socket's history (`row_id`).
- const push=(chat,row)=>{ const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
+ const push=(chat,row)=>{ if(chat.gone) return 0; const rowId=++state.rows; store(chat)?.messages.push({...row,id:rowId,row_id:rowId,timestamp:at()}); return rowId; };
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,images:[],files:new Map()};
+   steers:[],queue:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[],files:new Map()};
   state.live.set(chat.live,chat);
   return chat;
  };
 
- // The text a turn reads (line 12.8): each `@file:` line that names a file staged on this session as text, its words in
- // its place; a file of another kind is named as on disk (12.6), and an `@url:` line is left, as nothing loads here.
+ // The text a turn reads (line 13.8): each `@file:` line that names a file staged on this session as text, its words in
+ // its place; a file of another kind is named as on disk (13.6), and an `@url:` line is left, as nothing loads here.
  const expand=(chat,text)=>String(text).split('\n').map(line=>{
   const link=/^@url:([`"']?)(.+)\1$/.exec(line);
   if(link) { const page=state.pages.get(link[2]); return page===undefined?`${line}\n--- Context Warnings ---\n- ${line}: no content extracted`:`${line}\n${page}`; }
@@ -217,6 +232,17 @@ export function chatSocket(settings,engine) {
    if(open(chat.socket)) chat.socket.send(JSON.stringify(frame));
   });
  }
+ state.restart=()=>{
+  state.epoch=hex(12);
+  for(const chat of state.live.values()) {
+   if(chat.running) { const found=store(chat); if(found) found.marker={prompt:chat.prompt,at:at()}; }
+   chat.gone=true; chat.running=false; chat.socket=null;
+   for(const pending of chat.pending.values()) pending.settle({withdrawn:true},null);
+   chat.unhold?.();
+  }
+  state.live.clear(); state.held.clear();
+  for(const ws of state.sockets) ws.terminate();
+ };
  const findRequest=id=>{ for(const chat of state.live.values()) { const found=chat.pending.get(id); if(found) return found; } return null; };
 
  // One tool call of a turn, with the approval its gate asks first. Answers {answer} or {stopped}.
@@ -264,7 +290,7 @@ export function chatSocket(settings,engine) {
  // (2.4); a send while the turn runs waits for it (read in code: the busy queue). A stop ends it with an empty
  // message.complete (2.5) and the row a stopped turn leaves (2.6).
  async function play(chat,text) {
-  chat.running=true; chat.interrupted=false;
+  chat.running=true; chat.interrupted=false; chat.prompt=text;
   const plan=planOf(text);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
@@ -272,6 +298,8 @@ export function chatSocket(settings,engine) {
   emit(chat,'message.start',{turn_id:hex(12)});
   if(plan.held) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
+  // A turn the Engine's restart cut goes no further: nothing of it is written after the cut.
+  if(chat.gone) return;
   let reply=plan.reply; let stepped=0; const answers=[]; const callsBefore=chat.calls;
   if(!chat.interrupted) {
    emit(chat,'thinking.delta',{text:'thinking…'});
@@ -282,6 +310,7 @@ export function chatSocket(settings,engine) {
     emit(chat,'tool.start',{tool_id:id,name:call.name,context:call.args?.context??'',...(labels.length?{labels}:{}),args:call.args});
     push(chat,{role:'assistant',content:'',tool_calls:[{id,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}],finish_reason:'tool_calls'});
     const ran=await runTool(chat,call.name,call.args);
+    if(chat.gone) return;
     if(ran.stopped) break;
     stepped++; chat.calls++; answers.push(ran.answer);
     push(chat,{role:'tool',tool_call_id:id,tool_name:call.name,content:pythonJson(ran.answer)});
@@ -401,23 +430,50 @@ export function chatSocket(settings,engine) {
   // By the stored id: the live session the Engine still holds, the same live id, now bound to this socket (8.1), or a
   // new live session of a stored one, a Run's included (7.6), whose row the Engine marks with a session_meta row.
   case 'session.resume': {
+   const holding=state.beforeResume; state.beforeResume=null;
+   if(holding) await holding;
    const stored=String(params.session_id??'');
    if(!stored) return fail(4006,'session_id required'),true;
    const found=settings.sessions.get(stored); const profile=typeof params.profile==='string'&&params.profile?params.profile:'default';
    if(!found||found.profile!==profile) return fail(4007,'session not found'),true;
    let chat=[...state.live.values()].find(each=>each.stored===stored);
-   if(!chat) { chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''}); }
+   let continued=null;
+   if(!chat) {
+    chat=liveChat(stored,profile); chat.titled=found.messages.length>0; if(!state.made.has(stored)) push(chat,{role:'session_meta',content:''});
+    // A cold resume of a session whose turn a restart cut runs that turn again, after the answer, with the Engine's
+    // note as its message (display_kind auto_continue); a person's prompt sent first takes its place.
+    const marker=found.marker; delete found.marker;
+    if(marker&&state.autoContinue) {
+     continued={attempt:1,interrupted_at:marker.at};
+     const resumed=chat;
+     setImmediate(()=>{
+      if(resumed.running||resumed.gone) return;
+      const note=autoContinueNote(marker.prompt);
+      push(resumed,{role:'user',content:note,display_kind:'auto_continue'});
+      void play(resumed,note);
+     });
+    }
+   }
    chat.socket=ws;
    const messages=history(chat);
-   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat)}),true;
+   return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+    ...(continued?{auto_continue:continued}:{})}),true;
+  }
+  // Read in code, not run by the probe: the live sessions of this Engine process (session.active_list,
+  // tui_gateway/methods_session.py), each by its live id and its stored one (`session_key`), `waiting` while a request
+  // of it is open, `working` while a turn runs, else `idle`.
+  case 'session.active_list': {
+   const sessions=[...state.live.values()].map(chat=>({current:false,id:chat.live,last_active:at(),message_count:history(chat).length,model:chat.model,
+    preview:'',session_key:chat.stored,started_at:at(),status:chat.pending.size?'waiting':chat.running?'working':'idle',title:''}));
+   return ok({sessions}),true;
   }
   case 'prompt.submit': {
    const chat=chatOf(); if(!chat) return true;
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   // The images staged for the session go with this message, a queued one included (line 12.1): its row keeps them as
-   // `@image:` lines after the words (12.18), and the turn reads each staged file's words where its `@file:` line names
-   // it (12.8), as the Engine inlines a text file.
+   // The images staged for the session go with this message, a queued one included (line 13.1): its row keeps them as
+   // `@image:` lines after the words (13.18), and the turn reads each staged file's words where its `@file:` line names
+   // it (13.8), as the Engine inlines a text file.
    const images=chat.images; chat.images=[];
    const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
    state.submitted.push({live:chat.live,text});
@@ -429,9 +485,9 @@ export function chatSocket(settings,engine) {
    void play(chat,read);
    return true;
   }
-  // A person's files (section 12): an image staged for the next message, under the profile's images/, up to 25 MB;
+  // A person's files (section 13): an image staged for the next message, under the profile's images/, up to 25 MB;
   // any other file written to the session's attachments/ and named by an `@file:` reference; a PDF's pages are not
-  // rendered by the pinned image (12.4).
+  // rendered by the pinned image (13.4).
   case 'image.attach_bytes': {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
