@@ -57,10 +57,10 @@ export async function changeDates(db,by,card,dates) {
  await db.query('update plan_board.cards set start_at=$2,due_at=$3,repeat=$4,repeat_zone=$5,reminder=$6,complete=$7 where id=$1',[card.id,start,due,repeat,zone,reminder,complete]);
  for(const [kind,field,before,after] of changed) {
   // What undo needs to put back (#1391): the zone a repeat was set in, and a card's being done that a new due date
-  // took away. The page reads an entry's `after` alone.
+  // took away; and the zone a repeat is set in, which repeat (R) gives another card.
   const extra=kind==='card.repeat_changed'?{zone:card.repeat_zone}:kind==='card.due_changed'&&card.complete&&!complete?{complete:true}:{};
   const was=before===null&&!Object.values(extra).some(value=>value!==null)?null:{[field]:before,...extra};
-  await recordActivity(db,by,{...about,kind,before:was,after:after===null?null:{[field]:after}});
+  await recordActivity(db,by,{...about,kind,before:was,after:after===null?null:{[field]:after,...kind==='card.repeat_changed'?{zone}:{}}});
  }
 }
 

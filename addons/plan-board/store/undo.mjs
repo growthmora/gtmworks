@@ -133,9 +133,11 @@ async function repeatOn(db,by,board,entries,target) {
  const first=entries.find(entry=>entry.card)?.card;
  /** @type {Record<string,unknown>} */
  const dates={};
+ /** @type {string|undefined} the zone the repeat was set in, as its entry recorded it */
+ let zone;
  for(const {kind,card,before,after} of entries) {
   if(card!==first) continue;
-  if(kind in dateKinds) { const field=dateKinds[/** @type {keyof typeof dateKinds} */(kind)]; dates[field]=after?.[field]??null; continue; }
+  if(kind in dateKinds) { const field=dateKinds[/** @type {keyof typeof dateKinds} */(kind)]; dates[field]=after?.[field]??null; zone??=after?.zone; continue; }
   switch(kind) {
    case 'card.moved': {
     if(after.board&&after.board!==board) break;
@@ -161,9 +163,11 @@ async function repeatOn(db,by,board,entries,target) {
  }
  if(Object.keys(dates).length) {
   const locked=await lockedCard(db,by,target);
-  // A repeat goes on the target in the zone it has on the card it was set on, not the target's own.
-  const [source]=dates.repeat?await db.query('select repeat_zone as zone from plan_board.cards where id=$1',[first]):[];
-  await changeDates(db,by,locked,datesWith(locked,{...dates,...source?.zone?{zone:source.zone}:{}}));
+  // A repeat goes on the target in the zone it was set in, as its entry recorded it, not the target's own; an entry
+  // made before the zone was recorded takes the one the card it was set on has now.
+  const [source]=dates.repeat&&!zone?await db.query('select repeat_zone as zone from plan_board.cards where id=$1',[first]):[];
+  zone??=source?.zone;
+  await changeDates(db,by,locked,datesWith(locked,{...dates,...zone?{zone}:{}}));
  }
 }
 
@@ -212,7 +216,9 @@ export const undoStore=({inCompany})=>({
    const reversed=new Set(acts.flatMap(act=>act.entries.map(entry=>entry.reverses)));
    let tries=0;
    for(const act of acts) {
-    if(act.undo==='undo'||reversed.has(act.key)||!act.entries.every(entry=>undoable.includes(entry.kind))) continue;
+    // A redo of a move between boards also takes its checklist items' members off again (item.member_changed), which is
+    // undone with it; a person's own change to an item is not.
+    if(act.undo==='undo'||reversed.has(act.key)||!act.entries.every(entry=>undoable.includes(entry.kind)||(act.undo==='redo'&&entry.kind==='item.member_changed'))) continue;
     if(++tries>largestTries) break;
     const made=await tried(db,()=>reverse(db,by,act.entries));
     if(made) { await mark(db,made,'undo',act.key); return {act:'undo',entries:made.filter(change=>change.entry.board===board).length}; }

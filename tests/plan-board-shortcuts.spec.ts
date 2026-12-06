@@ -155,6 +155,12 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
   expect((await undo()).body.act).toBe('undo');
   expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${three}'`)).toBe('weekly America/New_York');
+  // R gives another card a repeat in the zone it was set in, as its entry recorded it, though someone has taken it off
+  // the first card since.
+  await call(request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:'weekly',reminder:null,zone:'America/New_York'}});
+  await call(other.page.request,'PATCH',`cards/${one}`,{dates:{start:null,due:'2027-05-10T09:00:00.000Z',repeat:null,reminder:null}});
+  expect((await call(request,'POST',`boards/${board}/repeat`,{since,card:two})).status).toBe(200);
+  expect(cell(`select repeat||' '||repeat_zone from plan_board.cards where id='${two}'`)).toBe('weekly America/New_York');
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-05-03T09:00:00.000Z',repeat:null,reminder:null}});
   await call(request,'PATCH',`cards/${three}`,{complete:true,due:'2027-05-03T09:00:00.000Z'});
   await call(request,'PATCH',`cards/${three}`,{dates:{start:null,due:'2027-06-01T09:00:00.000Z',repeat:null,reminder:null}});
@@ -171,6 +177,13 @@ test('through the gate, Z undoes a person\'s last act, Shift+Z makes it again an
   expect((await call(request,'PATCH',`items/${item}`,{member:manager})).status).toBe(200);
   await call(request,'PATCH',`cards/${three}`,{board:hidden,list:hiddenList,position:1});
   expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect((await undo()).body.act).toBe('undo');
+  expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
+  expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
+  // Made again, the move takes them off once more; undone again, they are back once more.
+  expect((await redo()).body.act).toBe('redo');
+  expect(cell(`select count(*) from plan_board.card_members where card_id='${three}' and person_id='${manager}'`)).toBe('0');
+  expect(cell(`select coalesce(person_id::text,'none') from plan_board.checklist_items where id='${item}'`)).toBe('none');
   expect((await undo()).body.act).toBe('undo');
   expect(cardIn(await contents(request,board),three)?.members).toEqual([manager]);
   expect(cell(`select person_id from plan_board.checklist_items where id='${item}'`)).toBe(manager);
