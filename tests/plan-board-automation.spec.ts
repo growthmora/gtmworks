@@ -22,7 +22,7 @@ const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const {en,ar}=cataloguesOf('addons/plan-board/messages');
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
-type Run={rule:string,ruleName:string,card:string|null,outcome:string,why:string|null,did:string[]};
+type Run={rule:string,ruleName:string,card:string|null,cardName:string|null,outcome:string,why:string|null,did:string[]};
 type Entry={kind:string,card:string|null,person:{id:string},rule:{id:string,name:string}|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
 
 let fake:Awaited<ReturnType<typeof laneHermes>>;
@@ -170,6 +170,8 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   const away=await cardOf(admin.request,ownCard);
   expect([away.list,away.labels,away.members]).toEqual([otherList,[],[]]);
   expect((await cardOf(admin.request,theirsCard)).list).toBe(done);
+  // The log still names the card that left for a board of its own.
+  expect((await logOf(admin.request,board)).find(one=>one.rule===mine.body.id)?.cardName).toBe('Own');
 
   // Deleted, a rule is gone with its log; each is an activity entry.
   expect((await call(member.request,'DELETE',`rules/${failing.body.id}`)).status).toBe(403);

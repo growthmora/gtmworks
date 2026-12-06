@@ -90,7 +90,7 @@ export const automationStore=({inCompany})=>({
   ruleLog:(by,boardId,{rule=null,before}={})=>inCompany(by,async db=>{
    const board=await readBoard(db,by,boardId);
    const runs=await db.query(`select x.id,x.rule_id as rule,(select r.name from plan_board.rules r where r.id=x.rule_id) as "ruleName",x.card_id as card,
-     (select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id) as "cardName",x.at,x.outcome,x.why,x.did
+     coalesce((select c.name from plan_board.cards c where c.id=x.card_id and c.board_id=x.board_id),x.card_name) as "cardName",x.at,x.outcome,x.why,x.did
     from plan_board.rule_runs x where x.board_id=$1 and ($2::uuid is null or x.rule_id=$2) and ($3::bigint is null or x.id<$3) order by x.id desc limit 50`,
    [board.id,rule?idOf(rule):null,before??null]);
    return runs.map(run=>({...run,at:new Date(run.at).toISOString()}));

@@ -140,7 +140,7 @@ function choose(id, label, value, options, set) {
 /** A labelled number field of the editor. */
 function count(id, label, value, least, most, set) {
   return el('label', { class: 'rule-field', for: id }, el('span', { text: label }),
-    el('input', { id, type: 'number', min: String(least), max: String(most), step: '1', inputmode: 'numeric', value: String(value), onchange: event => set(Number(event.target.value)) }));
+    el('input', { id, type: 'number', min: String(least), max: String(most), step: '1', inputmode: 'numeric', value: String(value), oninput: event => set(Number(event.target.value)) }));
 }
 const listOptions = (any = false, lists = held.board.lists) => [...any ? [['', t('ruleAnyList')]] : [], ...lists.map(list => [list.id, list.name])];
 const unitOptions = () => Object.entries(unitWords).map(([unit, word]) => [unit, t(word)]);

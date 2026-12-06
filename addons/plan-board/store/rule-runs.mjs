@@ -140,7 +140,8 @@ export const ruleRunsStore=({inCompany,pool})=>{
   if(!maker.role||access.role===null||access.role==='observer') {
    const why=maker.role?'leftBoard':'leftCompany';
    await db.query('update plan_board.rules set stopped=$2,next_at=null,changed_at=now() where id=$1',[rule.id,why]);
-   await db.query('insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,outcome,why) values ($1,$2,$3,$4,$5,$6)',[company,rule.board,rule.id,card,'stopped',why]);
+   await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why)
+    values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6)`,[company,rule.board,rule.id,card,'stopped',why]);
    await recordActivity(db,{...by,rule:null},{board:rule.board,list:null,kind:'rule.stopped',after:{rule:rule.id,name:rule.name,why}});
    return;
   }
@@ -170,7 +171,8 @@ export const ruleRunsStore=({inCompany,pool})=>{
    why=whyOf(error);
    did.length=0;
   }
-  await db.query('insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,outcome,why,did) values ($1,$2,$3,$4,$5,$6,$7::jsonb)',
+  await db.query(`insert into plan_board.rule_runs(company_id,board_id,rule_id,card_id,card_name,outcome,why,did)
+   values ($1,$2,$3,$4,(select name from plan_board.cards where id=$4),$5,$6,$7::jsonb)`,
    [company,rule.board,rule.id,card,why?'failed':'done',why,JSON.stringify(did)]);
   await after(db,rule);
  });

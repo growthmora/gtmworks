@@ -38,6 +38,8 @@ create table plan_board.rule_runs (
  board_id uuid not null,
  rule_id uuid not null,
  card_id uuid,
+ -- The card's name when the rule ran on it: the log says it after the card moved to a board the reader may not see.
+ card_name text check (char_length(card_name)<=16384),
  at timestamptz not null default now(),
  outcome text not null check (outcome in ('done','failed','stopped')),
  why text check (char_length(why) between 1 and 64),
