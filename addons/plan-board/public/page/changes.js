@@ -110,7 +110,7 @@ function apply({ entry, spreadOut }) {
     case 'card.created': {
       const list = listOf(after.list);
       // A mirror (#1379) is read with the card it shows, as the person may see it; a link to a board with that board (#1378).
-      if (!list || after.mirrorOf || roleOf(after.name)?.role === 'board') return false;
+      if (!list || after.mirrorOf || roleOf(after.name, location.origin)?.role === 'board') return false;
       // A copy of a card (#1380) has its dates, members and labels (#1372), or the parts of them chosen (#1379); a copy
       // of a card of another board is read. A copy with checklists has items whose ids the page does not hold: the
       // board is read again (#1374).
@@ -145,7 +145,7 @@ function apply({ entry, spreadOut }) {
       break;
     }
     // A name that links to a board is read with that board, as the person may see it (#1378).
-    case 'card.renamed': { const found = cardOf(entry.card); if (!found || roleOf(after.name)?.role === 'board') return false; found.card.name = after.name; delete found.card.linked; break; }
+    case 'card.renamed': { const found = cardOf(entry.card); if (!found || roleOf(after.name, location.origin)?.role === 'board') return false; found.card.name = after.name; delete found.card.linked; break; }
     // The open card's changes (#1372): its members, its labels, its dates, and the board's labels.
     case 'card.member_added': case 'card.member_removed': case 'card.label_added': case 'card.label_removed': {
       const found = cardOf(entry.card);

@@ -84,13 +84,14 @@ export const bulkStore=({inCompany})=>({
     if(!to) throw new Refused(400,'boardInvalid');
     if(to!==board&&!(across&&across<board)) await lockedAway(db,by,to);
     // Once a placement has spread the list out, the positions sent for the cards after it no longer stand where they
-    // were meant to: each of those goes right after the card placed before it, so they keep the order selected.
+    // were meant to: each of those goes right after the card placed before it, so they keep the order selected. The
+    // selected cards not yet moved are not in its way, as they leave; the ones copied stay, so a copy goes before them.
     /** @type {string|null} */
     let last=null;
     let spread=false;
     for(const [index,card] of ordered.entries()) {
      if(act==='copy'&&card.mirror_of) { skipped.push(card.id); continue; }
-     const position=spread&&last?await rightAfter(db,last,ids.slice(index)):positions[index];
+     const position=spread&&last?await rightAfter(db,last,act==='move'?ids.slice(index):[]):positions[index];
      const answer=act==='move'?await changeOne(db,by,card.id,{board:to,list:body.list,position})
       :await copyOne(db,by,card.id,{name:card.name,board:to,list:body.list,position,keep:everything});
      if(/** @type {any} */(answer)?.spreadOut) spread=true;

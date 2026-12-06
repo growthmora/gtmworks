@@ -145,7 +145,8 @@ export function drawFront(card) {
   const age = !mirror && settings.cardAging && settings.cardAging !== 'off' ? ageOf(card.touched) : 0;
   const cover = mirror || role || settings.covers === false ? null : coverOf(card);
   const selected = isSelected(card.id);
-  const kind = role?.role === 'board' && !card.linked ? 'link' : role?.role;
+  // A board's preview is the board the name now names: one it linked before a rename is not shown in its place.
+  const kind = role?.role === 'board' && card.linked?.board !== role.board ? 'link' : role?.role;
   const said = kind === 'separator' ? t('separatorCard') : mirror?.hidden ? t('mirrorHidden') : t('openCard', kind === 'board' ? card.linked.hidden ? t('boardHidden') : card.linked.name : name ?? '');
   const front = el('li', { class: `card${cover ? ` has-cover cover-${card.cover.size}` : ''}${mirror ? ' mirror' : ''}${mirror?.hidden ? ' hidden-mirror' : ''}${kind ? ` ${kind}-card` : ''}${selected ? ' selected' : ''}`,
     'data-card': card.id, dir: 'auto', 'data-age': age || undefined, tabindex: '0', 'aria-label': selected ? t('selectedCard', said) : said,
@@ -179,13 +180,13 @@ export function drawFront(card) {
 }
 /**
  * Where the keyboard is on a card front, to put it back once the front is drawn again (#1378): on the front itself, or
- * on its complete box, so the arrow keys, E and `;` go on working there. Returns nothing when the focus is elsewhere.
+ * on its complete box or its link, so the arrow keys, E and `;` go on working there. Returns nothing when the focus is elsewhere.
  */
 export function frontFocus() {
   const active = document.activeElement;
   const front = active?.closest?.('#canvas [data-card]');
   if (!front) return null;
-  const id = front.dataset.card, part = active.matches('.front-complete') ? ' .front-complete' : '';
+  const id = front.dataset.card, part = active.matches('.front-complete') ? ' .front-complete' : active.matches('.link-preview a, .board-preview a') ? ' .card-name a' : '';
   return () => (canvas.querySelector(`[data-card="${CSS.escape(id)}"]${part}`) ?? canvas.querySelector(`[data-card="${CSS.escape(id)}"]`))?.focus();
 }
 /** The edit button on a card front, shown under the pointer or with the front's focus: the quick editor (#1378). */
@@ -227,18 +228,20 @@ function labelsOf(card) {
     labels.map(label => { const colour = colourOf(label.colour);
       return el('li', {}, held.labelNames ? chip(label) : el('span', { class: `label-bar pattern-${colour.hue}`, role: 'img', 'aria-label': labelText(label), title: labelText(label), style: `--label: ${colour.value}; --ink: ${colour.ink}` })); }));
 }
+/** A press on a link of a front follows it; with Shift it selects the card instead, as a press on the front does. */
+const shiftToFront = event => { if (event.shiftKey) event.preventDefault(); else event.stopPropagation(); };
 /** A link card's front (#1378): the site it points to and its address, which opens the page beside the board. */
 function linkOf(url) {
   const address = new URL(url);
   return el('span', { class: 'card-name link-preview' },
-    el('a', { href: address.href, target: '_blank', rel: 'noopener noreferrer', class: 'front-act', dir: 'ltr', onclick: event => event.stopPropagation() },
+    el('a', { href: address.href, target: '_blank', rel: 'noopener noreferrer', class: 'front-act', dir: 'ltr', onclick: shiftToFront },
       el('span', { class: 'link-site', text: address.hostname }), el('span', { class: 'link-address', text: address.href })));
 }
 /** A link to a Plan board of the Company (#1378): its name and a way to it, or that it is a board the person may not see. */
 function boardLinkOf(linked) {
   return el('span', { class: 'card-name board-preview' }, el('span', { class: 'badge', text: t('boardTag') }), ' ',
     linked.hidden ? el('span', { class: 'muted', text: t('boardHidden') })
-      : el('a', { href: new URL(`b/${linked.board}`, document.baseURI).href, class: 'front-act', dir: 'auto', text: linked.name, onclick: event => event.stopPropagation() }));
+      : el('a', { href: new URL(`b/${linked.board}`, document.baseURI).href, class: 'front-act', dir: 'auto', text: linked.name, onclick: shiftToFront }));
 }
 /** How old a Plan card is for card aging: 0 under a week since it was last changed, then 1, 2 (two weeks) and 3 (four). */
 export const ageOf = touched => {
@@ -317,7 +320,9 @@ export const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'vo
 function badgesOf(card, mirror = null) {
   const badges = [];
   if (card.watching) badges.push(el('span', { class: 'mark watching-mark', role: 'img', title: t('watchingCard'), 'aria-label': t('watchingCard'), text: '◉' }));
-  const dates = mirror ? (mirror.hidden ? null : datesBadge({ due: mirror.due, complete: mirror.complete })) : datesBadge(card);
+  // A complete card's dates say so only when the board shows complete status (#1381).
+  const completeShown = held.board.settings?.showComplete !== false;
+  const dates = mirror ? (mirror.hidden ? null : datesBadge({ due: mirror.due, complete: completeShown && mirror.complete })) : datesBadge(completeShown ? card : { start: card.start, due: card.due });
   if (dates) badges.push(dates);
   if (!mirror && card.description) badges.push(el('span', { class: 'badge-description', role: 'img', 'aria-label': t('hasDescription'), title: t('hasDescription') }));
   if (!mirror && card.comments > 0) badges.push(el('span', { class: 'badge-comments', role: 'img', 'aria-label': t('commentsBadge', card.comments), title: t('commentsBadge', card.comments) },

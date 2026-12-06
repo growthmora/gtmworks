@@ -56,7 +56,8 @@ const address = (path, replace = false) => {
 export function openCard(id, { push = true, replace = false } = {}) {
   if (!foundOf(id) || id.startsWith('pending-')) return;
   if (!held.opened) held.windowKept = document.activeElement;
-  const another = held.opened !== id;
+  // A card opened whole from its own quick editor (Back) starts its history as one opened anew does.
+  const another = held.opened !== id || held.quick;
   // A card opened whole is never in the quick editor, nor holds another card's draft there (#1378).
   held.opened = id; held.popover = null; held.editing = null; held.search = ''; held.viewing = null; held.quick = false; held.quickDraft = null;
   if (another) startHistory(id);
@@ -114,7 +115,8 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     if (made) { saved?.(made); keepPositions(card, made); }
     if (!made || left) { if (!made) redrawFront(card); return made; }
     const badge = progressOf(card);
-    const renamed = made.name !== card.name;
+    // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
+    const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
     for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments']) card[field] = made[field];
     // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
     // one not the Company's, drops the board it linked before; any other change leaves it as it is.

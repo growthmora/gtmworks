@@ -1,11 +1,11 @@
 // What kind of Plan card a name makes (#1378, spec #1365 story 36), read by the store and by the page alike, so both
 // say the same: a name of three or more hyphens and nothing else is a separator, which divides a list; a name that is
 // one web address and nothing else is a link card, which points to that page; and one whose address is a Plan board's
-// own (…/plan/b/<board id>) is a link to that board, shown with the board's name to whoever reads it. The kind follows
+// own (/c/<Company>/plan/b/<board id>, or the Add-on's own …/plan/addon/b/<board id>) is a link to that board, shown with the board's name to whoever reads it. The kind follows
 // the name: renaming a card changes it, and a card renamed back to words is a card again.
 
 const separator = /^-{3,}$/;
-const boardPath = /\/plan\/b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+const boardPath = /^\/c\/[^/]+\/plan\/(?:addon\/)?b\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
 
 /**
  * A card's kind by its name: `{role:'separator'}`, `{role:'link',url}`, `{role:'board',url,board}` (the id of the

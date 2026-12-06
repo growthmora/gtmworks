@@ -82,6 +82,10 @@ test('through the gate, a card front reads its comments, a card with no due date
   const toHidden=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${frame}/b/${hidden}`})).body as Card;
   const nowhere=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${frame}/b/70000000-0000-4000-8000-00000000dead`})).body as Card;
   expect(nowhere.linked).toBeUndefined();
+  // Only a Plan board's own address makes one: the same board id at the end of another path is a web link.
+  const elsewhere=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example/help/plan/b/${open}`})).body as Card;
+  expect(elsewhere.linked).toBeUndefined();
+  expect((await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${addon}/b/${open}`})).body.linked).toEqual({board:open,name:'Open plans',hidden:false});
   const theirs=await contents(other.page.request,board);
   expect(cardIn(theirs,toOpen.id)?.linked).toEqual({board:open,name:'Open plans',hidden:false});
   expect(cardIn(theirs,toHidden.id)?.linked).toEqual({board:hidden,hidden:true});
@@ -183,6 +187,17 @@ test('through the gate, up to 20 cards of a board are moved, copied, labelled, m
   const nearL=(await contents(request,board)).lists.find(one=>one.id===tight)!.cards[0].position;
   expect((await bulk(request,board,{cards:[x,y],act:'copy',list:tight,positions:[nearL+0.25,nearL+0.5]})).status).toBe(200);
   expect(names(await contents(request,board),tight)).toEqual(['L','X','Y','R','X','Y','Z']);
+  // Copies spread on the way keep before a card they were sent before, one of those copied among them: it stays.
+  const kept=(await call(request,'POST',`boards/${board}/lists`,{name:'Kept'})).body.id as string;
+  const at:Record<string,string>={};
+  for(const [name,position] of [['L',2**47],['Y',2**47+1],['R',2**47+16384],['X',2**47+32768]] as const) {
+   at[name]=(await call(request,'POST',`lists/${kept}/cards`,{name})).body.id;
+   await call(request,'PATCH',`cards/${at[name]}`,{list:kept,position});
+  }
+  expect((await bulk(request,board,{cards:[at.X,at.Y],act:'copy',list:kept,positions:[2**47+1/3,2**47+2/3]})).status).toBe(200);
+  const keptCards=(await contents(request,board)).lists.find(one=>one.id===kept)!.cards;
+  expect(keptCards.map(card=>card.name)).toEqual(['L','X','Y','Y','R','X']);
+  expect(keptCards[3].id).toBe(at.Y);
 
   // Archived together; sent back and deleted together from Archived items (#1381).
   await bulk(request,board,{cards:[ids.C,ids.D],act:'archive'});
@@ -392,6 +407,90 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
   } finally { await context.close(); }
  });
 }
+
+test('a link on a front is selected with Shift and keeps the focus, a bulk act goes once and is tried again, dates hide complete with the board, a rename drops a board link, and Back opens a card whole from its quick editor (#1378)',async({browser})=>{
+ test.setTimeout(150_000);
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Front details'})).body.id as string;
+  const elsewhere=(await call(request,'POST','boards',{name:'Linked away'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await page.goto(frame);
+  const origin=new URL(page.url()).origin;
+  const ids:Record<string,string>={};
+  for(const name of ['https://example.com/guide','Words','Done','Plain',`${origin}${frame}/b/${elsewhere}`]) ids[name]=(await call(request,'POST',`lists/${list}/cards`,{name})).body.id;
+  const link=ids['https://example.com/guide'], toBoard=ids[`${origin}${frame}/b/${elsewhere}`];
+  await call(request,'PATCH',`cards/${ids.Done}`,{dates:{start:null,due:'2026-01-02T09:00:00.000Z',repeat:null,reminder:null}});
+  await call(request,'PATCH',`cards/${ids.Done}`,{complete:true,due:'2026-01-02T09:00:00.000Z'});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText('Linked away');
+
+  // Shift with a press on the link's own words selects the card, and opens nothing.
+  await frontOf(inner,link).locator('.link-site').click({modifiers:['Shift']});
+  await expect(frontOf(inner,link)).toHaveClass(/selected/);
+  expect(context.pages()).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  // A link with the keyboard's focus keeps it when someone else's change draws the board again.
+  const anchor=frontOf(inner,link).locator('.link-preview a');
+  await anchor.focus();
+  await call(request,'POST',`boards/${board}/lists`,{name:'Later'});
+  await expect(inner.locator('.list-name:text-is("Later")')).toBeVisible();
+  await expect(anchor).toBeFocused();
+
+  // A bulk act goes once while it is on its way; one that failed is tried again.
+  let sent=0, release:()=>void=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await page.route('**/api/boards/*/cards/bulk',async route=>{ sent++; await held; await route.fulfill({status:500,contentType:'application/json',body:'{"error":"failed"}'}); });
+  for(const id of [ids.Words,ids.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+  const bar=inner.getByRole('region',{name:fill(en.selectedCount,'2')});
+  const archive=bar.getByRole('button',{name:en.archiveCard,exact:true});
+  await archive.click();
+  await expect(archive).toBeDisabled();
+  expect(sent).toBe(1);
+  release();
+  await expect(archive).toBeEnabled();
+  expect(sent).toBe(1);
+  await page.unroute('**/api/boards/*/cards/bulk');
+  await archive.click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkArchived,'2'));
+  await expect(frontOf(inner,ids.Words)).toHaveCount(0);
+
+  // A complete card's dates say so while the board shows complete status, and not once it does not.
+  await expect(frontOf(inner,ids.Done).locator('.dates-badge')).toHaveAttribute('data-state','done');
+  expect((await call(request,'PATCH',`boards/${board}`,{showComplete:false})).status).toBe(200);
+  await page.reload();
+  await expect(frontOf(inner,ids.Done).locator('.dates-badge')).toHaveAttribute('data-state','overdue');
+  await expect(frontOf(inner,ids.Done).locator('.front-complete')).toHaveCount(0);
+
+  // Renamed to the address of no board, a link to a board is a web link: the board it named is not shown.
+  const missing=`${origin}${frame}/b/70000000-0000-4000-8000-00000000dead`;
+  await frontOf(inner,toBoard).hover();
+  await frontOf(inner,toBoard).locator('.front-edit').click();
+  const quick=inner.getByRole('dialog',{name:fill(en.quickEditor,`${origin}${frame}/b/${elsewhere}`)});
+  await quick.getByRole('textbox',{name:en.cardTitle}).fill(missing);
+  const saved=page.waitForResponse(answer=>answer.url().endsWith(`/cards/${toBoard}`)&&answer.request().method()==='PATCH');
+  await quick.getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  await saved;
+  await expect(frontOf(inner,toBoard)).toHaveClass(/link-card/);
+  await expect(frontOf(inner,toBoard).locator('.board-preview')).toHaveCount(0);
+  await expect(frontOf(inner,toBoard).locator('.link-address')).toHaveText(missing);
+
+  // A card opened whole and closed, then its quick editor: Back opens it whole again, with its comments and their box.
+  await frontOf(inner,ids.Done).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${ids.Done}$`));
+  await page.keyboard.press('Escape');
+  await frontOf(inner,ids.Done).hover();
+  await frontOf(inner,ids.Done).getByRole('button',{name:fill(en.quickEdit,'Done')}).click();
+  await expect(inner.getByRole('dialog',{name:fill(en.quickEditor,'Done')})).toBeVisible();
+  await page.goBack();
+  const whole=inner.getByRole('dialog',{name:'Done'});
+  await expect(whole).toBeVisible();
+  await expect(whole.getByLabel(en.writeComment)).toBeVisible();
+ } finally { await context.close(); }
+});
 
 test('no more than 20 cards are selected together, and the 21st is refused with why (#1378)',async({browser})=>{
  test.setTimeout(120_000);
