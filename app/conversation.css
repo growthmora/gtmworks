@@ -220,7 +220,8 @@
 @media (max-width: 767px) {
   /* Beside the phone's button for the person's own messages, which takes the end corner when the thread has it. */
   .gw .chat:has(.moves-prompts) .chat__end { inset-inline-end: 56px; }
-  .gw .chat__end .ear-pill { position: fixed; z-index: 5; top: 60px; inset-inline: 0; width: max-content; margin-inline: auto; }
+  /* Under the ear, not across the head: the phone's head is too narrow for the Agent's name and the status side by side. */
+  .gw .chat__end .ear-pill { position: absolute; z-index: 5; top: calc(100% + 8px); inset-inline-end: 0; }
 }
 .gw .lv__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .gw .lv__pair { display: contents; }
