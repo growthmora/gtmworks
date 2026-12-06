@@ -97,6 +97,8 @@ for(const [form,value] of [
  ['a value set in after a blank line','password:\n\n  lone-secret-line'],
  ['a quoted value split over lines','password: "first-secret-half\n second-secret-half"'],
  ['a folded block inside a map','db:\n  password: >-\n    folded-secret-line\n  port: 80'],
+ ['a block whose indentation mark comes before its chomping mark','password: |2-\n  first-secret-line\n  second-secret-line'],
+ ['a block whose header holds a comment','password: | # the shop\'s key\n  first-secret-line'],
  ['a quoted value with an escaped quote inside','password: "first-secret-half\n  escaped \\" secret quote\n  still-secret"'],
  ['a single-quoted value with a doubled quote inside','password: \'first-secret-half\n  it\'\'s secret\n  still-secret\''],
 ]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
