@@ -2892,8 +2892,8 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   modelOf:profile=>profile==='default'?'default-model':profileOf(profile)?.model||'',
   hasProfile:profile=>profile==='default'||settings.profiles.has(profile),
   // The plugin's make tool on a Turn (#1485), gated by the Owner mark on the stored session id as on a Run, where the
-  // profile has the plugin loaded (`pluginsLoaded`).
-  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&settings.pluginsLoaded.has(profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
+  // main Agent's profile has the plugin, loaded or bundled (`pluginToolOffered`).
+  pluginTool:(name,args,{profile,stored})=>name==='gtmworks_make_agent'&&pluginToolOffered(settings,profile)?makeAgentAnswer(profile,stored,args??{},Date.now()/1000):undefined,
  });
  settings.chat=chat.state;
  management.on('upgrade',(request,socket,head)=>{
