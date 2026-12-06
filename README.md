@@ -257,6 +257,9 @@ and memory, its skills, the Company knowledge, and its conversations' history. A
 backup made before this was included holds none of it; restoring one says so in a
 line, and the worker makes the profiles again, empty, so the Companies sign in
 again.
+A backup leaves out what an Engine rebuilds by itself, its tool environments and
+their cache, and every link in an Engine's volume or a work folder (ADR 0048): after
+a restore, a tool an Agent had installed is installed again the next time it is used.
 Realtime, Studio, analytics and edge functions are not installed. Service settings
 follow the [official Supabase self-hosted stack](https://github.com/supabase/supabase/blob/master/docker/docker-compose.yml).
 
