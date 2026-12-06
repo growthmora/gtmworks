@@ -4,6 +4,8 @@ import { labelText } from './card.js';
 import { groundWords } from './board-background.js';
 import { roleWord, visibilityWord } from './sharing.js';
 import { drawBoardMenu, settingValue, settingWords } from './board-menu.js';
+import { featureWord } from './features.js';
+import { valueWords } from './custom-fields.js';
 import { held } from './state.js';
 
 // The board's Activity panel (#1381, #1376, #1701): its entries read in pages, each told as a sentence.
@@ -45,6 +47,9 @@ const sentenceKeys = {
   'board.background': 'didBoardBackground',
   // Board templates (#1383).
   'board.template': 'didBoardTemplate',
+  // Board features and Custom Fields (#1386).
+  'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
+  'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
 };
 /** The kinds whose entry's name is a label's, not the Plan card's (#1372). */
 const labelKinds = ['card.label_added', 'card.label_removed', 'label.created', 'label.changed', 'label.deleted'];
@@ -55,8 +60,10 @@ function sentenceOf(entry) {
   // A checklist's or an item's entry names the checklist or item (#1374), not the Plan card.
   const ofChecklist = /^(checklist|item)\./.test(entry.kind);
   // An attachment's, a cover's or a sticker's entry (#1375) names its Plan card by the card alone.
-  const ofCardPart = /^card\.(attachment|cover|sticker)_/.test(entry.kind);
-  const named = labelKinds.includes(entry.kind) || ofChecklist || ofCardPart ? '…' : after.name ?? before.name ?? '…';
+  const ofCardPart = /^card\.(attachment|cover|sticker|field)_/.test(entry.kind);
+  // A board feature's entry (#1386) names the feature; a Custom Field's, the field.
+  const ofBoardPart = /^(field|board\.feature)/.test(entry.kind);
+  const named = labelKinds.includes(entry.kind) || ofChecklist || ofCardPart || ofBoardPart ? '…' : after.name ?? before.name ?? '…';
   const card = entry.cardName ?? named, list = entry.listName ?? (entry.card ? '…' : named), subject = entry.subjectName ?? '…';
   let key = sentenceKeys[entry.kind] ?? 'didSomething', detail = '', extra = '';
   if (entry.kind === 'board.created' && after.copiedFrom) key = 'didBoardCopied';
@@ -86,6 +93,20 @@ function sentenceOf(entry) {
     else if (ground.colour) detail = groundWords(ground.colour);
     else if (ground.photo) { key = 'didBoardBackgroundPhoto'; detail = ground.photo.by ?? '…'; }
     else key = 'didBoardBackgroundImage';
+  }
+  else if (entry.kind === 'board.feature') { key = after.on ? 'didFeatureOn' : 'didFeatureOff'; detail = featureWord(after.feature); }
+  else if (entry.kind === 'field.changed') {
+    detail = before.name ?? after.name ?? '…';
+    if (after.name !== before.name && before.name && after.name) extra = after.name;
+    else if ('onFront' in after) key = after.onFront ? 'didFieldOnFront' : 'didFieldOffFront';
+    else key = 'didFieldOptions';
+  }
+  else if (/^field\./.test(entry.kind)) detail = after.name ?? before.name ?? '…';
+  // A card's value of a Custom Field (#1386): the field, and the value as it was set; a checkbox ticked or not.
+  else if (/^card\.field_/.test(entry.kind)) {
+    detail = after.name ?? before.name ?? '…';
+    if ((after.kind ?? before.kind) === 'checkbox') key = entry.kind === 'card.field_cleared' ? 'didCardFieldUnchecked' : 'didCardFieldChecked';
+    else extra = valueWords({ kind: after.kind }, after.value, { option: after.option });
   }
   else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
   const person = entry.person?.name ?? '…';

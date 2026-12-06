@@ -2,6 +2,8 @@ import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, makesBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { boardCopied, copyFiles } from './copies.mjs';
+import { copyFields } from './custom-fields.mjs';
+import { featureColumns } from './features.mjs';
 import { cardColumns, nameOf } from './rows.mjs';
 
 // Board templates (#1383, spec #1365 story 13): a board its Admins make a template, the Company's gallery of them (the
@@ -29,8 +31,8 @@ export const templatesStore=({inCompany})=>({
 
   /**
    * A new board made from a template the person reads, by the name and visibility given, its maker its first Admin and
-   * its only member: the template's description, settings, Voting and labels, its open lists in order with what is set on
-   * each, and, unless `cards` is false, each one's open Plan cards with their descriptions and images, labels and
+   * its only member: the template's description, settings, features and Custom Fields (#1386) and labels, its open lists in order with what is set on
+   * each, and, unless `cards` is false, each one's open Plan cards with their descriptions and images, labels, Custom Fields' values and
    * checklists (each item ticked or not). Nobody's name comes with it: no member of the board, a card or an item, and no
    * dates, comments, attachments or activity. The new board is no template. It is an activity entry naming the template,
    * and each list and card made one naming what it came from.
@@ -50,9 +52,13 @@ export const templatesStore=({inCompany})=>({
    // Its labels, each the template's by name and colour, in the order they were made.
    /** @type {Map<string,string>} */
    const labels=new Map();
-   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description','voting',...Object.values(settingColumns)],
+   /** @type {(was:string,made:string)=>Promise<void>} */
+   let valuesCopied=async()=>{};
+   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...featureColumns,...Object.values(settingColumns)],
     after:{name,visibility,fromTemplate:source.id,cards:keepCards},
     made:async board=>{
+     // Its Custom Fields, each card made keeping its values (#1386).
+     valuesCopied=await copyFields(db,by,source.id,board);
      // Each made when its own was, to the microsecond, in Postgres (a JavaScript Date would round it), so they keep their order.
      for(const label of await db.query('select id from plan_board.labels where board_id=$1 order by created_at,id',[source.id])) {
       const [made]=await db.query(`insert into plan_board.labels(company_id,board_id,name,colour,created_by,created_at)
@@ -67,6 +73,7 @@ export const templatesStore=({inCompany})=>({
       const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,complete,description,template,created_by)
        select company_id,$2,$3,name,position,complete,description,template,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
       await copyFiles(db,original.id,card.id,by.person);
+      await valuesCopied(original.id,card.id);
       await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
        select $1,$2,$3,t.made from plan_board.card_labels x join unnest($5::uuid[],$6::uuid[]) as t(was,made) on t.was=x.label_id where x.card_id=$4`,
       [by.company,board,card.id,original.id,[...labels.keys()],[...labels.values()]]);

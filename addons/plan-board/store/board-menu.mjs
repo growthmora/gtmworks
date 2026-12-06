@@ -3,6 +3,8 @@ import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { boardCopied, listDropped } from './copies.mjs';
+import { copyFields } from './custom-fields.mjs';
+import { featureColumns } from './features.mjs';
 import { spread } from './positions.mjs';
 import { cardColumns, mirrored, nameOf } from './rows.mjs';
 
@@ -110,13 +112,17 @@ export const boardMenuStore=({inCompany})=>({
    if(typeof visibility!=='string'||!visibilities.includes(/** @type {any} */(visibility))) throw new Refused(400,'visibilityInvalid');
    if(body.cards!==undefined&&typeof body.cards!=='boolean') throw new Refused(400,'cardsInvalid');
    const keepCards=body.cards!==false;
-   // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774).
-   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),'background_colour','background_photo'],
-    after:{name,visibility,copiedFrom:source.id,cards:keepCards},eachList:async(from,copy,board)=>{
+   // Its background's colour or library photo comes too (#1382); an uploaded image stays its board's own file (#1774). Its
+   // features and Custom Fields come too, and each card copied keeps its values (#1386).
+   /** @type {(was:string,made:string)=>Promise<void>} */
+   let valuesCopied=async()=>{};
+   const row=await boardCopied(db,by,source.id,{name,visibility,columns:['description',...Object.values(settingColumns),...featureColumns,'background_colour','background_photo'],
+    after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{ valuesCopied=await copyFields(db,by,source.id,board); },eachList:async(from,copy,board)=>{
      if(!keepCards) return;
      for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
       const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
        select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      await valuesCopied(original.id,card.id);
       await recordActivity(db,by,{board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
      }
     }});

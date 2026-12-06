@@ -579,6 +579,15 @@
     "card_votes": {
      "why": "Who voted on a Plan card, one vote each, on a board with Voting on (#1379)."
     },
+    "custom_fields": {
+     "why": "A Plan board's Custom Fields, each of one of five kinds, in the order people put them and shown on card fronts or not (#1386): how people track their own facts on their cards."
+    },
+    "custom_field_options": {
+     "why": "The options of a Plan board's dropdown Custom Field, each with its colour or none, in their order (#1386)."
+    },
+    "card_field_values": {
+     "why": "A Plan card's value of each of its board's Custom Fields, with who set it and when (#1386)."
+    },
     "reminders": {
      "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it."
     },
