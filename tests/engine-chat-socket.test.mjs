@@ -338,6 +338,40 @@ test('7. the record: a socket session is stored as a Run\'s, refuses a Run, and 
  await crossing.close();
 });
 
+test('11. a branch answers as the pinned Engine did, and leaves its parent as it was', async()=>{
+ const socket=openSocket(); await socket.ready;
+ const parent=await create(socket);
+ await turn(socket,parent.session_id,`${mark()}\nCALL skills_list {"category":"none"}\nREPLY the first reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the second reply`);
+ await turn(socket,parent.session_id,`${mark()}\nREPLY the third reply`);
+ const wordsOf=content=>typeof content==='string'?content:'';
+ const readable=message=>(message?.role==='user'||message?.role==='assistant')&&!!wordsOf(message.content).trim();
+ const parentRows=await storedMessages(parent.stored_session_id);
+ const at=parentRows.findIndex(message=>message.role==='assistant'&&wordsOf(message.content)==='the second reply');
+ const count=parentRows.slice(0,at+1).filter(readable).length;
+ const key=`probe-branch-${mark()}`;
+ const branched=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.2','session.branch {session_id, count, name, idempotency_key} answers',`${Object.keys(branched).join(', ')}; parent is the parent's stored id: ${branched.parent===parent.stored_session_id}; title "${branched.title}"; message_count ${branched.message_count} (count ${count})`);
+ const childRows=await storedMessages(branched.stored_session_id);
+ line('11.3','the branch\'s stored messages',`${childRows.map(message=>`${message.role} "${short(wordsOf(message.content)).split(' ').slice(-2).join(' ')}"`).join(', ')}; the last is the reply branched from: ${wordsOf(childRows.at(-1)?.content)==='the second reply'}`);
+ // Each carried message keeps the parent's time (11.4), and the branch's row and list row name its parent (11.5, 11.6).
+ assert.deepEqual(childRows.map(message=>message.timestamp),parentRows.filter(readable).slice(0,count).map(message=>message.timestamp));
+ const childRow=await storedRow(branched.stored_session_id);
+ assert.equal(childRow.parent_session_id,parent.stored_session_id);
+ assert.ok(childRow.started_at>=childRows.at(-1).timestamp,'started after its last carried message');
+ const listed=(await manage(`/api/sessions?profile=${PROFILE}&order=recent&limit=100`)).sessions.find(one=>one.id===branched.stored_session_id);
+ assert.equal(listed?.parent_session_id,parent.stored_session_id);
+ const again=await socket.must('session.branch',{session_id:parent.session_id,count,name:'Probe · branch',idempotency_key:key});
+ line('11.7','the same branch asked again with its key',`the same session: ${again.stored_session_id===branched.stored_session_id}`);
+ const childTurn=await turn(socket,branched.session_id,`${mark()}\nREPLY only in the branch`);
+ const parentAfter=await storedMessages(parent.stored_session_id);
+ line('11.8','a turn in the branch',`"${childTurn.complete.text}"; the parent's rows are as before: ${parentAfter.length===parentRows.length&&!parentAfter.some(message=>wordsOf(message.content).includes('only in the branch'))}`);
+ const nothing=await create(socket);
+ const empty=await socket.call('session.branch',{session_id:nothing.session_id,count:1});
+ line('11.10','session.branch of a session with no message',empty.error?`error ${empty.error.code}: ${short(empty.error.message)}`:'answers');
+ await socket.close();
+});
+
 test('8. a dropped socket loses nothing, as on the pinned Engine', async()=>{
  const dropping=openSocket(); await dropping.ready;
  const dropped=await create(dropping);

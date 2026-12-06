@@ -209,10 +209,9 @@
   transition: background-color var(--gw-dur-fast) var(--gw-ease-out), color var(--gw-dur-fast) var(--gw-ease-out); }
 .gw .rchip__x > .gw-icon { width: 12px; height: 12px; }
 @media (hover: hover) { .gw .rchip__x:hover { background: var(--gw-bg-active); color: var(--gw-text-1); } }
-.gw .turn--note { align-items: center; }
-.gw .turn-note { display: inline-flex; align-items: flex-start; gap: 6px; max-width: 100%; padding: 4px 12px; border-radius: var(--gw-r-full); background: var(--gw-bg-subtle);
-  font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
-.gw .turn-note > .gw-icon { flex: none; width: 13px; height: 13px; margin-top: 3px; }
+/* a command's line is the thread's quiet line (.turn-note, below), its words able to run to more lines than one */
+.gw .turn--note[data-kind="command"] .turn-note { max-width: 100%; align-items: flex-start; }
+.gw .turn--note[data-kind="command"] .turn-note > .gw-icon { margin-top: 2px; }
 .gw .turn-note .menu__code { color: var(--gw-text-1); }
 .gw .turn-note__out { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 767px) {
@@ -220,6 +219,34 @@
   .gw .rchip { height: 32px; position: relative; }
   .gw .rchip__x { position: relative; width: 28px; height: 28px; }
   .gw .rchip__x::before { content: ""; position: absolute; inset: -8px; }
+}
+/* Branch into a new Conversation (#1491), ported from the approved design (design-reference-conversation/
+   6-acting-on-a-message.html: .more-menu under a reply, the sheet it opens as on a phone, the branch note and .bnote). */
+.gw .mact-more { position: relative; display: inline-flex; }
+.gw .mact-more .more-menu__pop { inset-inline: 0 auto; top: calc(100% + 4px); bottom: auto; width: 304px; max-width: calc(100vw - 32px); }
+.gw .turn--note { align-items: center; }
+.gw .turn-note { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full); background: var(--gw-bg-subtle); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
+.gw .turn-note > .gw-icon { flex: none; width: 14px; height: 14px; }
+.gw .turn-note b { font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
+.gw .turn-note .link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; margin-inline-end: -6px; border-radius: var(--gw-r-xs); color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); text-decoration: none; }
+.gw .bnote { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0; padding-inline-start: 4px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .bnote > .gw-icon { flex: none; width: 14px; height: 14px; color: var(--gw-text-3); }
+.gw .bnote .link-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 0 6px; margin-inline-start: -2px; border-radius: var(--gw-r-xs); color: var(--gw-text-1); text-decoration: none; }
+@media (hover: hover) { .gw :is(.turn-note, .bnote) .link-btn:hover { background: var(--gw-bg-hover); } }
+/* the confirm before a branch is made, in the archive confirmation's dialog (app/archive-confirm.css): its list of what the
+   new Conversation starts with */
+.gw.modal.branch-dlg .modal__body { display: grid; gap: 10px; font-size: var(--gw-fs-sm); line-height: 1.6; color: var(--gw-text-2); }
+.gw.modal.branch-dlg .branch-dlg__list { display: grid; gap: 6px; margin: 0; padding: 10px 12px; list-style: none; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle); border: 0.5px solid var(--gw-border-3); color: var(--gw-text-1); }
+.gw.modal.branch-dlg .branch-dlg__list li { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+.gw.modal.branch-dlg .branch-dlg__list li > .gw-icon { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--gw-text-2); }
+.gw.modal.branch-dlg .branch-dlg__m { font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
+.gw.modal.branch-dlg .branch-dlg__m[role="alert"] { color: var(--gw-danger-text); }
+/* On a phone ⋯ opens a sheet from the bottom: the psheet dialog ("Your prompts"), with the menu's item at 56px. */
+.gw .rsheet .menu__list { display: grid; }
+.gw .rsheet .menu__item { min-height: 56px; }
+@media (max-width: 767px) {
+  .gw :is(.bnote, .turn-note) .link-btn { min-height: 44px; }
+  .gw .turn--note .turn-note { flex-wrap: wrap; justify-content: center; text-align: center; border-radius: var(--gw-r-lg); }
 }
 /* A live voice conversation (#1496), ported from the approved design (design-reference-conversation/4-voice.html: .lv in
    place of the box, its phone sheet, and .vdiv, the line over its exchanges after End). */
