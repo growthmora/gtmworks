@@ -1225,6 +1225,23 @@ test('a rate-limited Turn that carried an image is retried with the same image s
  assert.deepEqual(fake.settings.chat.turnImages.slice(turns),[[shot],[shot]]);
 });
 
+test('images staged while a queued Turn begins stay the later message\'s, and its retry goes with them (#1501, Codex)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ await until(()=>openTurn(conversation),'the first Turn to open');
+ const queued=await sendTurn({conversation,text:'REPLY second'});
+ assert.equal(queued.state,'queued');
+ const staged=await attachReference({conversation,name:'shot.png',type:'image/png',body:new Uint8Array([137,80,78,71]),image:true});
+ const shot=staged.state==='attached'?staged.ref:'';
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY third'});
+ await until(()=>read(conversation).join(' ').endsWith('third end done'),'the retry to reply');
+ // The retry of the message the image was staged for stages it again.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[shot]);
+});
+
 // A session from another app (#1498): the person's uploaded log is put on the Engine's disk, imported by the Engine into
 // the Agent's profile, its folder removed, and the imported session then takes the Conversation's next Turn.
 const logOf=rows=>new TextEncoder().encode(rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
