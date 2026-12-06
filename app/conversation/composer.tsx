@@ -114,8 +114,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   if(!failure) { if(!over) asked(); sent?.(); }
   return failure??{accepted:answer};
  };
- // The queue above the box (#1500), this person's in this browser.
- const queueing=writer&&turn?turn:null;
+ // The queue above the box (#1500), this person's in this browser, for Turns on the Engine's socket only: a Run each
+ // message starts on the Run API waits its turn in the Engine's own queue, one Run per message (#877).
+ const queueing=writer&&anyFile&&turn?turn:null;
  const [queue,change]=useQueue(queueing?.person??null,conversation.id);
  const own=useRef<MessageBoxHandle|null>(null);
  const boxRef=useMemo(()=>bothRefs(own,box),[box]);
