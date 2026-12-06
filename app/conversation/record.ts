@@ -1,0 +1,28 @@
+'use client';
+import { useMemo } from 'react';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import { useSending, type Sending } from '@/lib/sending';
+
+export type ThreadConversation=ConversationRecord['conversation'];
+
+// What a Conversation draws while it is open: its frame, with each message its person sends drawn at once, before the
+// send is answered (#756, `sending`), and the Agent shown working from then. Its messages are its Engine session's, which
+// the Conversation's own view reads and lays in (app/c/[slug]/conversations/[id]/conversation.tsx); nothing here asks
+// the server for a record (#883).
+export function useConversationRecord({company,initial}:{company:string,initial:ConversationRecord}) {
+ const {list:sendingList,start:sending,reading,release,end,claim,handed}=useSending({company,conversation:initial.conversation.id});
+ const drawn=useMemo(()=>withSending(initial,sendingList),[initial,sendingList]);
+ return {record:drawn,sending,reading,release,end,claim,handed};
+}
+// The record as drawn: the messages just sent after it, and the Agent working on them. A message whose Run ended without
+// the Engine storing it (#1101) is the person's and takes its place by its time; one still on its way or working is last.
+const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=>{
+ if(!list.length) return record;
+ const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
+  ...(sending.ended?{ended:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
+ const ended=drawn.filter(message=>message.ended);
+ const active=drawn.filter(message=>!message.ended);
+ // A message whose Run ended takes its place by its time; those still on their way or working are last (#1101).
+ const messages=[...record.messages,...ended].sort((one,two)=>one.created_at.localeCompare(two.created_at)).concat(active);
+ return {...record,pending:active.length>0,messages};
+};

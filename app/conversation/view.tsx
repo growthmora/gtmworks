@@ -1,0 +1,58 @@
+'use client';
+import { Suspense, memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AgentDetails, useDetailsPanel, type DetailsAgent } from '@/app/agent-details';
+import type { AgentDetailsView } from '@/app/agent-details-server';
+import type { DetailsTab } from '@/lib/agent-details.mjs';
+import type { MessageBoxHandle } from '@/app/conversation-composer';
+import { ChatPlaceholder } from '@/app/conversation-thread';
+import type { ThreadConversation } from '@/app/conversation/record';
+import { ReadAloudPlace } from '@/app/read-aloud';
+import { FirstRunToast } from '@/app/first-run-toast';
+import { ChatComposer } from '@/app/conversation/chat-composer';
+import { ChatView } from '@/app/conversation/chat-view';
+import { ChatHead, ChatMore } from '@/app/conversation/head';
+import { newLive } from '@/app/conversation/live-store';
+
+// Drawn as the reference's chat (design-reference: renderChat): a floating title pill, the Conversation's messages and
+// composer (app/conversation-thread.tsx), its usage, and the Agent's details beside it while the Agent is still
+// attached. In a team, a line at the top says the chat is between this person and the Agent only (#25).
+// The record arrives after the page (#172): until then the transcript shows the reference's placeholder, under the title
+// the sidebar gives the chat. The title and the composer stay outside the part that loads, so the same box takes a
+// message from the start, keeping what was typed, its caret and its focus; a message sent before the record arrives
+// has its reply asked for once it is there. `children` is the transcript (ConversationLoaded), drawn by the server once
+// the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
+// over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
+// nothing of the session yet, so `title` is its Agent's name (#1228).
+// `anyFile`: the Company's Turns run on the Engine's socket, so the box takes any file and links (#1494).
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,anyFile=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,anyFile?:boolean,children:ReactNode}) {
+ const panel=useDetailsPanel();
+ const [isArchived,setArchived]=useState(archived);
+ // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
+ // sidebar's menu), wins whenever it changes.
+ const [served,setServed]=useState(archived);
+ if(served!==archived) { setServed(archived); setArchived(archived); }
+ const composer=useRef<MessageBoxHandle>(null); const [live]=useState(newLive);
+ // The same object for the page's life: a new context value reaching a transcript that still streams in would make React
+ // draw it again in the browser and leave the streamed copy hidden in the page (#172, #253).
+ const view=useMemo(()=>({slug,agent,company,conversation,writer,suggest:(text:string)=>composer.current?.insert(text),live}),[slug,agent,company,conversation,writer,live]);
+ const fill=useCallback((text:string)=>composer.current?.fill(text),[]);
+ // Read aloud (#1482) works in the person's own Conversation with an Agent, for a person who may write here; the same object for the
+ // page's life, as `view` is.
+ const agentId=conversation.agent_id; const agentName=conversation.agent_name; const agentFace=conversation.face;
+ const reading=useMemo(()=>writer&&agentId&&person?{company,conversation:conversation.id,person,slug,agent:{id:agentId,name:agentName,face:agentFace}}:null,[writer,agentId,agentName,agentFace,company,conversation.id,person,slug]);
+ return <ReadAloudPlace where={reading}><ChatView value={view}>{first&&<FirstRunToast mode={first} agent={conversation.agent_name} invites={invites}/>}<div className="convo"><div className="chat">
+  <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
+  <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
+  <Transcript>{children}</Transcript>
+  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)} anyFile={anyFile}/>
+ </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
+}
+
+// The transcript's boundary renders only when the transcript itself changes. This frame renders again while it
+// hydrates on a phone, where the details panel's media query answers differently; reaching the boundary while its
+// content still streams in, that render would make React draw the transcript in the browser beside its hidden streamed
+// copy (#172), as a new context value would.
+const loadingTranscript=<ChatPlaceholder/>;
+const Transcript=memo(function Transcript({children}:{children:ReactNode}) {
+ return <Suspense fallback={loadingTranscript}>{children}</Suspense>;
+});
