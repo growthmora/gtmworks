@@ -498,19 +498,22 @@ test('a retry whose answer is lost is taken as sent, never sent again, and its T
  const retry=turnEvents(conversation,0).at(-1).retry.turn;
  // The socket drops as the retry's cut is sent: the Engine took it, and plays its Turn back once the socket is open again.
  // Its Turn is held until the holder has read its row, as a Turn that runs a while is.
- // Two reads of the session's history: the retry's own before its cut, then its Turn's start reading the new row.
- const read=fake.settings.chat.historiesAnswered;
  fake.settings.chat.dropOnSubmit=true;
+ // The cut is sent at the reset, after the retry reads the session: its own wait, apart from the Turn's.
+ await until(()=>!fake.settings.chat.dropOnSubmit,'the retry\'s cut to reach the Engine');
  const live=()=>[...fake.settings.chat.live.values()].find(chat=>chat.stored===session);
  await until(()=>live()?.running&&openTurn(conversation)===retry,'the retry\'s Turn to begin');
- await until(()=>fake.settings.chat.historiesAnswered>=read+2,'the Turn\'s start to read its row');
+ // The row the cut gave the person's words: the Turn's start reads it by them once the socket is back, and the Turn
+ // open names it. Reads of the session's history the socket's return makes too are not counted for it.
+ const person=fake.settings.sessions.get(session).messages.find(row=>row.role==='user').row_id;
+ await until(()=>turnRows(conversation).includes(person),'the Turn\'s start to read its row');
  fake.settings.chat.release(live().live);
  await until(()=>turnEvents(conversation,0).some(event=>event.kind==='end'&&event.turn===retry),'the retry to end');
  const end=turnEvents(conversation,0).find(event=>event.kind==='end'&&event.turn===retry);
  assert.equal(end.outcome,'done');
  assert.deepEqual(rows(session),['user REPLY taken at the reset','assistant taken at the reset']);
  // Its Turn's start read the new row by its words, as a queued send's does: the row its answer would have named.
- assert.equal(end.row,fake.settings.sessions.get(session).messages.find(row=>row.role==='user').row_id);
+ assert.equal(end.row,person);
 });
 
 test('a retry the socket drops before its cut ends failed by the person\'s row, which is offered again',async()=>{
