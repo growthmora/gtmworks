@@ -1,37 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { areaRoutes } from './areas.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
-import { activityRoutes } from './routes/activity.mjs';
-import { attachmentsRoutes, fileAnswer } from './routes/attachments.mjs';
-import { backgroundsRoutes } from './routes/backgrounds.mjs';
-import { boardMenuRoutes } from './routes/board-menu.mjs';
-import { boardExportRoutes } from './routes/board-export.mjs';
-import { boardName, boardsRoutes } from './routes/boards.mjs';
-import { bulkRoutes } from './routes/bulk.mjs';
-import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarRoutes, calendarText } from './routes/calendar.mjs';
-import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.mjs';
-import { cardsRoutes } from './routes/cards.mjs';
-import { checklistsRoutes } from './routes/checklists.mjs';
-import { collectionsRoutes } from './routes/collections.mjs';
-import { commentsRoutes } from './routes/comments.mjs';
-import { descriptionFilesRoutes } from './routes/description-files.mjs';
-import { guestsRoutes } from './routes/guests.mjs';
-import { labelsRoutes } from './routes/labels.mjs';
-import { listsRoutes } from './routes/lists.mjs';
-import { membersRoutes } from './routes/members.mjs';
-import { notificationsRoutes } from './routes/notifications.mjs';
+import { fileAnswer } from './routes/attachments.mjs';
+import { boardName } from './routes/boards.mjs';
+import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
+import { cardEmail, cardExport } from './routes/card-actions.mjs';
 import { pushKeys } from './push.mjs';
 import { id, pageOf } from './routes/requests.mjs';
-import { stickersRoutes } from './routes/stickers.mjs';
-import { drawerRoutes } from './routes/drawer.mjs';
-import { plannerRoutes } from './routes/planner.mjs';
-import { splitRoutes } from './routes/split.mjs';
-import { templatesRoutes } from './routes/templates.mjs';
-import { homeRoutes } from './routes/home.mjs';
 import { ownStickers } from './stickers.mjs';
 
 
@@ -60,13 +40,15 @@ export { boardName, cardEmail, version };
 
 // The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
 /** @type {Record<string,{type:string,body:Buffer}>} */
-// The QR code of a card's link is drawn by the Add-on's own module (#1379); a card's kind by its name by another, and a card front's look is its own stylesheet (#1378); a description's Markdown by its own (#1373);
-// gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
-// app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
-// The service worker that shows a person's desktop notifications (#1377), served at the Add-on's root so its scope is
-// the whole Plan board.
-const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],['/sw.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/bell.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/home.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+// Every file of public/ (#1821): its script, the modules beside it (a card link's QR code, #1379; a card's kind by its name,
+// #1378; a description's Markdown, #1373), its stylesheets (pages.mjs links them), a module for each area of the page
+// under page/ (#1701), each a name of letters and hyphens (contract.mjs), and gtmworks's own stickers, drawn for it
+// (stickers.mjs, #1375), and the service worker that shows a person's desktop notifications (#1377), served at the
+// Add-on's root so its scope is the whole Plan board. A new area's files are served as they are added, with no line here.
+const types=/** @type {Record<string,string>} */({js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'});
+const files=Object.fromEntries([
+ ...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.(?:js|mjs|css)$/.test(name)).map(name=>[`/${name}`,types[name.split('.')[1]]]),
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -80,35 +62,10 @@ const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'
 // store's to say, from the person's role on the board (db.mjs, #1370): an Observer is refused every change (403), a
 // Member changes lists and Plan cards, an Admin also the board's visibility, members, invite link and requests to join.
 // A Company Viewer is at most an Observer on every board: their every change is refused before the board is asked, but
-// asking to join a board and leaving one, which a Viewer may (the last element, true).
+// asking to join a board and leaving one, which a Viewer may (the last element, true). Each area's routes are found in its
+// own file of routes/ (areas.mjs, #1821): a new area's are answered with no line here.
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
-const routes=[
- ...boardsRoutes,
- ...boardMenuRoutes,
- ...membersRoutes,
- ...guestsRoutes,
- ...activityRoutes,
- ...listsRoutes,
- ...cardsRoutes,
- ...labelsRoutes,
- ...cardActionsRoutes,
- ...bulkRoutes,
- ...descriptionFilesRoutes,
- ...checklistsRoutes,
- ...commentsRoutes,
- ...attachmentsRoutes,
- ...stickersRoutes,
- ...drawerRoutes,
- ...plannerRoutes,
- ...splitRoutes,
- ...backgroundsRoutes,
- ...boardExportRoutes,
- ...templatesRoutes,
- ...collectionsRoutes,
- ...calendarRoutes,
- ...notificationsRoutes,
- ...homeRoutes,
-];
+const routes=(await areaRoutes()).flatMap(area=>area.value);
 
 /**
  * The Add-on's server: its pages, API and socket, for what came through gtmworks's gate with the install's key. With

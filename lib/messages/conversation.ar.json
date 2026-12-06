@@ -312,5 +312,9 @@
   "conversationBranchedFrom": "متفرّعة من {0} · عند رد {1} الساعة {2}",
   "conversationOpenOriginal": "افتح الأصلية",
   "conversationBranchMade": "اتعمل فرع من الرد ده",
-  "conversationOpenBranch": "افتح الفرع"
+  "conversationOpenBranch": "افتح الفرع",
+  "conversationSteer": "وجّه",
+  "conversationSteerLabel": "وجّه {0}: ابعت ده جوّه الجولة اللي شغال عليها (Ctrl+Enter)",
+  "conversationSteering": "بتوجّه · هيوصل بعد الخطوة دي",
+  "conversationSteered": "توجيه"
 }

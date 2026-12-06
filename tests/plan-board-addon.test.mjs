@@ -14,6 +14,9 @@ import '../addons/plan-board/public/markdown.js';
 import { imageType } from '../addons/plan-board/files.mjs';
 import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
 // carries the install's gate key and who the person is, and gives the missing page to anything else, on a page, an API
@@ -384,7 +387,7 @@ test('a Member sees their Company\'s boards and no other Company\'s, and a Membe
 const addonCode=paths=>paths.flatMap(path=>path.endsWith('js')?[readFileSync(path,'utf8')]:readdirSync(path).sort().map(name=>readFileSync(`${path}/${name}`,'utf8')));
 
 test('each of the Add-on\'s strings is in both of its catalogues, and its look is gtmworks\'s values from DESIGN.md',()=>{
- const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')), ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
+ const {en,ar}=catalogues;
  assert.deepEqual(Object.keys(ar).sort(),Object.keys(en).sort());
  // Every string its server and its page script name is in them (#1368).
  const named=addonCode(['addons/plan-board/app.mjs','addons/plan-board/pages.mjs','addons/plan-board/public/app.js','addons/plan-board/public/page'])
@@ -673,8 +676,7 @@ test('every kind of a board\'s activity is the database\'s list, and the Activit
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const sentences=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/page/activity-words.js','utf8'))?.[1]??'';
  const page=addonCode(['addons/plan-board/public/page']).join('\n');
- const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
- const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
+ const {en,ar}=catalogues;
  for(const kind of activityKinds) {
   const key=new RegExp(`'${kind.replace('.','\\.')}': '([A-Za-z]+)'`).exec(sentences)?.[1];
   assert.ok(key&&key in en&&key in ar,`${kind} has a sentence`);

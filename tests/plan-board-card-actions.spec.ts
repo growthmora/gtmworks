@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1379 (spec #1365 stories 53 to 56): the open Plan card's actions menu. A card is moved to another board, list and
 // position; copied with the parts chosen; mirrored onto another board, where it shows the card live and only to people
@@ -13,8 +16,8 @@ import { signIn } from './sign-in';
 // gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
 const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
 

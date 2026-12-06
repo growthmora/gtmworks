@@ -9,14 +9,17 @@ import { pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
 import { noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // The Plan board's notifications (#1377) as the Add-on's own modules make and send them: every kind has its sentence in
 // both catalogues; a desktop notification is the browser's own push, encrypted to the browser (RFC 8291) and signed with
 // the install's key (RFC 8292), written in the language its person allowed it in, and sent to a push service on the web
 // alone; and the page's bell hears each notification on its socket. Who is told of what is proved on the real database
 // through gtmworks's gate (tests/plan-board-notifications.spec.ts).
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
+const en=catalogues.en;
+const ar=catalogues.ar;
 const fill=catalogue=>(name,...values)=>{ const said=catalogue[name]; assert.ok(said!==undefined,`${name} is in the catalogue`); return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''); };
 const kindsInMigration=[...readFileSync('addons/plan-board/migrations/0017_notifications.sql','utf8').match(/kind in \(([^)]+)\)/s)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
 const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};

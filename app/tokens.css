@@ -17,7 +17,7 @@
   --gw-text-1: #1C1C1C; --gw-text-2: #1C1C1CB8; --gw-text-3: #1C1C1CA3; --gw-text-4: #1C1C1C80;
   --gw-border-1: #1C1C1C3D; --gw-border-2: #1C1C1C1F; --gw-border-3: #1C1C1C14;
   --gw-primary: #1C1C1C; --gw-primary-hover: #363636; --gw-on-primary: #FCFCFC; --gw-primary-disabled: #1C1C1C26;
-  --gw-btn2-bg: #1C1C1C0F; --gw-btn2-ring: transparent; --gw-btn2-hover: #1C1C1C1A;
+  --gw-btn2-bg: #1C1C1C0F; --gw-btn2-ring: transparent; --gw-btn2-hover: #1C1C1C1A; --gw-btn2-shadow: transparent 0 0 0 1px inset;
   --gw-bubble-agent: #1C1C1C0F; --gw-bubble-user: #1C1C1C; --gw-on-bubble-user: #FFFFFF;
   --gw-accent: #0F766E; --gw-focus: #0F766E; --gw-wait-text: #985500; --gw-wait-bg: #F5931217; --gw-danger-text: #CD2834;
   --gw-shadow-pill: #1C1C1C14 0 4px 12px -1px, #1C1C1C0A 0 1px 2px;
@@ -40,7 +40,7 @@
   --gw-text-1: #F5F5F5; --gw-text-2: #F5F5F5B8; --gw-text-3: #F5F5F599; --gw-text-4: #F5F5F58A;
   --gw-border-1: #F5F5F538; --gw-border-2: #F5F5F51A; --gw-border-3: #F5F5F50F;
   --gw-primary: #F5F5F5; --gw-primary-hover: #DBDBDB; --gw-on-primary: #121212; --gw-primary-disabled: #F5F5F521;
-  --gw-btn2-bg: #F5F5F524; --gw-btn2-ring: #F5F5F55C; --gw-btn2-hover: #F5F5F533;
+  --gw-btn2-bg: #F5F5F524; --gw-btn2-ring: #F5F5F55C; --gw-btn2-hover: #F5F5F533; --gw-btn2-shadow: #F5F5F55C 0 0 0 1px inset;
   --gw-bubble-agent: #F5F5F50F; --gw-bubble-user: #F5F5F52E; --gw-on-bubble-user: #FFFFFF;
   --gw-accent: #2CC3AE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463; --gw-wait: #E8962A; --gw-idle-dot: #5C5C5C;
   --gw-shadow-pill: #F5F5F51A 0 0 0 0.5px; --gw-shadow-composer: #F5F5F51A 0 0 0 0.5px;
@@ -57,7 +57,7 @@
     --gw-text-1: #F5F5F5; --gw-text-2: #F5F5F5B8; --gw-text-3: #F5F5F599; --gw-text-4: #F5F5F58A;
     --gw-border-1: #F5F5F538; --gw-border-2: #F5F5F51A; --gw-border-3: #F5F5F50F;
     --gw-primary: #F5F5F5; --gw-primary-hover: #DBDBDB; --gw-on-primary: #121212; --gw-primary-disabled: #F5F5F521;
-    --gw-btn2-bg: #F5F5F524; --gw-btn2-ring: #F5F5F55C; --gw-btn2-hover: #F5F5F533;
+    --gw-btn2-bg: #F5F5F524; --gw-btn2-ring: #F5F5F55C; --gw-btn2-hover: #F5F5F533; --gw-btn2-shadow: #F5F5F55C 0 0 0 1px inset;
     --gw-bubble-agent: #F5F5F50F; --gw-bubble-user: #F5F5F52E; --gw-on-bubble-user: #FFFFFF;
     --gw-accent: #2CC3AE; --gw-focus: #5EE0CC; --gw-wait-text: #F0A443; --gw-wait-bg: #F694121F; --gw-danger-text: #FF6463; --gw-wait: #E8962A; --gw-idle-dot: #5C5C5C;
     --gw-shadow-pill: #F5F5F51A 0 0 0 0.5px; --gw-shadow-composer: #F5F5F51A 0 0 0 0.5px;

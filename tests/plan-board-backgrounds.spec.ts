@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf, photosHostOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1382 (spec #1365 stories 19, 20 and 97): a board's background, its print and export, and the install's photo library.
 // A background is a colour or a gradient, an uploaded image, or a photo of the photo library with its photographer's
@@ -16,8 +19,8 @@ import { signIn } from './sign-in';
 const reviewer='20000000-0000-0000-0000-000000000003';
 const company='10000000-0000-0000-0000-000000000001';
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 // Aleem, another Company, with the Add-on on too (#1367): through its own gate, multi@example.com reaches nothing of RS
 // Learning's boards (multi is a Member of both, so RS Learning's gate would let it in).

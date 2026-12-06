@@ -21,7 +21,8 @@ const all=[...places.flatMap(files),...turnsTests];
 
 test('no file of the Conversation\'s code that #1753 split is longer than 600 lines',()=>{
  assert.ok(all.length>20,`${all.length} files`);
- const long=all.map(path=>({path,lines:readFileSync(path,'utf8').split('\n').length-1})).filter(file=>file.lines>longest);
+ // A last line with no newline after it counts too.
+ const long=all.map(path=>{ const text=readFileSync(path,'utf8'); return {path,lines:text.split('\n').length-(text.endsWith('\n')?1:0)}; }).filter(file=>file.lines>longest);
  assert.deepEqual(long,[],`split each along docs/conversation-code.md: ${long.map(file=>`${file.path} (${file.lines} lines)`).join(', ')}`);
 });
 
@@ -30,7 +31,11 @@ test('the map of where each concern of the Conversation lives names every file i
  // A file is named by its name, or with its folder when another file of the map shares its name (handle.mjs, turns.mjs).
  const name=path=>path.replace(/^.*\//,'');
  const shared=new Set(all.map(name).filter((each,at,names)=>names.indexOf(each)!==at));
- const unnamed=all.filter(path=>!map.includes(shared.has(name(path))?path.split('/').slice(-2).join('/'):name(path))&&!map.includes(path));
+ // Named whole: `reopen.mjs` does not name open.mjs.
+ const named=word=>new RegExp(`(?<![\\w.-])${word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?![\\w-])`).test(map);
+ const unnamed=all.filter(path=>!named(shared.has(name(path))?path.split('/').slice(-2).join('/'):name(path))&&!named(path));
  assert.deepEqual(unnamed,[],'name each in docs/conversation-code.md');
  assert.match(readFileSync('AGENTS.md','utf8'),/docs\/conversation-code\.md/);
+ const guides=readdirSync('docs/agents').filter(file=>file.endsWith('.md')&&readFileSync(`docs/agents/${file}`,'utf8').includes('docs/conversation-code.md'));
+ assert.ok(guides.length>0,'a guide under docs/agents/ sends a session to docs/conversation-code.md');
 });
