@@ -208,10 +208,10 @@
 
 /* ---------- the head: the wake word's ear button and its status (#1506; 4-voice.html) ---------- */
 .gw .chat__end { position: absolute; inset-inline-end: 12px; top: 14px; z-index: 6; display: flex; align-items: center; gap: 8px; }
-.gw .ear-btn.is-on { background: var(--gw-bg-active); box-shadow: var(--gw-border-1) 0 0 0 1px inset; }
+.gw .ear-btn.is-on { background: var(--gw-bg-active); box-shadow: var(--gw-ring-control); }
 .gw .ear-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; margin: 0; padding-inline: 10px 12px; border-radius: var(--gw-r-full);
-  background: var(--gw-bg-pane); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset, var(--gw-shadow-pill);
+  background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline), var(--gw-shadow-pill);
   font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); white-space: nowrap; animation: gw-rise var(--gw-dur) var(--gw-ease-out);
 }
 .gw .ear-pill .gw-icon { width: 14px; height: 14px; }
