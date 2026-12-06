@@ -36,8 +36,11 @@
 
   /** The Add-on's API, under the gate's address (the page's base). */
   async function api(method, path, body) {
+    // A file (an image put in a description, #1373) goes as its own bytes; anything else as JSON.
+    const file = body instanceof Blob;
     const answer = await fetch(new URL(`api/${path}`, document.baseURI), {
-      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': 'application/json' } : {}), 'X-Plan-Board-Page': pageId }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
+      method, headers: method === 'GET' ? {} : { ...(body ? { 'Content-Type': file ? body.type || 'application/octet-stream' : 'application/json' } : {}), 'X-Plan-Board-Page': pageId },
+      body: file ? body : body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
     });
     const read = await answer.json().catch(() => ({}));
     if (!answer.ok) throw Object.assign(new Error(read.error || String(answer.status)), { status: answer.status, reason: read.error });
@@ -58,7 +61,8 @@
   /** The position between two neighbours' positions (either may be missing). */
   const between = (before, after) => before !== undefined && after !== undefined ? (before + after) / 2
     : before !== undefined ? before + step : after !== undefined ? after / 2 : origin;
-  const failedWith = error => t(error?.reason === 'nameTooLong' ? 'nameTooLong' : error?.reason === 'nameMissing' ? 'nameMissing' : 'saveFailed');
+  const failures = { nameTooLong: 'nameTooLong', nameMissing: 'nameMissing', descriptionTooLong: 'descriptionTooLong', fileTooLarge: 'imageTooLarge', imageOnly: 'imageOnly' };
+  const failedWith = error => t(failures[error?.reason] ?? 'saveFailed');
 
   // ---------- one board ----------
   const boardPage = document.getElementById('board');
@@ -270,9 +274,11 @@
           // A copy with checklists has items whose ids the page does not hold: the board is read again (#1374).
           const source = after.copiedFrom ? cardOf(after.copiedFrom)?.card : null;
           if (after.copiedFrom && (!source || source.checklists.length)) return false;
+          // A copy's images are its own files, which the page does not know of: it reads the board again (#1373).
+          if (source?.description?.includes('](files/')) return false;
           // A card made from a checklist item (#1374) has the item's member and due date.
-          if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null,
-            ...(source && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
+          if (!cardOf(entry.card)) list.cards.push({ start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, description: '',
+            ...(source && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder, description: source.description }),
             members: [...(source?.members ?? after.members ?? [])], labels: [...(source?.labels ?? [])], checklists: [], id: entry.card, list: list.id, name: after.name, position: after.position });
           break;
         }
@@ -307,6 +313,9 @@
         }
         case 'card.completed': { const found = cardOf(entry.card); if (!found) return false; found.card.complete = after.complete; break; }
         case 'card.repeated': { const found = cardOf(entry.card); if (!found) return false; Object.assign(found.card, { start: after.start, due: after.due, complete: false }); break; }
+        // Its description (#1373); an image put on it is in the description once that is saved.
+        case 'card.described': { const found = cardOf(entry.card); if (!found) return false; found.card.description = after.description; break; }
+        case 'card.file_added': break;
         // A card's checklists and their items (#1374).
         case 'checklist.added': case 'checklist.renamed': case 'checklist.moved': case 'checklist.deleted':
         case 'item.added': case 'item.renamed': case 'item.checked': case 'item.unchecked': case 'item.moved': case 'item.deleted':
@@ -485,6 +494,7 @@
       if (composer?.list === list.id && composer.after === null) cards.append(drawComposer(list));
       for (const card of list.cards) {
         // A card front opens the card at its own address on a press, or Enter once it has focus (#1372).
+        // Its badges below its name: the description's (#1373) and its checklist items' (#1374).
         cards.append(el('li', { class: 'card', 'data-card': card.id, dir: 'auto', tabindex: '0', 'aria-label': t('openCard', card.name),
           onclick: () => { if (!dragged) openCard(card.id); },
           onkeydown: event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); openCard(card.id); } } },
@@ -501,12 +511,17 @@
 
     /** A card's checklist items, ticked and in all (#1374). */
     const progressOf = card => { const items = (card.checklists ?? []).flatMap(checklist => checklist.items); return { done: items.filter(item => item.checked).length, total: items.length }; };
-    /** A card front's badges: how many of its checklist items are ticked of all of them, marked once all are (#1374). */
+    /**
+     * A card front's badges: a mark when the card has a description, read out as such (#1373), and how many of its
+     * checklist items are ticked of all of them, marked once all are (#1374).
+     */
     function badgesOf(card) {
+      const badges = [];
+      if (card.description) badges.push(el('span', { class: 'badge-description', role: 'img', 'aria-label': t('hasDescription'), title: t('hasDescription') }));
       const { done, total } = progressOf(card);
-      if (!total) return null;
-      return el('div', { class: 'badges' }, el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
+      if (total) badges.push(el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
         el('span', { 'aria-hidden': 'true', text: '☑ ' }), el('bdi', { dir: 'ltr', text: t('cardCount', done, total) })));
+      return badges.length ? el('div', { class: 'badges' }, badges) : null;
     }
     /** A card that takes a list past its card limit says so, besides the list's own mark (#1380). */
     const warnPast = list => { if (list.cardLimit != null && list.cards.length > list.cardLimit) say(t('passedLimit', list.name)); };
@@ -761,7 +776,7 @@
         const index = at === 'end' ? list.cards.length : at === null ? 0 : list.cards.findIndex(card => card.id === at) + 1;
         const previous = list.cards[index - 1], next = list.cards[index];
         // A card has the whole shape of one the board reads (#1372), so it opens and is joined before a reload.
-        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, members: [], labels: [], checklists: [] };
+        const card = { id: `pending-${++pending}`, list: list.id, name, start: null, due: null, complete: false, repeat: null, reminder: null, description: '', members: [], labels: [], checklists: [] };
         list.cards.splice(index, 0, card);
         warnPast(list);
         if (at !== 'end') composer.after = card.id;
@@ -908,7 +923,7 @@
     function closeCard(push = true) {
       if (!opened) return;
       const was = opened;
-      opened = null; popover = null; editing = null;
+      opened = null; popover = null; editing = null; describing = null;
       forgetChecklists();
       if (push) address(`b/${boardId}`);
       drawCard();
@@ -952,11 +967,12 @@
         const left = changing.get(card) - 1;
         if (left) changing.set(card, left); else changing.delete(card);
         if (made) { saved?.(made); keepPositions(card, made); }
-        if (!made || left) return;
+        if (!made || left) return made;
         const badge = progressOf(card);
-        for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists']) card[field] = made[field];
+        for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description']) card[field] = made[field];
         const answered = progressOf(card);
         if (answered.done !== badge.done || answered.total !== badge.total) draw(); else redraw();
+        return made;
       });
     }
     /** The saved positions of a card's checklists and items, from an answer: a later move works its number out from them. */
@@ -999,6 +1015,8 @@
       const focused = hadFocus ? (document.activeElement.dataset.focus?.replace(/pending-\d+/g, id => savedAs.get(id) ?? id) ?? null) : null;
       const kept = cardWindow.querySelector('.popover input[type="search"]');
       const keptAt = kept ? [kept.selectionStart, kept.selectionEnd] : null;
+      // The description being written keeps its place and its caret (#1373).
+      const writing = describing && document.activeElement === describing.area ? [describing.area.selectionStart, describing.area.selectionEnd, describing.area.scrollTop] : null;
       // Text being typed in the card (an item, a checklist's title) keeps its caret where it was.
       const typing = hadFocus && document.activeElement.matches('textarea[data-focus], input[type="text"][data-focus]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
 
@@ -1032,7 +1050,7 @@
 
       const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
         onkeydown: event => cardKeys(event, card, list) },
-        head, title, el('div', { class: 'card-fields' }, members, labels, dates), drawChecklists(card), actions, popover && drawPopover(card, list));
+        head, title, el('div', { class: 'card-fields' }, members, labels, dates), drawDescription(card), drawChecklists(card), actions, popover && drawPopover(card, list));
       cardWindow.replaceChildren(box);
       cardWindow.hidden = false;
       boardInert(true);
@@ -1044,6 +1062,7 @@
       if (typing && document.activeElement.matches('textarea, input[type="text"]')) document.activeElement.setSelectionRange(...typing);
       const searchInput = box.querySelector('.popover input[type="search"]');
       if (searchInput && keptAt) { searchInput.focus(); searchInput.setSelectionRange(...keptAt); }
+      if (writing && describing?.area.isConnected) { describing.area.focus(); describing.area.setSelectionRange(writing[0], writing[1]); describing.area.scrollTop = writing[2]; }
     }
     function openPopover(name, about = null) {
       popover = popover === name && popoverFor === about ? null : name; popoverFor = popover ? about : null; editing = null; search = '';
@@ -1105,6 +1124,320 @@
         if (card.reminder !== null) parts.push(el('p', {}, el('span', { class: 'muted', text: `${t('reminder')} ` }), reminderWords[card.reminder]));
       }
       return el('div', { class: 'dates' }, parts);
+    }
+
+    // ---------- a card's description (#1373, spec #1365 story 42) ----------
+    // The description is the Markdown a person writes, kept as written and drawn from it (markdown.js) as elements, never
+    // as HTML. Pressing it, or "Add a more detailed description", opens its editor: a toolbar, `/` for its commands
+    // (headings, lists, a quote, a code block, a divider, a link, a mention, an emoji, an image), `@` for the board's
+    // people, `:` and two letters for emoji, and images pasted, dropped or chosen, each saved as the card's file and
+    // written into the text where it was put. Save (or Ctrl+Enter) saves it as one change; Cancel (or Escape) leaves it
+    // as it was. What is being written is kept while the page is open, through the card closing and others' changes, until
+    // it is saved or cancelled.
+    const { read: readMarkdown, emoji } = globalThis.planBoardMarkdown;
+    /** What is being written in each card's description, by the card's id. */
+    const drafts = new Map();
+    // The images on their way to each card, so a card closed and opened again still waits for them before it saves.
+    const uploading = new Map();
+    // Each card's latest description sent, so a save that fails after a later one was sent brings back nothing.
+    const sent = new Map();
+    let uploaded = 0;
+    /** The open card's description editor while it is open: kept whole across the card being drawn again. */
+    let describing = null;
+    const largestImage = 10 * 1024 * 1024;
+    const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+    /** A description's Markdown drawn as elements. */
+    function drawMarkdown(markdown) {
+      const inline = (pieces, linked = false) => pieces.map(piece => {
+        switch (piece.kind) {
+          case 'text': return piece.text;
+          case 'break': return el('br');
+          case 'strong': return el('strong', {}, inline(piece.inline, linked));
+          case 'em': return el('em', {}, inline(piece.inline, linked));
+          case 'del': return el('del', {}, inline(piece.inline, linked));
+          case 'code': return el('code', { text: piece.text });
+          case 'link': return el('a', { href: piece.href, target: '_blank', rel: 'noopener noreferrer' }, inline(piece.inline, true));
+          // An image opens whole from its own link, but inside a link, which it is then part of.
+          case 'image': { const image = el('img', { src: piece.src, alt: piece.alt, loading: 'lazy' });
+            return linked ? image : el('a', { href: piece.src, target: '_blank', rel: 'noopener noreferrer', class: 'image' }, image); }
+          // A mention names one of the board's people as the board knows them now.
+          case 'mention': { const person = board.people.find(one => one.id === piece.person);
+            // Only one of the board's people is a mention; any other reads as the Markdown it is.
+            return person ? el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${person.name}` }) : `[@${piece.name}](mention:${piece.person})`; }
+          default: return null;
+        }
+      });
+      const block = part => {
+        switch (part.kind) {
+          case 'heading': return el('p', { class: `heading h${part.level}`, role: 'heading', 'aria-level': String(3 + part.level), dir: 'auto' }, inline(part.inline));
+          case 'paragraph': return el('p', { dir: 'auto' }, inline(part.inline));
+          // A list reads in the direction of its own words, its marks on the side it starts from.
+          case 'list': return el(part.ordered ? 'ol' : 'ul', { dir: 'auto', start: part.ordered && part.start !== 1 ? String(part.start) : undefined }, part.items.map(item => el('li', {}, item.map(block))));
+          case 'quote': return el('blockquote', {}, part.blocks.map(block));
+          case 'code': return el('pre', { dir: 'ltr' }, el('code', { text: part.text }));
+          case 'rule': return el('hr');
+          default: return null;
+        }
+      };
+      return readMarkdown(markdown).map(block);
+    }
+
+    function drawDescription(card) {
+      const section = el('section', { class: 'card-description', 'aria-labelledby': 'card-description' });
+      const head = el('div', { class: 'description-head' }, el('h3', { id: 'card-description', text: t('description') }));
+      section.append(head);
+      if (canChange && drafts.has(card.id)) { section.append(editorFor(card).root); return section; }
+      if (card.description) {
+        if (canChange) head.append(el('button', { type: 'button', class: 'edit-description', 'data-focus': 'description-edit', text: t('edit'), onclick: () => startDescribing(card) }));
+        // Pressing the description opens it for writing, but for a link or an image in it, or text being selected.
+        section.append(el('div', { class: 'markdown', onclick: event => {
+          if (canChange && !event.target.closest('a') && !String(getSelection()).trim()) startDescribing(card);
+        } }, drawMarkdown(card.description)));
+      } else if (canChange) section.append(el('button', { type: 'button', class: 'add-description', 'data-focus': 'description-edit', text: t('addDescription'), onclick: () => startDescribing(card) }));
+      else section.append(el('p', { class: 'empty', text: t('noDescription') }));
+      return section;
+    }
+    function startDescribing(card) {
+      if (!drafts.has(card.id)) drafts.set(card.id, card.description);
+      drawCard();
+      const area = describing?.area;
+      if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+    }
+    /** Leaves the editor: its text saved as the card's description, or let go. */
+    function stopDescribing(save) {
+      if (!describing) return;
+      const { card: id, area } = describing;
+      if (save && uploading.get(id) > 0) { say(t('imagesUploading')); return; }
+      drafts.delete(id);
+      describing = null;
+      const found = cardOf(id);
+      if (save && found) {
+        const description = area.value.trim() ? area.value.replace(/\r\n?/g, '\n') : '';
+        const before = found.card.description;
+        if (description !== before) {
+          found.card.description = description;
+          // The card front's badge follows at once.
+          draw();
+          // Not saved, the text written is kept as the card's draft again, unless it was sent again or a new draft was
+          // started meanwhile.
+          const mine = (sent.get(id) ?? 0) + 1;
+          sent.set(id, mine);
+          saveCard(found.card, '', 'PATCH', { description }, { draw: false }).then(made => {
+            if (made || sent.get(id) !== mine || drafts.has(id)) return;
+            if (found.card.description === description) found.card.description = before;
+            drafts.set(id, area.value);
+            draw();
+            if (opened === id) drawCard();
+          });
+        }
+      }
+      drawCard();
+      cardWindow.querySelector('[data-focus="description-edit"]')?.focus();
+    }
+
+    /** The commands `/` offers, in the order they are listed. */
+    const commands = [
+      ['heading1', 'commandHeading1'], ['heading2', 'commandHeading2'], ['heading3', 'commandHeading3'], ['bulleted', 'commandBulleted'],
+      ['numbered', 'commandNumbered'], ['quote', 'commandQuote'], ['code', 'commandCode'], ['divider', 'commandDivider'],
+      ['link', 'commandLink'], ['mention', 'commandMention'], ['emoji', 'commandEmoji'], ['image', 'commandImage'],
+    ].map(([name, word]) => ({ name, word: t(word) }));
+
+    /** The open card's description editor, made once and kept while it is open. */
+    function editorFor(card) {
+      if (describing?.card === card.id) return describing;
+      const id = card.id;
+      const restored = drafts.get(id) !== card.description;
+      const area = el('textarea', { class: 'description-input', dir: 'auto', rows: '8', maxlength: '16384', 'data-focus': 'description', 'aria-label': t('description'),
+        placeholder: t('descriptionPlaceholder'), 'aria-autocomplete': 'list', 'aria-controls': 'description-suggestions' });
+      area.value = drafts.get(id) ?? '';
+      const suggestions = el('ul', { id: 'description-suggestions', class: 'suggestions', role: 'listbox', hidden: true });
+      const chooser = el('input', { type: 'file', accept: imageTypes.join(','), multiple: true, hidden: true, tabindex: '-1',
+        onchange: () => { upload([...chooser.files]); chooser.value = ''; } });
+      const save = el('button', { type: 'button', class: 'primary', 'data-focus': 'description-save', text: t('save'), onclick: () => stopDescribing(true) });
+      const tool = (word, text, act) => el('button', { type: 'button', 'aria-label': t(word), title: t(word), text,
+        // The press leaves the caret where it was in the text.
+        onpointerdown: event => event.preventDefault(), onclick: act });
+      const toolbar = el('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('formatting') },
+        tool('bold', 'B', () => wrap('**', t('boldText'))), tool('italic', 'I', () => wrap('_', t('italicText'))),
+        tool('commandHeading2', 'H', () => run('heading2')), tool('commandBulleted', '•', () => run('bulleted')), tool('commandNumbered', '1.', () => run('numbered')),
+        tool('commandLink', '🔗', () => run('link')), tool('commandMention', '@', () => run('mention')), tool('commandEmoji', '☺', () => run('emoji')),
+        tool('commandImage', '🖼', () => run('image')));
+      const root = el('div', { class: 'description-editor' }, toolbar, el('div', { class: 'suggest-at' }, area, suggestions), chooser,
+        restored ? el('p', { class: 'hint draft', text: t('draftKept') }) : null,
+        el('p', { class: 'hint', text: t('descriptionHint') }),
+        el('div', { class: 'row' }, save, el('button', { type: 'button', text: t('cancel'), onclick: () => stopDescribing(false) })));
+      const editor = { card: id, area, root, suggest: null, settle: null };
+      save.disabled = uploading.get(id) > 0;
+      describing = editor;
+
+      /** What is typed is kept, and what is typed before the caret may open a list of suggestions. */
+      const changed = () => { drafts.set(id, area.value); lookup(); };
+      /** The text from `from` to `to` replaced, as typing it would (so Undo takes it back), and what to select after. */
+      const put = (from, to, text, selectFrom = from + text.length, selectTo = selectFrom) => {
+        area.focus();
+        area.setSelectionRange(from, to);
+        if (!(text ? document.execCommand('insertText', false, text) : from === to || document.execCommand('delete'))) area.setRangeText(text, from, to, 'end');
+        area.setSelectionRange(selectFrom, selectTo);
+        changed();
+      };
+      const wrap = (mark, placeholder) => {
+        const { selectionStart: from, selectionEnd: to } = area;
+        const inner = area.value.slice(from, to) || placeholder;
+        put(from, to, `${mark}${inner}${mark}`, from + mark.length, from + mark.length + inner.length);
+      };
+      /** The caret's line begun with `mark` in place of the mark it had (a heading's, a list's, a quote's). */
+      const prefix = mark => {
+        const caret = area.selectionStart;
+        const start = area.value.lastIndexOf('\n', caret - 1) + 1;
+        const had = /^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> )?/.exec(area.value.slice(start))[0];
+        put(start, start + had.length, mark, Math.max(start + mark.length, caret - had.length + mark.length));
+      };
+      /** A block on lines of its own, a blank line before it. */
+      const block = (text, inside = text.length) => {
+        const { selectionStart: from, selectionEnd: to, value } = area;
+        const before = from === 0 ? '' : value.slice(0, from).endsWith('\n\n') ? '' : value[from - 1] === '\n' ? '\n' : '\n\n';
+        const after = to === value.length || value[to] === '\n' ? '' : '\n';
+        put(from, to, `${before}${text}${after}`, from + before.length + inside);
+      };
+      let emojiAsked = -1;
+      const run = name => {
+        const { selectionStart: from, selectionEnd: to, value } = area;
+        const selected = value.slice(from, to);
+        switch (name) {
+          case 'heading1': return prefix('# ');
+          case 'heading2': return prefix('## ');
+          case 'heading3': return prefix('### ');
+          case 'bulleted': return prefix('- ');
+          case 'numbered': return prefix('1. ');
+          case 'quote': return prefix('> ');
+          case 'code': return block(`\`\`\`\n${selected}\n\`\`\``, 4 + selected.length);
+          case 'divider': return block('---\n');
+          case 'link': { const text = selected || t('linkText'); return put(from, to, `[${text}](https://)`, from + text.length + 3, from + text.length + 11); }
+          // A mention or an emoji begins as its mark, and the list of people or emoji opens on it.
+          case 'mention': return put(from, to, `${from > 0 && !/\s/.test(value[from - 1]) ? ' ' : ''}@`);
+          case 'emoji': { const space = from > 0 && !/\s/.test(value[from - 1]) ? ' ' : ''; emojiAsked = from + space.length; return put(from, to, `${space}:`); }
+          case 'image': return chooser.click();
+        }
+      };
+
+      // ---------- the list `/`, `@` and `:` open ----------
+      const shown = () => editor.suggest && editor.suggest.items.length > 0;
+      function lookup() {
+        const caret = area.selectionStart;
+        const before = area.value.slice(0, caret);
+        let found;
+        if (caret !== area.selectionEnd) editor.suggest = null;
+        else if ((found = /(?:^|\s)\/([\p{L}\p{N}]{0,20})$/u.exec(before))) {
+          const query = found[1].toLocaleLowerCase();
+          editor.suggest = { kind: 'command', from: caret - found[1].length - 1, items: commands.filter(one => one.word.toLocaleLowerCase().includes(query) || one.name.startsWith(query)) };
+        } else if ((found = /(?:^|\s)@([^\s@[\]()]{0,40})$/u.exec(before))) {
+          const query = found[1].toLocaleLowerCase();
+          editor.suggest = { kind: 'mention', from: caret - found[1].length - 1, items: board.people.filter(one => one.name.toLocaleLowerCase().includes(query)).slice(0, 8) };
+        } else if ((found = /(?:^|\s):([a-z0-9_+-]{0,30})$/i.exec(before)) && (found[1].length >= 2 || emojiAsked === caret - found[1].length - 1)) {
+          const query = found[1].toLowerCase();
+          editor.suggest = { kind: 'emoji', from: caret - found[1].length - 1, items: [...emoji.filter(one => one.name.startsWith(query)), ...emoji.filter(one => !one.name.startsWith(query) && one.name.includes(query))].slice(0, 8) };
+        } else editor.suggest = null;
+        if (editor.suggest) editor.suggest.index = 0;
+        showSuggestions();
+      }
+      function showSuggestions() {
+        const open = shown();
+        suggestions.hidden = !open;
+        if (!open) { area.removeAttribute('aria-activedescendant'); suggestions.replaceChildren(); return; }
+        const { kind, items, index } = editor.suggest;
+        suggestions.setAttribute('aria-label', t(kind === 'command' ? 'commands' : kind === 'mention' ? 'boardMembers' : 'commandEmoji'));
+        suggestions.replaceChildren(...items.map((item, at) => el('li', { id: `suggestion-${at}`, role: 'option', 'aria-selected': String(at === index),
+          onpointerdown: event => event.preventDefault(), onclick: () => { editor.suggest.index = at; pick(); } },
+        kind === 'command' ? item.word
+          : kind === 'mention' ? [el('span', { class: 'face', 'aria-hidden': 'true' }, initials(item.name)), el('bdi', { text: item.name })]
+            : [el('span', { class: 'emoji', 'aria-hidden': 'true', text: item.character }), el('span', { dir: 'ltr', text: `:${item.name}:` })])));
+        area.setAttribute('aria-activedescendant', `suggestion-${index}`);
+      }
+      function pick() {
+        const { kind, from, items, index } = editor.suggest;
+        const item = items[index];
+        const caret = area.selectionStart;
+        editor.suggest = null;
+        emojiAsked = -1;
+        if (kind === 'command') { put(from, caret, ''); run(item.name); return; }
+        // A mention keeps the person's id with the name they had, so it still names them if they change it.
+        if (kind === 'mention') { put(from, caret, `[@${item.name.replace(/[[\]]/g, '')}](mention:${item.id}) `); return; }
+        put(from, caret, item.character);
+      }
+
+      // ---------- images: pasted, dropped or chosen ----------
+      /** Puts an image's address, or nothing if it was not saved, where the line saying it was on its way is. */
+      editor.settle = (waiting, now) => {
+        save.disabled = uploading.get(id) > 0;
+        const at = area.value.indexOf(waiting);
+        if (at === -1) return;
+        // Written where the person is not, it takes nothing of theirs: not the focus, nor what they are typing elsewhere.
+        if (document.activeElement !== area) { area.setRangeText(now, at, at + waiting.length, 'preserve'); drafts.set(id, area.value); return; }
+        const caret = [area.selectionStart, area.selectionEnd];
+        put(at, at + waiting.length, now);
+        const moved = position => position >= at + waiting.length ? position - waiting.length + now.length : position;
+        area.setSelectionRange(moved(caret[0]), moved(caret[1]));
+      };
+      function upload(files) {
+        for (const file of files) {
+          if (!imageTypes.includes(file.type)) { say(t('imageOnly')); continue; }
+          if (file.size > largestImage) { say(t('imageTooLarge')); continue; }
+          // Where it goes is held by a line saying it is on its way, which its address replaces once it is saved.
+          const name = (file.name || 'image').replace(/[[\]\r\n]/g, ' ');
+          const waiting = `![${t('uploadingImage', name)}](uploading-${++uploaded})`;
+          const { selectionStart: from, selectionEnd: to } = area;
+          put(from, to, waiting);
+          uploading.set(id, (uploading.get(id) ?? 0) + 1);
+          save.disabled = true;
+          write('POST', `cards/${id}/files?name=${encodeURIComponent(file.name || 'image')}`, file).then(made => {
+            uploading.set(id, uploading.get(id) - 1);
+            const now = made ? `![${name}](${made.address})` : '';
+            // In the card's editor if it is open, else in the draft kept while the card was closed; text that was
+            // saved or let go meanwhile is left as it is.
+            if (describing?.card === id) describing.settle(waiting, now);
+            else if (drafts.has(id)) drafts.set(id, drafts.get(id).replace(waiting, () => now));
+          });
+        }
+      }
+      area.addEventListener('paste', event => {
+        const files = [...(event.clipboardData?.files ?? [])].filter(file => file.type.startsWith('image/'));
+        if (!files.length) return;
+        event.preventDefault();
+        upload(files);
+      });
+      area.addEventListener('dragover', event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
+      area.addEventListener('drop', event => {
+        const files = [...(event.dataTransfer?.files ?? [])];
+        if (!files.length) return;
+        event.preventDefault();
+        upload(files);
+      });
+
+      area.addEventListener('input', changed);
+      area.addEventListener('click', lookup);
+      area.addEventListener('keyup', event => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) lookup(); });
+      area.addEventListener('blur', () => { editor.suggest = null; showSuggestions(); });
+      area.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        const mod = event.ctrlKey || event.metaKey;
+        if (shown()) {
+          const { items } = editor.suggest;
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            editor.suggest.index = (editor.suggest.index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+            showSuggestions();
+            return;
+          }
+          if ((event.key === 'Enter' && !mod) || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); pick(); return; }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); editor.suggest = null; emojiAsked = -1; showSuggestions(); return; }
+        }
+        // Escape leaves the description as it was, and the card stays open.
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); stopDescribing(false); return; }
+        if (mod && event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); stopDescribing(true); return; }
+        if (mod && !event.shiftKey && !event.altKey && (event.key === 'b' || event.key === 'i')) { event.preventDefault(); if (event.key === 'b') wrap('**', t('boldText')); else wrap('_', t('italicText')); }
+      });
+      return editor;
     }
 
     function drawPopover(card, list) {
@@ -1377,10 +1710,12 @@
     }
 
     function drawItem(card, checklist, item) {
+      // A copied item waits for its saved id before it can be changed, so no write can reach another item's copy.
+      const changes = canChange && !item.copy;
       const person = item.member ? personOf(item.member) : null;
       const overdue = item.due && !item.checked && new Date(item.due) < new Date();
       let name;
-      if (canChange && editingItem?.id === item.id) {
+      if (changes && editingItem?.id === item.id) {
         name = el('textarea', { class: 'item-input', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('itemText'), 'data-focus': `edit-${item.id}` });
         name.value = editingItem.text;
         let left = false;
@@ -1399,25 +1734,30 @@
           else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
         });
         name.addEventListener('blur', () => finish(true));
-      } else if (canChange) {
+      } else if (changes) {
         name = el('button', { type: 'button', class: 'item-name', dir: 'auto', 'data-focus': `item-${item.id}`, 'aria-label': t('editItem', item.name), text: item.name,
-          onclick: () => { if (item.id.startsWith('pending-')) return; editingItem = { id: item.id, text: item.name }; drawCard(); } });
+          onclick: () => {
+            if (item.id.startsWith('pending-')) return;
+            editingItem = { id: item.id, text: item.name };
+            drawCard();
+            cardWindow.querySelector(`[data-focus="edit-${item.id}"]`)?.focus();
+          } });
       } else name = el('span', { class: 'item-name', dir: 'auto', text: item.name });
-      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !canChange, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
+      const tick = el('input', { type: 'checkbox', checked: item.checked, disabled: !changes, 'data-focus': `tick-${item.id}`, 'aria-label': item.name,
         onchange: event => { item.checked = event.target.checked; checklistsSave(card, () => `items/${item.id}`, 'PATCH', { checked: item.checked }); } });
-      const due = item.due || canChange ? (canChange
+      const due = item.due || changes ? (changes
         ? el('button', { type: 'button', class: `item-due${item.due ? ' set' : ''}${overdue ? ' overdue' : ''}`, 'data-focus': `due-${item.id}`, 'data-anchor': `item-due:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': item.due ? t('itemDueIs', item.name, when(item.due)) : t('itemDue', item.name), text: item.due ? day(item.due) : '◷', onclick: () => openPopover('item-due', item.id) })
         : el('span', { class: `item-due set${overdue ? ' overdue' : ''}`, title: when(item.due), text: day(item.due) })) : null;
-      const member = person || canChange ? (canChange
+      const member = person || changes ? (changes
         ? el('button', { type: 'button', class: `face small${person ? '' : ' add'}`, 'data-focus': `member-${item.id}`, 'data-anchor': `item-member:${item.id}`, 'aria-haspopup': 'dialog',
           'aria-label': person ? t('itemMemberIs', item.name, person.name) : t('itemMember', item.name), title: person?.name, text: person ? initials(person.name) : '+', onclick: () => openPopover('item-member', item.id) })
         : el('span', { class: 'face small', role: 'img', 'aria-label': person.name, title: person.name, text: initials(person.name) })) : null;
-      const actions = canChange ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
+      const actions = changes ? el('button', { type: 'button', class: 'item-actions', 'data-focus': `actions-${item.id}`, 'data-anchor': `item-actions:${item.id}`, 'aria-haspopup': 'dialog',
         'aria-label': t('itemActions', item.name), text: '⋯', onclick: () => openPopover('item-actions', item.id) }) : null;
       const row = el('li', { class: `item${item.checked ? ' checked' : ''}`, 'data-item': item.id },
-        canChange ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
-      if (canChange && !item.id.startsWith('pending-')) {
+        changes ? el('span', { class: 'item-handle', 'aria-hidden': 'true', title: t('dragItem'), text: '⋮⋮' }) : null, tick, name, el('span', { class: 'item-tools' }, due, member, actions));
+      if (changes && !item.id.startsWith('pending-')) {
         row.draggable = editingItem?.id !== item.id;
         row.addEventListener('dragstart', event => { if (event.target !== row) return; draggedItem = item.id; draggedChecklist = null; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.name); });
         row.addEventListener('dragend', () => { draggedItem = null; });
@@ -1479,13 +1819,12 @@
       const checklist = card.checklists.find(one => one.id === id);
       if (!checklist || id.startsWith('pending-')) return;
       const from = card.checklists.indexOf(checklist);
-      if (from === index) return drawCard();
+      if (index < 0 || from === index) return drawCard();
       card.checklists.splice(from, 1);
       card.checklists.splice(index, 0, checklist);
-      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => {
-        const at = card.checklists.indexOf(checklist);
-        return { position: between(card.checklists[at - 1]?.position, card.checklists[at + 1]?.position) };
-      });
+      // Its neighbours where it now stands, their saved positions when the write's turn comes (as a card's drop).
+      const at = card.checklists.indexOf(checklist), before = card.checklists[at - 1], after = card.checklists[at + 1];
+      checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
       say(t('checklistMoved', checklist.name, String(index + 1)));
     }
     /** An item moved to stand at `index` in a checklist of its card (its own or another). */
@@ -1493,13 +1832,11 @@
       const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === to);
       if (!from || !target || target.id.startsWith('pending-')) return;
       const item = from.items.find(one => one.id === id);
-      if (from === target && from.items.indexOf(item) === index) return drawCard();
+      if (item.copy || index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
       from.items.splice(from.items.indexOf(item), 1);
       target.items.splice(index, 0, item);
-      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => {
-        const at = target.items.indexOf(item);
-        return { checklist: target.id, position: between(target.items[at - 1]?.position, target.items[at + 1]?.position) };
-      });
+      const at = target.items.indexOf(item), before = target.items[at - 1], after = target.items[at + 1];
+      checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: between(before?.position, after?.position) }));
       say(t('itemMoved', item.name, target.name, String(index + 1)));
     }
 
@@ -1516,23 +1853,26 @@
         const add = () => {
           const named = name.value.replace(/\s+/g, ' ').trim();
           if (!named) return name.focus();
+          // The card as the page has it now: a board read again while the form was open has a new one in its place.
+          const current = cardOf(card.id)?.card;
+          if (!current) return close();
           const source = copy.value ? board.lists.flatMap(one => one.cards).flatMap(one => one.checklists).find(one => one.id === copy.value) : null;
           const made = { id: `pending-${++pending}`, name: named, position: undefined,
             // Its saved items only, as the server copies; the answer gives them their ids.
-            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null })) };
-          const copies = made.items.length;
-          card.checklists.push(made);
+            items: (source?.items ?? []).filter(one => !one.id.startsWith('pending-')).map(one => ({ id: `pending-${++pending}`, name: one.name, position: one.position, checked: false, member: null, due: null, copy: true })) };
+          current.checklists.push(made);
           popover = null; popoverFor = null;
           // The item composer opens in it, for its first item.
           addingItem = { checklist: made.id, text: '' };
-          checklistsSave(card, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
+          checklistsSave(current, '/checklists', 'POST', source ? { name: named, copyFrom: source.id } : { name: named }, { saved: answer => {
             if (addingItem?.checklist === made.id) addingItem.checklist = answer.made.id;
             savedAs.set(made.id, answer.made.id);
             made.id = answer.made.id;
-            // The copied items as the server made them, in its order: a pending one of the page is not matched by its place.
+            // The copies as the server made them, in its order, in place of the page's (which nothing could change):
+            // the items added to the checklist meanwhile stay after them.
             const copied = answer.checklists.find(one => one.id === answer.made.id)?.items ?? [];
-            made.items.slice(0, copies).forEach((one, index) => { if (copied[index]) savedAs.set(one.id, copied[index].id); });
-            made.items.splice(0, copies, ...copied.map(one => ({ ...one })));
+            made.items.splice(0, made.items.length, ...copied.map(one => ({ ...one })), ...made.items.filter(one => !one.copy));
+            drawCard();
           } });
           cardWindow.querySelector(`[data-focus="new-${made.id}"]`)?.focus();
         };
@@ -1574,9 +1914,12 @@
         const dueTime = el('input', { type: 'time', value: localTime(shownAt), 'aria-label': t('dueDateTime') });
         const shown = { day: dueDay.value, time: dueTime.value };
         const set = due => {
-          item.due = due;
+          // The card and item as the page has them now, as the card's Dates form does.
+          const current = cardOf(card.id)?.card, now = current?.checklists.flatMap(one => one.items).find(one => one.id === item.id);
+          if (!now) return close();
+          now.due = due;
           popover = null; popoverFor = null;
-          checklistsSave(card, () => `items/${item.id}`, 'PATCH', { due });
+          checklistsSave(current, () => `items/${now.id}`, 'PATCH', { due });
           cardWindow.querySelector(`[data-focus="due-${item.id}"]`)?.focus();
         };
         // A date left as it was keeps the instant it has (as the card's Dates form does).
@@ -1598,7 +1941,12 @@
             members: item.member ? [item.member] : [], labels: [], checklists: [] };
           list.cards.push(made);
           warnPast(list);
-          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => { saved(made, answer.made, 'card'); } });
+          // Its members as saved: the item's member is left off when they no longer read the board.
+          checklistsSave(card, () => `items/${item.id}/card`, 'POST', undefined, { saved: answer => {
+            saved(made, answer.made, 'card');
+            made.members = answer.made.members;
+            draw();
+          } });
           say(t('itemConverted', item.name, list.name));
           cardWindow.querySelector('[data-focus="checklist-action"]')?.focus();
         };
