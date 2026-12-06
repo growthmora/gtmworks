@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { liveLines, type LiveDelta, type LiveDetail, type LiveHeld, type LiveLine, type LiveRetry, type LiveThought } from '@/lib/live-steps.mjs';
+import { liveLines, type LiveDelta, type LiveDetail, type LiveHeld, type LiveLine, type LiveRetry, type LiveSteer, type LiveThought } from '@/lib/live-steps.mjs';
 import { runEnd, type RunEnd } from '@/lib/run-outcome.mjs';
 import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
 import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
@@ -35,7 +35,7 @@ import { pausedTurn } from '@/lib/paused-turn.mjs';
 // ended: every one's view each time one changes (`{relay}`, lib/engine/turns.mjs followSubagents), until none works,
 // then `{end:'none'}`. Read from the socket gtmworks holds, as the Turn is; a Company whose Turns are Runs has none.
 type LiveSubagents={relay:import('@/lib/engine/turns.mjs').SubagentView[]};
-type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry|LiveSubagents;
+type Line=LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry|LiveSteer|LiveSubagents;
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Engine=Extract<Awaited<ReturnType<typeof agentEngine>>,{state:'found'}>['engine'];
 // no-transform: the server's compression would hold the lines back until enough of them came.

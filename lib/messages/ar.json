@@ -2405,5 +2405,6 @@
   "conversationReferenceInvalid": "فيه حاجة من اللي ضفتها بـ @ مش ملف ولا فولدر ولا صورة ولا لينك ولا أداة عند الوكيل.",
   "conversationReferenceMissing": "فيه ملف أو فولدر ضفته بـ @ مابقاش موجود في فولدر شغل الوكيل.",
   "conversationReferenceTooLarge": "فيه ملف ضفته بـ @ أكبر من 4 ميجابايت، أو الملفات مع بعض أكبر من 16 ميجابايت. اطلب من الوكيل يقراهم من فولدر شغله.",
-  "projectIdeaFile": "IDEA.md"
+  "projectIdeaFile": "IDEA.md",
+  "steerNotRunning": "الرد ده خلص خلاص، فمفيش حاجة توجّهها. ابعت كلامك كرسالة."
 }
