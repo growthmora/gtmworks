@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
 
@@ -251,6 +251,34 @@ test('through the gate, a person\'s calendar link serves that board\'s dated car
   // A Company Viewer has their own to a board they read.
   expect((await call(viewer.request,'POST',`boards/${elsewhere}/calendar`)).status).toBe(201);
  } finally { for(const one of [admin,member,viewer]) await one.context.close(); await calendar.close(); }
+});
+
+test('through the gate, a board an Administrator asked to delete is neither copied nor made a board from as a template',async({browser})=>{
+ const aleemId='10000000-0000-0000-0000-000000000003', aleem='/c/aleem/plan/addon';
+ const there=async(request:APIRequestContext,method:string,path:string,body?:unknown)=>{
+  const answer=await request.fetch(`${aleem}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+  return {status:answer.status(),body:readText(await answer.text())};
+ };
+ query(`insert into public.company_addons(company_id,addon,turned_on) values ('${aleemId}','plan-board',true) on conflict (company_id,addon) do update set turned_on=true`);
+ const {context,request}=await signedIn(browser,'multi@example.com','/c/aleem/home');
+ // The Add-on deletes a waiting request's boards within seconds: while this session holds the boards table, it waits.
+ const holding=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-qAt']);
+ try {
+  holding.stdin.write("begin;\nlock table plan_board.boards in row exclusive mode;\nselect 'held';\n");
+  await new Promise<void>(resolve=>holding.stdout.on('data',chunk=>{ if(String(chunk).includes('held')) resolve(); }));
+  const going=(await there(request,'POST','boards',{name:'Going'})).body.id;
+  await there(request,'POST',`boards/${going}/lists`,{name:'Its list'});
+  expect((await there(request,'PUT',`boards/${going}/template`,{template:true})).status).toBe(200);
+  query(`insert into public.addon_erasures(company_id,addon,requested_at) select '${aleemId}','plan-board',made_at+interval '1 microsecond' from plan_board.boards where id='${going}'`);
+  const boards=query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim();
+  expect(await there(request,'POST',`boards/${going}/from-template`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
+  expect(await there(request,'POST',`boards/${going}/copy`,{name:'Kept'})).toEqual({status:409,body:{error:'erasing'}});
+  // Refused whole: no board is left behind outside the erasure's reach.
+  expect(query(`select count(*) from plan_board.boards where company_id='${aleemId}'`).trim()).toBe(boards);
+ } finally {
+  holding.kill();
+  await context.close();
+ }
 });
 
 for(const [language,t] of [['en',en],['ar',ar]] as const) {

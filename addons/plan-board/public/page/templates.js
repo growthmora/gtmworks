@@ -18,7 +18,7 @@ function drawBanner() {
   banner.hidden = !template;
   if (!template) return;
   banner.replaceChildren(el('span', { class: 'badge template', text: t('templateBadge') }), el('p', { text: t('templateBanner') }),
-    makesBoards ? el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => showPanel('fromTemplate') }) : null);
+    makesBoards ? el('button', { type: 'button', class: 'primary', id: 'create-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null);
 }
 /** A board made a template, or turned back, by one of its Admins. */
 async function setTemplate(template) {
@@ -30,16 +30,24 @@ async function setTemplate(template) {
   drawBoardMenu();
 }
 // Create board from template: by the name and visibility chosen, with its cards or without them; the new board opens.
+// What is chosen is kept while the panel is drawn again (a refusal said), and set afresh each time it is opened.
+let draft = null;
+let making = false;
 function drawFromTemplate(body) {
-  const name = el('input', { type: 'text', id: 'from-template-name', dir: 'auto', maxlength: '200', value: held.board.name });
-  const seen = el('select', { id: 'from-template-visibility' }, ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one) })));
-  const keep = el('input', { type: 'checkbox', id: 'from-template-cards', checked: true });
+  draft ??= { name: held.board.name, visibility: 'company', cards: true };
+  const name = el('input', { type: 'text', id: 'from-template-name', dir: 'auto', maxlength: '200', value: draft.name, oninput: () => { draft.name = name.value; } });
+  const seen = el('select', { id: 'from-template-visibility', onchange: () => { draft.visibility = seen.value; } },
+    ['company', 'private', 'public'].map(one => el('option', { value: one, text: visibilityWord(one), selected: one === draft.visibility })));
+  const keep = el('input', { type: 'checkbox', id: 'from-template-cards', checked: draft.cards, onchange: () => { draft.cards = keep.checked; } });
+  // One board made per press: a second press, or Enter, while it is being made does nothing.
   const go = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
     if (!named) return name.focus();
+    if (making) return;
+    making = true;
     held.menuSaid = '';
     try { const made = await api('POST', `boards/${boardId}/from-template`, { name: named, visibility: seen.value, cards: keep.checked }); location.href = new URL(`b/${made.id}`, document.baseURI).href; }
-    catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
+    catch (error) { making = false; held.menuSaid = failedWith(error); drawBoardMenu(); }
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   body.append(el('label', { for: 'from-template-name', text: t('boardName') }), name, el('label', { for: 'from-template-visibility', text: t('visibility') }), seen,
@@ -53,7 +61,7 @@ morePanels.push({
   item: () => [
     isAdmin && !closed ? el('button', { type: 'button', id: 'menu-template', 'aria-pressed': String(Boolean(held.board.template)),
       text: t(held.board.template ? 'convertToBoard' : 'makeTemplate'), onclick: () => setTemplate(!held.board.template) }) : null,
-    held.board.template && makesBoards ? el('button', { type: 'button', id: 'menu-from-template', text: t('createBoardFromTemplate'), onclick: () => showPanel('fromTemplate') }) : null],
+    held.board.template && makesBoards ? el('button', { type: 'button', id: 'menu-from-template', text: t('createBoardFromTemplate'), onclick: () => { draft = null; showPanel('fromTemplate'); } }) : null],
 });
 heads.push(drawBanner);
 

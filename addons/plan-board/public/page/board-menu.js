@@ -144,7 +144,8 @@ function openBoardMenu(panelName) {
   if (panelName === 'about' && !people) readPeople();
   morePanels.find(one => one.name === panelName)?.open?.();
   drawBoardMenu();
-  drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button')?.focus();
+  // A panel still loading its contents has none to focus: its Back button is, so Escape still reaches the drawer.
+  (drawer.querySelector('.panel-body input, .panel-body textarea, .board-menu-items button, .panel-body button') || document.getElementById('board-menu-back'))?.focus();
 }
 function closeBoardMenu() { held.menuOpen = false; drawer.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); menuButton.focus(); }
 export const showPanel = name => { openBoardMenu(name); };

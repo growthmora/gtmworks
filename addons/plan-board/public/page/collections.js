@@ -10,37 +10,48 @@ import { held } from './state.js';
 const companyRole = document.body.dataset.role;
 const changes = !visiting && companyRole !== 'viewer' && companyRole !== 'guest';
 let collections = null;
+let making = false;
 
 async function readCollections() {
   try { collections = await api('GET', 'collections'); } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'collections') drawBoardMenu();
 }
-/** This board put in a collection, or taken out. */
+/** The collections whose change for this board is on its way: each takes no other until it is answered. */
+const pending = new Set();
+/** This board put in a collection, or taken out: shown at once, and back as it was if refused. */
 async function collect(collection, inIt) {
+  if (pending.has(collection.id)) return;
+  pending.add(collection.id);
   const was = collection.boards;
   collection.boards = inIt ? [...was, boardId] : was.filter(one => one !== boardId);
   held.menuSaid = '';
   drawBoardMenu();
   try { await api(inIt ? 'PUT' : 'DELETE', `collections/${collection.id}/boards/${boardId}`); }
-  catch (error) { collection.boards = was; held.menuSaid = failedWith(error); drawBoardMenu(); }
+  catch (error) { collection.boards = was; held.menuSaid = failedWith(error); }
+  pending.delete(collection.id);
+  drawBoardMenu();
 }
 function drawCollections(body) {
   if (!collections) { body.append(el('p', { class: 'empty', text: '…' })); return; }
   body.append(el('p', { class: 'note', text: t('collectionsMenuSaid') }));
   body.append(collections.length ? el('ul', { class: 'picks collection-picks' }, collections.map(one => el('li', {},
-    el('label', { class: 'toggle' }, el('input', { type: 'checkbox', id: `collection-${one.id}`, checked: one.boards.includes(boardId), disabled: !changes,
+    el('label', { class: 'toggle' }, el('input', { type: 'checkbox', id: `collection-${one.id}`, checked: one.boards.includes(boardId), disabled: !changes || pending.has(one.id),
       onchange: event => collect(one, event.target.checked) }), el('bdi', { text: one.name })))))
     : el('p', { class: 'empty', text: t('noCollections') }));
   if (!changes) return;
   const name = el('input', { type: 'text', id: 'new-collection-name', dir: 'auto', maxlength: '100', placeholder: t('collectionName'), 'aria-label': t('collectionName') });
+  // The new collection is made with this board in it, whatever the panel shows meanwhile; the panel then reads them again.
   const make = async () => {
     const named = name.value.replace(/\s+/g, ' ').trim();
-    if (!named) return name.focus();
+    if (!named || making) return name.focus();
+    making = true;
+    held.menuSaid = '';
     try {
       const made = await api('POST', 'collections', { name: named });
-      collections.push(made);
-      await collect(made, true);
-    } catch (error) { held.menuSaid = failedWith(error); drawBoardMenu(); }
+      await api('PUT', `collections/${made.id}/boards/${boardId}`);
+    } catch (error) { held.menuSaid = failedWith(error); }
+    making = false;
+    await readCollections();
   };
   name.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); make(); } });
   body.append(el('div', { class: 'row make-collection' }, name, el('button', { type: 'button', id: 'make-collection', text: t('makeCollection'), onclick: make })));

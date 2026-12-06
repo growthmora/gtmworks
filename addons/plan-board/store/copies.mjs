@@ -107,6 +107,8 @@ export async function boardCopied(db,by,source,{name,visibility,columns,after,ma
  const copied=columns.join(',');
  const [row]=await db.query(`insert into plan_board.boards(company_id,name,made_by,visibility,${copied})
   select company_id,$2,$3,$4,${copied} from plan_board.boards where id=$1 returning id,name,made_at,visibility,template`,[source,name,by.person,visibility]);
+ // A board an Administrator asked to delete is not carried out of the erasure's reach into one made after it (#1367).
+ await notErasing(db,source,row.id);
  await db.query("insert into plan_board.members(company_id,board_id,person_id,role,added_by) values($1,$2,$3,'admin',$3)",[by.company,row.id,by.person]);
  await recordActivity(db,by,{board:row.id,kind:'board.created',after});
  if(made) await made(row.id);

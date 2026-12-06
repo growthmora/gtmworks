@@ -11,16 +11,23 @@ import { held } from './state.js';
 let link;
 const address = path => new URL(path, document.baseURI).href;
 
+/** Whether a change is on its way: one at a time, and a read meanwhile keeps the change's answer. */
+let changing = false;
 async function readLink() {
+  if (changing) return;
   link = undefined;
-  try { link = (await api('GET', `boards/${boardId}/calendar`)).link; } catch { held.menuSaid = t('loadFailed'); }
+  try { const read = (await api('GET', `boards/${boardId}/calendar`)).link; if (!changing) link = read; } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuPanel === 'calendar') drawBoardMenu();
 }
 /** The link made (again, under a new address) or switched off. */
 async function change(method, said) {
+  if (changing) return;
+  changing = true;
   held.menuSaid = '';
+  drawBoardMenu();
   try { link = (await api(method, `boards/${boardId}/calendar`)).link; held.menuSaid = said; }
   catch (error) { held.menuSaid = failedWith(error); }
+  changing = false;
   drawBoardMenu();
   document.getElementById(link ? 'calendar-url' : 'make-calendar-link')?.focus();
 }
@@ -28,7 +35,7 @@ function drawCalendar(body) {
   body.append(el('p', { class: 'note', text: t('calendarSaid') }));
   if (link === undefined) { body.append(el('p', { class: 'empty', text: '…' })); return; }
   if (!link) {
-    body.append(el('p', { text: t('calendarOff') }), el('button', { type: 'button', class: 'primary', id: 'make-calendar-link', text: t('makeCalendarLink'), onclick: () => change('POST', '') }));
+    body.append(el('p', { text: t('calendarOff') }), el('button', { type: 'button', class: 'primary', id: 'make-calendar-link', disabled: changing, text: t('makeCalendarLink'), onclick: () => change('POST', '') }));
     return;
   }
   const url = el('input', { type: 'text', id: 'calendar-url', class: 'calendar-url', readonly: true, dir: 'ltr', value: address(link), 'aria-label': t('yourCalendarLink') });
@@ -39,8 +46,8 @@ function drawCalendar(body) {
         try { await navigator.clipboard.writeText(address(link)); held.menuSaid = t('linkCopied'); } catch { url.select(); }
         drawBoardMenu();
       } }),
-      el('button', { type: 'button', id: 'regenerate-calendar-link', text: t('regenerateCalendarLink'), onclick: () => change('POST', t('calendarRegenerated')) }),
-      el('button', { type: 'button', class: 'danger', id: 'switch-off-calendar-link', text: t('switchOffCalendar'), onclick: () => change('DELETE', t('calendarSwitchedOff')) })));
+      el('button', { type: 'button', id: 'regenerate-calendar-link', disabled: changing, text: t('regenerateCalendarLink'), onclick: () => change('POST', t('calendarRegenerated')) }),
+      el('button', { type: 'button', class: 'danger', id: 'switch-off-calendar-link', disabled: changing, text: t('switchOffCalendar'), onclick: () => change('DELETE', t('calendarSwitchedOff')) })));
 }
 
 morePanels.push({
