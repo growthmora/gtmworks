@@ -89,13 +89,13 @@ test('a message on its way to the Engine stays kept but is no longer drawn in th
  expect(readQueue('p1', 'c1').entries[0].handing).toBe(true);
 });
 
-test('a hand-off with no answer is kept unsure and drawn again; one the Engine refused is not', () => {
+test('a hand-off with no answer is kept unsure, with the row it began after; one the Engine refused is not', () => {
  queued('one', 'two');
  const [first, second] = readQueue('p1', 'c1').entries;
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true), first.id, false, true));
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true), second.id, false));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true, { after: 7 }), first.id, false, { unsure: true }));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true, { after: 7 }), second.id, false));
  const [unsure, refused] = readQueue('p1', 'c1').entries;
- expect([unsure.unsure, unsure.handing, refused.unsure, refused.handing]).toEqual([true, undefined, undefined, undefined]);
+ expect([unsure.unsure, unsure.handing, unsure.after, refused.unsure, refused.handing, refused.after]).toEqual([true, undefined, 7, undefined, undefined, undefined]);
  expect(unsure.key).toBe(first.key);
 });
 

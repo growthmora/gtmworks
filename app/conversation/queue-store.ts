@@ -17,8 +17,10 @@ import { useCallback, useSyncExternalStore } from 'react';
 //    reload meanwhile sends it again under the same key, which the server answers with the Turn it already started.
 //  - `unsure`: its hand-off got no answer (a network that cut it off): the Engine may have taken it. It waits, paused,
 //    and leaves the queue once the session is read holding it.
+//  - `after`: the Engine's newest row of the person's messages when the hand-off began. Only a message of the same words
+//    in a later row is this one: words the person said before, the same or not, never stand for it.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
-export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true};
+export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true,after?:number};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
@@ -85,7 +87,11 @@ export const queueActs={
   return {...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],paused:queue.paused||paused,...(next?{next:entry.id}:{})};
  },
  placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
- handing:(queue:Queue,id:string,on:boolean,unsure=false):Queue=>({...queue,entries:queue.entries.map(each=>each.id!==id?each:on?{...each,handing:true as const}:{id:each.id,key:each.key,text:each.text,at:each.at,...(unsure?{unsure:true as const}:{})})}),
+ handing:(queue:Queue,id:string,on:boolean,{unsure=false,after}:{unsure?:boolean,after?:number}={}):Queue=>({...queue,entries:queue.entries.map(each=>{
+  if(each.id!==id) return each;
+  if(on) return {...each,handing:true as const,...(after!==undefined?{after}:{})};
+  return {id:each.id,key:each.key,text:each.text,at:each.at,...(unsure&&each.after!==undefined?{unsure:true as const,after:each.after}:{})};
+ })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{...each,text,key:crypto.randomUUID()}:each)}),
  first:(queue:Queue,id:string):Queue=>{ const entry=queue.entries.find(each=>each.id===id); return entry?{...queue,entries:[entry,...queue.entries.filter(each=>each!==entry)],next:id}:queue; },

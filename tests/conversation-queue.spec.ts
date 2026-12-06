@@ -303,3 +303,30 @@ test('a queued message the Engine took whose answer was lost is not sent again a
  expect(again).toBe(0);
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
 });
+
+test('a queued message cut off before the server, with the same words as one sent earlier, is still sent after a reload',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await send(page,'REPLY the same words');
+ await expect(replies(page)).toHaveText([/the same words/],{timeout:30000});
+ await send(page,'DELAY 60\nREPLY first answer');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ const stored=storedOf(conversation);
+ await send(page,'REPLY the same words');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ // Its hand-off never reaches the server; the words the session already holds from before are not this message.
+ let handed=()=>{}; const reached=new Promise<void>(resolve=>{ handed=resolve; });
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()==='POST'&&route.request().postDataJSON()?.idle===true) { handed(); return; }
+  await route.continue();
+ });
+ release(stored);
+ await reached;
+ await page.unrouteAll({behavior:'ignoreErrors'});
+ await page.reload();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(replies(page)).toHaveText([/the same words/,/first answer/,/the same words/],{timeout:30000});
+ expect(sentToEngine(stored)).toEqual(['REPLY the same words','DELAY 60\nREPLY first answer','REPLY the same words']);
+});
