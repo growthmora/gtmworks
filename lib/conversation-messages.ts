@@ -391,7 +391,9 @@ export async function conversationStep(db:Database,{company,person,conversation,
  for(let offset=0;!shown;offset+=replyPage) {
   const read=await target.engine.sessions.messages(session,{offset,limit:replyPage});
   if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
-  shown=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0,true).find(message=>message.id===reply&&message.author==='agent');
+  // Each page is read for the reply alone; only the page that holds it is read again for what its Steps open to.
+  const holds=(details:boolean)=>pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,target.engine.profile,offset===0,details).find(message=>message.id===reply&&message.author==='agent');
+  shown=holds(false)&&holds(true);
   if(!shown&&!read.more) return {state:'missing'};
  }
  const detail=shown.steps?.list[step]?.detail;

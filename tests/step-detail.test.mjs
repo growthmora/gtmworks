@@ -91,3 +91,23 @@ test('a secret the cut splits is left out, not kept as its harmless-looking star
  assert.ok(!JSON.stringify(detail).includes('pa55word'));
  assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'ok'});
 });
+
+for(const [form,value] of [
+ ['a YAML block after its name','password: |\n  first-secret-line\n  second-secret-line'],
+ ['a value set in after a blank line','password:\n\n  lone-secret-line'],
+ ['a quoted value split over lines','password: "first-secret-half\n second-secret-half"'],
+ ['a folded block inside a map','db:\n  password: >-\n    folded-secret-line\n  port: 80'],
+]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:`name: shop\n${value}\nmode: live`},ended:true,failed:false});
+ const output=detail.fields.find(field=>field.name==='output')?.text??'';
+ for(const part of [output,detail.answer??'']) assert.ok(!part.includes('secret'),`${part} keeps no secret`);
+ assert.ok(output.startsWith('name: shop\n')&&output.endsWith('\nmode: live'),output);
+});
+
+test('a run of a token\'s start is read once along it',()=>{
+ const started=performance.now();
+ stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:'eyJ'.repeat(21333)},ended:true,failed:false});
+ assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
+ assert.deepEqual(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4\nok'},ended:true,failed:false}).fields,
+  [{name:'command',text:'x'},{name:'output',text:'ok'}],'a token is still left out');
+});

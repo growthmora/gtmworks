@@ -515,3 +515,18 @@ test('a Step opens to its arguments as it starts and to its answer as it ends, a
  const bridged=steps.filter(step=>step.tool==='connectors__gmail__send_email'&&step.state!=='started');
  assert.deepEqual(bridged.map(step=>[step.state,step.detail.error,JSON.parse(step.detail.args).text]),[['failed','no such address','Hello Karim'],['done',null,'Hello Hoda']]);
 });
+
+test('what a live Turn\'s Steps open to is held up to its budget; past it a Step opens once the reply is in',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`});
+ fake.settings.chat.tools.set('read_file',{run:args=>({content:`${args.path}\n${'x'.repeat(63000)}`})});
+ const calls=Array.from({length:40},(_,index)=>`CALL read_file {"path":"/work/f${index}.md"}`).join('\n');
+ await sendTurn({conversation,text:`${calls}\nREPLY Done.`});
+ await ended(conversation);
+ const ends=turnEvents(conversation,0).filter(event=>event.kind==='step'&&event.step.state==='done').map(event=>event.step);
+ assert.equal(ends.length,40);
+ assert.ok(ends[0].detail,'the first Steps open live');
+ assert.equal(ends.at(-1).detail,undefined,'the last are left to the session');
+ const held=ends.reduce((sum,step)=>sum+(step.detail?.answer?.length??0)+(step.detail?.fields.reduce((one,field)=>one+field.text.length,0)??0),0);
+ assert.ok(held<=2_000_000,`${held} letters held`);
+});
