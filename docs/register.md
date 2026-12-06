@@ -149,7 +149,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `stopped_runs` | A Run that Stop found still open, so its handing on does nothing when it closes; nothing reads it since the Handover went (#1031), switched off by #1059 (spec #1054). |  | `tests/removed-off.test.mjs` |
 | `work_projects` | The Projects page's projects, a name, a goal and a status, removed by #1034 (spec #1032): a project is the name on a Card, which the Engine keeps. |  | `tests/removed-off.test.mjs` |
 
-## Tables of the plan-board Add-on (22)
+## Tables of the plan-board Add-on (24)
 
 Made by the Add-on's own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`.
 
@@ -171,6 +171,8 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `members` | Who is on each Plan board and their role on it, Admin, Member or Observer (#1370): who may see and change a board, about people (ADR 0045). |
 | `invite_links` | A Plan board's invite link and the role it gives whoever joins by it (#1370): who may come onto a board. |
 | `join_requests` | Members of the Company who asked to be on a Plan board, until one of its Admins answers (#1370). |
+| `board_stars` | Which Plan boards each person starred (#1381), their own, so their starred boards come first in their list of boards. |
+| `board_watchers` | Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it. |
 | `attachments` | The files and links people attach to a Plan card, with who attached each and when (#1375); a file's bytes are in the install's storage, under the Company. |
 | `sticker_uploads` | The stickers a person uploaded to place on Plan cards, theirs alone to place and delete (#1375); the image is in the install's storage, under the Company. |
 | `card_stickers` | The stickers people placed on a Plan card's front, where each stands and how it is turned, and who placed it (#1375). |

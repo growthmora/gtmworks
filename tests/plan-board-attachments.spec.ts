@@ -253,6 +253,34 @@ test('a Company\'s Plan board data deleted takes the files of its rows with it, 
  }
 });
 
+test('a Plan card deleted from the archive, and a closed board deleted, take their attachments\' files with them',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const cardOn=async(name:string)=>{
+   const board=(await call(request,'POST','boards',{name})).body.id as string;
+   const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'One'})).body.id as string;
+   const file=(await send(request,`cards/${card}/attachments`,'one.png','image/png',png)).body.attachments[0].file as string;
+   return {board,list,card,file};
+  };
+  // A card archived, then deleted for good from the board's archive (#1381): its file is listed, and the worker deletes it.
+  const archived=await cardOn('Archive');
+  // A link names no file, and lists none.
+  expect((await call(request,'POST',`cards/${archived.card}/attachments`,{url:'https://example.com'})).status).toBe(201);
+  await call(request,'POST',`lists/${archived.list}/archive-cards`,{which:'all'});
+  expect(stored()).toContain(archived.file);
+  expect((await call(request,'POST',`boards/${archived.board}/archived`,{act:'delete',cards:[archived.card]})).body.cards).toEqual([archived.card]);
+  await expect.poll(()=>stored(),{timeout:15000}).not.toContain(archived.file);
+  // A closed board deleted (#1381): its cards' files go with it.
+  const closed=await cardOn('Closed');
+  expect((await call(request,'PATCH',`boards/${closed.board}`,{closed:true})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${closed.board}`)).status).toBe(200);
+  await expect.poll(()=>stored(),{timeout:15000}).not.toContain(closed.file);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file in ('${archived.file}','${closed.file}')`),{timeout:15000}).toEqual([{n:0}]);
+ } finally { await context.close(); }
+});
+
 test('a file the Add-on has not taken ten minutes after it was stored is deleted by the worker, and the Add-on then refuses it rather than name a file that is gone',async({browser})=>{
  const {context,page}=await signedIn(browser,'reviewer@example.com');
  const request=page.request;
