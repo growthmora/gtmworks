@@ -1,0 +1,170 @@
+'use client';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import { sentHere } from '@/lib/sending';
+import { useSentIntoNewChat } from '@/lib/arrivals';
+import { isAsked } from '@/lib/conversations';
+
+// A Conversation whose messages are the Engine's (#875): the page draws its frame, Agent and composer from the database
+// and this reads the last 50 messages from the Agent's session on a request of its own (ADR 0030). Scroll to the top
+// reads the 50 before. The last good read stays in this browser while a new read runs, and a read that fails after one
+// says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
+// could not be read, with Try again.
+type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean};
+export type Refreshed='read'|'again'|'stop';
+type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
+const engineReads=new Map<string,EnginePage>();
+const noChange=()=>()=>{};
+export const engineKey=(company:string,conversation:string)=>`gw-conversation:${company}:${conversation}`;
+function rememberedPage(storage:string):EnginePage|null {
+ const held=engineReads.get(storage);
+ if(held) return held;
+ try {
+  const raw=sessionStorage.getItem(storage); if(!raw) return null;
+  const page=JSON.parse(raw) as EnginePage;
+  return Array.isArray(page?.messages)&&Number.isSafeInteger(page.nextOffset)?page:null;
+ } catch { return null; }
+}
+// The same question asked by the server's placeholder as the browser parses it (#1072): is there a read this page draws
+// at once? Then the placeholder is marked held and stays out of sight until it does.
+export const heldAsk=(storage:string)=>`(function(s){try{var p=JSON.parse(sessionStorage.getItem(${JSON.stringify(storage).replaceAll('<','\\u003c')})||'null');`
+ +`if(p&&Array.isArray(p.messages)&&Number.isSafeInteger(p.nextOffset))s.parentElement.setAttribute('data-held','')}catch(e){}})(document.currentScript)`;
+function rememberPage(storage:string,page:EnginePage) {
+ // The last reads of the conversations this tab opened, ten of them: enough to go back to one, never a growing copy.
+ if(engineReads.size>=10) { const oldest=engineReads.keys().next().value; if(oldest) { engineReads.delete(oldest); try { sessionStorage.removeItem(oldest); } catch { /* Nothing kept. */ } } }
+ engineReads.set(storage,page);
+ try { sessionStorage.setItem(storage,JSON.stringify(page)); } catch { /* The last read stays in memory. */ }
+}
+// The messages' own read, kept beside the frame: `page` is what is drawn, `mode` whether it was read (`unread`: a first
+// read failed), `failed` a read that failed after a good one, and `more` the 50 before the oldest drawn.
+export function useEnginePage(company:string,conversation:string,besides?:()=>void) {
+ const storage=engineKey(company,conversation);
+ // A chat this page just started with its first message (#1072) holds nothing but that message, which the page draws as
+ // it sends: its transcript starts as read and empty, never as the placeholder, and its first read lands in it. A
+ // message with images is handed too, its words and their names drawn until the Engine's own row is read (#1101).
+ const sentInto=useSentIntoNewChat(conversation);
+ // A chat reached inside the page (not the server's HTML being hydrated) draws the read this browser kept in its first
+ // frame, rather than after it: the placeholder never stands while the answer is already here.
+ const inPage=useSyncExternalStore(noChange,()=>true,()=>false);
+ const [first]=useState<EnginePage|null>(()=>sentInto&&sentHere(conversation)?{messages:[],nextOffset:0,hasMore:false}:inPage?rememberedPage(storage):null);
+ const [page,setPage]=useState<EnginePage|null>(first);
+ const [mode,setMode]=useState<'reading'|'engine'|'unread'|'missing'>(first?'engine':'reading');
+ const [failed,setFailed]=useState(false);
+ const [older,setOlder]=useState(false);
+ const [moreFailed,setMoreFailed]=useState(false);
+ const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
+ const pageRef=useRef<EnginePage|null>(page); const modeRef=useRef(mode); const olderRef=useRef(false); const lastAsk=useRef(0);
+ useEffect(()=>{ pageRef.current=page; },[page]);
+ useEffect(()=>{ modeRef.current=mode; },[mode]);
+ const read=async(offset:number):Promise<EngineRead>=>{
+  try {
+   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read&offset=${offset}&limit=50`,{cache:'no-store'});
+   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return {state:response.status===404?'notSeen':response.status===401||response.status===403?'refused':'unread'}; }
+   return await response.json() as EngineRead;
+  } catch { return {state:'unread'}; }
+ };
+ // The token use is the session detail's, on a request of its own, so a slow detail never holds the messages (ADR 0030).
+ const readUsage=async()=>{
+  try {
+   const response=await fetch(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=usage`,{cache:'no-store'});
+   if(!response.ok) { await response.arrayBuffer().catch(()=>{}); return; }
+   const body=await response.json() as {usage?:ConversationRecord['usage']};
+   if(body.usage) setUsage(body.usage);
+  } catch { /* The last usage read stays. */ }
+ };
+ // Answers how the Engine's read went: `read`, so a Run's end lets go of its live words only once the session holds them;
+ // `again` for a read that may answer later (the Engine slow or not reached); `stop` for one that never will (signed out,
+ // no longer allowed, the Conversation or its session gone).
+ const refresh=async():Promise<Refreshed>=>{
+  const held=rememberedPage(storage);
+  if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
+  void readUsage(); besides?.();
+  const readNow=await read(0);
+  // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
+  // later read can answer, so the read ends.
+  if(readNow.state==='agentMissing') { setMode('missing'); return 'stop'; }
+  // A Conversation whose session the Engine has not made yet (no Run started on it) holds no message.
+  if(readNow.state==='none') {
+   if(!pageRef.current) { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); }
+   setMode('engine'); setFailed(false); return 'read';
+  }
+  if(readNow.state==='found') {
+   // A page of only tool calls draws nothing, and a page with messages after it is not the end: an empty page is the
+   // first page all the same, so the read goes on to the page before it (#875).
+   if(readNow.messages.length||readNow.hasMore) {
+    // A refresh keeps the pages the person scrolled back through: the newest page is merged into what is drawn, its
+    // duplicates by id dropped, and the older cursor and its history kept (#875).
+    const current=pageRef.current;
+    const fresh=new Set(readNow.messages.map(message=>message.id));
+    // A reply that is in the fresh page supersedes the interim reply the same turn drew before (its words are not a
+    // second answer); the turn's own person message stays.
+    const freshTurns=new Set(readNow.messages.flatMap(message=>message.turn?[message.turn]:[]));
+    // More than a page can arrive while the tab is away: with nothing in common the newest page replaces what was drawn,
+    // so the history stays contiguous instead of leaving a gap behind. A page that draws nothing keeps what is there.
+    const overlaps=!!current&&(!readNow.messages.length||current.messages.some(message=>fresh.has(message.id)));
+    // A question the Agent asked in that turn (#1328) is no reply: it is kept by its own id.
+    // The fresh page is the session's newest: a person's message drawn after the first one it holds, and missing from it,
+    // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493).
+    const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
+    const cut=(message:{author:string},at:number)=>from>=0&&at>from&&message.author==='person';
+    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
+    const older=overlaps&&current!.nextOffset>readNow.nextOffset;
+    const next=overlaps?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+    pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
+    if(readNow.messages.length) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
+   } else if(modeRef.current==='engine'&&pageRef.current) setFailed(false);
+   else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); }
+   return 'read';
+  }
+  if(pageRef.current||modeRef.current==='engine') setFailed(true);
+  else setMode('unread');
+  return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
+ };
+ const refreshRef=useRef<()=>Promise<Refreshed>>(async()=>'again');
+ useEffect(()=>{ refreshRef.current=refresh; });
+ // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
+ // asks once more).
+ useEffect(()=>{
+  lastAsk.current=Date.now();
+  void refreshRef.current();
+  // A tab that comes back asks once, whichever of the two events arrives first (they fire together).
+  const shown=()=>{
+   if(document.visibilityState!=='visible') return;
+   const now=Date.now(); if(now-lastAsk.current<1000) return;
+   lastAsk.current=now; void refreshRef.current();
+  };
+  window.addEventListener('focus',shown);
+  document.addEventListener('visibilitychange',shown);
+  return ()=>{ window.removeEventListener('focus',shown); document.removeEventListener('visibilitychange',shown); };
+ },[company,conversation]);
+ const more=async()=>{
+  let current=pageRef.current;
+  if(!current?.hasMore||olderRef.current) return false;
+  olderRef.current=true; setOlder(true);
+  try {
+   // A page can hold only tool calls, tool results or hidden messages: read on until a page has something to draw, or
+   // the history ends, so the messages before it are never lost. Twenty pages at a time; a later scroll goes on.
+   for(let step=0;step<20;step++) {
+    const readNow=await read(current.nextOffset);
+    if(readNow.state!=='found'||!pageRef.current) { setMoreFailed(true); return false; }
+    setMoreFailed(false);
+    const seen=new Set(pageRef.current.messages.map(message=>message.id));
+    // New messages can shift the newest-relative offset while the tab is open: only messages older than the oldest
+    // drawn, and of a turn not already drawn, are prepended; a newer one waits for the refresh that shows it.
+    const oldest=pageRef.current.messages[0]?.created_at;
+    const turns=new Set(pageRef.current.messages.flatMap(message=>message.turn?[message.turn]:[]));
+    // A question the Agent asked (#1328) is no reply of a turn already drawn: it is carried by its own id.
+    const carried=readNow.messages.filter(message=>!seen.has(message.id)&&(!oldest||message.created_at<=oldest)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&turns.has(message.turn))));
+    if(carried.length) {
+     current={messages:[...carried,...pageRef.current.messages],nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+     pageRef.current=current; setPage(current); return true;
+    }
+    current={...pageRef.current,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+    pageRef.current=current; setPage(current);
+    if(!readNow.hasMore) return false;
+   }
+   return false;
+  } finally { olderRef.current=false; setOlder(false); }
+ };
+ return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),hasMore:page?.hasMore??false};
+}

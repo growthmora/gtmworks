@@ -1,0 +1,247 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDecipheriv, createECDH, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { planBoardServer } from '../addons/plan-board/app.mjs';
+import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
+import { pushOut } from '../addons/plan-board/push-out.mjs';
+import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
+import { noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
+import { frameReader } from '../addons/plan-board/frames.mjs';
+
+// The Plan board's notifications (#1377) as the Add-on's own modules make and send them: every kind has its sentence in
+// both catalogues; a desktop notification is the browser's own push, encrypted to the browser (RFC 8291) and signed with
+// the install's key (RFC 8292), written in the language its person allowed it in, and sent to a push service on the web
+// alone; and the page's bell hears each notification on its socket. Who is told of what is proved on the real database
+// through gtmworks's gate (tests/plan-board-notifications.spec.ts).
+const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8'));
+const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8'));
+const fill=catalogue=>(name,...values)=>{ const said=catalogue[name]; assert.ok(said!==undefined,`${name} is in the catalogue`); return said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??''); };
+const kindsInMigration=[...readFileSync('addons/plan-board/migrations/0017_notifications.sql','utf8').match(/kind in \(([^)]+)\)/s)[1].matchAll(/'([A-Za-z]+)'/g)].map(match=>match[1]);
+const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
+const board={id:'70000000-0000-4000-8000-000000000001',name:'Content plan'};
+const noteOf=(kind,about={})=>({id:1,kind,at:'2026-12-06T10:00:00.000Z',read:false,board,card:kind==='addedToBoard'||kind==='boardRole'?null:card,
+ actor:kind==='dueSoon'||kind==='itemDueSoon'?null:{id:'20000000-0000-0000-0000-000000000002',name:'Sara'},about});
+
+test('every kind of notification is the database\'s list, has its sentence in both catalogues, and is in one filter of the bell',()=>{
+ assert.deepEqual([...noteKinds].sort(),[...kindsInMigration].sort());
+ assert.deepEqual(Object.keys(noteSentences).sort(),[...noteKinds].sort());
+ for(const catalogue of [en,ar]) for(const kind of noteKinds) {
+  const {text}=noteSaid(noteOf(kind,{item:'Draft',list:'Doing',to:'Done',name:'brief.pdf',role:'admin'}),fill(catalogue));
+  assert.ok(text.includes('Brief')||text.includes('Content plan'),`${kind} names its card or board: ${text}`);
+  assert.doesNotMatch(text,/\{\d\}/);
+ }
+ // Each filter's kinds are kinds, and every kind is in one of them.
+ const filtered=Object.values(noteFilters).flat();
+ assert.deepEqual([...filtered].sort(),[...noteKinds].sort());
+ // Who did it, the card, and what else it says, as each sentence reads; a card's opens the card, a board's the board.
+ assert.deepEqual(noteSaid(noteOf('mentioned'),fill(en)),{text:'Sara mentioned you on Brief',path:`c/${card.id}`});
+ assert.deepEqual(noteSaid(noteOf('cardMoved',{from:'Doing',to:'Done'}),fill(ar)),{text:'Sara نقل Brief لـDone',path:`c/${card.id}`});
+ assert.deepEqual(noteSaid(noteOf('addedToBoard',{role:'observer'}),fill(en)),{text:'Sara added you to the board Content plan as Observer',path:`b/${board.id}`});
+ assert.equal(noteSaid(noteOf('itemDueSoon',{item:'Draft'}),fill(en)).text,'The item Draft on Brief is due soon');
+ // Someone who left the Company is "Someone".
+ assert.equal(noteSaid({...noteOf('commented'),actor:{id:'x',name:null}},fill(en)).text,'Someone commented on Brief');
+});
+
+/** RFC 8291's receiving side: the browser's private key and auth secret read a message the Add-on sent. */
+function decrypted(body,browser,auth) {
+ const salt=body.subarray(0,16), size=body.readUInt32BE(16), idLength=body[20], theirs=body.subarray(21,21+idLength);
+ assert.equal(size,4096);
+ const shared=browser.computeSecret(theirs);
+ const hkdf=(ikm,saltOf,info,length)=>Buffer.from(hkdfSync('sha256',ikm,saltOf,info,length));
+ const ikm=hkdf(shared,auth,Buffer.concat([Buffer.from('WebPush: info\0'),browser.getPublicKey(),theirs]),32);
+ const cek=hkdf(ikm,salt,Buffer.from('Content-Encoding: aes128gcm\0'),16), nonce=hkdf(ikm,salt,Buffer.from('Content-Encoding: nonce\0'),12);
+ const sealed=body.subarray(21+idLength);
+ const decipher=createDecipheriv('aes-128-gcm',cek,nonce);
+ decipher.setAuthTag(sealed.subarray(sealed.length-16));
+ const plain=Buffer.concat([decipher.update(sealed.subarray(0,sealed.length-16)),decipher.final()]);
+ assert.equal(plain[plain.length-1],2,'the last record\'s delimiter');
+ return plain.subarray(0,plain.length-1).toString('utf8');
+}
+/** A browser's subscription keys, as its push service gives them. */
+function aBrowser() {
+ const ecdh=createECDH('prime256v1');
+ ecdh.generateKeys();
+ const auth=randomBytes(16);
+ return {ecdh,auth,keys:{p256dh:ecdh.getPublicKey().toString('base64url'),auth:auth.toString('base64url')}};
+}
+
+test('a desktop notification is encrypted to the browser as RFC 8291 writes it, and signed with the install\'s own key for the push service\'s origin (RFC 8292)',()=>{
+ // RFC 8291's own example, section 5: its keys and salt give its message, byte for byte.
+ assert.equal(encrypted('When I grow up, I want to be a watermelon',{p256dh:'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',auth:'BTBZMqHH6r4Tts7J_aSIgg'},
+  {privateKey:'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',salt:'DGv6ra1nlYgDCS1FRnbzlw'}).toString('base64url'),
+ 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+ // The install's key is drawn from its gate key: the same each time, another for another install.
+ const gateKey=randomBytes(32).toString('hex');
+ const install=pushKeys(gateKey,'https://gtmworks.example.com/');
+ assert.equal(pushKeys(gateKey).publicKey,install.publicKey);
+ assert.notEqual(pushKeys(randomBytes(32).toString('hex')).publicKey,install.publicKey);
+ assert.equal(Buffer.from(install.publicKey,'base64url').length,65);
+ const browser=aBrowser();
+ const sent=pushRequest('https://push.example.com/send/abc',browser.keys,'{"title":"بورد"}',install);
+ assert.equal(sent.method,'POST');
+ assert.equal(sent.headers['Content-Encoding'],'aes128gcm');
+ assert.equal(sent.headers.TTL,'86400');
+ // Only the browser reads it.
+ assert.equal(decrypted(sent.body,browser.ecdh,browser.auth),'{"title":"بورد"}');
+ // The token names the push service's origin, the install as whom to ask, and is signed by the install's key, whose public
+ // half is the one the browser subscribed with.
+ const [, token, key]=/^vapid t=([^,]+), k=(.+)$/.exec(sent.headers.Authorization);
+ assert.equal(key,install.publicKey);
+ const [head,claims,signature]=token.split('.');
+ assert.deepEqual(JSON.parse(Buffer.from(head,'base64url').toString()),{typ:'JWT',alg:'ES256'});
+ const said=JSON.parse(Buffer.from(claims,'base64url').toString());
+ assert.equal(said.aud,'https://push.example.com');
+ assert.equal(said.sub,'https://gtmworks.example.com');
+ // An install not on https names no one to ask: RFC 8292 leaves the contact out.
+ for(const origin of [undefined,'','http://localhost:3000','not an address']) assert.equal(pushKeys(gateKey,origin).contact,undefined);
+ assert.ok(said.exp>Date.now()/1000&&said.exp<=Date.now()/1000+24*3600);
+ const point=Buffer.from(install.publicKey,'base64url');
+ const publicKey=createPublicKey({key:{kty:'EC',crv:'P-256',x:point.subarray(1,33).toString('base64url'),y:point.subarray(33).toString('base64url')},format:'jwk'});
+ assert.ok(verify('sha256',Buffer.from(`${head}.${claims}`),{key:publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(signature,'base64url')));
+});
+
+test('a browser\'s push address is a push service\'s on the web alone, never this machine or the install\'s network, and its keys are a P-256 point and a 16-byte secret',()=>{
+ for(const good of ['https://fcm.googleapis.com/fcm/send/abc:def','https://updates.push.services.mozilla.com/wpush/v2/gAAA','https://web.push.apple.com/QAbc']) assert.equal(pushAddress(good),good);
+ for(const bad of ['http://fcm.googleapis.com/x','https://127.0.0.1/x','https://[::1]/x','https://localhost/x','https://db/x','https://supabase-kong:8000/x',
+  'https://push.example.com:8443/x','https://user:pass@push.example.com/x','https://printer.local/x','https://hermes.internal/x','ftp://push.example.com/x','not a url',42,null,`https://push.example.com/${'a'.repeat(2048)}`]) {
+  assert.equal(pushAddress(bad),null,String(bad).slice(0,60));
+ }
+ const browser=aBrowser();
+ assert.deepEqual(browserKeys(browser.keys.p256dh,browser.keys.auth),browser.keys);
+ assert.equal(browserKeys(browser.keys.p256dh.slice(1),browser.keys.auth),null);
+ assert.equal(browserKeys(browser.keys.p256dh,randomBytes(8).toString('base64url')),null);
+ assert.equal(browserKeys('not+base64/',browser.keys.auth),null);
+});
+
+test('each notification goes to every browser its person allowed, in the language they allowed it in; a browser its push service says is gone shows nothing more',async()=>{
+ const install=pushKeys(randomBytes(32).toString('hex'));
+ const english=aBrowser(), arabic=aBrowser(), gone=aBrowser();
+ const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...english.keys,language:'en'},{endpoint:'https://push.example.com/ar',...arabic.keys,language:'ar'},
+  {endpoint:'https://push.example.com/gone',...gone.keys,language:'en'}]};
+ let told=null; const removed=[]; const sent=[];
+ const asked=[];
+ const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
+  browserGone:async(company,browser)=>{ removed.push([company,browser.endpoint,browser.p256dh]); }};
+ const stop=pushOut({store,install,send:async(url,init)=>{ sent.push({url,init}); return {status:url.endsWith('/gone')?410:201}; }});
+ told({...noteOf('mentioned'),company:'c1',person:'p1'});
+ // Someone else's notification reaches none of these browsers.
+ told({...noteOf('commented'),company:'c1',person:'p2'});
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
+ const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
+ assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en'});
+ assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar'});
+ assert.ok(sent[0].init.signal instanceof AbortSignal);
+ // Only to the browsers of a person who still reads the notification's board (the store reads them by it), and a
+ // browser gone is the one sent to, by its keys.
+ assert.deepEqual(asked,[board.id,board.id]);
+ assert.deepEqual(removed,[['c1','https://push.example.com/gone',gone.keys.p256dh]]);
+ stop();
+ assert.equal(told,null);
+});
+
+test('the service worker shows a pushed notification with its title and text, and opens its Plan card under the Plan board\'s own address',async()=>{
+ const listeners={};
+ const shown=[];
+ const opened=[];
+ const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ shown.push({title,options}); }},
+  clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
+ new Function('self',readFileSync('addons/plan-board/public/sw.js','utf8'))(self);
+ const waits=[];
+ listeners.push({data:{json:()=>({title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,lang:'ar'})},waitUntil:promise=>waits.push(promise)});
+ // A path that is not a card's or a board's opens the Plan board itself.
+ listeners.push({data:{json:()=>({title:'x',body:'y',path:'https://elsewhere.example/'})},waitUntil:promise=>waits.push(promise)});
+ await Promise.all(waits);
+ assert.deepEqual(shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'ar',dir:'rtl',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
+ assert.equal(shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ let closed=false;
+ listeners.notificationclick({notification:{close:()=>{ closed=true; },data:shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+ await Promise.all(waits);
+ assert.ok(closed);
+ assert.deepEqual(opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+// ---------- the bell's socket, through the gate ----------
+const key=randomBytes(32).toString('hex');
+const port=19000+Math.floor(Math.random()*1000);
+const person='20000000-0000-0000-0000-000000000002', company='10000000-0000-0000-0000-000000000001';
+const noticed=new Map();
+const store={
+ boards:async()=>[],board:async()=>null,make:async()=>{ throw new Error('no'); },
+ noticed:(by,told)=>{ noticed.set(`${by.company} ${by.person}`,told); return ()=>noticed.delete(`${by.company} ${by.person}`); },
+};
+let addon;
+before(async()=>{ addon=planBoardServer({key,store}); await new Promise(resolve=>addon.listen(port,'127.0.0.1',resolve)); });
+after(()=>{ addon?.closeAllConnections(); addon?.close(); });
+const gate=(over={})=>({'x-gtmworks-gate':key,'x-gtmworks-person':person,'x-gtmworks-company':company,'x-gtmworks-role':'contributor',
+ 'x-gtmworks-language':'en','x-gtmworks-theme':'device','x-forwarded-prefix':'/c/rs-learning/plan/addon',...over});
+
+test('a person\'s page hears each of their notifications on its socket, and stops when it closes; a visitor\'s page has no bell',{timeout:10000},async()=>{
+ const socket=await new Promise((resolve,reject)=>{
+  const asked=request({host:'127.0.0.1',port,path:'/live',headers:{...gate(),connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64')}});
+  asked.on('upgrade',(_,upgraded,head)=>resolve(Object.assign(upgraded,{head})));
+  asked.on('response',answer=>reject(new Error(`answered ${answer.statusCode}`)));
+  asked.on('error',reject);
+  asked.end();
+ });
+ const reader=frameReader(1<<20);
+ const messages=[];
+ const take=chunk=>{ for(const {payload} of reader.read(chunk).frames) messages.push(JSON.parse(payload.toString())); };
+ if(socket.head?.length) take(socket.head);
+ socket.on('data',take);
+ try {
+  const heard=async count=>{ for(let tries=0;messages.length<count&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20)); };
+  await heard(1);
+  assert.equal(messages[0].kind,'hello');
+  assert.ok(messages[0].beat>0);
+  noticed.get(`${company} ${person}`)({...noteOf('commented'),company,person});
+  await heard(2);
+  // Who it is for is the socket's own person, and not said again.
+  assert.deepEqual(messages[1],{kind:'notification',notification:noteOf('commented')});
+ } finally { socket.destroy(); }
+ for(let tries=0;noticed.size&&tries<100;tries++) await new Promise(resolve=>setTimeout(resolve,20));
+ assert.equal(noticed.size,0);
+ // The bell is on a person's page, with its script; a visitor's page has neither.
+ const page=await (await fetch(`http://127.0.0.1:${port}/`,{headers:gate()})).text();
+ assert.match(page,/id="bell"/);
+ assert.match(page,/src="page\/bell\.js"/);
+ for(const [name,kinds] of Object.entries(noteFilters)) assert.ok(page.includes(`<option value="${name}" data-kinds="${kinds.join(' ')}">`),name);
+ // Its service worker and the install's push key are served to a person through the gate; the key is the public half alone.
+ const worker=await fetch(`http://127.0.0.1:${port}/sw.js`,{headers:gate()});
+ assert.equal(worker.status,200);
+ assert.match(worker.headers.get('content-type'),/^text\/javascript/);
+ assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/api/push`,{headers:gate()})).json(),{key:pushKeys(key).publicKey});
+ assert.equal((await fetch(`http://127.0.0.1:${port}/api/push`)).status,404);
+});
+
+test('a comment quoted in a notification shows each person it mentions by name, as the comment does', () => {
+ assert.equal(noteQuote('Look [@مدير](mention:20000000-0000-0000-0000-000000000002), and [@Sam Lee](mention:20000000-0000-0000-0000-000000000003).'),
+  'Look @مدير, and @Sam Lee.');
+ assert.equal(noteQuote('A [link](https://example.com) stays as written'), 'A [link](https://example.com) stays as written');
+});
+
+test('a push is sent only to a push service on the public internet: the address its host is checked at is the one connected to', async () => {
+ const resolving=addresses=>async()=>addresses.map(address=>({address,family:address.includes(':')?6:4}));
+ assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1'])),true);
+ assert.equal(await publicHost('https://push.example.com/x',resolving(['2607:f8b0::1'])),true);
+ for(const inside of ['127.0.0.1','10.1.2.3','172.16.0.9','192.168.1.1','169.254.169.254','100.64.0.1','0.0.0.0','::1','fd00::1','fe80::1','::ffff:10.0.0.1'])
+  assert.equal(await publicHost('https://push.example.com/x',resolving(['142.250.1.1',inside])),false,inside);
+ assert.equal(await publicHost('https://push.example.com/x',async()=>{ throw new Error('ENOTFOUND'); }),false);
+ // The connection's own lookup checks: a host that resolved to the public internet before and to the install's network
+ // when the message is sent is not connected to.
+ let asked=0;
+ const rebinding=async()=>{ asked+=1; return asked===1?[{address:'142.250.1.1',family:4}]:[{address:'10.0.0.5',family:4}]; };
+ assert.equal(await publicHost('https://push.example.com/x',rebinding),true);
+ const message={method:'POST',headers:{TTL:'60'},body:Buffer.from('x'),signal:AbortSignal.timeout(5000)};
+ await assert.rejects(pushSend('https://push.test/x',message,rebinding),{code:'ENOTPUBLIC'});
+ assert.equal(asked,2);
+});
+
+test('a mirror is said as one, and a rename by the name it was given then', () => {
+ const t=(name,...values)=>en[name].replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+ assert.equal(noteSaid({...noteOf('commented'),card:{...card,name:null}},t).text,'Sara commented on A mirror of a card');
+ assert.equal(noteSaid({...noteOf('cardRenamed',{from:'Draft',into:'Review'}),card:{...card,name:'Published'}},t).text,'Sara renamed Draft to Review');
+ assert.equal(noteSaid({...noteOf('cardRenamed',{from:'Draft'}),card:{...card,name:'Published'}},t).text,'Sara renamed Draft to Published');
+});

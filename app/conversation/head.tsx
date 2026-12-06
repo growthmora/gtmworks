@@ -1,0 +1,70 @@
+'use client';
+import { useSyncExternalStore } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { AgentFace } from '@/components/agent-face';
+import { useAgentState, useSidebarChats } from '@/app/sidebar-live';
+import { Greeting } from '@/components/face-moments';
+import { ProjectHead, ProjectTitle } from '@/app/projects';
+import { HeadPill, type DetailsAgent, type DetailsPanel } from '@/app/agent-details';
+import { conversationTitle } from '@/lib/conversation-title.mjs';
+import type { ThreadConversation } from '@/app/conversation/record';
+import { WakeEar } from '@/app/wake-word';
+import { MoreMenu } from '@/app/more-menu';
+import { useConversationArchive } from '@/app/conversation-archive';
+import { useConversationRename } from '@/app/conversation-rename';
+import { useConversationDelete } from '@/app/conversation-delete';
+import { toast } from '@/app/toast';
+import { writeClipboard } from '@/lib/clipboard';
+import { conversationSessionId } from '@/app/conversation-archive-actions';
+import { useRouter } from 'next/navigation';
+import { useView } from '@/app/conversation/chat-view';
+
+// The title a chat drawn by its Agent's name shows once the sidebar's poll reads its session (#1228): a Conversation just
+// started is opened before the Engine's list holds it (lib/conversation-list.ts waits only so long for it), and the page
+// is not drawn again, so its head and its menu take the sidebar's title of it, as its row shows. A title the page read
+// is the session's own and stays.
+function useShownTitle(conversation:string,title:string,unnamed:boolean) {
+ const chats=useSidebarChats();
+ return (unnamed&&chats?.find(chat=>chat.id===conversation)?.title)||title;
+}
+
+// The chat's floating title, as the loaded transcript keeps it (#297): it subscribes to the frame's store, so the record
+// arriving redraws it and never the page around the transcript. The reference's corner pill named the chat's Card on the
+// old board, which is switched off (#846); a Card an Agent makes from a chat is its own row in the transcript (#844).
+// `titled`: the title is the session's own (#881, renamed or titled by the Engine), which the record's first words never replace.
+export function ChatHead({panel,agent,conversation,title:drawn,titled,unnamed}:{panel:DetailsPanel,agent:DetailsAgent|null,conversation:ThreadConversation,title:string,titled:boolean,unnamed:boolean}) {
+ const {live:store}=useView(); const title=useShownTitle(conversation.id,drawn,unnamed);
+ const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
+ const record=live?.record;
+ // The head's face shows the Agent's state as the sidebar's tile does (app/sidebar-live), with what this chat knows.
+ const state=useAgentState(conversation.agent_id??'');
+ // The Engine's messages are a page of the end, not the Conversation's first words: its title stays the database's.
+ const named=record&&!live?.engine&&!titled;
+ return <><Greeting agent={conversation.agent_id}/><HeadPill panel={panel} agent={agent?.name} face={<span aria-hidden="true" data-greet><AgentFace agent={conversation.face} name={conversation.agent_name} size={32} state={state} live/></span>} before={<ProjectTitle conversation={conversation.id}/>} corner={<><ProjectHead conversation={conversation.id}/><WakeEar/></>} title={named?conversationTitle({body:record.messages[0]?.body,file:record.messages[0]?.files?.[0]?.name,agent:conversation.agent_name}):title} titleDir="auto"/></>;
+}
+
+// The chat head's own menu (#674; design-reference-card: #chat-more, popHTML 'chat'): rename the Conversation (#881),
+// archive it, or restore it while it is archived, export it and delete it (#1261). Its person tidies their own, whatever
+// their Role. A deleted Conversation leaves for All conversations. "Copy session ID" (#1507, B93) copies its Engine
+// session's stored id, as Desktop's session menu does, read at each press: a first Turn may have made it since the page
+// opened, and a session the Engine would not resume is replaced by a new one.
+export function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{slug:string,company:string,conversation:ThreadConversation,title:string,unnamed:boolean,archived:boolean,changed:(archived:boolean)=>void}) {
+ const {t}=useI18n(); const router=useRouter();
+ const chat={id:conversation.id,title:useShownTitle(conversation.id,title,unnamed)};
+ const {archive,restore,confirm}=useConversationArchive(company,(_ids,nowArchived)=>changed(nowArchived));
+ const {rename,dialog}=useConversationRename(company);
+ const chatActs=useConversationDelete(company,slug,()=>router.replace(`/c/${slug}/conversations`));
+ const copySession=async()=>{
+  const read=await conversationSessionId(company,conversation.id).catch(()=>null);
+  if(read?.state==='none') { toast(t('conversationSessionNone'),{icon:'x'}); return; }
+  if(read?.state!=='done') { toast(t('conversationSessionNotCopied'),{icon:'x'}); return; }
+  if(await writeClipboard(read.session)) toast(t('conversationSessionCopied'),{icon:'check'});
+  else toast(t('conversationSessionNotCopied'),{icon:'x'});
+ };
+ return <div className="chat__start"><MoreMenu label={t('conversationMore')} items={[{key:'rename',icon:'pencil',label:t('conversationRename'),run:()=>rename(chat)},archived
+  ?{key:'restore',icon:'restore',label:t('conversationRestore'),run:()=>void restore([chat])}
+  :{key:'archive',icon:'archive',label:t('conversationArchive'),run:()=>void archive([chat])},
+  {key:'export',icon:'download',label:t('conversationExport'),run:()=>void chatActs.exportChat(chat)},
+  {key:'session',icon:'copy',label:t('conversationCopySession'),run:()=>void copySession()},
+  {key:'delete',icon:'trash',label:t('conversationDelete'),run:()=>chatActs.ask(chat)}]}/>{confirm}{dialog}{chatActs.confirm}</div>;
+}

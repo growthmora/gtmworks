@@ -27,6 +27,7 @@ import { collectionsStore } from './store/collections.mjs';
 import { calendarStore } from './store/calendar.mjs';
 import { featuresStore } from './store/features.mjs';
 import { customFieldsStore } from './store/custom-fields.mjs';
+import { notificationsStore } from './store/notifications.mjs';
 
 
 // The Plan board's data (#1367, ADR 0045 item 2): a schema of its own in gtmworks's database, `plan_board`, reached by the
@@ -54,6 +55,10 @@ import { customFieldsStore } from './store/custom-fields.mjs';
 // A Plan card's comments (#1376) are Markdown its board's Members and Admins write, mention the board's members in, react
 // to with emoji, and edit and delete when they are their own; a card's history is its comments and its other activity,
 // newest first. A person watches a card or a whole board (a list, #1380), and a card's reminders reach its watchers too.
+//
+// A person is told of what others do on the boards they read (#1377): a mention, being put on a Plan card or a checklist
+// item, a change of a card they follow, a due date coming. Each notification is made from the activity entry in the same
+// transaction, and reaches the person's open pages and the browsers they allowed once it has committed.
 //
 // This file is the store's one entry (#1701): it puts the store together from its areas under store/, one file per
 // area, and says nothing else. addons/plan-board/README.md says which area lives where; a change of one area edits its
@@ -96,6 +101,7 @@ export function boardStore(url) {
   ...calendarStore(frame),
   ...featuresStore(frame),
   ...customFieldsStore(frame),
+  ...notificationsStore(frame),
   end:()=>pool.end(),
  };
 }
