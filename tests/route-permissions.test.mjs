@@ -53,6 +53,8 @@ export function unguarded(files, read) {
       if (levels.has('setupCode')) { if (!/setupCodeMatches\(/.test(source)) problems.push(file); }
       else if (levels.has('ownerLink')) { if (!/ownerSecretHash\(/.test(source)) problems.push(file); }
       else if (levels.has('inviteLink') || levels.has('passwordLink')) { if (!/linkSecretHash\(/.test(source)) problems.push(file); }
+      // A Plan card Run's grant (#1384) is read by its hash, through lib/plan-board-agent.mjs, and answers nothing else.
+      else if (levels.has('runGrant')) { if (!/planBoardAgentAnswer\(/.test(source)) problems.push(file); }
       else if (![...levels].every(level => level === 'public') && !(/\b(routeAllowed|routePermission)\(/.test(source) && source.includes(`'${file}'`))) problems.push(file);
     } else for (const action of exportedActions(source)) if (requiredFor(actionPermissions, action) !== 'public' && !source.includes(`actionAllowed(db,'${action}'`)) problems.push(`${file} ${action}`);
   }

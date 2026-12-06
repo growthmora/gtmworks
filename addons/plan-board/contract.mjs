@@ -23,6 +23,11 @@ export const gateHeaders=Object.freeze({
  // let through before a turn-off never writes after the Company's data was erased, even once it is installed again. A
  // visitor's request names none.
  onSince:'x-gtmworks-on-since',
+ // An Agent mentioned on a Plan card (#1384), acting for the person the gate names, who mentioned it: the Agent and the
+ // mention its Run answers (a row of public.plan_board_mentions). Only gtmworks's route for the Agent's tools writes
+ // them (lib/plan-board-agent.mjs), and with them the Add-on answers its Agent routes alone (routes/agent.mjs).
+ agent:'x-gtmworks-agent',
+ mention:'x-gtmworks-mention',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -56,7 +61,7 @@ export const hasDrawer=role=>role!=='viewer'&&role!==visitor&&role!==guest;
  */
 export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0021_board_import.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (the last of migrations/ to set them, 0022_board_import.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -231,8 +236,9 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
- * and `origin` the install's address or '' when the gate named none (#1382).
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string}|null}
+ * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
+ * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,agent:string|null,mention:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -244,5 +250,8 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin))};
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
+ if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
+ return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
+  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
 }
