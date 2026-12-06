@@ -49,6 +49,9 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  }
  if(![body.conversation,body.sendKey].every(isUuid)||body.agent!==undefined&&!isUuid(body.agent)) return refuse('conversationFailed',400);
  if(body.card!==undefined) return refuse('conversationFailed',400);
+ // A new Conversation in one of its Agent's projects (#1497) names the project by the Engine's own id; the holder reads its
+ // folder from the Engine, never from the page.
+ if(body.project!==undefined&&!(typeof body.project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(body.project))) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);
  if(typeof body.message!=='string'||body.message.length>20000) return refuse('conversationFailed',400);
@@ -70,7 +73,7 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(!rerun&&!chosen.length&&!links.length&&!body.message.trim()) return refuse('conversationFailed',400);
  const conversation=body.conversation as string;
  const messageKey=body.sendKey as string;
- const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket});
+ const engine=await sendToEngine(db,service(),{company,person,conversation,agent:body.agent as string|undefined,message:body.message,sendKey:messageKey,images:chosen,links:links as string[],rerun,messageId,socket,project:body.project as string|undefined});
  // A rerun whose message is no longer the Conversation's last: the page reads the session again, where the reply or
  // the newer message is.
  if(engine.state==='nothing') return reply({state:'nothing'});
@@ -173,7 +176,7 @@ async function respond(request:NextRequest) {
    // own LF: the message is read back as they typed it (#880), so the Agent's words and the drawn ones are the same.
    const message=field('message')?.replace(/\r\n/g,'\n');
    const links=fields.getAll('links');
-   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{})};
+   body={company:field('company'),conversation:field('conversation'),sendKey:field('sendKey'),message,agent:field('agent'),intent:field('intent'),rerun:field('rerun'),messageId:field('messageId'),project:field('project'),...(card!==undefined?{card:Number(card)}:{}),...(links.length?{links}:{})};
    // Every file is passed to the check, an empty one included: it is refused with the line, never silently dropped.
    chosen=fields.getAll('files').filter((file):file is File=>file instanceof File);
    if(chosen.length&&body.intent!==undefined) return refuse('conversationFailed',400);
