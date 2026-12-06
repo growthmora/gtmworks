@@ -607,7 +607,7 @@
         checklistBadge(card),
         card.template && el('span', { class: 'badge template', text: t('templateBadge') }),
         mirror && el('span', { class: 'badge mirror', title: t('mirrorOf'), text: mirror.hidden ? t('mirrorBadge') : t('mirrorFrom', mirror.boardName) }),
-        card.voters?.length > 0 && el('span', { class: 'badge votes', 'aria-label': t('votesCount', String(card.voters.length)), text: `▲ ${card.voters.length}` }),
+        card.voters?.length > 0 && el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }),
       ].filter(Boolean);
       // As the board's settings say (#1381): with card aging on, how long nobody has changed it fades or wears it, and a
       // complete card says so when the board shows that. A mirror's age and completeness are its card's, which it does not hold.
@@ -632,6 +632,8 @@
 
     /** A card's checklist items, ticked and in all (#1374). */
     const progressOf = card => { const items = (card.checklists ?? []).flatMap(checklist => checklist.items); return { done: items.filter(item => item.checked).length, total: items.length }; };
+    /** How many votes a card has, in the words of the page's language for that number (#1379). */
+    const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'votesFew' }[new Intl.PluralRules(document.documentElement.lang).select(count)] ?? 'votesCount', String(count));
     /** A mark when the card has a description, read out as such (#1373). */
     const descriptionBadge = card => card.description ? el('span', { class: 'badge-description', role: 'img', 'aria-label': t('hasDescription'), title: t('hasDescription') }) : null;
     /** How many of a card's checklist items are ticked of all of them, marked once all are (#1374). */
@@ -1176,7 +1178,7 @@
       // Votes (#1379): who voted, when the board has Voting on or the card has votes.
       const voted = card.voters.includes(myself);
       const votes = (board.voting || card.voters.length > 0) && el('section', { class: 'card-field', 'aria-labelledby': 'card-votes' }, el('h3', { id: 'card-votes', text: t('votes') }),
-        el('p', { class: 'vote-count', text: t('votesCount', String(card.voters.length)) }),
+        el('p', { class: 'vote-count', text: votesSaid(card.voters.length) }),
         el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })));
       const actions = live && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('addToCard') },
         el('button', { type: 'button', 'data-focus': 'join', text: card.members.includes(myself) ? t('leave') : t('join'), onclick: () => toggleMember(card, myself) }),

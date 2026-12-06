@@ -319,7 +319,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // Voting: the board has it on; the vote shows on the card and its front.
    await open.getByRole('button',{name:t.vote,exact:true}).click();
    await expect(open.getByRole('button',{name:t.unvote})).toHaveAttribute('aria-pressed','true');
-   await expect(open.getByText(fill(t.votesCount,'1'))).toBeVisible();
+   await expect(open.getByText(fill(t.votesOne,'1'))).toBeVisible();
    await expect(inner.locator(`#canvas [data-card="${cards.Brief}"] .badge.votes`)).toHaveText('▲ 1');
 
    // Made a template: the badge on the card and its front; a card made from it is no template.
