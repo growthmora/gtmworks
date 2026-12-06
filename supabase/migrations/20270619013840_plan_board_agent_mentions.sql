@@ -34,8 +34,8 @@ grant select on plan_board.agent_picks to plan_board;
 -- sent, so a start tried again sends the very words it sent with the same idempotency key; `profile` is the Agent's profile then,
 -- where its Run is started and read until it ends, wherever the Agent is moved meanwhile. `outcome`: the Run `completed`, `failed` (it ended in error, was
 -- stopped, or the Engine lost it), or was `refused` (the Member left the Company, the Agent is no longer picked for them,
--- or its comment, card or board was deleted: `withdrawn_at`, which the Add-on writes in the deleting transaction, and the
--- worker then stops the Run and takes back its grant).
+-- or its comment, card or board was deleted: `withdrawn_at`, which the Add-on writes in the deleting transaction). The
+-- worker closes a refused mention and takes back its grant; a Run already started goes on as the Agent's (ADR 0020).
 create table public.plan_board_mentions (
  id uuid primary key default gen_random_uuid(),
  company_id uuid not null references public.companies(id) on delete cascade,

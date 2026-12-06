@@ -95,7 +95,7 @@ const askAgents=async(db,by,card,comment,agents)=>{
 /**
  * The open mentions of a comment, Plan card or board being deleted, withdrawn in the deleting transaction (#1384): no
  * mention row names a comment that is gone, so gtmworks's worker refuses each, starts no Run for it, and takes back the
- * grant of one already started. @param {Connection} db @param {'comment_id'|'card_id'|'board_id'} of @param {string} id
+ * grant of one already started (the Run itself goes on, ADR 0020). @param {Connection} db @param {'comment_id'|'card_id'|'board_id'} of @param {string} id
  */
 export const withdrawMentions=async(db,of,id)=>{
  await db.query(`update public.plan_board_mentions set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
