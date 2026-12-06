@@ -24,8 +24,14 @@ export const gateHeaders=Object.freeze({
  // visitor's request names none.
  onSince:'x-gtmworks-on-since',
 });
-/** A Member's Role in the Company, from the weakest (lib/member-roles.mjs). */
-const roles=Object.freeze(['viewer','contributor','manager','owner']);
+/**
+ * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
+ * person outside the Company invited to its boards, with no Role in it. A Guest is on the boards they were invited to
+ * and reaches nothing else of the Company: no other board, no board made by them, no Agent.
+ */
+const roles=Object.freeze(['guest','viewer','contributor','manager','owner']);
+/** A Guest's standing, as the gate passes it in place of a Role. */
+export const guest='guest';
 /**
  * A visitor's standing: someone who is no Member of the Company (signed out, or of another Company) opening a public
  * board by its address (#1370). The gate passes them with no person, and only for the paths `visitorPath` names; the
@@ -33,12 +39,13 @@ const roles=Object.freeze(['viewer','contributor','manager','owner']);
  */
 export const visitor='visitor';
 /**
- * The activity a board's Admins alone are told of (#1370): its invite links and the requests to join it. Its other readers
- * read the rest of its activity, on its socket and in its activity read alike.
+ * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
+ * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
+ * alike.
  */
-export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined']);
+export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (migrations/0009_board_menu.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (migrations/0010_guests.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -52,7 +59,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
- 'card.restored','card.deleted']);
+ 'card.restored','card.deleted','guest.invited']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
