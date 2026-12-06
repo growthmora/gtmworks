@@ -560,7 +560,7 @@
      "why": "Which of its board's labels each Plan card carries (#1372)."
     },
     "reminders": {
-     "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); notifications (#1377) deliver it."
+     "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it."
     },
     "person_settings": {
      "why": "A person's own choices on the Plan board: colour-blind mode (#1372)."
@@ -591,7 +591,7 @@
      "why": "The items of a Plan card's checklist, in order, each ticked or not, with its own member and due date, set by people (#1374)."
     },
     "item_reminders": {
-     "why": "Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374); notifications (#1377) deliver it."
+     "why": "Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it."
     }
    }
   }

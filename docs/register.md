@@ -164,7 +164,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `card_members` | The people on a Plan card, its owners, and who added each and when (#1372). |
 | `labels` | A Plan board's labels, each one of thirty colours with a name that may be empty, made and changed by people (#1372). |
 | `card_labels` | Which of its board's labels each Plan card carries (#1372). |
-| `reminders` | Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); notifications (#1377) deliver it. |
+| `reminders` | Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it. |
 | `person_settings` | A person's own choices on the Plan board: colour-blind mode (#1372). |
 | `files` | The images people put on a Plan card from its description's editor (#1373), pasted, dropped or chosen, which the description names by address; the card's attachments (#1375) are its files too. |
 | `companies` | The Companies that have Plan boards, by id alone, so the Add-on's reminder loop visits each in a transaction that names it (#1372). |
@@ -174,7 +174,7 @@ Made by the Add-on's own migrations in its own schema when its container starts 
 | `guest_invitations` | The board and role a Guest link of gtmworks's was made for, kept until the Guest who claims it lands on that board (#1371). |
 | `checklists` | A Plan card's checklists, named and ordered by the people who use them (#1374). |
 | `checklist_items` | The items of a Plan card's checklist, in order, each ticked or not, with its own member and due date, set by people (#1374). |
-| `item_reminders` | Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374); notifications (#1377) deliver it. |
+| `item_reminders` | Each reminder of a Plan checklist item's due date that came due, once per due date, with the people it is for (#1374), recorded until notifications (#1377) deliver it. |
 
 ## Worker loops (9)
 
