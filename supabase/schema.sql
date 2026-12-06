@@ -8405,6 +8405,64 @@ end $_$;
 ALTER FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) OWNER TO postgres;
 
 --
+-- Name: plan_board_mention_granted(text); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_mention_granted(asked text) RETURNS TABLE(mention uuid, company_id uuid, slug text, board_id uuid, card_id uuid, agent_id uuid, person_id uuid, role text, language text, theme text, turned_on timestamp with time zone)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+ select n.id, n.company_id, c.slug, n.board_id, n.card_id, n.agent_id, n.person_id, m.role::text, p.language, p.theme, o.changed_at
+ from public.plan_board_mentions n
+ join public.companies c on c.id=n.company_id
+ join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
+ join public.people p on p.id=n.person_id
+ join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
+ join public.install_addons i on i.addon=o.addon and i.version is not null
+ where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
+  and n.ended_at is null and public.agent_visible_to(n.company_id, n.person_id, n.agent_id);
+$_$;
+
+ALTER FUNCTION public.plan_board_mention_granted(asked text) OWNER TO postgres;
+
+--
+-- Name: plan_board_mention_read(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) RETURNS TABLE(agent_id uuid, session text, run text, asked_at timestamp with time zone, started_at timestamp with time zone, ended_at timestamp with time zone, outcome text, board_id uuid, card_id uuid, comment_id uuid, person_id uuid, profile text)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select n.agent_id, n.session, n.run, n.asked_at, n.started_at, n.ended_at, n.outcome, n.board_id, n.card_id, n.comment_id, n.person_id,
+  coalesce(n.profile, (select a.profile from public.hermes_agents a where a.id=n.agent_id))
+ from public.plan_board_mentions n
+ where n.company_id=c and n.id=asked and person is not null
+  and exists(select 1 from public.members m where m.company_id=c and m.person_id=person and m.removed_at is null)
+  and public.agent_visible_to(c, person, n.agent_id);
+$$;
+
+ALTER FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) OWNER TO postgres;
+
+--
+-- Name: plan_board_mention_work(uuid); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.plan_board_mention_work(after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid, company_id uuid, agent_id uuid, person_id uuid, board_id uuid, card_id uuid, comment_id uuid, session text, run text, input text, started_at timestamp with time zone, asked_at timestamp with time zone, profile text, allowed boolean)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+ select n.id, n.company_id, n.agent_id, n.person_id, n.board_id, n.card_id, n.comment_id, n.session, n.run, n.input, n.started_at, n.asked_at, coalesce(n.profile, a.profile),
+  exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
+   and public.agent_visible_to(n.company_id, n.person_id, n.agent_id)
+   and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
+    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
+ from public.plan_board_mentions n join public.hermes_agents a on a.id=n.agent_id
+ where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
+$$;
+
+ALTER FUNCTION public.plan_board_mention_work(after uuid) OWNER TO postgres;
+
+--
 -- Name: plan_board_on(uuid, timestamp with time zone); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -12027,6 +12085,35 @@ $$;
 ALTER FUNCTION public.written_message(m public.conversation_messages) OWNER TO postgres;
 
 --
+-- Name: member_agent_access; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.member_agent_access (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.member_agent_access OWNER TO postgres;
+
+--
+-- Name: members; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.members (
+    company_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    role public.member_role NOT NULL,
+    grant_publishing boolean DEFAULT false NOT NULL,
+    grant_money_figures boolean DEFAULT false NOT NULL,
+    grant_customer_data boolean DEFAULT false NOT NULL,
+    removed_at timestamp with time zone
+);
+
+ALTER TABLE public.members OWNER TO postgres;
+
+--
 -- Name: company_links; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -12080,22 +12167,6 @@ ALTER TABLE public.company_guests OWNER TO postgres;
 --
 
 COMMENT ON TABLE public.company_guests IS 'A Guest of a Company: a person with no Role there, invited to Plan boards alone (#1371, ADR 0045).';
-
---
--- Name: members; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.members (
-    company_id uuid NOT NULL,
-    person_id uuid NOT NULL,
-    role public.member_role NOT NULL,
-    grant_publishing boolean DEFAULT false NOT NULL,
-    grant_money_figures boolean DEFAULT false NOT NULL,
-    grant_customer_data boolean DEFAULT false NOT NULL,
-    removed_at timestamp with time zone
-);
-
-ALTER TABLE public.members OWNER TO postgres;
 
 --
 -- Name: people; Type: TABLE; Schema: public; Owner: postgres
@@ -13549,19 +13620,6 @@ CREATE TABLE public.lead_made_agents (
 ALTER TABLE public.lead_made_agents OWNER TO postgres;
 
 --
--- Name: member_agent_access; Type: TABLE; Schema: public; Owner: postgres
---
-
-CREATE TABLE public.member_agent_access (
-    company_id uuid NOT NULL,
-    person_id uuid NOT NULL,
-    agent_id uuid NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-ALTER TABLE public.member_agent_access OWNER TO postgres;
-
---
 -- Name: member_audit; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -13693,6 +13751,40 @@ CREATE TABLE public.plan_board_file_drops (
 );
 
 ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
+
+--
+-- Name: plan_board_mentions; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_mentions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    company_id uuid NOT NULL,
+    board_id uuid NOT NULL,
+    card_id uuid NOT NULL,
+    comment_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    session text,
+    run text,
+    grant_hash text,
+    input text,
+    profile text,
+    started_at timestamp with time zone,
+    ended_at timestamp with time zone,
+    outcome text,
+    CONSTRAINT plan_board_mentions_ended CHECK (((ended_at IS NULL) = (outcome IS NULL))),
+    CONSTRAINT plan_board_mentions_grant_hash_check CHECK ((grant_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT plan_board_mentions_input_check CHECK (((length(input) >= 1) AND (length(input) <= 4000))),
+    CONSTRAINT plan_board_mentions_outcome_check CHECK ((outcome = ANY (ARRAY['completed'::text, 'failed'::text, 'refused'::text]))),
+    CONSTRAINT plan_board_mentions_profile_check CHECK ((profile ~ '^[a-zA-Z0-9_-]{1,100}$'::text)),
+    CONSTRAINT plan_board_mentions_run_check CHECK ((run ~ '^[\w.:-]{1,200}$'::text)),
+    CONSTRAINT plan_board_mentions_session_check CHECK ((session ~ '^[A-Za-z0-9_.:-]{1,200}$'::text))
+);
+
+ALTER TABLE ONLY public.plan_board_mentions FORCE ROW LEVEL SECURITY;
+
+ALTER TABLE public.plan_board_mentions OWNER TO postgres;
 
 --
 -- Name: provider_names; Type: TABLE; Schema: public; Owner: postgres
@@ -14786,6 +14878,27 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_pkey PRIMARY KEY (company_id, file);
 
 --
+-- Name: plan_board_mentions plan_board_mentions_comment_id_agent_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_comment_id_agent_id_key UNIQUE (comment_id, agent_id);
+
+--
+-- Name: plan_board_mentions plan_board_mentions_grant_hash_key; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_grant_hash_key UNIQUE (grant_hash);
+
+--
+-- Name: plan_board_mentions plan_board_mentions_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_pkey PRIMARY KEY (id);
+
+--
 -- Name: provider_names provider_names_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15226,6 +15339,18 @@ CREATE INDEX note_runs_open ON public.note_runs USING btree (note_id) WHERE (out
 --
 
 CREATE INDEX plan_board_file_drops_asked ON public.plan_board_file_drops USING btree (asked_at);
+
+--
+-- Name: plan_board_mentions_card; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_mentions_card ON public.plan_board_mentions USING btree (card_id, asked_at);
+
+--
+-- Name: plan_board_mentions_open; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_mentions_open ON public.plan_board_mentions USING btree (asked_at) WHERE (ended_at IS NULL);
 
 --
 -- Name: reply_cards_channel_call; Type: INDEX; Schema: public; Owner: postgres
@@ -16726,6 +16851,27 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: plan_board_mentions plan_board_mentions_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.hermes_agents(id) ON DELETE CASCADE;
+
+--
+-- Name: plan_board_mentions plan_board_mentions_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
+-- Name: plan_board_mentions plan_board_mentions_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_mentions
+    ADD CONSTRAINT plan_board_mentions_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+--
 -- Name: provider_names provider_names_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -17782,6 +17928,18 @@ ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY plan_board_file_drops_plan_board ON public.plan_board_file_drops TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
+
+--
+-- Name: plan_board_mentions; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_mentions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: plan_board_mentions plan_board_mentions_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_mentions_plan_board ON public.plan_board_mentions TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: provider_names; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -20593,6 +20751,27 @@ REVOKE ALL ON FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label 
 GRANT ALL ON FUNCTION public.plan_board_guest_link(c uuid, inviter uuid, label text, link_hash text) TO plan_board;
 
 --
+-- Name: FUNCTION plan_board_mention_granted(asked text); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_mention_granted(asked text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_mention_granted(asked text) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_mention_read(c uuid, asked uuid, person uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_mention_read(c uuid, asked uuid, person uuid) TO service_role;
+
+--
+-- Name: FUNCTION plan_board_mention_work(after uuid); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.plan_board_mention_work(after uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.plan_board_mention_work(after uuid) TO service_role;
+
+--
 -- Name: FUNCTION plan_board_on(c uuid, since timestamp with time zone); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -21665,10 +21844,10 @@ GRANT SELECT ON TABLE public.conversation_messages TO authenticated;
 REVOKE ALL ON FUNCTION public.written_message(m public.conversation_messages) FROM PUBLIC;
 
 --
--- Name: TABLE company_links; Type: ACL; Schema: public; Owner: postgres
+-- Name: TABLE member_agent_access; Type: ACL; Schema: public; Owner: postgres
 --
 
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
+GRANT SELECT ON TABLE public.member_agent_access TO authenticated;
 
 --
 -- Name: TABLE members; Type: ACL; Schema: public; Owner: postgres
@@ -21677,6 +21856,12 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
 GRANT ALL ON TABLE public.members TO anon;
 GRANT ALL ON TABLE public.members TO authenticated;
 GRANT ALL ON TABLE public.members TO service_role;
+
+--
+-- Name: TABLE company_links; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.company_links TO service_role;
 
 --
 -- Name: TABLE people; Type: ACL; Schema: public; Owner: postgres
@@ -22161,12 +22346,6 @@ GRANT SELECT ON TABLE public.lead_agent_requests TO authenticated;
 GRANT SELECT ON TABLE public.lead_made_agents TO authenticated;
 
 --
--- Name: TABLE member_agent_access; Type: ACL; Schema: public; Owner: postgres
---
-
-GRANT SELECT ON TABLE public.member_agent_access TO authenticated;
-
---
 -- Name: TABLE member_audit; Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22249,6 +22428,13 @@ GRANT SELECT(closed_at) ON TABLE public.note_runs TO authenticated;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO plan_board;
+
+--
+-- Name: TABLE plan_board_mentions; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,UPDATE ON TABLE public.plan_board_mentions TO service_role;
+GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_mentions TO plan_board;
 
 --
 -- Name: TABLE provider_names; Type: ACL; Schema: public; Owner: postgres

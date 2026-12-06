@@ -7,6 +7,7 @@ import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
+import { originOf } from './lane.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
 // failure's user_text around AuthError no_provider_configured in hermes_cli/auth.py).
 // The Engine's own row that closes a lost turn once it is discarded (agent/turn_failure_copy.py PARTIAL_FAILED_TURN_NOTICE,
@@ -35,6 +36,8 @@ export const failedRunText='Something else went wrong while the model was answer
 const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
+// #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
+const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment']);
 /** @param {any} settings @param {string} name */
 const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
 /** @param {any} settings @param {string} name */
@@ -562,6 +565,14 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   bundledPlugin:false,bundledPluginDescription:'gtmworks: the plugin loaded with the install.',
   gatewayBusy:false,restarts:0,pluginsLoaded:/** @type {Map<string,string>} */(new Map()),
   ownerSessions:/** @type {Map<string,Map<string,{person:string,until:number,tools?:string[]}>>} */(new Map()),
+  // #1384: the grant of each session a Run of an Agent mentioned on a Plan card works in, by profile, as the plugin's
+  // route keeps it (gtmworks-plugin/plan.py), and the app the Agent's tools call with it (the lane's own, as the Engine
+  // reaches `web`). A Run on a granted session reads its card and comments on it, with a file, through the app's route
+  // for the tools (`planTurn`): a comment that mentioned it asking it to "please fail" ends the Run failed with no
+  // comment, and `planHold` keeps it working until `planRelease` is called. `planCalls` lists each tool call's status.
+  planGrants:/** @type {Map<string,Map<string,{grant:string,board:string,card:string,mention:string}>>} */(new Map()),
+  appAddress:originOf(),planHold:false,planRelease:/** @type {(()=>void)|null} */(null),
+  planCalls:/** @type {{tool:string,status:number}[]} */([]),
   // #1108: each profile's servers asked through the plugin's route to restart from their saved entry, in the order asked,
   // with the entry each one held then; `serverRestartFail` answers 500 for `<profile>:<server>`.
   serverRestarts:/** @type {Map<string,{server:string,entry:any}[]>} */(new Map()),serverRestartFail:/** @type {Set<string>} */(new Set()),
@@ -1195,6 +1206,46 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   else if(stepped) found.messages.push({role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:interrupted,timestamp:at});
   else found.messages.push({role:'assistant',content:'Your request was not processed. Send it again if you still want me to carry it out.',display_kind:'failed_turn',timestamp:at});
  };
+ // #1384: the three Plan card tools of the plugin (gtmworks-plugin/plan.py), as a mentioned Agent calls them: its card
+ // read, then its answer written on it with a file, each through the app's route for the tools with the Run's grant.
+ const planTurn=async(run,turn)=>{
+  const grant=settings.planGrants.get(run.profile).get(run.sessionId);
+  const ask=async(method,path,body,headers={})=>{
+   try {
+    const answer=await fetch(`${settings.appAddress}/api/plan-board/agent/${path}`,{method,headers:{authorization:`Bearer ${grant.grant}`,...headers},body});
+    return {status:answer.status,read:await answer.json().catch(()=>null)};
+   } catch { return {status:0,read:null}; }
+  };
+  const tool=async(name,args,act)=>{
+   const call=`call_${randomUUID().replaceAll('-','').slice(0,12)}`;
+   push(run.id,{event:'tool.started',tool:name,tool_call_id:call,preview:null});
+   turn.messages.push({role:'assistant',content:'',tool_calls:[{id:call,type:'function',function:{name,arguments:JSON.stringify(args)}}],finish_reason:'tool_calls',timestamp:Date.now()/1000});
+   const answer=await act();
+   push(run.id,{event:'tool.completed',tool:name,tool_call_id:call,error:answer.success!==true});
+   turn.messages.push({role:'tool',tool_call_id:call,tool_name:name,content:JSON.stringify(answer),timestamp:Date.now()/1000});
+   return answer;
+  };
+  const card=await tool('gtmworks_plan_card',{},async()=>{
+   const {status,read}=await ask('GET',`card?board=${grant.board}`);
+   settings.planCalls.push({tool:'gtmworks_plan_card',status});
+   return status===200?{success:true,...read}:{success:false,error:read?.error??String(status)};
+  });
+  if(!card.success) return 'failed';
+  if(settings.planHold) await new Promise(resolve=>{ settings.planRelease=()=>{ settings.planRelease=null; resolve(); }; });
+  const asking=String(card.comments?.find(one=>one.id===card.mentionedIn)?.body??'');
+  if(/please fail/i.test(asking)) return 'failed';
+  const text=`Read “${card.card.name}” in ${card.list}. My notes are attached.`;
+  const made=await tool('gtmworks_plan_comment',{text,files:['/work/notes.md']},async()=>{
+   const written=await ask('POST','comments',JSON.stringify({body:text,board:grant.board,card:grant.card}),{'content-type':'application/json'});
+   settings.planCalls.push({tool:'gtmworks_plan_comment',status:written.status});
+   if(written.status!==201) return {success:false,error:written.read?.error??String(written.status)};
+   const file=await ask('POST',`comments/${written.read.id}/files`,`# ${card.card.name}\n\nNotes.\n`,{'content-type':'text/markdown','x-plan-board-upload':'notes.md'});
+   settings.planCalls.push({tool:'gtmworks_plan_comment file',status:file.status});
+   return {success:file.status===201,comment:written.read.id,attached:file.status===201?['notes.md']:[]};
+  });
+  run.output=made.success?'I answered on the card.':null;
+  return made.success?null:'failed';
+ };
  const playTurn=async run=>{
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const found=settings.sessions.get(run.sessionId)??{profile:run.profile,messages:[]};
@@ -1247,6 +1298,10 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(run.stopped) { stepped='open'; found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"output": "[Command interrupted]", "exit_code": 130, "error": null}',timestamp:at()}); break; }
    push(run.id,{event:'tool.completed',tool:step.tool,tool_call_id:call,error:step.failed===true});
    found.messages.push({role:'tool',tool_call_id:call,tool_name:step.tool,content:'{"success": true}',timestamp:at()});
+  }
+  // #1384: a Run of an Agent mentioned on a Plan card, with its tools' grant.
+  if(!run.stopped&&settings.planGrants.get(run.profile)?.has(run.sessionId)&&await planTurn(run,found)==='failed') {
+   run.liveFailed=true; run.liveEnded=true; endEvents(run.id,'run.failed',{}); return;
   }
   if(run.card&&!run.stopped) madeCard(run,found);
   if(run.agent&&!run.stopped) madeAgent(run,found);
@@ -1429,7 +1484,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
    if(status!==200) return send(response,status,{error:{message:request.headers.authorization}});
    const toolsetsPath=request.url.match(/^\/p\/([^/]+)\/v1\/toolsets$/);
    if(toolsetsPath&&!profileOf(decodeURIComponent(toolsetsPath[1]))&&settings.unknownProfiles.includes(decodeURIComponent(toolsetsPath[1]))) return send(response,404,{error:'Unknown or unconfigured profile'});
-   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginToolOffered(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']}]:[])]}); }
+   if(toolsetsPath) { const name=decodeURIComponent(toolsetsPath[1]); const enabled=enabledToolsets(profileOf(name)?.config); return send(response,200,{object:'list',platform:'api_server',data:[...configurable.map(toolset=>({name:toolset,enabled:enabled.includes(toolset)})),...appToolsets(profileOf(name)?.config),...(pluginLoaded(settings,name)?[{name:'gtmworks',label:'🔌 Gtmworks',description:pluginDescription(settings,name),enabled:true,tools:[...planCardTools,...(pluginToolOffered(settings,name)?['gtmworks_make_agent','gtmworks_change_agent_setting','gtmworks_add_routine','gtmworks_remove_agent']:[])]}]:[])]}); }
    // A session's sidebar flag (#674; api_server.py _handle_patch_session): archived on the profile's own sessions, a
    // session the profile does not keep is 404 session_not_found, and a field it does not take is refused.
    const sessionPatch=request.method==='PATCH'&&request.url.match(/^\/p\/([^/]+)\/api\/sessions\/([^/?]+)$/);
@@ -1802,6 +1857,25 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(url.searchParams.get('state')!==state) return send(response,200,{found:true,receiver:400});
     settings.appTokens.add(`${named}:${server}`);
     return send(response,200,{found:true,receiver:200});
+   }
+   // #1384: a Plan card Run's grant given and taken back, as the plugin's route does (gtmworks-plugin/plan.py).
+   if(url.pathname==='/api/plugins/gtmworks/plan-grants') {
+    const named=url.searchParams.get('profile')||'default';
+    if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
+    const held=settings.planGrants.get(named)??new Map(); settings.planGrants.set(named,held);
+    const id=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    if(request.method==='POST') {
+     if(typeof body?.session_id!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(String(body?.grant))||![body?.board,body?.card,body?.mention].every(one=>id.test(String(one))))
+      return send(response,422,{detail:'not a grant'});
+     held.set(body.session_id,{grant:body.grant,board:body.board,card:body.card,mention:body.mention});
+     return send(response,200,{ok:true,session_id:body.session_id});
+    }
+    if(request.method==='DELETE') {
+     const session=url.searchParams.get('session_id')||'';
+     if(!session) return send(response,422,{detail:'session_id'});
+     return send(response,200,{ok:true,session_id:session,ended:held.delete(session)?1:0});
+    }
+    return send(response,405,{detail:'Method Not Allowed'});
    }
    const pluginRoute=url.pathname.match(/^\/api\/plugins\/gtmworks\/(owner-sessions)$/);
    if(pluginRoute) {

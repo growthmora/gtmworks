@@ -26,6 +26,8 @@ export function planBoardTokens() {
   ['colour-green',colour('stage-green')],['colour-amber',colour('stage-amber')],['colour-red',colour('destructive')],
   ['colour-violet',colour('stage-violet')],['colour-blue',colour('stage-blue')],['colour-sky',colour('agent-sky')],
   ['colour-teal',colour('agent-teal')],['colour-rose',colour('agent-rose')],['colour-indigo',colour('agent-indigo')],['colour-slate',colour('agent-slate')],
+  // An Agent's face (#1384), in its own colour as gtmworks draws it.
+  ...['indigo','violet','sky','teal','jade','rose','dusk','slate'].map(hue=>/** @type {[string,string]} */([`agent-${hue}`,colour(`agent-${hue}`)])),
   ['shadow',shadow('gw-shadow-popover')],['shadow-card',shadow('gw-shadow-card')],['shadow-modal',shadow('gw-shadow-modal')],
  ];
  return `/* Written by scripts/plan-board-tokens.mjs from DESIGN.md: do not edit by hand. */\n:root {\n${values.map(([name,value])=>`  --pb-${name}: ${value};`).join('\n')}\n}\n`;
