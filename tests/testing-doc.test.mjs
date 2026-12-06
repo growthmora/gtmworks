@@ -91,11 +91,12 @@ test('two branches that each add an adjacent test with its row merge without a c
   for (const file of files) {
     assert.match(readFileSync(join(dir, 'tests/rows', `${file}.md`), 'utf8'), new RegExp(`^\\| \`${file}\` \\|`, 'm'), `the merge keeps ${file}'s row`);
   }
-  const printed = execFileSync(process.execPath, ['scripts/testing-doc.mjs', '--print'], { cwd: dir, encoding: 'utf8' });
+  // The printed table passed Node's default 1 MiB of output in #1871: the read is given room, as other spawns of a large output are.
+  const printed = execFileSync(process.execPath, ['scripts/testing-doc.mjs', '--print'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   assert.doesNotMatch(printed, /^(<{7}|={7}|>{7})/m, 'the printed table has conflict markers');
   const fileRows = printed.split('\n').filter(line => /^\| `[^`]+` \|/.test(line));
   assert.deepEqual(fileRows.slice(0, 2).map(line => /^\| `([^`]+)` \|/.exec(line)[1]), files, 'both added rows lead the table, sorted by path');
-  const check = spawnSync(process.execPath, ['scripts/testing-doc.mjs'], { cwd: dir, encoding: 'utf8' });
+  const check = spawnSync(process.execPath, ['scripts/testing-doc.mjs'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   assert.equal(check.status, 0, `the merged rows are not valid:\n${check.stdout}${check.stderr}`);
 });
 
