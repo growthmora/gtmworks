@@ -146,6 +146,7 @@ test('through the gate, each notification reaches the people it is about and no 
   at=lastNote();
   await call(admin.request,'PATCH',`cards/${soon}`,{dates:{start:null,due:new Date(Date.now()+60*60*1000).toISOString(),repeat:null,reminder:120}});
   await expect.poll(()=>toldSince(at).filter(one=>one.endsWith('dueSoon')),{timeout:15000}).toEqual(['manager dueSoon','multi dueSoon']);
+  at=lastNote();
 
   // A board made private: a Member of the Company who is not on it no longer reads it, so is no longer told of it, and
   // no longer reads what they were told of it. The Member, taken off the card, still watches the list it is in.
@@ -159,13 +160,14 @@ test('through the gate, each notification reaches the people it is about and no 
   // The Member's own: newest first, with who did it, the card and board by name now, and the comment as it is now.
   const mine=(await call(member.request,'GET','notifications')).body;
   expect(mine.unread).toBe(mine.notifications.length);
-  expect(mine.notifications.map((one:{kind:string})=>one.kind)).toEqual(['commented','dueSoon','dueChanged','addedToCard','removedFromCard','itemAssigned','attachmentAdded','cardRestored',
+  expect(mine.notifications.map((one:{kind:string})=>one.kind)).toEqual(['commented','boardVisibility','dueSoon','dueChanged','addedToCard','boardReopened','boardClosed','removedFromCard','dueRemoved',
+   'cardRenamed','cardRenamed','cardDescribed','cardDescribed','itemDueChanged','itemUnchecked','itemChecked','itemAssigned','attachmentAdded','cardRestored',
    'cardArchived','cardCompleted','dueChanged','cardAdded','mentioned','addedToCard','addedToBoard']);
   const mention=mine.notifications.find((one:{kind:string})=>one.kind==='mentioned');
   expect(mention).toMatchObject({read:false,board:{id:board,name:'Notices'},card:{id:card,name:'Brief'},actor:{id:people.reviewer,name:'مراجع'},about:{comment,text:'Ready?'}});
   // Filtered, and only the unread.
   expect((await call(member.request,'GET','notifications?filter=mentions')).body.notifications.map((one:{id:number})=>one.id)).toEqual([mention.id]);
-  expect((await call(member.request,'GET','notifications?filter=dates')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['dueSoon','dueChanged','dueChanged']);
+  expect((await call(member.request,'GET','notifications?filter=dates')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['dueSoon','dueChanged','dueRemoved','itemDueChanged','dueChanged']);
   expect((await call(member.request,'GET','notifications?filter=assigned')).body.notifications.map((one:{kind:string})=>one.kind)).toEqual(['addedToCard','removedFromCard','itemAssigned','addedToCard']);
   expect((await call(member.request,'GET','notifications?filter=comments')).body.notifications.map((one:{about:{text:string}})=>one.about.text)).toEqual(['Private now']);
   expect((await call(member.request,'GET','notifications?filter=nothing')).status).toBe(400);
