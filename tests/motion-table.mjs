@@ -201,6 +201,10 @@ export const motionTable = [
   // The cards a reply leaves (#1489): a card rises in, and an artifact's "Generating…" line breathes while it is written.
   { built: '.gw .tcard', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"></section></div></div>' },
   { built: '.gw .tcard .gen', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><span class="gen">Generating</span></section></div></div>' },
+  // A sub-agent's card (#1488): its Working dot breathes, each Step it relays rises in, and the newest one's caret blinks.
+  { built: '.gw .tcard .dot--run', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><span class="tag"><span class="dot dot--run"></span>Working</span></section></div></div>' },
+  { built: '.gw .relay li', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><ol class="relay"><li>read_file</li></ol></section></div></div>' },
+  { built: '.gw .relay__caret', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><section class="tcard"><ol class="relay"><li class="is-now">read_file<span class="relay__caret"></span></li></ol></section></div></div>' },
   { built: '.gw .composer__send .gw-icon.is-morph', file: 'app/shell.css', html: '<div class="gw"><div class="chat"><div class="composer"><button type="button" class="composer__send" aria-label="Send"><svg class="gw-icon is-morph"></svg></button></div></div></div>' },
 ];
 

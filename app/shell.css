@@ -456,6 +456,45 @@
 /* A page the Agent made, running isolated in its frame; drawn small as a preview of its file. */
 .gw .apage { display: block; width: 100%; height: 420px; border: 0; border-radius: var(--gw-r-sm); background: var(--gw-bg-chrome); box-shadow: var(--gw-block-ring); }
 .gw .apage--small { height: 240px; }
+/* A sub-agent's card, the files a Turn changed and a compacted message (#1488; design-reference-conversation/
+   5-reading-a-reply.html, "The sub-agent and 'files changed' cards" and "the compacted line"). */
+.gw .tcard__task { margin: 0; color: var(--gw-text-2); overflow-wrap: anywhere; white-space: pre-line; }
+.gw .tcard__out { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .tcard__out > .gw-icon { width: 14px; height: 14px; flex: none; margin-top: 3px; color: var(--gw-text-2); }
+.gw .tcard__body > .link-btn { justify-self: start; margin-inline-start: -8px; gap: 4px; }
+.gw .tcard .link-btn > .gw-icon { width: 14px; height: 14px; }
+.gw .tcard .tag {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1; white-space: nowrap;
+}
+.gw .tcard .tag > .gw-icon { width: 12px; height: 12px; }
+.gw .tcard .tag--ink { color: var(--gw-text-1); }
+.gw .tcard .tag .dot { width: 6px; height: 6px; }
+.gw .tcard .dot--run { background: var(--gw-accent); animation: gw-breathe 1.4s ease-in-out infinite; }
+.gw .relay {
+  display: grid; gap: 2px; margin: 0; padding: 8px 10px; list-style: none; border-radius: var(--gw-r-sm);
+  background: var(--gw-bg-subtle); box-shadow: var(--gw-ring-hairline); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3);
+}
+.gw .relay li { overflow-wrap: anywhere; animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
+.gw .relay li.is-now { color: var(--gw-text-1); }
+.gw .relay__caret { display: inline-block; width: 6px; height: 12px; margin-inline-start: 4px; vertical-align: -1px; background: var(--gw-text-2); animation: gw-breathe 1s ease-in-out infinite; }
+.gw button.tcard__head { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+@media (hover: hover) { .gw button.tcard__head:hover { background: var(--gw-bg-hover); } }
+.gw .tcard__head > .chev { width: 16px; height: 16px; flex: none; }
+.gw .flist { display: grid; margin: 0; padding: 0 4px 4px; list-style: none; }
+.gw .flist li { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px; border-top: 0.5px solid var(--gw-border-3); }
+.gw .flist li > .gw-icon { width: 14px; height: 14px; flex: none; color: var(--gw-text-3); }
+.gw .flist__p { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: inherit; }
+.gw a.flist__p { text-decoration: none; }
+@media (hover: hover) { .gw a.flist__p:hover { text-decoration: underline; } }
+.gw .diffn { flex: none; display: inline-flex; gap: 6px; font-size: var(--gw-fs-xs); font-variant-numeric: tabular-nums; color: var(--gw-text-2); white-space: nowrap; }
+.gw .diffn .del { color: var(--gw-text-3); }
+.gw .turn--note { display: flex; justify-content: center; }
+.gw .compacted {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border-radius: var(--gw-r-full);
+  box-shadow: var(--gw-block-ring); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); text-align: center;
+}
+.gw .compacted > .gw-icon { width: 14px; height: 14px; flex: none; color: var(--gw-text-3); }
 /* An SVG and a diagram, drawn as pictures. */
 .gw .tcard__pic { display: block; max-width: 100%; max-height: 480px; margin-inline: auto; }
 .gw .tcard__frame { padding: 16px; border-radius: var(--gw-r-sm); background: var(--gw-bg-chrome); box-shadow: var(--gw-block-ring); overflow-x: auto; }
@@ -494,7 +533,7 @@
 .gw .lcard__d { font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); }
 .gw .lcard__h { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: var(--gw-fs-xs); color: var(--gw-text-3); }
 .gw .lcard__h > .gw-icon { width: 12px; height: 12px; }
-@media (prefers-reduced-motion: reduce) { .gw .tcard, .gw .tcard .gen { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gw .tcard, .gw .tcard .gen, .gw .tcard .dot--run, .gw .relay li, .gw .relay__caret { animation: none; } }
 @media (max-width: 599px) {
   .gw .tcard__head { min-height: 56px; }
   .gw :is(.tcard__btn, .tcard__link, .tcard__x, .tcard .link-btn) { position: relative; }
