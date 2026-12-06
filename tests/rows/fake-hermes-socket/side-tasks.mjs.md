@@ -1,0 +1,1 @@
+| `fake-hermes-socket/side-tasks.mjs` | helper of `fake-hermes-socket.mjs` (#1753): Hermes's side tasks, /btw answered beside a turn and /bg in a session of its own, held while a test says, and what runs beside a session for /agents (#1502) | — | `engine-chat-socket.test.mjs` | helper, new (#1753) |

@@ -138,10 +138,11 @@ test('no build-host detail', () => {
   /\bsrv\d{4,}\b/,
  ]) assert.deepEqual(offenders(pattern, keep), [], String(pattern));
  // The sandbox exit's rules, its test and the install proof's probes name shared addresses on purpose: they prove the exit
- // refuses them (#394). So do a link card's guard and its test: the server reads no page there (#1489). They are exempt
- // from this one pattern alone.
+ // refuses them (#394). So do a link card's guard and its test: the server reads no page there (#1489), and the Plan
+ // board's push and its test: no notification is sent there (#1377). They are exempt from this one pattern alone.
  const sharedRange = /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/;
- const exitProofs = new Set(['sandbox/exit.py', 'tests/sandbox-exit.test.mjs', 'scripts/ci-install-check.sh', 'lib/link-card.mjs', 'tests/link-card.test.mjs']);
+ const exitProofs = new Set(['sandbox/exit.py', 'tests/sandbox-exit.test.mjs', 'scripts/ci-install-check.sh', 'lib/link-card.mjs', 'tests/link-card.test.mjs',
+  'addons/plan-board/push.mjs', 'tests/plan-board-notifications.test.mjs']);
  assert.deepEqual(offenders(sharedRange, path => keep(path) && !exitProofs.has(path)), [], String(sharedRange));
 });
 

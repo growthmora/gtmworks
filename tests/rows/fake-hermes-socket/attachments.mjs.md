@@ -1,0 +1,1 @@
+| `fake-hermes-socket/attachments.mjs` | helper of `fake-hermes-socket.mjs` (#1753): a file (`file.attach`) or an image (`image.attach_bytes`, `image.attach`) staged for the next turn, an image let go (`image.detach`), a late answer, and a session's toolsets (#1494, #1501) | — | `engine-chat-socket.test.mjs` | helper, new (#1753) |

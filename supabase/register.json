@@ -591,7 +591,13 @@
      "why": "Who voted on a Plan card, one vote each, on a board with Voting on (#1379)."
     },
     "reminders": {
-     "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372), recorded until notifications (#1377) deliver it."
+     "why": "Each reminder of a Plan card's due date that came due, once per due date, with the people it is for (#1372); each reaches them as a notification (#1377)."
+    },
+    "notifications": {
+     "why": "What reaches a person about what someone else did on a Plan board they read, a mention, being put on a card, a change of a card they follow, a due date coming, and whether they read it (#1377): who is told what, about people (ADR 0045)."
+    },
+    "push_subscriptions": {
+     "why": "The browsers a person allowed to show their Plan board notifications on their desktop or phone, by the browser's own push, and the language they allowed it in (#1377)."
     },
     "person_settings": {
      "why": "A person's own choices on the Plan board: colour-blind mode (#1372)."

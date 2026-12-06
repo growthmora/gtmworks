@@ -1,26 +1,24 @@
 import 'server-only';
 import { createHash } from 'node:crypto';
 import type { supabase } from './supabase';
-import { readAloudable, type ChangedFile, type ConversationMessage, type MessageFile, type Thought } from './conversations';
+import { type ChangedFile, type ConversationMessage, type MessageFile, type Thought } from './conversations';
 import type { SessionMessage, SessionUsage } from './engine.mjs';
-import type { StepDetail } from './step-detail.mjs';
 import { agentEngine, companyEngine, heldSession, seenAgents, stepsBetween, thoughtTime } from './engine/handle.mjs';
 import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
-import { ownReplyFile, readReplyFile } from './reply-files.mjs';
+import { ownReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
 import { engineImagePath, pastedContent, referencePattern, referenceValue } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isLimitRow, isStopRow, stoppedTurn } from './stopped-turn';
-import { speechParts } from './reply-speech.mjs';
 import { rowReactions } from './message-reactions.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
 import { skillInvocationText } from './skill-invocation.mjs';
-import { changedFiles, compactedMessage, delegationRow, diffFiles, subagentCards } from './turn-cards.mjs';
+import { changedFiles, compactedMessage, delegationRow, subagentCards } from './turn-cards.mjs';
 
-type Database=Awaited<ReturnType<typeof supabase>>;
+export type Database=Awaited<ReturnType<typeof supabase>>;
 type Found={id:string,agent_id:string|null,agent_name:string,hermes_session_id?:string|null,lead_opening?:boolean,person_id?:string,created_at?:string};
 type ConversationMessagesPage={state:'found',messages:ConversationMessage[],nextOffset:number,hasMore:boolean}|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'};
 const summary=/^\s*\[CONTEXT COMPACTION/i;
@@ -85,7 +83,7 @@ type MessageRef={kind:'file'|'url',value:string,line:string};
 // Who a page is read for: the Agent's profile, and whether the Conversation's Turns run on the Engine's socket.
 export type Reader={profile:string,socket:boolean};
 // The reader of a Company's Conversation with an Agent on that profile: a Company it cannot read is not on the socket.
-const readerOf=async(db:Database,company:string,profile:string):Promise<Reader>=>({profile,socket:await turnsOnSocket(db,company).catch(()=>false)});
+export const readerOf=async(db:Database,company:string,profile:string):Promise<Reader>=>({profile,socket:await turnsOnSocket(db,company).catch(()=>false)});
 function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]}|null {
  const lines=text.split('\n'); const images:string[]=[]; const refs:MessageRef[]=[];
  for(let found=socketImage.exec(lines.at(-1)??'');found&&engineImagePath(unquoted(found[1]));found=socketImage.exec(lines.at(-1)??'')) { images.unshift(unquoted(found[1])); lines.pop(); }
@@ -100,7 +98,7 @@ function socketParts(text:string):{body:string,images:string[],refs:MessageRef[]
 // `socket`: the Conversation's Turns run on the Engine's socket, the only place a person attaches anything (#1494). A
 // Run-based Conversation's row is the person's words as typed: a last `@image:` line there is words, and no file is read
 // for it (#1696 review, Omar 2026-12-06).
-function messageParts(message:SessionMessage|undefined,profile:string,socket=false):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
+export function messageParts(message:SessionMessage|undefined,profile:string,socket=false):{body:string,paths:string[],images:string[],refs:MessageRef[]} {
  const text=textOf(message?.content);
  if(message?.role==='assistant') { const {body,paths}=takeFileTags(text.replace(oldToolBlock,''),[profile]); return {body,paths,images:[],refs:[]}; }
  const sent=socket?socketParts(text):null;
@@ -196,7 +194,7 @@ export const isReplyRow=(message:SessionMessage|undefined,row:number,profile:str
 // image, `f<message>-<n>` the n-th file the Agent's reply names. The address names no path; each read finds the message
 // again in the Engine's session and reads the file from there.
 // `c<tool row>-<n>` the n-th file one of a Turn's file tools changed (#1488), by the diff the Engine kept on that row.
-const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
+export const fileKey=/^([ifc])(\d{1,15})-(\d{1,2})$/;
 // A file an Agent named is read from its own work folder in the Company's work sandbox, or its own generated videos or
 // images folder on the Engine (lib/reply-files.mjs ownReplyFile): one a tag names anywhere else is told as not
 // attached, by its name, and never read. `work` marks a file of the work folder, the only one that waits on the work
@@ -434,169 +432,8 @@ export async function conversationUsage(db:Database,company:string,found:Found):
  return target.state==='found'?target.engine.sessions.tokenUse(found.hermes_session_id):null;
 }
 
-// One file of a Conversation (#880), by its key, read from the Engine each time and kept nowhere: a person's image from
-// the message in the session that carried it to the Agent, or a file the Agent's reply names from that Agent's own work
-// folder in the Company's work sandbox, through the Engine's file routes. Only the Conversation's own person reads it
-// (the row is read with their session and named as theirs). `notNow` is an Engine or a work sandbox that cannot be read
-// now, never a file that is gone.
-export async function readConversationFile(db:Database,{company,person,conversation,file}:{company:string,person:string,conversation:string,file:string}):Promise<{state:'found',name:string,type:string,body:Uint8Array<ArrayBuffer>}|{state:'missing'|'notNow'|'tooLarge'}> {
- const key=fileKey.exec(file);
- if(!key) return {state:'missing'};
- const id=Number(key[2]); const n=Number(key[3]);
- const {data:found,error}=await db.from('conversations').select('agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
- const target=await agentEngine(db,{company,agent:found.agent_id});
- if(target.state==='missing'||target.state==='noEngine'||target.state==='invalid') return {state:'missing'};
- if(target.state!=='found') return {state:'notNow'};
- const {sessions}=target.engine; const session=found.hermes_session_id;
- if(key[1]==='i') {
-  // A person's image is read only as the thread draws it: a Run-based Conversation's typed `@image:` line is words.
-  const {socket}=await readerOf(db,company,target.engine.profile);
-  const sent=await sessions.find(session,(each:SessionMessage)=>each.role==='user'&&idOf(each)===id&&n<messageParts(each,target.engine.profile,socket).images.length);
-  if(sent.state!=='found') return {state:sent.state==='missing'?'missing':'notNow'};
-  const read=await target.engine.files.personImage(messageParts(sent.message,target.engine.profile,socket).images[n]);
-  if(read.state==='found') return {state:'found',name:`image-${n+1}.${read.type.slice('image/'.length).replace('jpeg','jpg')}`,type:read.type,body:new Uint8Array(read.body)};
-  return {state:read.state==='missing'||read.state==='tooLarge'?read.state:'notNow'};
- }
- if(key[1]==='c') {
-  const changed=await sessions.find(session,(each:SessionMessage)=>each.role==='tool'&&idOf(each)===id&&n<diffFiles(each).length);
-  if(changed.state!=='found') return {state:changed.state==='missing'?'missing':'notNow'};
-  return readReplyFile(target.engine,diffFiles(changed.message)[n].path);
- }
- const reply=await sessions.find(session,(each:SessionMessage)=>each.role==='assistant'&&idOf(each)===id);
- if(reply.state!=='found') return {state:reply.state==='missing'?'missing':'notNow'};
- const path=messageParts(reply.message,target.engine.profile).paths[n];
- return path?readReplyFile(target.engine,path):{state:'missing'};
-}
-
-// One part of an Agent's reply read aloud (#1482), spoken by the Engine's own speech route with the Agent's own voice
-// (lib/engine/speech.mjs speakText; the profile's tts.* settings, as Listen plays them, #162). The page names the
-// Conversation, the reply and the part; the words are read from the Engine's session each time, never taken from the
-// browser, so a person can only hear what their own Agent said to them. Only the Conversation's own person asks: the
-// row is read with their session and named as theirs. gtmworks supplies no key and keeps no sound: the answer is the
-// Engine's data URL, passed on once. `parts` is how many parts the reply has (lib/reply-speech.mjs), so the page asks
-// for the next while one plays. `unavailable` is a profile with no voice engine it can use; `notNow` an Engine that
-// cannot be reached now; `missing` a Conversation, a reply or a part that is not there.
-export type SpokenPart={state:'spoken',dataUrl:string,mimeType:string|null,part:number,parts:number}|{state:'missing'|'unavailable'|'notNow'|'failed'};
-// The thread's own page of messages (the page asks for 50), read the same way here.
-const replyPage=50;
-export async function speakConversationReply(db:Database,{company,person,conversation,reply,part}:{company:string,person:string,conversation:string,reply:number,part:number}):Promise<SpokenPart> {
- if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(part)||part<0) return {state:'missing'};
- const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
- const target=await agentEngine(db,{company,agent:found.agent_id});
- if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing') return {state:'missing'};
- if(target.state==='noEngine') return {state:'unavailable'};
- if(target.state!=='found') return {state:'notNow'};
- // The reply is found as the thread draws it, page by page from the newest back, each page with its turns' context: so
- // only a reply the thread offers Read aloud under is spoken (never an Agent's interim words in a turn, nor a stopped or
- // cut one), as far back as the thread reaches, and a recent reply costs one page.
- const reader=await readerOf(db,company,target.engine.profile);
- let shown:PageMessage|undefined;
- for(let offset=0;!shown;offset+=replyPage) {
-  const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit:replyPage});
-  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
-  shown=pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,reader,offset===0).find(message=>message.id===reply);
-  if(!shown&&!read.more) return {state:'missing'};
- }
- if(!readAloudable(shown)) return {state:'missing'};
- const parts=speechParts(shown.body);
- if(part>=parts.length) return {state:'missing'};
- const spoken=await target.engine.speech.speak({text:parts[part]});
- if(spoken.state==='spoken') return {state:'spoken',dataUrl:spoken.dataUrl,mimeType:spoken.mimeType,part,parts:parts.length};
- if(spoken.state==='unavailable') return {state:'unavailable'};
- return {state:spoken.state==='unreachable'?'notNow':'failed'};
-}
-
-// One Step of a reply opened (#1475): what it opens to (lib/step-detail.mjs), read from the Engine's session each time, as
-// the thread draws the reply: found page by page from the newest back, with its turn's context, so its Steps are the ones
-// the thread numbers, and only a Conversation's own person reads it, as only they read its replies. Nothing is kept.
-export type OpenedStep={state:'found',detail:StepDetail}|{state:'missing'|'notNow'};
-export async function conversationStep(db:Database,{company,person,conversation,reply,step}:{company:string,person:string,conversation:string,reply:number,step:number}):Promise<OpenedStep> {
- if(!Number.isSafeInteger(reply)||reply<0||!Number.isSafeInteger(step)||step<0) return {state:'missing'};
- const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found?.agent_id||!found.hermes_session_id) return {state:'missing'};
- const target=await agentEngine(db,{company,agent:found.agent_id});
- if(target.state==='missing'||target.state==='invalid'||target.state==='profileMissing'||target.state==='noEngine') return {state:'missing'};
- if(target.state!=='found') return {state:'notNow'};
- const socket=heldSession(conversation);
- const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
- const reader=await readerOf(db,company,target.engine.profile);
- let shown:PageMessage|undefined;
- for(let offset=0;!shown;offset+=replyPage) {
-  const read=await target.engine.sessions.messages(session,{offset,limit:replyPage});
-  if(read.state!=='found') return {state:read.state==='missing'?'missing':'notNow'};
-  // Each page is read for the reply alone; only the page that holds it is read again for what its Steps open to.
-  const holds=(details:boolean)=>pageMessages(read.messages,read.prefix,read.suffix,found.agent_name,reader,offset===0,undefined,details).find(message=>message.id===reply&&message.author==='agent');
-  shown=holds(false)&&holds(true);
-  if(!shown&&!read.more) return {state:'missing'};
- }
- const detail=shown.steps?.list[step]?.detail;
- return detail?{state:'found',detail}:{state:'missing'};
-}
-
-// One file of a Conversation as its Files tab lists it (#1331): its key under its message (the thread's own, so it opens
-// by the same route), its name, whose message carried it, whether it is a picture, its size where the Engine lists one,
-// and the time of its message. `notNow` is a file that cannot be read now (the work sandbox stopped, as the thread says),
-// `gone` one its Agent's folder no longer holds.
-// shortcut: a person's image has no size: the session's page holds only the line naming it, and its bytes are read only
-// when it is opened. Upgrade if the Engine ever lists an image's size beside the line.
-export type ConversationFile={key:string,name:string,author:'person'|'agent',image:boolean,size:number|null,at:string,state:'found'|'notNow'|'gone'};
-
-// Every file attached to a message of one Conversation (#1331), newest first: the thread's own files, the person's images
-// and the files the Agent's replies named (pageMessages over the whole session), read from the Engine's session each time
-// and kept nowhere (#880, ADR 0033). Only the Conversation's own person reads them, as only they open its files: the row
-// is read with their session and named as theirs, so another Member's Conversation with the same Agent is missing. An
-// Agent's file is looked for in the folder it lies in, one listing a folder, for its size, and is `gone` when the folder
-// no longer holds it.
-export async function conversationFiles(db:Database,{company,person,conversation}:{company:string,person:string,conversation:string}):Promise<{state:'found',files:ConversationFile[]}|{state:'missing'|'notNow'}> {
- const {data:found,error}=await db.from('conversations').select('agent_id,agent_name,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{agent_id:string|null,agent_name:string,hermes_session_id:string|null}>();
- if(error) return {state:'notNow'};
- if(!found) return {state:'missing'};
- if(!found.agent_id||!found.hermes_session_id) return {state:'found',files:[]};
- const target=await agentEngine(db,{company,agent:found.agent_id});
- if(target.state==='missing') return {state:'missing'};
- // An Engine the Company cannot reach now is no Conversation without files; an Agent whose profile is gone holds none.
- if(target.state==='invalid'||target.state==='profileMissing') return {state:'found',files:[]};
- if(target.state!=='found') return {state:'notNow'};
- const {engine}=target;
- const read=await engine.sessions.all(found.hermes_session_id);
- if(read.state==='missing') return {state:'found',files:[]};
- if(read.state!=='found') return {state:'notNow'};
- // A message read twice (a page moved under a Run that wrote meanwhile) is taken once, so its files are listed once.
- const raw=new Map<number,SessionMessage>(read.messages.map((message:SessionMessage)=>[idOf(message),message]));
- const taken=new Set<number>();
- const once=read.messages.filter((message:SessionMessage)=>{ const id=idOf(message); if(taken.has(id)) return false; taken.add(id); return true; });
- const shown=pageMessages(once,[],[],found.agent_name,await readerOf(db,company,engine.profile),true).filter(message=>message.files?.length);
- // Each folder an Agent's file lies in is listed once; one that cannot be listed now leaves its files `notNow`.
- const places=new Map<string,{root:import('./engine/files.mjs').LibraryRoot,folder:string}>();
- const placeOf=new Map<string,{place:string,name:string}>();
- for(const message of shown) if(message.author==='agent') for(const file of message.files??[]) {
-  const path=messageParts(raw.get(message.id),engine.profile).paths[file.id]; const at=path?ownReplyFile(path,engine.profile):null;
-  if(!at||!file.key) continue;
-  const place=`${at.root}:${at.folder}`; places.set(place,{root:at.root,folder:at.folder}); placeOf.set(file.key,{place,name:at.name});
- }
- const [listed,sandbox]=await Promise.all([
-  Promise.all([...places].map(async([place,{root,folder}])=>[place,await engine.files.list(folder,root).catch(()=>({state:'unreachable',entries:null}))] as const)),
-  // A file of the Agent's work folder is read from the work sandbox, and cannot be while it is stopped; one the Engine
-  // generated (its images and videos roots) is read from the Engine itself, sandbox or not.
-  [...places.values()].some(place=>place.root==='work')?engine.files.sandbox().catch(()=>null):Promise.resolve(null),
- ]);
- const folders=new Map(listed);
- const running=sandbox?.state==='running';
- // A person's images are numbered through the whole Conversation, oldest first, so no two rows share a name.
- let images=0;
- const files=shown.flatMap(message=>(message.files??[]).flatMap((file):ConversationFile[]=>{
-  if(!file.key) return [];
-  if(message.author==='person') return [{key:file.key,name:`image-${++images}`,author:'person',image:true,size:null,at:message.created_at,state:'found'}];
-  const at=placeOf.get(file.key); const list=at?folders.get(at.place):undefined;
-  const entry=list?.state==='found'?(list.entries as {name:string,isFolder:boolean,size:number|null}[]).find(each=>!each.isFolder&&each.name===at?.name):undefined;
-  const gone=list?.state==='missing'||list?.state==='found'&&!entry;
-  return [{key:file.key,name:file.name,author:'agent',image:!!file.image,size:entry?.size??null,at:message.created_at,state:gone?'gone':entry&&(running||!at?.place.startsWith('work:'))?'found':'notNow'}];
- }));
- // Newest first; a message's own files keep their order.
- return {state:'found',files:files.map((file,index)=>({file,index})).sort((a,b)=>Date.parse(b.file.at)-Date.parse(a.file.at)||a.index-b.index).map(({file})=>file)};
-}
+// A Conversation's files, a reply read aloud and one Step opened each read the session as the thread draws it, in a file
+// of their own (#1753): lib/conversation-messages/.
+export { conversationFiles, readConversationFile, type ConversationFile } from './conversation-messages/files';
+export { speakConversationReply } from './conversation-messages/speak';
+export { conversationStep } from './conversation-messages/step';

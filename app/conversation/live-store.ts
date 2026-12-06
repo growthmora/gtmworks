@@ -1,0 +1,17 @@
+import type { ConversationRecord } from '@/lib/conversation-frame';
+import type { Send } from '@/lib/sending';
+import type { Steer } from '@/app/conversation/composer';
+
+// The record as the loaded transcript keeps it current, and how it asks for the reply after a send.
+type Live={record:ConversationRecord,asked:()=>void,sending:Send,engine?:true,steer?:Steer};
+// The record, and the sends made before it arrived, reach the title, the corner and the composer through this store,
+// not through this frame's state or its context value: the transcript arrives while the page still streams in, and a
+// render of this frame then would make React draw the transcript again in the browser, leaving the streamed copy hidden
+// in the page (#172, #253, #297).
+export type LiveStore={get:()=>Live|undefined,set:(live:Live)=>void,early:()=>number,earlier:()=>void,subscribe:(listener:()=>void)=>()=>void};
+export function newLive():LiveStore {
+ let live:Live|undefined; let early=0; const listeners=new Set<()=>void>();
+ const changed=(next:()=>void)=>{ next(); listeners.forEach(listener=>listener()); };
+ return {get:()=>live,set:value=>changed(()=>{live=value;}),early:()=>early,earlier:()=>changed(()=>{early+=1;}),
+  subscribe:listener=>{ listeners.add(listener); return ()=>{listeners.delete(listener);}; }};
+}

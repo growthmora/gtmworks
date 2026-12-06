@@ -78,6 +78,9 @@ export const eraseStore=({pool})=>({
      // person's calendar link to it too.
      await client.query(`delete from plan_board.collections c using public.addon_erasures e
       where e.id=$1 and c.company_id=e.company_id and c.made_at<=e.requested_at`,[id]);
+     // So do the browsers people allowed to show their notifications (#1377); a board's notifications went with it.
+     await client.query(`delete from plan_board.push_subscriptions s using public.addon_erasures e
+      where e.id=$1 and s.company_id=e.company_id and s.made_at<=e.requested_at`,[id]);
      // When no board of the Company is left (one made after the request stays), its place on the list of Companies goes
      // too; a board made later lists it again.
      if(!(await client.query('select 1 from plan_board.boards b join public.addon_erasures e on e.company_id=b.company_id where e.id=$1 limit 1',[id])).rowCount) {

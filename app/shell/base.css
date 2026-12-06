@@ -1,0 +1,63 @@
+/* Pulled in by app/shell.css at its place in the cascade (#1753): the shared keyframes, the buttons' reset, the scrollbars, press and the frame. */
+/* The reference's shared keyframes (design-reference: fadeIn, rise, breathe, modalOut), written once. Keyframe names are
+   global like tokens, so they carry the same gw- prefix. */
+@keyframes gw-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gw-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* A phone's full sheet rising in: the one search box (#1476). */
+@keyframes gw-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* The speaking bars: a reply read aloud (#1482) and a thinking sound played in Your voice (#1481). */
+@keyframes gw-speak-bar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+@keyframes gw-breathe { 0%, 100% { opacity: .9; } 50% { opacity: .3; } }
+@keyframes gw-modal-out { to { opacity: 0; transform: translateY(4px); } }
+/* An answered card settles (design-reference: settle; #138); its key pops and its check draws with the agent face's
+   gw-ck-pop and gw-draw-check. */
+@keyframes gw-settle { from { opacity: .55; transform: scale(.985); } }
+/* A badge and a chat's pill that just started waiting on the reader shake once (design-reference: nudge; #146). */
+/* The send arrow takes off and the button's new icon pops in (design-reference: sendFly, iconIn; #132). */
+@keyframes gw-send-fly { to { transform: translateY(-28px) scale(.8); opacity: 0; } }
+@keyframes gw-icon-in { from { transform: scale(.5) rotate(-30deg); opacity: 0; } }
+@keyframes gw-nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-3px) rotate(-2deg); } 40% { transform: translateX(3px) rotate(2deg); } 60% { transform: translateX(-2px); } 80% { transform: translateX(1px); } }
+
+/* The product's global button look (app/globals.css: border, padding, 36px floor, half opacity when disabled) is not
+   the reference's; the shell's buttons start bare, as the reference's do. The reset has no more weight than one class,
+   so every rule below still draws its own button; buttons from the shared component kit (data-slot) keep theirs. */
+.gw :where(.sidebar, .chat, .details, .sheet) :where(button:not([data-slot])) {
+  border: 0; padding: 0; margin: 0; min-height: 0; background: none; font: inherit; color: inherit; text-align: inherit; border-radius: 0; gap: 0;
+}
+/* Drawn as the reference draws them, but not built yet: they show "Soon" and do nothing. */
+.gw [aria-disabled="true"] { cursor: default; }
+.gw :is(.circle-btn, .me, .menu__item, .composer__send) { border: 0; padding: 0; min-height: 0; font-size: inherit; font-weight: inherit; }
+.gw :is(.circle-btn, .me, .menu__item, .composer__send):disabled { opacity: 1; }
+.gw .me { padding: 4px; min-height: 44px; background: transparent; }
+.gw .menu__item { padding: 4px 10px; min-height: 32px; background: transparent; justify-content: flex-start; }
+
+/* The reference's thin scrollbars: no arrows, a 10px track, the thumb shows on hover (design-reference: base). */
+.gw ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+.gw ::-webkit-scrollbar-track, .gw ::-webkit-scrollbar-corner { background: transparent; }
+.gw ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.gw ::-webkit-scrollbar-thumb { background: transparent; border-radius: var(--gw-r-full); border: 3px solid transparent; background-clip: padding-box; }
+
+/* Press (design-reference: "press"): everything a person can press fades together and gives a little under the finger.
+   A button the reference gives no transition swaps at once, rather than taking app/globals.css's 160ms fade. A row,
+   item or text button gives only when it is a link or a button: a plain row opens nothing. */
+.gw :where(button:not([data-slot])) { transition: none; }
+.gw :is(.btn, .circle-btn, .chip, .agent-tile, .head-pill, .corner-pill, .composer__btn, .link-btn, .steps__toggle, .opt, .panel-row, .sb-item, .menu__item) {
+  transition: background-color var(--gw-dur-fast) var(--gw-ease-out), box-shadow var(--gw-dur-fast) var(--gw-ease-out),
+    color var(--gw-dur-fast) var(--gw-ease-out), border-color var(--gw-dur-fast) var(--gw-ease-out), transform var(--gw-dur-fast) var(--gw-ease-out);
+}
+.gw :is(.btn, .circle-btn, .chip, .agent-tile, .head-pill, .corner-pill, .composer__btn):active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.96); }
+.gw :is(.opt, .panel-row, .sb-item, .menu__item, .link-btn, .steps__toggle):is(a, button):active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.985); }
+
+/* ---------- frame ---------- */
+.gw.app-layout { display: grid; grid-template-columns: var(--gw-sidebar-w) minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
+.gw .shell { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* The page beside the sidebar fades in each time a page opens (design-reference: .view-enter, setView); app/frame.tsx
+   replays it when the pathname changes. The page drawn in the region fades, as the reference's view does over the main's
+   background; the sidebar, the top bar and the details panel stay put: on a chat page (.convo) the chat fades and the
+   panel beside it, drawn inside the page, does not, as the reference's #details sits outside the view that fades. */
+.gw .app-content.view-enter > :not(.convo-page), .gw .app-content.view-enter > .convo-page .convo > :not(.details, .dp-scrim) { animation: gw-fade-in var(--gw-dur) var(--gw-ease-out); }
+.gw .gw-icon { width: 18px; height: 18px; flex: none; display: inline-block; }
+.gw :focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
+.gw .scrim { display: none; }
+.gw.is-chat .shell { background: var(--gw-bg-chrome); }
+.gw.is-chat .topbar { display: none; }

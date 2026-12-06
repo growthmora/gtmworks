@@ -1,0 +1,216 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LiveRun } from '@/app/run-activity';
+import type { LiveMade } from '@/lib/made-agents.mjs';
+import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveRetry, LiveThought } from '@/lib/live-steps.mjs';
+import type { StepDetail } from '@/lib/step-detail.mjs';
+import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
+import type { RunEnd } from '@/lib/run-outcome.mjs';
+import type { Thought } from '@/lib/conversations';
+import { useRouter } from 'next/navigation';
+import type { Refreshed } from '@/app/conversation/engine-page';
+
+// The open Run of a Conversation whose messages are the Engine's, as it happens (#876): read from gtmworks's own live
+// route (app/api/conversation-live), never from the Engine. Its view is the Run's steps so far and the call it makes
+// now, its reply the words written so far. `follow` starts reading it, at once on a page that opened while a Run works
+// and after each send; once the Run's end is seen, `ended` reads the session again, which then holds the reply and its
+// steps, and only once that read came back are the live view and the sent message let go, so nothing is drawn twice or
+// goes missing. A read that is cut short, or a session read that fails, is asked again, more slowly each time.
+// What the Run waits on its person for (#878) is on the same read: `asking` is the card while it is open and once it
+// settled (answered here or in another tab, or no longer waited on), until the Run's end.
+// `at`: when this page first saw it settle, the time a settled request shows.
+export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
+// How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
+// It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
+// A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
+type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true};
+// A Turn a provider's rate limit ended, retried at the limit's reset (#1493): the retry's name, when it is sent on this
+// page's own clock (the server says how long it waits, so the two clocks need not agree), and the reset it waits for.
+// Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
+// begins, ends or is cancelled.
+type Retry={run:string,at:number};
+const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
+// `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
+// (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
+// the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
+// live read carries a step or a word of it.
+// `letGo` (#1101): told each Run's end with the Run's id, so the messages it carried stop drawing as sent and the Agent
+// stops working on them even when the Engine never stored them (a Run that failed before its model call).
+// `namedRun`: told each Run the live read names, so a message handed from the Agent's empty chat (#876) is kept under it.
+export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{}) {
+ // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
+ // page is drawn again and the sidebar and the Agents list show it with no reload.
+ const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
+ const [view,setView]=useState<LiveRun|null>(null);
+ // What each call of the open Turn opens to (#1475), by its `call`, as its `{detail}` lines send it; let go with the view.
+ const [details,setDetails]=useState<ReadonlyMap<string,StepDetail>>(()=>new Map());
+ const [reply,setReply]=useState('');
+ // A socket Turn's thinking as it is written (#1487), and whether the model reasons now: it folds once a Step or the reply's
+ // words come after it, and opens live again when it reasons again.
+ const [thought,setThought]=useState<Thought|null>(null);
+ const [thinking,setThinking]=useState(false);
+ const [working,setWorking]=useState(open);
+ const [asking,setAsking]=useState<Asking|null>(null);
+ const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
+ const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
+ const [retry,setRetryState]=useState<Retry|null>(null);
+ const retryRef=useRef<Retry|null>(null);
+ const setRetry=useCallback((next:Retry|null)=>{ retryRef.current=next; setRetryState(next); },[]);
+ // A turn the Engine lost in a restart (#1407): the Run of that turn, which holds this Conversation's later messages back
+ // until its person discards it. Told by the live read, which then ends; cleared once a read follows a Run again.
+ const [lostRun,setLostRun]=useState<string|null>(null);
+ // The Runs whose live read has begun (#877): a message the Engine queued waits until its own Run is one of them.
+ const [begun,setBegun]=useState<ReadonlySet<string>>(()=>new Set());
+ // Whether a live read is on, the one looking for the next Run included: none on, the row holds no Run that works.
+ const [following,setFollowing]=useState(open);
+ const reading=useRef<AbortController|null>(null);
+ const endedRef=useRef(ended); useEffect(()=>{ endedRef.current=ended; });
+ const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
+ const letGoRef=useRef(letGo); useEffect(()=>{ letGoRef.current=letGo; });
+ const namedRunRef=useRef(namedRun); useEffect(()=>{ namedRunRef.current=namedRun; });
+ const mineRef=useRef(mine);
+ // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
+ // the row holds is followed, in the order they were started, until the row holds none.
+ const again=useRef(false);
+ // A card settles once: the first word on it (this page's press, or the live read's) stays.
+ const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now?.card.id===settled.id&&!now.settled?{...now,settled,at:new Date().toISOString()}:now),[]);
+ // `next`: the read that looks for the next Run once one ended, which shows the Agent working only once it finds one.
+ // `opened`: the read the page starts when it opens on a Run it did not start.
+ const follow=useCallback((next=false,opened=false)=>{
+  if(reading.current) { again.current=true; return; }
+  const stopped=new AbortController(); reading.current=stopped;
+  setFollowing(true);
+  if(!next||again.current) { setWorking(true); setUnfinished(null); }
+  // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
+  // view every read opens with is neither), across the reads a cut-short one repeats.
+  let seen=!next&&!opened;
+  // The Run the read follows, as its view lines name it, and the Run a terminal line names when no view came first.
+  let readRun:string|null=null; let endRun:string|null=null; let dropped:string[]=[];
+  const read=async(failures:number):Promise<void>=>{
+   let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null; let heldBy:string|null=null;
+   try {
+    // A read again names the open card this page still draws, so the server settles it if the Engine stopped waiting.
+    const held=heldRef.current&&!heldRef.current.settled?`&held=${heldRef.current.card.kind}&heldId=${encodeURIComponent(heldRef.current.card.id)}`:'';
+    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${held}`,{cache:'no-store',signal:stopped.signal});
+    // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.
+    if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); end='none'; }
+    else {
+     if(!response.ok||!response.body) throw new Error('unread');
+     const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
+     let buffer='';
+     for(;;) {
+      const {done,value}=await reader.read();
+      if(done) break;
+      buffer+=value;
+      for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry; buffer=buffer.slice(at+1);
+       if('heldBy' in line) heldBy=line.heldBy.run;
+       // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
+       else if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
+       else if('end' in line) {
+        end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
+        // A Turn a rate limit ended names the retry scheduled at its reset; a retry's own end (cancelled, or once it ran)
+        // lets it go.
+        const scheduled=(line as {retry?:{run:string,in:number}}).retry;
+        if(scheduled) setRetry({run:scheduled.run,at:Date.now()+scheduled.in});
+        else if(endRun&&retryRef.current?.run===endRun) setRetry(null);
+        // Messages queued behind this Turn that the Engine let go with it: their sends end with it.
+        const gone=(line as {dropped?:unknown}).dropped; dropped=Array.isArray(gone)?gone.filter((each):each is string=>typeof each==='string'):[];
+        told='outcome' in line&&line.outcome?line as Unfinished:null;
+        // The reply's wait starts as the end line is read, not when the stream closes after it. A Run that failed or
+        // was stopped has no reply to wait for: only one that ended well is timed.
+        if(end==='ended'&&seen&&!told) runEndedRef.current(readRun);
+       }
+       else if('detail' in line) { const {call,...detail}=line.detail; setDetails(now=>new Map(now).set(call,detail)); }
+       else if('thought' in line) { thoughtSaid+=line.thought; seen=true; setThought({text:thoughtSaid,...(line.ms!==undefined?{ms:line.ms}:{})}); setThinking(true); setWorking(true); }
+       else if('delta' in line) { said+=line.delta; seen=true; setReply(said); setThinking(false); setWorking(true); }
+       else if('asking' in line) {
+        const card=line.asking;
+        // A new question replaces the card the Run asked before (#1328): the session then holds that one with its answer,
+        // and is read again, so it stays in the thread where it was asked.
+        if(heldRef.current&&heldRef.current.card.id!==card.id) void endedRef.current();
+        setAsking(now=>now?.card.id===card.id?(now.settled?now:{...now,card}):{card,settled:null,at:null});
+       }
+       else if('settled' in line) settle(line.settled);
+       else if('made' in line) routerRef.current.refresh();
+       else {
+        readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
+        // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
+        // that no retry waits (a send let it go, and its end was not read here).
+        const waited=retryRef.current;
+        if(waited) { setRetry(null); if(waited.run===line.run) setUnfinished(null); }
+       }
+      }
+     }
+    }
+   } catch { if(stopped.signal.aborted) return; end='unreachable'; }
+   if(stopped.signal.aborted) return;
+   // The Conversation waits behind a turn the Engine lost (#1407): nothing works until its person discards it, and the
+   // messages sent after it stay drawn as sent, since the Engine keeps them and runs them once it is discarded.
+   // A follow asked while this read ran (a Discard, or a send) is read next: the Engine may no longer hold it back.
+   if(heldBy) {
+    const asked=again.current;
+    reading.current=null; again.current=false; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
+    setWorking(false); setFollowing(false); setLostRun(heldBy);
+    if(asked) follow(true);
+    return;
+   }
+   if(end==='ended'||end==='gone'||end==='none') {
+    setLostRun(null);
+    // No Turn open at all: no retry waits either.
+    if(end==='none') setRetry(null);
+    // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
+    // not keep the Agent thinking (#1101).
+    const settleEnd=()=>{
+     reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
+     // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
+     const bare=told?.run??endRun??readRun;
+     if(bare) namedRunRef.current(bare);
+     letGoRef.current(bare);
+     for(const each of dropped) letGoRef.current(each);
+     // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
+     if(end==='ended'||end==='gone') setUnfinished(told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+    };
+    // The transcript read, asked again a few times in the background when it may answer later.
+    const catchUp=async()=>{
+     for(let tries=0;;tries++) {
+      if(stopped.signal.aborted||await endedRef.current()!=='again'||tries>=3) return;
+      await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**tries,15000)));
+     }
+    };
+    if(told) {
+     // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
+     settleEnd(); setWorking(false);
+     void catchUp();
+     if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); }
+     else { again.current=false; setFollowing(false); }
+     return;
+    }
+    // The live words stay until a read of the session holds the reply: a read that may answer later is asked again, one
+    // that never will lets them go.
+    let outcome=await endedRef.current();
+    for(let tries=0;outcome==='again';tries++) {
+     await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**tries,15000)));
+     if(stopped.signal.aborted) return;
+     outcome=await endedRef.current();
+    }
+    if(stopped.signal.aborted) return;
+    settleEnd();
+    // The next Run the row holds, if any: after one that ended, or after a send made meanwhile.
+    if(outcome==='read'&&(end!=='none'||again.current)) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent); } else { again.current=false; setWorking(false); setFollowing(false); }
+    return;
+   }
+   // A read cut short replays the Run's events from its start, so the words are drawn again from the first, and the
+   // card it waits on, if any, again from the Run's record.
+   await new Promise(resolve=>setTimeout(resolve,Math.min(1000*2**failures,15000)));
+   if(!stopped.signal.aborted) await read(end==='unreachable'?failures+1:0);
+  };
+  void read(0);
+ },[company,conversation,settle,setRetry]);
+ // A read in progress stops only when the page goes or follows another Conversation (#1077). The page can be drawn again
+ // with no open Run while the read after a Run's end still waits for the reply: an Agent was made, and the live route
+ // had already let the row go. That read is what lets the live turn go, so it goes on.
+ useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
+ useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry};
+}

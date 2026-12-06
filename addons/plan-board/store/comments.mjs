@@ -148,7 +148,7 @@ export const commentsStore=({inCompany})=>({
     await db.query('update plan_board.comments set body=$2,mentions=$3,agents=$4,edited_at=now() where id=$1',[comment.id,said.body,said.mentions,said.agents]);
     // An Agent the edit mentions for the first time is asked as a new comment would ask it; one already asked is not.
     await askAgents(db,by,card,comment.id,said.agents);
-    await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',after:{comment:comment.id}});
+    await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',before:{mentions:comment.mentions},after:{comment:comment.id}});
    }
    return commentRead(db,comment.id);
   }),

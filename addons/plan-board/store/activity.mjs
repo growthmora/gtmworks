@@ -1,5 +1,6 @@
 import { adminsAlone } from '../contract.mjs';
 import { readBoard } from './access.mjs';
+import { notifyOf } from './notifications.mjs';
 
 // A board's activity (#1368, #1381, #1701): every change written to it in the transaction that made it, and read back,
 // newest first, in pages, for the Activity panel.
@@ -14,7 +15,8 @@ export const entryColumns=`a.id,a.kind,a.at,a.list_id as list,a.card_id as card,
   'colour',(select g.colour from plan_board.agents g where g.agent_id=a.agent_id and g.company_id=a.company_id)) end as agent`;
 /**
  * One change, written to the activity in the transaction that made it, and kept to be sent once that transaction has
- * committed. A change an Agent made for a person (#1384) names the Agent beside them. @returns {Promise<Change>}
+ * committed, with the notifications it makes (notifications.mjs, #1377). A change an Agent made for a person (#1384) names
+ * the Agent beside them. @returns {Promise<Change>}
  * @param {Connection} db @param {Asker} by
  * @param {{board:string,kind:string,list?:string|null,card?:string|null,before?:object|null,after?:object|null}} entry
  */
@@ -26,6 +28,7 @@ export async function recordActivity(db,by,{board,kind,list=null,card=null,befor
  db.changes.push(change);
  // The boards with a mirror of the card (#1379) are told once this commits, so the mirror shows the card as it is now.
  if(card) for(const {board:there} of await db.query('select distinct board_id as board from plan_board.cards where mirror_of=$1',[card])) db.mirrors.add(there);
+ await notifyOf(db,by,change.entry);
  return change;
 }
 
