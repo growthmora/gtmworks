@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveRun } from '@/app/run-activity';
 import type { LiveMade } from '@/lib/made-agents.mjs';
-import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveRetry, LiveThought } from '@/lib/live-steps.mjs';
+import type { LiveDelta, LiveDetail, LiveHeld, LiveLine, LiveRetry, LiveSteer, LiveThought } from '@/lib/live-steps.mjs';
 import type { StepDetail } from '@/lib/step-detail.mjs';
 import type { LiveAsking, LiveAskingLine, LiveSettled } from '@/lib/conversation-live.mjs';
 import type { RunEnd } from '@/lib/run-outcome.mjs';
@@ -30,6 +30,10 @@ type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:
 // begins, ends or is cancelled.
 type Retry={run:string,at:number};
 const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line);
+// A steer sent into the open Turn (#1499), as the page draws it: waiting for the current Step to end, or landed after the
+// first `after` Steps of the view. One that becomes the next Turn, or is let go with a stop, leaves the Turn (`steerMoved`).
+export type ShownSteer={id:string,text:string,state:'waiting'|'landed',after?:number};
+export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // `runEnded` (#1066): told the moment the live read says a Run this page saw working ended well, for the reply's wait
 // (lib/waits). A Run this page started (its person's send, an answer, Try again, or the first message handed over from
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
@@ -37,7 +41,8 @@ const isRetry=(line:object):line is LiveRetry=>'retry' in line&&!('end' in line)
 // `letGo` (#1101): told each Run's end with the Run's id, so the messages it carried stop drawing as sent and the Agent
 // stops working on them even when the Engine never stored them (a Run that failed before its model call).
 // `namedRun`: told each Run the live read names, so a message handed from the Agent's empty chat (#876) is kept under it.
-export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{}) {
+// `steerMoved` (#1499): told each steer that becomes the Conversation's next Turn or is let go with a stopped one.
+export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{}) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -51,6 +56,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const [thinking,setThinking]=useState(false);
  const [working,setWorking]=useState(open);
  const [asking,setAsking]=useState<Asking|null>(null);
+ const [steers,setSteersState]=useState<readonly ShownSteer[]>([]);
+ const steersRef=useRef<readonly ShownSteer[]>([]);
+ const setSteers=useCallback((next:readonly ShownSteer[]|((now:readonly ShownSteer[])=>readonly ShownSteer[]))=>{ steersRef.current=typeof next==='function'?next(steersRef.current):next; setSteersState(steersRef.current); },[]);
  const heldRef=useRef<Asking|null>(null); useEffect(()=>{ heldRef.current=asking; });
  const [unfinished,setUnfinished]=useState<Unfinished|null>(null);
  const [retry,setRetryState]=useState<Retry|null>(null);
@@ -68,6 +76,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  const runEndedRef=useRef(runEnded); useEffect(()=>{ runEndedRef.current=runEnded; });
  const letGoRef=useRef(letGo); useEffect(()=>{ letGoRef.current=letGo; });
  const namedRunRef=useRef(namedRun); useEffect(()=>{ namedRunRef.current=namedRun; });
+ const steerMovedRef=useRef(steerMoved); useEffect(()=>{ steerMovedRef.current=steerMoved; });
  const mineRef=useRef(mine);
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
@@ -103,7 +112,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
       if(done) break;
       buffer+=value;
       for(let at=buffer.indexOf('\n');at>=0;at=buffer.indexOf('\n')) {
-       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry; buffer=buffer.slice(at+1);
+       const line=JSON.parse(buffer.slice(0,at)) as LiveLine|LiveDelta|LiveDetail|LiveThought|LiveAskingLine|LiveMade|LiveHeld|LiveRetry|LiveSteer; buffer=buffer.slice(at+1);
        if('heldBy' in line) heldBy=line.heldBy.run;
        // The retry of a Turn a rate limit ended waits for the limit's reset: nothing works on it yet.
        else if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
@@ -133,6 +142,15 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        }
        else if('settled' in line) settle(line.settled);
        else if('made' in line) routerRef.current.refresh();
+       // A steer keeps its place among the others as a read again tells it once more; one that moved on leaves the Turn.
+       else if('steer' in line) {
+        const {id,text,state,after}=line.steer;
+        // A read again plays the Turn from its start: a `waiting` line it plays again leaves a steer that landed as it is.
+        if(state==='waiting'||state==='landed') { const shown:ShownSteer={id,text,state,...(after!==undefined?{after}:{})}; setSteers(now=>now.some(each=>each.id===id)?now.map(each=>each.id===id&&!(state==='waiting'&&each.state==='landed')?shown:each):[...now,shown]); }
+        // A steer let go goes back to the box only on a page that held it: a read that opens after its Turn ended is told
+        // too (#1837), and a page that never drew it has nothing to give back.
+        else { const held=steersRef.current.some(each=>each.id===id); setSteers(now=>now.filter(each=>each.id!==id)); if(state!=='dropped'||held) steerMovedRef.current({id,text,state}); }
+       }
        else {
         readRun=line.run; namedRunRef.current(line.run); if(line.steps.length||line.now) { seen=true; setThinking(false); } setView(line); setWorking(true); setLostRun(null); setBegun(current=>current.has(line.run)?current:new Set([...current,line.run]));
         // The retry began: the Turn it retries no longer says it did not finish. Another Turn open is the server's word
@@ -150,7 +168,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    // A follow asked while this read ran (a Discard, or a send) is read next: the Engine may no longer hold it back.
    if(heldBy) {
     const asked=again.current;
-    reading.current=null; again.current=false; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
+    reading.current=null; again.current=false; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null); setSteers([]);
     setWorking(false); setFollowing(false); setLostRun(heldBy);
     if(asked) follow(true);
     return;
@@ -162,7 +180,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
     // The end and its message are the person's at once, whatever the session read does: a read that cannot answer must
     // not keep the Agent thinking (#1101).
     const settleEnd=()=>{
-     reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null);
+     reading.current=null; setView(null); setDetails(new Map()); setReply(''); setThought(null); setThinking(false); setAsking(null); setSteers([]);
      // The message this Run carried is the person's from here, kept or stored: the Agent is not working on it (#1101).
      const bare=told?.run??endRun??readRun;
      if(bare) namedRunRef.current(bare);
@@ -212,5 +230,5 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
  useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
- return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry};
+ return {view,details,reply,thought,thinking,working,unfinished,follow,begun,following,asking,settle,lostRun,retry,steers};
 }

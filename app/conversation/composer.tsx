@@ -73,7 +73,8 @@ async function runCommand(body:{company:string,conversation:string,agent?:string
  } catch { return {failure:'conversationFailed',answer:null}; }
 }
 const sentBefore=(messages:readonly ConversationMessage[])=>messages.filter(message=>message.author==='person'&&message.body.trim()).map(message=>message.body).reverse();
-export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>};
+// `steer` (#1499): the words sent into the Turn the page follows while it runs; a failure is the line the box shows.
+export type Steer={stop?:()=>Promise<string|null>,answer?:(text:string)=>Promise<string|null>,steer?:(text:string)=>Promise<string|null>};
 // `anyFile`: the Company's Conversations run their Turns on the Engine's socket, so the box takes any file and links (#1494).
 export function ConversationComposer({company,conversation,record,writer,asked,sending,box,usage,sent,steer,anyFile=false}:{company:string,conversation:ThreadConversation,record:ConversationRecord|null,writer:boolean,asked:()=>void,sending?:Send,box?:Ref<MessageBoxHandle>,usage:boolean,sent?:()=>void,steer?:Steer,anyFile?:boolean}) {
  const {t,language}=useI18n(); const {c}=useConversationText();
@@ -91,7 +92,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    const failure=await postMessage({company,conversation:conversation.id,intent:'stop'});
    if(!failure) asked();
    return failure;
-  }}:undefined} drawn={!!sending&&!steer?.answer} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
+  }}:undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    if(steer?.answer&&!files.length&&!links.length&&!chats.length) return await steer.answer(message);
    const typed=message.trim();
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).

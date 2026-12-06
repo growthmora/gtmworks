@@ -3,7 +3,7 @@ import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
 import { accessOf, boardOf, mayAdd, mayComment, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { backgroundRead } from './backgrounds.mjs';
+import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
@@ -16,8 +16,9 @@ import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored }
 /**
  * A board as the Company's boards are listed: with the person's role on it (null when they only read it), so a page offers
  * a board to change only to who may change it (#1642); whether they starred it, and whether it is closed (#1381).
- * A template (#1383) is listed with it, so the Company's boards page shows it in its gallery of templates.
- * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean,template:boolean}} Board
+ * A template (#1383) is listed with it, so the Company's boards page shows it in its gallery of templates. Listed, it
+ * comes with its background (#1395), for its tile on Home.
+ * @typedef {{id:string,name:string,madeAt:string,visibility:string,role:BoardRole|null,starred:boolean,closed:boolean,template:boolean,background?:import('./backgrounds.mjs').Background}} Board
  */
 
 
@@ -31,6 +32,7 @@ export const boardsStore=({inCompany,watchers})=>({
    * @param {Asker} by @param {{closed?:boolean,collection?:string|null}} [options] @returns {Promise<Board[]>}
    */
   boards:(by,{closed=false,collection=null}={})=>inCompany(by,async db=>(await db.query(`select b.id,b.name,b.made_at,b.visibility,b.closed_at,b.template,
+   b.background_colour as "groundColour",b.background_file as "groundFile",b.background_photo as "groundPhoto",
    b.company_editing as "companyEditing",m.role as member,
    exists(select 1 from plan_board.board_stars s where s.board_id=b.id and s.person_id=$3::uuid) as starred from plan_board.boards b
    left join plan_board.members m on m.board_id=b.id and m.person_id=$3::uuid
@@ -38,7 +40,9 @@ export const boardsStore=({inCompany,watchers})=>({
    and (b.closed_at is not null)=$4
    and ($6::uuid is null or exists(select 1 from plan_board.collection_boards x where x.board_id=b.id and x.collection_id=$6::uuid))
    order by ${closed?'b.closed_at desc':'starred desc,b.made_at'},b.id`,
-  [by.company,by.role==='owner',by.person||null,closed,by.role===guest,collection&&uuid.test(collection)?collection.toLowerCase():null])).map(row=>boardOf(row,roleWith(by,row.member,row)))),
+  [by.company,by.role==='owner',by.person||null,closed,by.role===guest,collection&&uuid.test(collection)?collection.toLowerCase():null]))
+   // Each with its background, for its tile on Home (#1395).
+   .map(row=>({...boardOf(row,roleWith(by,row.member,row)),background:backgroundOf({colour:row.groundColour,file:row.groundFile,photo:row.groundPhoto})}))),
   /**
    * One board of the Company and the person's access to it, or null when it is not the Company's. A private board the
    * person does not read comes back with `reads` false, no name, and whether they asked to join it, for the page that

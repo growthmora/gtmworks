@@ -79,7 +79,9 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // (lib/composer-undo.mjs): Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z or Ctrl+Y step through typing (a burst at a time), a paste, a
 // picked entry, a sentence put in, a recalled message and an emoji; a sent message starts it over. A `:shortcode:` turns
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
-export type MessageBoxHandle={insert:(sentence:string)=>void,fill:(sentence:string)=>void};
+// `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
+// suggestion pressed while it sends is left, as ever.
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -251,7 +253,7 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment or a link is not sent: the line says so, with the press that takes the files off.
-export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,ref?:Ref<MessageBoxHandle>}) {
+export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -345,6 +347,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // would go without them, and they would come back after it as a new draft. Send shows it is not yet available
  // (CodeRabbit on #1575); the ref stops an Enter pressed before that draw.
  const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
+ // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
+ // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
+ const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
  function restore() {
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
@@ -427,8 +432,9 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
  // leaves it. A shortcode turned after the person has moved to another field (`focus` false) leaves the focus where they put it.
  function show(next:string,at:number,focus=true,end=at) { caret.current=at; caretEnd.current=end; focusing.current=focus; setText(next); setList(null); touched(); }
- useImperativeHandle(ref,()=>({insert(sentence) {
-  if(busy) return;
+ const insertLater=useRef<string[]>([]);
+ useImperativeHandle(ref,()=>({insert(sentence,later=false) {
+  if(busy) { if(later) insertLater.current=[...insertLater.current,sentence]; return; }
   const next=text.trim()?`${text.trimEnd()}\n${sentence}`:sentence;
   put(next,next.length);
  },fill(sentence) {
@@ -437,6 +443,12 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
  }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ useEffect(()=>{
+  if(busy||!insertLater.current.length) return;
+  const words=insertLater.current.join('\n'); insertLater.current=[];
+  const next=text.trim()?`${text.trimEnd()}\n${words}`:words;
+  put(next,next.length);
+ },[busy]); // eslint-disable-line react-hooks/exhaustive-deps -- once the box is free, with its words then
  // A chip taken off (its cross, or Backspace at the start of the box) is one step of the undo, the words left as they are.
  function dropReference(reference:Reference) {
   undo.record({text,caret:field.current?.selectionStart??text.length,references});
@@ -584,6 +596,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(arrow&&!event.shiftKey&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.nativeEvent.isComposing&&!busy&&walks(event.key==='ArrowUp')) {
    event.preventDefault(); recall(event.key==='ArrowUp'); return;
   }
+  // Ctrl or Cmd + Enter steers while a Turn runs (#1499); Enter alone sends, as ever.
+  if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&steerable&&!event.nativeEvent.isComposing) { event.preventDefault(); void steerWords(); return; }
   if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing) { event.preventDefault(); void submit(); }
  }
  useEffect(()=>{ const box=field.current; if(caret.current===null||!box) return; if(focusing.current) box.focus(); box.setSelectionRange(caret.current,caretEnd.current??caret.current); selected.current=caret.current; caret.current=null; caretEnd.current=null; },[text]);
@@ -761,6 +775,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   setBusy(false);
   if(failure) setError(failure);
  }
+ // The words steered into the running Turn leave the box once the Engine took them; refused, they stay, with the reason.
+ async function steerWords() {
+  if(!steer||!steerable||busy||flying.current||reading.current) return;
+  if(dictation.recording) dictation.finish(false);
+  const said=text.trim();
+  flying.current=true; setBusy(true); setError(''); setList(null); touched();
+  const failure=await steer.run(said).finally(()=>{ flying.current=false; });
+  setBusy(false);
+  if(failure) { setError(failure); return; }
+  // The words typed after an early Enter whose message was refused come back, as a send's would (#1837).
+  const rest=heldAfter.current; heldAfter.current='';
+  setText(rest); undo.reset(); refused.current=null; field.current?.focus();
+ }
  // Floating out of its dock (#1507, app/floating-box.tsx): the box's own class and its grip or bar, in a private
  // Conversation only; any other box gets none.
  const floated=useBoxFloat();
@@ -809,6 +836,10 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
    {voice&&!dictation.recording&&dictation.tip}
    {voice?dictation.button:<button type="button" className="composer__btn composer__mic" aria-disabled="true" aria-label={`${t('chatDictation')} · ${t('soon')}`} title={t('soon')}><ShellIcon name="mic"/></button>}
    {!dictation.recording&&live.button}
+   {/* While a Turn runs and the box has words (#1499): Stop as a quiet circle, then Steer, then Send, as the approved
+       design draws them; Send stays the one solid button. */}
+   {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
+   {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
    :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
   </div>

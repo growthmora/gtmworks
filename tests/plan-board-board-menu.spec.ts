@@ -1,9 +1,11 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, FrameLocator } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { signIn } from './sign-in';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+
+const catalogues=cataloguesOf('addons/plan-board/messages');
 
 // #1381 (spec #1365 stories 17, 18, 20, 21 and 22): the board menu. Its settings (who may comment, who may add members,
 // Company editing, the complete status on card fronts, covers, card counts, card aging) change what the board does for
@@ -16,8 +18,8 @@ const people={
  viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005', agent1:'30000000-0000-0000-0000-000000000001',
 };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
-const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
-const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const en=catalogues.en;
+const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:Array<string|number>)=>said.replace(/\{(\d+)\}/g,(_,index)=>String(values[Number(index)]??''));
 
