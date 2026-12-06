@@ -95,3 +95,22 @@
   .gw .mact { min-width: 36px; height: 36px; }
   .gw .mact::before { content: ""; position: absolute; inset: -4px; }
 }
+/* #1504: editing a sent message in its place (design-reference-conversation/6-acting-on-a-message.html, .editbox): the
+   bubble becomes a pane box at the bubble's width, the words, one line on what follows, then Cancel and "Rerun from this
+   prompt", off until the words change. */
+.gw .editbox {
+  align-self: flex-end; display: grid; gap: 8px; width: min(560px, 100%); padding: 10px 12px 12px; border-radius: var(--gw-r-bubble);
+  background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-1); box-shadow: var(--gw-shadow-composer); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .editbox__in {
+  display: block; width: 100%; min-height: 64px; max-height: 240px; margin: 0; padding: 2px 4px; resize: none; border: 0; border-radius: var(--gw-r-xs);
+  background: transparent; box-shadow: none; font: inherit; font-size: var(--gw-fs-msg); line-height: 1.7; color: var(--gw-text-1); field-sizing: content;
+}
+.gw .editbox__line { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .editbox__line > .gw-icon { flex: none; width: 14px; height: 14px; margin-top: 1px; color: var(--gw-text-3); }
+.gw .editbox__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.gw .editbox .sbtn--primary { background: var(--gw-primary); color: var(--gw-on-primary); border-color: transparent; }
+.gw .editbox .sbtn--primary:disabled { background: var(--gw-primary-disabled); color: var(--gw-text-4); cursor: default; }
+@media (hover: hover) { .gw .editbox .sbtn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
+@media (prefers-reduced-motion: reduce) { .gw .editbox { animation: none; } }
+@media (max-width: 767px) { .gw .editbox { width: 100%; } }

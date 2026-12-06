@@ -74,7 +74,8 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'card.attachment_added','card.attachment_renamed','card.attachment_deleted','card.cover_changed',
  'card.sticker_placed','card.sticker_moved','card.sticker_removed',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched',
- 'card.template','card.merged','card.voted','card.unvoted','board.background','board.template']);
+ 'card.template','card.merged','card.voted','card.unvoted','board.background','board.template',
+ 'board.feature','field.created','field.changed','field.moved','field.deleted','card.field_set','card.field_changed','card.field_cleared']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -90,6 +91,13 @@ export const boardSettings=Object.freeze({
  cardCounts:Object.freeze([true,false]),
  cardAging:Object.freeze(['off','fade','wear']),
 });
+/**
+ * A board's features (#1386), each turned on or off by its Admins in the board features panel; one that is off is offered
+ * nowhere on the board. Nothing else can be added to a board: there is no catalogue of anyone else's.
+ */
+export const boardFeatures=Object.freeze(/** @type {const} */(['customFields','voting','cardAging','calendarSync','map']));
+/** The kinds a Custom Field is of (#1386). */
+export const fieldKinds=Object.freeze(/** @type {const} */(['text','number','date','checkbox','dropdown']));
 const themes=new Set(['light','dark','device']);
 /** An id as Postgres writes a uuid. */
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,7 +110,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|app\\.css|fronts\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|app\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
