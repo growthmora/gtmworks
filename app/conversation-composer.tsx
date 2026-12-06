@@ -261,6 +261,14 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const [references,setReferences]=useState<Reference[]>([]);
  const [referenceList,setReferenceList]=useState<{folder:string,list:ReferenceList}|null>(null); const referenceRead=useRef<string|null>(null); const referenceReads=useRef(0);
  const referencesSent=references.map(reference=>referenceText(reference.kind,reference.value)).join(' ');
+ // The words as they are sent, and kept as a draft: the picked Skill first, then the picked references, then the words
+ // (#1490, #1501). A command typed in the box stays first too, so it still runs as one: the references go into its words.
+ const withPicked=(words:string)=>{
+  const chip=chips[0];
+  if(!chip&&!referencesSent) return words;
+  const typed=!chip?/^(\/\S+)\s*([\s\S]*)$/.exec(words.trim()):null;
+  return (typed?[typed[1],referencesSent,typed[2]]:[chip,referencesSent,words.trim()]).filter(Boolean).join(' ');
+ };
  const usesOf=()=>place?.person?commandUses(place.person):{};
  // Text typed into the server-drawn box before this code arrived is the person's own: it is kept, and Send sends it.
  const field=useRef<HTMLTextAreaElement>(null);
@@ -347,7 +355,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const sending=busy&&!drawn;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':chips[0]||referencesSent?[chips[0],referencesSent,text].filter(Boolean).join(' '):text,sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
@@ -600,12 +608,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   // A second press before the first one's draw sends nothing more (#877): one press, one message.
   // The chosen Skill goes first, as the message's "/skill" (#1490).
   const fromBox=said===text; const chip=fromBox?chips[0]:undefined;
-  // The picked references go after it and before the words, as the Engine's own references (#1501). A command typed in
-  // the box stays first too, so it is still run as one: the references go into its words.
-  const referenced=fromBox?referencesSent:'';
-  const typed=!chip&&referenced?/^(\/\S+)\s*([\s\S]*)$/.exec(said.trim()):null;
-  if(typed) said=[typed[1],referenced,typed[2]].filter(Boolean).join(' ');
-  else if(chip||referenced) said=[chip,referenced,said.trim()].filter(Boolean).join(' ');
+  // The picked references go after it and before the words, as the Engine's own references (#1501).
+  if(fromBox) said=withPicked(said);
   if(!(said.trim()||carried.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
   // Files with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
@@ -631,7 +635,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(drawn) { setText(rest); setFiles([]); } else setText(said);
   // `rest` goes with the message: a place that moves to another page when it is sent (a new chat) hands it on there.
   if(chip) setChips([]);
-  if(referenced) setReferences([]);
+  if(fromBox&&references.length) setReferences([]);
   setBlocked(null);
   const answered=await send(said,key,carried,rest).finally(()=>{ flying.current=false; });
   setBusy(false);

@@ -91,6 +91,9 @@ test('a message the Engine keeps with a staged reference is the one the page sen
  assert.equal(sameSentWords(kept,'@file:plans/brief.md @url:https://example.com/a something else'),false);
  assert.equal(sameSentWords(kept,'@folder:plans @url:https://example.com/a when is the launch?'),false);
  assert.equal(sameSentWords('Yes','Yes'),true);
+ // A reference after the words is staged too, and the message is still the one sent.
+ assert.equal(sameSentWords('summarize @file:/opt/data/profiles/co-1/attachments/brief.md please','summarize @file:plans/brief.md please'),true);
+ assert.equal(sameSentWords('summarize @file:/opt/data/profiles/co-1/attachments/brief.md please','summarize @folder:plans please'),false);
  assert.equal(sameSentWords('Yes','No'),false);
  assert.equal(referenceWords(kept),'when is the launch?');
  assert.equal(referenceWords('@file:/opt/data/profiles/co-1/attachments/plans-folder.txt'),'plans');
