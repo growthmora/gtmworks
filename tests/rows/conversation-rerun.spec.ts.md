@@ -1,0 +1,9 @@
+| `conversation-rerun.spec.ts` | In the person's own private Conversation on the Engine's socket (#1504): Regenerate is under the latest reply only, asks again for the person's last message on a new row of the Engine's and leaves one reply to it, after a reload as before; Edit under an earlier message opens the editor in its place with the focus, its line and Rerun off until the words change, Esc gives the message back and the focus to Edit, and Rerun runs the Conversation again from the new words, what came after gone from the page and from the Engine's session, after a reload too; an edit while a Turn runs (held by the fake) stops it and keeps the change; a Viewer sees the Conversation with neither Regenerate nor Edit, and the route refuses them; a message with an image runs again with its image. | 30 s | conversation-turns-rerun.test.mjs and engine-chat-socket.test.mjs (the cut without a browser) | new (#1504) |
+
+## Cases
+
+| `conversation-rerun.spec.ts` "Regenerate under the latest reply asks again: one reply to the message, after a reload as before it" | stays | New (#1504): only the latest reply offers it; one reply after it and after a reload. |
+| `conversation-rerun.spec.ts` "an earlier message edited runs the Conversation again from its new words: what came after leaves it" | stays | New (#1504): the editor, its Esc, the rerun, the session cut. |
+| `conversation-rerun.spec.ts` "an edit while a Turn runs stops it first and keeps the person's change" | stays | New (#1504): a held Turn stopped, the edit kept. |
+| `conversation-rerun.spec.ts` "someone who may not write is offered neither, and is refused" | stays | New (#1504): a Viewer's page and the route. |
+| `conversation-rerun.spec.ts` "a message with an image runs again with its image" | stays | New (#1504 review): the image read back and staged again before the cut. |
