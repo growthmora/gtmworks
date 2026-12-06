@@ -41,6 +41,9 @@ const paths = {
  // The waveform for live voice (design-reference-conversation/4-voice.html `live`, #1481).
  live: <path d="M4.5 10v4M8.25 7.5v9M12 4.5v15M15.75 7.5v9M19.5 10v4"/>,
  mic: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></>,
+ // A live voice conversation muted, and its thinking sound (design-reference-conversation/4-voice.html micOff, note; #1496).
+ micOff: <><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M4 4l16 16"/></>,
+ note: <><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.75" cy="17.5" r="2.25"/><circle cx="16.75" cy="15.5" r="2.25"/></>,
  stop: <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>,
  // Read aloud (#1482; design-reference-conversation/4-voice.html: speaker).
  speaker: <><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18.2 6.5a7.8 7.8 0 0 1 0 11"/></>,

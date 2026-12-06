@@ -121,6 +121,8 @@ export function chatSocket(settings,engine) {
   beforeReplay:/** @type {((chat:any)=>void)|null} */(null),
   // The next this many session.events.since are refused, after beforeReplay runs: a test fails a catch-up.
   failReplay:0,
+  // The next turn's settled session.info is lost with its socket: the socket drops right after message.complete.
+  dropSettled:false,
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
   // A turn begun on a live session from outside the socket, as the Engine's own queue or another client would.
@@ -278,7 +280,8 @@ export function chatSocket(settings,engine) {
   // A session a Run began keeps what its Runs counted: this turn's calls are added to it.
   const kept=store(chat); const turnCalls=chat.calls-callsBefore;
   if(kept&&turnCalls) { kept.input_tokens=(Number(kept.input_tokens)||0)+turnCalls*1200; kept.output_tokens=(Number(kept.output_tokens)||0)+turnCalls*12; }
-  emit(chat,'session.info',infoOf(chat));
+  if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
+  else emit(chat,'session.info',infoOf(chat));
   const next=chat.steers.shift()??chat.queue.shift();
   if(next!==undefined) { push(chat,{role:'user',content:next}); return play(chat,next); }
  }
