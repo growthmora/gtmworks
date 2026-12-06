@@ -83,6 +83,7 @@ test('a Conversation dragged from the list onto the box is linked, and the Agent
  // Its preview says what linking does.
  await page.getByRole('button',{name:new RegExp(`^Preview ${title.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}`)}).click();
  await expect(page.getByText('Mira reads this conversation when you send. Nothing in it changes, and it stays private to you.')).toBeVisible();
+ await expect(page.getByRole('link',{name:'Open the conversation'})).toHaveAttribute('href',`/c/rs-learning/conversations/${launch}`);
  await page.keyboard.press('Escape');
  // The Agent's reply names what the linked Conversation's person said first, from its session_search read.
  fake.settings.chat.replyFrom=(reply,answers)=>{ const read=answers.find(answer=>answer?.mode==='read'); return read?`In that chat you said: ${read.messages.find((message:{role:string})=>message.role==='user')?.content.split('\n')[0]}`:reply; };
@@ -109,10 +110,19 @@ test('a row\'s menu links it in the message, and is off on the open Conversation
  await page.getByRole('menuitem',{name:/Link in the message/}).click();
  await expect(page.locator('.composer .att')).toHaveText([`${title}Conversation · linked`]);
  await expect(box(page)).toBeFocused();
- // Linked once only: the same row again adds nothing.
+ const status=page.locator('.composer [data-said=chat]');
+ await expect(status).toHaveText(`“${title}” is linked in your message.`);
+ // Linked once only: the same row again adds nothing, and says so.
  await row(page,launch).locator('xpath=..').getByRole('button',{name:`More: ${title}`}).click();
  await page.getByRole('menuitem',{name:/Link in the message/}).click();
  await expect(page.locator('.composer .att')).toHaveCount(1);
+ await expect(status).toHaveText(`“${title}” is already linked in your message.`);
+ // The unsent message keeps it: after a reload it is in the box again.
+ await box(page).fill('Draft with a link');
+ await expect.poll(()=>page.evaluate(()=>Object.keys(localStorage).some(key=>(localStorage.getItem(key)??'').includes('Draft with a link')))).toBe(true);
+ await page.reload();
+ await expect(box(page)).toHaveValue('Draft with a link',{timeout:20000});
+ await expect(page.locator('.composer .att')).toHaveText([`${title}Conversation · linked`]);
 });
 
 test('only the person\'s own Conversations can be linked: another person\'s is refused and nothing is sent',async({page})=>{

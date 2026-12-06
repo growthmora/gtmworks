@@ -331,10 +331,10 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // (sent again as it was, or brought back by an undo, a redo, a word typed and taken back, a file added and taken off)
  // goes with that key, so Try again replays the Run the Engine may have started rather than a second one. Any other
  // message is a new one, with a key of its own.
- const refused=useRef<{text:string,files:readonly File[],links?:readonly string[],key:string}|null>(null);
- const keyFor=(said:string,carried:readonly File[],linked:readonly string[]=links)=>{
+ const refused=useRef<{text:string,files:readonly File[],links?:readonly string[],chats?:readonly string[],key:string}|null>(null);
+ const keyFor=(said:string,carried:readonly File[],linked:readonly string[]=links,chatIds:readonly string[]=linking.chats.map(chat=>chat.id))=>{
   const was=refused.current;
-  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])&&(was.links??[]).join('\n')===linked.join('\n')?was.key:newId();
+  return was&&was.text===said&&was.files.length===carried.length&&was.files.every((file,at)=>file===carried[at])&&(was.links??[]).join('\n')===linked.join('\n')&&(was.chats??[]).join('\n')===chatIds.join('\n')?was.key:newId();
  };
  // The refused message's key while the box holds that message: the kept draft keeps it, so the message sent again from
  // it after a reload or in another tab replays its Run too (Codex on #1575); any other message keeps none.
@@ -349,7 +349,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   const kept=keepPerson&&keepPlace?readDraft(keepPerson,keepPlace):null;
   if(!keepPerson||!keepPlace||!kept) { setKeeping(true); setKeepingFiles(true); return; }
   // Its send key comes back with it, so a refused message sent again unchanged replays its Run; any change makes a new one.
-  setText(kept.text); setLinks(kept.links??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setKeeping(true);
+  setText(kept.text); setLinks(kept.links??[]); if(linkChats) linking.set(kept.chats??[]); refused.current=kept.key?{text:kept.text,files:[],links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key}:null; heldAfter.current=kept.after??''; setRestored(true); setKeeping(true);
   if(!kept.files.length) { setKeepingFiles(true); return; }
   const read=++restoring.current; reading.current=true; setReadingFiles(true); pendingNames.current=kept.files;
   void readDraftFiles(keepPerson,keepPlace).then(found=>{
@@ -362,7 +362,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
     // With an attachment missing, what is sent is not what was sent before: it goes with a new key.
     setFiles(current=>[...back,...current]); setLost(missing);
     // Only a draft kept with its key comes back as the refused message; one never sent has none, and gets its own as it goes.
-    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,links:kept.links??[],key:kept.key};
+    if(kept.key&&refused.current?.key===kept.key) refused.current=missing.length?null:{text:kept.text,files:back,links:kept.links??[],chats:(kept.chats??[]).map(chat=>chat.id),key:kept.key};
    }
    setKeepingFiles(true);
   });
@@ -374,7 +374,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const sending=busy&&!drawn;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links); },[keeping,keepPerson,keepPlace,text,files,links,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
@@ -382,19 +382,19 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  linkAdded.current=()=>{ touched(); field.current?.focus(); };
  // design-reference-conversation: undoDraft. The box empties, words and attachments, and nothing else changes.
  function undoDraft() {
-  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); setOpened(null); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
+  restoring.current++; reading.current=false; setReadingFiles(false); pendingNames.current=[]; heldAfter.current=''; refused.current=null; setText(''); setFiles([]); setLinks([]); linking.clear(); setOpened(null); setRestored(false); setLost([]); setCleared(true); setError(''); field.current?.focus();
  }
  // A send refused after its box was left (another chat opened mid-send) has no box to put it back in, and so no effect to
  // keep it (Codex on #1575): it is kept here, unless the place already holds a newer draft than the words left behind.
  const shown=useRef(true);
  useEffect(()=>{ shown.current=true; return ()=>{ shown.current=false; }; },[]);
- function keepRefused(said:string,carried:readonly File[],rest:string,sentWith:string,linked:readonly string[]) {
+ function keepRefused(said:string,carried:readonly File[],rest:string,sentWith:string,linked:readonly string[],chats:readonly LinkedChat[]) {
   // The browser's drafts now someone else's (another person signed in meanwhile) are theirs: nothing is written over them.
   if(shown.current||!keepPerson||!keepPlace||!draftOwnedBy(keepPerson)) return;
   const now=readDraft(keepPerson,keepPlace);
-  if(now&&(now.text!==rest||now.files.length||now.links?.length)) return;
+  if(now&&(now.text!==rest||now.files.length||now.links?.length||now.chats?.length)) return;
   // The message keeps its key; words typed after an early Enter wait aside for after it, as in the open box.
-  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined,[...linked]);
+  keepDraft(keepPerson,keepPlace,said,carried.map(file=>file.name),sentWith,rest||undefined,[...linked],[...chats]);
   void keepDraftFiles(keepPerson,keepPlace,carried);
  }
  const taken=useRef(false);
@@ -733,7 +733,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
   flights.fly(sendButton.current);
-  const key=keyFor(said,carried,linked); setOpened(null); setLinkField(false);
+  const key=keyFor(said,carried,linked,chats.map(chat=>chat.id)); setOpened(null); setLinkField(false);
   // The words waiting aside go with the message as `rest`, and wait nowhere else meanwhile: a refusal sets them aside again.
   const rest=after||heldAfter.current; heldAfter.current='';
   if(drawn) { setText(rest); setFiles([]); setLinks([]); if(chats.length) linking.clear(); } else setText(said);
@@ -750,7 +750,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   if(answered&&typeof answered==='object'&&'fill' in answered) { heldAfter.current=''; setFiles([]); undo.reset(); refused.current=null; caret.current=answered.fill.length; setText(answered.fill); return; }
   // A refused message goes back alone with its send key, so Try again replays a Run the Engine did start; the words typed
   // after an early Enter wait aside and come back once it is sent.
-  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,key}; heldAfter.current=rest; setText(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked); }
+  if(failure) { setError(failure); refused.current={text:said,files:carried,links:linked,chats:chats.map(chat=>chat.id),key}; heldAfter.current=rest; setText(said); setFiles(carried); setLinks(linked); if(chats.length) linking.set(chats); keepRefused(said,carried,rest,key,linked,chats); }
   else { heldAfter.current=''; setText(rest); setFiles([]); setLinks([]); if(chats.length) linking.clear(); undo.reset(); refused.current=null; }
  }
  async function halt({run}:{run:()=>Promise<string|null>}) {
@@ -818,6 +818,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {dragging&&<DropLayer/>}
   {!dragging&&linking.layer&&<ChatDropLayer chat={linking.layer} agent={agent}/>}
+  {linkChats&&<p className="sr-only" role="status" data-said="chat">{linking.said}</p>}
   {flights.drawn}
  </div></>;
 }

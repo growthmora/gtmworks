@@ -48,7 +48,7 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
  if(socket??await turnsOnSocket(db,company)) {
   const files=await Promise.all(images.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
   // The Conversations it links (#1505) head it as Hermes Desktop's `@session:` lines, each checked as the sender's own.
-  const linked=await linkedChatLines(db,{company,conversation,chats});
+  const linked=await linkedChatLines(db,{company,person,conversation,chats});
   if(linked.state!=='ok') return {state:'refused',error:'conversationLinkRefused',status:403};
   return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs:[...refs,...linked.lines],project,kept:rerun});
  }

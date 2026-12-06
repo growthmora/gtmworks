@@ -22,6 +22,10 @@ const DrawerContext=createContext<Drawer>({open:false,setOpen:()=>{},covered:fal
 // (lib/link) lands sooner and is drawn with no frame before it; anything slower shows its frame within the time a
 // person reads as at once.
 const frameAfter=100;
+// What closes the phone drawer from inside it without a new page: a row of the list dragged or linked into the open
+// Conversation's box (#1505), which the drawer covered.
+const drawerClosers=new Set<()=>void>();
+export const closeDrawer=()=>{ for(const close of drawerClosers) close(); };
 
 export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,children:ReactNode}) {
  const {t}=useI18n();
@@ -47,6 +51,7 @@ export function Frame({sidebar,chat,children}:{sidebar:ReactNode,chat?:boolean,c
  };
  // "N" (app/new-chat-key) closes the drawer, as a new page does.
  useEffect(()=>onComposerFocus(()=>setOpen(false)),[]);
+ useEffect(()=>{ const close=()=>setOpen(false); drawerClosers.add(close); return ()=>{ drawerClosers.delete(close); }; },[]);
  // On a narrow screen the open drawer covers the page: the page behind it (all but the menu button) is inert, so
  // neither the keyboard nor assistive technology reaches it.
  const narrow=useSyncExternalStore(subscribe,()=>window.matchMedia(narrowQuery).matches,()=>false);

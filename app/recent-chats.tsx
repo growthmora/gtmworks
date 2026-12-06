@@ -9,7 +9,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
 import { markConversations } from './conversation-archive-actions';
 import { publishUnread } from './unread-count';
-import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat';
+import { ChatRowLink, ChatRowMenu } from './conversation/linked-chat-row';
 import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useGroupedConversations } from './projects';

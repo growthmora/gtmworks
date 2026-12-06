@@ -62,7 +62,8 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
-| A Conversation linked in a message: a row dragged or linked from its menu, the tile and its preview, the drop layer, the sent chip (#1505) | `linked-chat.tsx` | `composer.css`, `app/shell/sidebar.css` |
+| A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
+| A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
 | The Conversation's own strings (`conversation.en.json`, `conversation.ar.json`) | `text.tsx` | |
 
