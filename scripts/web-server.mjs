@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 // gtmworks's web server (#713, ADR 0029): Next.js serves every page and route through its own custom-server API, and
 // this server takes the WebSockets gtmworks carries itself on its own address: the live stream of an Agent's Screen
-// (lib/screen-stream.mjs), an open board's live changes (lib/board-stream.mjs, #840), and the sockets of each Company's
+// (lib/screen-stream.mjs), an open board's live changes (lib/board-stream.mjs, #840), the wake word's listener
+// (lib/wake-stream.mjs, #1506), and the sockets of each Company's
 // Hermes dashboard (lib/engine-dashboard.mjs, #869) and of its Plan board Add-on (lib/plan-board-gate.mjs, #1366). In development every other upgrade (the hot reload) is Next's, which
 // attaches its own handler on the first request and leaves a path it has no route for alone; in production nothing else
 // upgrades, so any other upgrade is ended (lib/web-upgrades.mjs).
@@ -25,6 +26,7 @@ const host = standalone ? process.env.HOSTNAME || '0.0.0.0' : undefined;
 const { default: next } = await import('next');
 const { screenStreams, screenStreamPath } = await import('../lib/screen-stream.mjs');
 const { boardStreams, boardStreamPath } = await import('../lib/board-stream.mjs');
+const { wakeStreams, wakeStreamPath } = await import('../lib/wake-stream.mjs');
 const { webUpgrades } = await import('../lib/web-upgrades.mjs');
 const { dashboardSockets } = await import('../lib/engine-dashboard.mjs');
 const { planBoardSockets } = await import('../lib/plan-board-gate.mjs');
@@ -35,7 +37,7 @@ await app.prepare();
 const handle = app.getRequestHandler();
 // Each request carries its own connection's address, over anything a client sent under that name (lib/client-address.mjs).
 const server = createServer((request, response) => { markPeer(request); void handle(request, response); });
-const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
+const upgrade = webUpgrades({ dev, streams: { [screenStreamPath]: screenStreams(), [boardStreamPath]: boardStreams(), [wakeStreamPath]: wakeStreams() }, dashboard: dashboardSockets(), planBoard: planBoardSockets() });
 // An upgrade this server takes is never seen by Next's own handler, which it attaches to this server on the first
 // request and which ends any upgrade on a path an app route matches (a Company's Hermes dashboard, #869).
 const emit = server.emit;
