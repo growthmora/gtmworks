@@ -415,7 +415,7 @@ test('two GPT-Live switches sent at once are made one after the other, so every 
  } finally { await fake.close(); }
 });
 
-test('an Agent whose profile does not hold the GPT-Live switch once written is named, from what the Engine reads back', async () => {
+test('an Agent whose profile does not hold the GPT-Live switch once written, or cannot be read, is named, from what the Engine reads back', async () => {
  const fake=await engineServing(company);
  try {
   madeCompany(fake,one);
@@ -430,6 +430,9 @@ test('an Agent whose profile does not hold the GPT-Live switch once written is n
   fake.settings.staleConfigOf.clear();
   await voice(owner,fake,{live:true});
   assert.deepEqual((await readVoice(owner,fake)).liveApart,[]);
+  // An Agent whose profile cannot be read is not known to be on the switch, so it is named too.
+  fake.settings.envReadFail.add(one.agents[1]);
+  assert.deepEqual((await readVoice(owner,fake)).liveApart,[{agent:agentId(one.agents[1]),name:'Designer'}]);
  } finally { await fake.close(); }
 });
 

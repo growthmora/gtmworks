@@ -119,3 +119,11 @@ test('a soft voice after an opening as loud as a quiet room allows is heard', ()
   assert.deepEqual(feed(detector, at, 0.025, 400), []);
   assert.deepEqual(feed(detector, at, 0.08, 1000).map(([heard]) => heard), ['start']);
 });
+
+test('a voice only twice the quiet room the opening learnt is heard, and that quiet itself is no turn', () => {
+  const detector = turnDetector({ turnEnd: 1 });
+  const at = { now: 0 };
+  assert.deepEqual(feed(detector, at, 0.025, 400), []);
+  assert.deepEqual(feed(detector, at, 0.025, 2000), [], 'the room\'s own quiet');
+  assert.deepEqual(feed(detector, at, 0.05, 1000).map(([heard]) => heard), ['start']);
+});

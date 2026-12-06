@@ -384,6 +384,20 @@ test('a turn after a long quiet keeps its first word and little of the quiet bef
  expect(heldFor).not.toBeNull();
  expect(heldFor!-talkedFor).toBeGreaterThan(0);
  expect(heldFor!-talkedFor).toBeLessThanOrEqual(2700);
+ // What goes to the Engine's speech-to-text is that recording: decoded, its quiet before the voice is the lead-in kept
+ // (some, so the first word is whole, and at most one roll), and the voice follows it.
+ const uploaded=page.waitForRequest(request=>request.url().endsWith('/api/dictation')&&request.method()==='POST');
+ await panel(page).getByRole('button',{name:'Stop listening and send'}).click();
+ const {dataUrl}=(await uploaded).postDataJSON() as {dataUrl:string};
+ const heard=await page.evaluate(async url=>{
+  const audio=await new OfflineAudioContext(1,1,48000).decodeAudioData(await (await fetch(url)).arrayBuffer());
+  const samples=audio.getChannelData(0); const first=samples.findIndex(sample=>Math.abs(sample)>0.1);
+  return {onset:first<0?null:first/audio.sampleRate,duration:audio.duration};
+ },dataUrl);
+ expect(heard.onset).not.toBeNull();
+ expect(heard.onset!).toBeGreaterThan(0.2);
+ expect(heard.onset!).toBeLessThanOrEqual(2.7);
+ expect(heard.duration-heard.onset!).toBeGreaterThan(0.2);
  await quiet(page);
  await panel(page).getByRole('button',{name:'End',exact:true}).click();
 });
