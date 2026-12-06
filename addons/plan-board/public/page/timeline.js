@@ -19,7 +19,7 @@ const nameRoom = 96, nameAfter = 200;
 const dayWidths = { day: 64, week: 24, month: 6, quarter: 3, year: 1.2 };
 /** The first day of a week where the person is, from their language's: Saturday in Egypt. */
 const weekStart = (() => { try { const first = /** @type {any} */ (new Intl.Locale(locale)).getWeekInfo?.()?.firstDay ?? new Intl.Locale(locale).weekInfo?.firstDay; return first ? first % 7 : 1; } catch { return 1; } })();
-Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null } });
+Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null, focus: null } });
 const dayText = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(day * 86400000));
 /** A column's heading, as its scale reads it. */
 function headingOf(scale, column) {

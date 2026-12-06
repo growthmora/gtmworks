@@ -8,7 +8,7 @@ import { held } from './state.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
 // The Dashboard view (#1388, spec #1365 story 72): the board's tiles, each counting its cards per list, per due date,
-// per member (with Unassigned) or per label (with No label), as a bar or a pie chart. A board starts with one tile of
+// per member (with Unassigned) or per each of the board's labels, as a bar or a pie chart. A board starts with one tile of
 // each; its Members and Admins change a tile's data or chart, remove it and add tiles (store/dashboard.mjs). The tiles
 // are read as the view opens; their counts are worked out from the board as the page holds it (../tiles.mjs), so they
 // follow every change of the board as it happens.

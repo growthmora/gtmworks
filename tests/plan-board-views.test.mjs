@@ -22,10 +22,10 @@ test('a Timeline window is whole units of its scale around the day it is anchore
  assert.deepEqual([quarter.from,quarter.columns[1].from,quarter.to],[day(2026,10,1),day(2027,1,1),day(2027,10,1)]);
  const year=windowOf('year',day(2027,3,10),1);
  assert.deepEqual([year.from,year.to],[day(2026,1,1),day(2029,1,1)]);
- // Previous and Next move a window by part of it: a week of days, four weeks, three months, two quarters, a year.
- assert.deepEqual(['day','week','month','quarter','year'].map(scale=>stepped(scale,day(2027,3,31),1)),[day(2027,4,7),day(2027,4,28),day(2027,6,30),day(2027,9,30),day(2028,3,31)]);
- assert.deepEqual([stepped('month',day(2027,3,31),-1),stepped('week',day(2027,3,31),-1)],[day(2026,12,31),day(2027,3,3)]);
- assert.equal(stepped('month',day(2027,5,31),-1),day(2027,2,28));
+ // Previous and Next move a window by a unit of its scale: a day, a week, a month, a quarter, a year.
+ assert.deepEqual(['day','week','month','quarter','year'].map(scale=>stepped(scale,day(2027,3,31),1)),[day(2027,4,1),day(2027,4,7),day(2027,4,30),day(2027,6,30),day(2028,3,31)]);
+ assert.deepEqual([stepped('month',day(2027,3,31),-1),stepped('week',day(2027,3,31),-1)],[day(2027,2,28),day(2027,3,24)]);
+ assert.equal(stepped('quarter',day(2027,5,31),-1),day(2027,2,28));
 });
 
 // A board as the page reads it, with the parts the views read: lists of cards, its labels and its members.

@@ -134,12 +134,11 @@ function onDayOf(other,end,side) {
 }
 
 /** How many units Previous and Next move a scale's window by. */
-const steps=Object.freeze({day:7,week:4,month:3,quarter:2,year:1});
-/** The day a window is anchored on once Previous (-1) or Next (1) is pressed. @param {Scale} scale @param {number} anchor @param {-1|1} by */
+/** The day a window is anchored on once Previous (-1) or Next (1) is pressed: a unit of its scale, as the buttons say. @param {Scale} scale @param {number} anchor @param {-1|1} by */
 export function stepped(scale,anchor,by) {
- if(scale==='day'||scale==='week') return unitAfter('day',anchor,by*steps[scale]*(scale==='week'?7:1));
+ if(scale==='day'||scale==='week') return unitAfter('day',anchor,by*(scale==='week'?7:1));
  const date=dateOfDay(anchor);
- const months=by*steps[scale]*(scale==='month'?1:scale==='quarter'?3:12);
+ const months=by*(scale==='month'?1:scale==='quarter'?3:12);
  const moved=dayOfUtc(date.getUTCFullYear(),date.getUTCMonth()+months,1);
  const last=dateOfDay(dayOfUtc(date.getUTCFullYear(),date.getUTCMonth()+months+1,0)).getUTCDate();
  return moved+Math.min(date.getUTCDate(),last)-1;

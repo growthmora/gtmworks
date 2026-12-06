@@ -244,6 +244,10 @@ _Avoid_: panes, workspace, dashboard
 A person's first page of the Plan board: the boards they opened lately and those they starred, with the Company's boards (a Guest's: the boards they are a guest on) (#1395).
 _Avoid_: dashboard, start page
 
+**View / طريقة عرض**:
+How a Plan board's cards are read, chosen from Views beside the board's name: the Board's lists, the Timeline (each card a bar from its start to its due date, grouped by list, member or label) or the Dashboard (tiles that count the board's cards per list, due date, member or label). A Dashboard's tiles are the board's, the same for everyone who reads it (#1388).
+_Avoid_: layout, mode, page
+
 **Your cards / كروتك**:
 Every open Plan card a person is a member of, on the open boards they read. Theirs alone (#1395).
 _Avoid_: my tasks, assignments, to-do
