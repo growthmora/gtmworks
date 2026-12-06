@@ -158,7 +158,8 @@
     let ownOnItsWay = 0;
     /** The lists whose move is still waiting, and how many of their moves wait. */
     const moving = new Map();
-    const write = (method, path, body) => {
+    /** @param gone the message said when the store answers that what was written to is gone (404), instead of saveFailed */
+    const write = (method, path, body, { gone } = {}) => {
       waiting++;
       writesMade++;
       const run = writes.then(async () => {
@@ -168,7 +169,7 @@
           if (made?.spreadOut) placed(made.spreadOut);
           return made;
         }
-        catch (error) { say(failedWith(error)); stale = true; return null; }
+        catch (error) { say(gone && error?.status === 404 ? t(gone) : failedWith(error)); stale = true; return null; }
         finally { if (--waiting === 0 && stale) { stale = false; await load(); } }
       });
       writes = run.then(() => {}, () => {});
@@ -546,10 +547,11 @@
     }
 
     /**
-     * A Plan card's front, as the board's settings say (#1381): its name; whether it is complete, when the board shows
-     * that; and, with card aging on, how long nobody has changed it (a week, two, four or more), which fades or wears it.
+     * A Plan card's front on its list (#1372): it opens the card at its own address on a press, or Enter once it has focus.
+     * As the board's settings say (#1381): its name; whether it is complete, when the board shows that; and, with card
+     * aging on, how long nobody has changed it (a week, two, four or more), which fades or wears it. Its badges follow
+     * its name: how many of its checklist items are ticked (#1374).
      */
-    /** A Plan card's front on its list: it opens the card at its own address on a press, or Enter once it has focus (#1372). */
     function drawFront(card) {
       const settings = board.settings ?? {};
       const age = settings.cardAging && settings.cardAging !== 'off' ? ageOf(card.touched) : 0;
@@ -1128,6 +1130,68 @@
       } }), t('colourBlind'));
     }
 
+    // ---------- a board's labels (#1372, #1646) ----------
+    // Made, edited and deleted from the open card's labels and from the board menu's (#1646), the same way: the page
+    // has the change at once, and it is saved through the board's queue of writes, an activity entry each, which the
+    // store sends to everyone on the board.
+    /** Shown again wherever the board's labels are drawn, once a label made has the store's id. */
+    function labelsShown() { redraw(); if (menuOpen && menuPanel === 'labels' && !labelEditing) drawBoardMenu(); }
+    function makeLabel(fields) {
+      const label = { id: `pending-${++pending}`, ...fields };
+      board.labels.push(label);
+      write('POST', `boards/${board.id}/labels`, fields).then(made => {
+        if (!made) return;
+        for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
+        label.id = made.id;
+        labelsShown();
+      });
+      return label;
+    }
+    function changeLabel(label, fields) {
+      Object.assign(label, fields);
+      write('PATCH', () => `labels/${label.id}`, fields, { gone: 'labelGone' });
+    }
+    function deleteLabel(label) {
+      board.labels.splice(board.labels.indexOf(label), 1);
+      for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
+      write('DELETE', () => `labels/${label.id}`, undefined, { gone: 'labelGone' });
+    }
+    /**
+     * The form a label is made or edited in: how it will look, its title, its thirty colours, and Create or Save, Back and
+     * Delete. `editing` holds what is typed ({id, name, colour}, id null for a new label); `redraw` draws the form again,
+     * and `root` is what it is drawn in; `back` leaves it; `made` is told of a label made.
+     */
+    function labelForm(editing, { redraw: again, root, back, made = () => {} }) {
+      const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle'), 'data-focus': 'label-title' });
+      name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
+      let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
+      const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
+        class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
+        onclick: () => { editing.colour = colour.name; again(); root().querySelector('.colours [aria-checked="true"]')?.focus(); } })));
+      const save = () => {
+        // Its name as the store keeps it, its spaces folded, so the page searches the name that was saved.
+        const fields = { name: editing.name.replace(/\s+/g, ' ').trim(), colour: editing.colour };
+        const label = editing.id && board.labels.find(one => one.id === editing.id);
+        if (label) changeLabel(label, fields);
+        else if (!editing.id) made(makeLabel(fields));
+        // Deleted by someone else while it was being edited: nothing is saved, and the person is told.
+        else say(t('labelGone'));
+        back();
+      };
+      const remove = () => {
+        const label = board.labels.find(one => one.id === editing.id);
+        if (label) deleteLabel(label);
+        else say(t('labelGone'));
+        back();
+      };
+      return [el('div', { class: 'preview' }, preview),
+        el('label', { class: 'field' }, t('labelTitle'), name),
+        el('p', { class: 'field-name', text: t('selectColour') }), grid,
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
+          el('button', { type: 'button', text: t('back'), onclick: back }),
+          editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null)];
+    }
+
     function drawTitle(card) {
       const text = el('textarea', { id: 'card-title', class: 'card-title', rows: '1', dir: 'auto', maxlength: '16384', 'aria-label': t('cardTitle'), 'data-focus': 'title' });
       text.value = card.name;
@@ -1513,53 +1577,17 @@
           shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {},
             el('label', {}, el('input', { type: 'checkbox', 'data-focus': `label-${label.id}`, checked: card.labels.includes(label.id), onchange: () => toggleLabel(card, label) }), chip(label, { 'aria-hidden': 'true' }),
               el('span', { class: 'visually-hidden', text: labelText(label) })),
-            el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
+            label.id.startsWith('pending-') ? null : el('button', { type: 'button', class: 'edit', 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => { editing = { id: label.id, name: label.name, colour: label.colour }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } })))) : el('p', { class: 'empty', text: t('noMatches') }),
           el('button', { type: 'button', class: 'wide', text: t('createLabel'), onclick: () => { editing = { id: null, name: search.trim(), colour: 'green' }; drawCard(); cardWindow.querySelector('.popover input')?.focus(); } }),
           colourBlindSwitch());
       }
       if (popover === 'labels' && editing) {
         const back = () => { editing = null; drawCard(); cardWindow.querySelector('.popover input')?.focus(); };
-        const name = el('input', { type: 'text', value: editing.name, maxlength: '100', dir: 'auto', 'aria-label': t('labelTitle') });
-        name.addEventListener('input', () => { editing.name = name.value; preview.replaceWith(preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' })); });
-        let preview = chip({ name: editing.name.trim(), colour: editing.colour }, { 'aria-hidden': 'true' });
-        const grid = el('div', { class: 'colours', role: 'radiogroup', 'aria-label': t('selectColour') }, colours.map(colour => el('button', { type: 'button', role: 'radio',
-          class: `swatch pattern-${colour.hue}`, style: `--label: ${colour.value}; --ink: ${colour.ink}`, 'aria-checked': String(editing.colour === colour.name), 'aria-label': colourWords(colour.name), title: colourWords(colour.name),
-          onclick: () => { editing.colour = colour.name; drawCard(); cardWindow.querySelector('.colours [aria-checked="true"]')?.focus(); } })));
-        const save = () => {
-          const fields = { name: editing.name.trim(), colour: editing.colour };
-          if (editing.id) {
-            const label = board.labels.find(one => one.id === editing.id);
-            Object.assign(label, fields);
-            write('PATCH', () => `labels/${label.id}`, fields);
-          } else {
-            const label = { id: `pending-${++pending}`, ...fields };
-            board.labels.push(label);
-            card.labels.push(label.id);
-            write('POST', `boards/${board.id}/labels`, fields).then(made => {
-              if (!made) return;
-              for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.map(id => id === label.id ? made.id : id);
-              label.id = made.id;
-              redraw();
-            });
-            // Put on the card as one of its changes, so an answer to an earlier change does not take it off the page.
-            saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false });
-          }
-          back();
-        };
-        const remove = () => {
-          const label = board.labels.find(one => one.id === editing.id);
-          board.labels.splice(board.labels.indexOf(label), 1);
-          for (const one of board.lists.flatMap(each => each.cards)) one.labels = one.labels.filter(id => id !== label.id);
-          write('DELETE', () => `labels/${label.id}`);
-          back();
-        };
-        return shell(editing.id ? t('editLabelTitle') : t('createLabelTitle'),
-          el('div', { class: 'preview' }, preview),
-          el('label', { class: 'field' }, t('labelTitle'), name),
-          el('p', { class: 'field-name', text: t('selectColour') }), grid,
-          el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', text: editing.id ? t('save') : t('create'), onclick: save }),
-            el('button', { type: 'button', text: t('back'), onclick: back }),
-            editing.id ? el('button', { type: 'button', class: 'danger', text: t('deleteLabel'), onclick: remove }) : null));
+        return shell(editing.id ? t('editLabelTitle') : t('createLabelTitle'), ...labelForm(editing, {
+          redraw: drawCard, root: () => cardWindow, back,
+          // A label made here is put on the card as one of its changes, so an answer to an earlier change does not take
+          // it off the page.
+          made: label => { card.labels.push(label.id); saveCard(card, '/labels', 'POST', () => ({ label: label.id }), { draw: false }); } }));
       }
       if (popover === 'dates') return drawDatesPopover(card, close);
       const checklistPopover = drawChecklistPopover(card, list, shell, close, searchBox, matches);
@@ -2452,6 +2480,9 @@
     const makesBoards = !visiting && companyRoleOf() !== 'viewer';
     function companyRoleOf() { return document.body.dataset.role; }
     let menuOpen = false, menuPanel = 'menu', menuSaid = '';
+    // The Labels panel (#1646): what its search holds, and the label being made or edited ({id, name, colour}, id null
+    // for a new one), or null while the board's labels are listed.
+    let labelSearch = '', labelEditing = null;
     let activityTab = 'all', activity = null, activityMore = false, activityTurn = 0;
     let archive = null, archiveTab = 'cards', archiveQuery = '', archiveTurn = 0, archiveSearch = 0, confirmDelete = null;
     const chosen = { cards: new Set(), lists: new Set() };
@@ -2564,11 +2595,13 @@
       if (closed) closedBanner.replaceChildren(el('p', { text: t('boardClosedSaid') }), isAdmin ? el('div', { class: 'row' },
         el('button', { type: 'button', class: 'primary', id: 'reopen-board', text: t('reopenBoard'), onclick: () => reopen() }),
         el('button', { type: 'button', class: 'danger', id: 'delete-board', text: t('deleteBoard'), onclick: () => openBoardMenu('delete') })) : null);
-      if (menuOpen && ['menu', 'about', 'settings', 'archived'].includes(menuPanel)) drawBoardMenu();
+      // The Labels panel follows the board's labels, but a label being made or edited is not drawn again under the
+      // person's hands.
+      if (menuOpen && (['menu', 'about', 'settings', 'archived'].includes(menuPanel) || (menuPanel === 'labels' && !labelEditing))) drawBoardMenu();
     }
 
     function openBoardMenu(panelName) {
-      menuOpen = true; menuPanel = panelName; menuSaid = ''; confirmDelete = null;
+      menuOpen = true; menuPanel = panelName; menuSaid = ''; confirmDelete = null; labelSearch = ''; labelEditing = null;
       menuButton.setAttribute('aria-expanded', 'true');
       drawer.hidden = false;
       if (panelName === 'activity') readActivity();
@@ -2586,13 +2619,15 @@
       const focused = active?.id || null;
       // A field being typed in keeps where its caret was when the panel is drawn again by a change from elsewhere.
       const caret = active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
-      const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
+      const titles = { menu: 'boardMenu', about: 'aboutBoard', visibility: 'visibility', settings: 'boardSettings', labels: 'labels', activity: 'activityTitle', archived: 'archivedItems', copy: 'copyBoard', close: 'closeBoard', delete: 'deleteBoard' };
+      if (menuPanel === 'labels' && labelEditing) titles.labels = labelEditing.id ? 'editLabelTitle' : 'createLabelTitle';
       const head = el('div', { class: 'panel-head' },
-        menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`, onclick: () => showPanel('menu') }) : null,
+        menuPanel !== 'menu' ? el('button', { type: 'button', class: 'back', id: 'board-menu-back', text: `${rtl ? '›' : '‹'} ${t('back')}`,
+          onclick: () => { if (menuPanel === 'labels' && labelEditing) labelsList(); else showPanel('menu'); } }) : null,
         el('h2', { id: 'board-menu-title', tabindex: '-1', text: t(titles[menuPanel]).replace(/…$/, '') }),
         el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: closeBoardMenu }));
       const body = el('div', { class: 'panel-body' });
-      ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[menuPanel](body);
+      ({ menu: drawMenuItems, about: drawAbout, visibility: drawVisibilityPanel, settings: drawSettings, labels: drawLabels, activity: drawActivity, archived: drawArchive, copy: drawCopy, close: drawClose, delete: drawDelete })[menuPanel](body);
       if (menuSaid) body.append(el('p', { class: 'share-said', role: 'status', text: menuSaid }));
       drawer.replaceChildren(head, body);
       if (focused) { const again = document.getElementById(focused); again?.focus(); if (caret && again && typeof again.setSelectionRange === 'function') again.setSelectionRange(...caret); }
@@ -2605,6 +2640,7 @@
         item('menu-about', t('aboutBoard'), () => showPanel('about')),
         item('menu-visibility', t('visibilityIs', visibilityWord(visibility)), () => showPanel('visibility')),
         item('menu-settings', t('boardSettings'), () => showPanel('settings')),
+        item('menu-labels', t('labels'), () => showPanel('labels')),
         item('menu-activity', t('activityTitle'), () => showPanel('activity')),
         item('menu-archived', t('archivedItems'), () => showPanel('archived')),
         el('hr', { role: 'separator' }),
@@ -2613,6 +2649,34 @@
         makesBoards ? item('menu-copy', t('copyBoard'), () => showPanel('copy')) : null,
         isAdmin && !closed ? item('menu-close', t('closeBoard'), () => showPanel('close')) : null,
         isAdmin && closed ? item('menu-reopen', t('reopenBoard'), () => reopen()) : null));
+    }
+    // Labels (#1646): the board's labels with their colours and names, searched; its Members and Admins make, edit and
+    // delete them here as on an open card (labelForm), each change an activity entry that reaches everyone on the board.
+    /** Back from a label being made or edited to the board's labels, the focus on the label's own edit button. */
+    function labelsList() {
+      const was = labelEditing?.id;
+      labelEditing = null;
+      drawBoardMenu();
+      (was && document.getElementById(`edit-label-${was}`) || document.getElementById('board-labels-search'))?.focus();
+    }
+    function drawLabels(body) {
+      body.classList.add('board-labels');
+      if (labelEditing && canChange) {
+        body.append(...labelForm(labelEditing, { redraw: drawBoardMenu, root: () => drawer, back: labelsList }));
+        return;
+      }
+      const search = el('input', { type: 'search', id: 'board-labels-search', value: labelSearch, placeholder: t('searchLabels'), 'aria-label': t('searchLabels'), dir: 'auto' });
+      search.addEventListener('input', () => { labelSearch = search.value; drawBoardMenu(); });
+      const wanted = labelSearch.trim().toLocaleLowerCase();
+      const shown = board.labels.filter(label => labelText(label).toLocaleLowerCase().includes(wanted));
+      const edit = label => { labelEditing = { id: label.id, name: label.name, colour: label.colour }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); };
+      body.append(...[search,
+        shown.length ? el('ul', { class: 'picks labels' }, shown.map(label => el('li', {}, chip(label),
+          canChange && !label.id.startsWith('pending-') ? el('button', { type: 'button', class: 'edit', id: `edit-label-${label.id}`, 'aria-label': t('editLabel', labelText(label)), text: '✎', onclick: () => edit(label) }) : null)))
+          : el('p', { class: 'empty', text: board.labels.length ? t('noMatches') : t('noLabels') }),
+        canChange ? el('button', { type: 'button', class: 'wide', id: 'create-label', text: t('createLabel'), onclick: () => {
+          labelEditing = { id: null, name: labelSearch.trim(), colour: 'green' }; drawBoardMenu(); drawer.querySelector('.panel-body input')?.focus(); } }) : null,
+        colourBlindSwitch()].filter(Boolean));
     }
     async function toggleWatch() {
       const watching = !board.you.watching;
@@ -2806,7 +2870,7 @@
           el('div', { class: 'row' }, el('button', { type: 'button', class: 'danger', id: 'confirm-delete', text: t('deleteForGood'), onclick: () => archiveAct('delete', confirmDelete, []) }),
             el('button', { type: 'button', id: 'cancel-delete', text: t('cancel'), onclick: () => { confirmDelete = null; drawBoardMenu(); } }))));
         panel.append(el('ul', { class: 'archive-items' }, items.map(one => {
-          const name = el('span', { class: 'item-name' }, el('bdi', { text: one.name }), archiveTab === 'cards' ? el('span', { class: 'note', text: t(one.listArchived ? 'inArchivedList' : 'inList', one.listName) }) : null);
+          const name = el('span', { class: 'item-name' }, el('bdi', { text: one.name }), archiveTab === 'cards' ? el('span', { class: 'note', text: t(one.listArchived ? 'inArchivedList' : 'inListNamed', one.listName) }) : null);
           const row = el('li', { 'data-archived': one.id }, canChange ? el('input', { type: 'checkbox', 'aria-label': t('chooseItem', one.name), checked: picked.has(one.id),
             onchange: event => { if (event.target.checked) picked.add(one.id); else picked.delete(one.id); drawBoardMenu(); } }) : null, name);
           if (canChange) {
@@ -2868,6 +2932,7 @@
       else if (menuOpen && drawer.contains(document.activeElement) && document.activeElement?.tagName !== 'SELECT') {
         event.preventDefault();
         if (confirmDelete) { confirmDelete = null; drawBoardMenu(); }
+        else if (menuPanel === 'labels' && labelEditing) labelsList();
         else if (menuPanel !== 'menu') { showPanel('menu'); }
         else closeBoardMenu();
       }
