@@ -6,20 +6,20 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 88 |
+| Tables | 89 |
 |---|---|
-| people | 26 |
+| people | 27 |
 | install | 9 |
 | exception | 8 |
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 10 |
+| Loops | 11 |
 |---|---|
 | pushes to the Engine | 2 |
 | checks and corrects | 4 |
 | serves the Activity log | 1 |
-| drives Runs | 1 |
+| drives Runs | 2 |
 | copies from the Engine | 2 |
 
 ## Removing an Agent reaches switched-off tables only through foreign keys (13)
@@ -42,12 +42,13 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (26)
+## Tables: people (27)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `plan_board_file_drops` | A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375). |  |
+| `plan_board_mentions` | Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
 | `agent_permission_allowed` | Who allowed an Agent's command for good from a Conversation (#166): the entry is the Engine's, the person's choice is gtmworks's. |  |
 | `agent_reader_marks` | What each person did that changes an Agent's face for them alone: since when they saw its last failure, and when they last opened its chat. |  |
@@ -154,7 +155,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (10)
+## Worker loops (11)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -167,6 +168,7 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
 | Plan board files | checks and corrects | Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367). |  |
+| Plan board mentions | drives Runs | Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 
 ## Worker loops gone (1)

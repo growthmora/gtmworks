@@ -8,7 +8,8 @@ person's answer to a sign-in Hermes's own connections tool started (#1133, conne
 Engine's own callback route does not know; and, for one profile, its hub Skills with whether each has an update, and the
 update of one of them (#1259, hub.py), which the Engine's own hub routes do not offer; and, for one profile, a file
 uploaded, a folder made and a file or an empty folder deleted in its own folder of the Company's work folder, in the work
-sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only. Only the hub check
+sandbox through the profile's ssh workspace (#1263, library.py), which the Engine mounts read-only; and, for any Agent's
+profile, the grant of the Run a Member started by mentioning it on a Plan card, given and taken back (#1384, plan.py). Only the hub check
 reaches out of the Engine, to the hub's own sources, as the Engine's own hub routes do."""
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ acts = _beside("acts")
 lines = _beside("lines")
 hub = _beside("hub")
 library = _beside("library")
+plan = _beside("plan")
 
 router = APIRouter()
 
@@ -71,6 +73,28 @@ def mark(body: Mark):
 @router.delete("/owner-sessions")
 def forget(person: str = Query(min_length=1, max_length=200)):
     return {"ok": True, "person": person, "removed": marks.forget(person)}
+
+
+class PlanGrant(BaseModel):
+    session_id: str = Field(min_length=1, max_length=200)
+    grant: str = Field(min_length=43, max_length=43)
+    board: str = Field(min_length=36, max_length=36)
+    card: str = Field(min_length=36, max_length=36)
+    mention: str = Field(min_length=36, max_length=36)
+
+
+@router.post("/plan-grants")
+def plan_grant(body: PlanGrant):
+    try:
+        plan.give(body.session_id, body.grant, body.board, body.card, body.mention)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return {"ok": True, "session_id": body.session_id}
+
+
+@router.delete("/plan-grants")
+def plan_grant_end(session_id: str = Query(min_length=1, max_length=200)):
+    return {"ok": True, "session_id": session_id, "ended": plan.end(session_id)}
 
 
 # What the team tools carried out, newest first, a session's own when it is named; by `after`, the acts after that one in

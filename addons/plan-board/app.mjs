@@ -6,6 +6,7 @@ import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, guestsPage, here, homePage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
+import { agentTools } from './routes/agent.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
@@ -89,6 +90,52 @@ export function planBoardServer({key,store,receiving}) {
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
+ /**
+  * One of the routes of `table` answered, when one matches the request; false when none does, and with `agent`, the missing
+  * page then (an Agent reaches nothing else). A Viewer's change is refused before the store is asked but where a route says
+  * a Viewer may (its last element) and for an Agent, whose right to comment the store reads from the person it acts for.
+  * @param {typeof routes} table @param {Asker} by @param {string} path @param {import('node:http').IncomingMessage} request
+  * @param {import('node:http').ServerResponse} response @param {{agent?:boolean}} [options]
+  */
+ async function routed(table,by,path,request,response,{agent=false}={}) {
+  for(const [method,pattern,route,viewerMay] of table) {
+   const matched=pattern.exec(path);
+   // A HEAD is answered as its GET is, with no body.
+   if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
+   if(method!=='GET'&&!viewerMay&&!agent&&!writes(by.role)) { request.resume(); json(response,403,{error:'readOnly'}); return true; }
+   try {
+    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
+    let body=answered;
+    // A card's export: its email address only once the install receives email, to someone who may change the card (a
+    // Member or Admin of its board, as the store says).
+    if(route===cardExport) {
+     const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
+     body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
+    }
+    // A calendar link (#1383) is answered as its path under the gate key, never as its row's id alone.
+    if(calendarLinkRoutes.has(route)) {
+     const {link}=/** @type {{link:string|null}} */(body);
+     body={link:link?calendarPath(key,link):null};
+    }
+    // A file the route made (a board's CSV export, #1382) is sent as it is, with the type the route wrote.
+    if(Buffer.isBuffer(body)) response.writeHead(status,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(request.method==='HEAD'?undefined:body);
+    else json(response,status,request.method==='HEAD'?undefined:body);
+    return true;
+   } catch(error) {
+    if(error instanceof Refused) {
+     request.resume();
+     // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
+     if(by.role===visitor) missing(response);
+     else json(response,error.status,{error:error.reason});
+     return true;
+    }
+    throw error;
+   }
+  }
+  if(agent) { request.resume(); missing(response); return true; }
+  return false;
+ }
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
   const at=cameThroughGate(request.headers,key);
@@ -98,7 +145,10 @@ export function planBoardServer({key,store,receiving}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince};
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
+  // An Agent acting for the person in a mention's Run (#1384) reaches its own routes alone; who may do what there is the
+  // store's to say, from the person it acts for and their right to comment.
+  if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
   const send=(/** @type {string} */ html,status=200)=>response.writeHead(status,pageHeaders).end(request.method==='HEAD'?undefined:html);
@@ -244,39 +294,7 @@ export function planBoardServer({key,store,receiving}) {
     'Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`})
     .end(request.method==='HEAD'?undefined:file.bytes);
   }
-  for(const [method,pattern,route,viewerMay] of routes) {
-   const matched=pattern.exec(path);
-   // A HEAD is answered as its GET is, with no body.
-   if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
-   if(method!=='GET'&&!viewerMay&&!writes(at.role)) { request.resume(); return json(response,403,{error:'readOnly'}); }
-   try {
-    const [status,routed,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request)},matched.slice(1).map(one=>one.toLowerCase()),request);
-    for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
-    let body=routed;
-    // A card's export: its email address only once the install receives email, to someone who may change the card (a
-    // Member or Admin of its board, as the store says).
-    if(route===cardExport) {
-     const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
-     body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
-    }
-    // A calendar link (#1383) is answered as its path under the gate key, never as its row's id alone.
-    if(calendarLinkRoutes.has(route)) {
-     const {link}=/** @type {{link:string|null}} */(body);
-     body={link:link?calendarPath(key,link):null};
-    }
-    // A file the route made (a board's CSV export, #1382) is sent as it is, with the type the route wrote.
-    if(Buffer.isBuffer(body)) return response.writeHead(status,{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(request.method==='HEAD'?undefined:body);
-    return json(response,status,request.method==='HEAD'?undefined:body);
-   } catch(error) {
-    if(error instanceof Refused) {
-     request.resume();
-     // A visitor is told nothing of why: what they may not read is the missing page, as the gate's own.
-     if(at.role===visitor) return missing(response);
-     return json(response,error.status,{error:error.reason});
-    }
-    throw error;
-   }
-  }
+  if(await routed(routes,by,path,request,response)) return;
   const file=reading?files[path]:undefined;
   if(file) return response.writeHead(200,{'Content-Type':file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(request.method==='HEAD'?undefined:file.body);
   missing(response);

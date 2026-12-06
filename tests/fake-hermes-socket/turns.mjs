@@ -289,6 +289,9 @@ export function turnCalls(ctx) {
    const cut=params.truncate_before_row_id!==undefined&&params.truncate_before_row_id!==null;
    if(cut&&params.confirm_truncate!==true) return fail(4029,'truncation parameters require confirm_truncate=true; an ordinary prompt.submit must not drop session history (update your Hermes client if a rewind was intended)'),true;
    if(cut&&chat.running) return fail(4009,'session busy'),true;
+   // A test's turn the Engine began between a rerun's wait and its cut (#1504): the next cut is refused busy once, after
+   // `busyCut` ran (it may write a row, as another client of the Engine's would).
+   if(cut&&state.busyCut) { const ran=state.busyCut; state.busyCut=null; ran(chat); return fail(4009,'session busy'),true; }
    // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
    // `@image:` lines after the words (18.18).
    const images=chat.images; chat.images=[];
