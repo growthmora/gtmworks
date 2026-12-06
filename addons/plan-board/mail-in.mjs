@@ -31,7 +31,9 @@ function decoded(bytes,charset='utf-8') {
 }
 /** A header's words as RFC 2047 encodes them, decoded. @param {string} value */
 export function headerWords(value) {
- return decoded(value.replace(/(=\?[^?]+\?[BbQq]\?[^?]*\?=)\s+(?==\?)/g,'$1').replace(/=\?([^?*]+)(?:\*[^?]*)?\?([BbQq])\?([^?]*)\?=/g,(_,charset,how,text)=>{
+ // The marks below are bytes a header's own text never needs: taken out of it first, none is read as a mark, and a header
+ // of many would not be read again from each one (#1836).
+ return decoded(value.replace(/[\u0000-\u0002]/g,'').replace(/(=\?[^?]+\?[BbQq]\?[^?]*\?=)\s+(?==\?)/g,'$1').replace(/=\?([^?*]+)(?:\*[^?]*)?\?([BbQq])\?([^?]*)\?=/g,(_,charset,how,text)=>{
   const bytes=how.toUpperCase()==='B'?Buffer.from(text,'base64').toString('latin1'):text.replace(/_/g,' ').replace(/=([0-9A-Fa-f]{2})/g,(/** @type {string} */ __,hex)=>String.fromCharCode(parseInt(hex,16)));
   // Marked, to be decoded in its own charset below; the rest of the header is ASCII.
   return `\u0000${charset}\u0001${Buffer.from(bytes,'latin1').toString('base64')}\u0002`;
@@ -126,11 +128,28 @@ function textOf(raw,depth=0) {
  return type.value==='text/html'?htmlText(text):text;
 }
 /**
+ * A header with each quoted string (a display name) emptied to `""`, read in one pass: a pattern for it would read to the
+ * header's end from every quote of one left open, and a header written with many would hold the Add-on (#1836). A quote
+ * left open is kept with what follows it, as written. @param {string} value
+ */
+function withoutQuoted(value) {
+ let kept='',at=0;
+ for(;;) {
+  const open=value.indexOf('"',at);
+  if(open<0) return kept+value.slice(at);
+  let end=open+1;
+  while(end<value.length&&value[end]!=='"') end+=value[end]==='\\'?2:1;
+  if(end>=value.length) return kept+value.slice(at);
+  kept+=`${value.slice(at,open)}""`;
+  at=end+1;
+ }
+}
+/**
  * The addresses of an address header (From, To, Cc), lower case: each one's address in angle brackets, or the bare
  * address, with names and comments left out. @param {string} [value]
  */
 export function addressesOf(value='') {
- const cleaned=value.replace(/"(?:[^"\\]|\\.)*"/g,'""').replace(/\([^()]*\)/g,'');
+ const cleaned=withoutQuoted(value).replace(/\([^()]*\)/g,'');
  return cleaned.split(',').map(one=>{
   const angled=/<([^<>]+)>/.exec(one);
   return (angled?angled[1]:one).trim().toLowerCase();
