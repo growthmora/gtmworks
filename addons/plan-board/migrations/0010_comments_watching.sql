@@ -1,6 +1,6 @@
 -- A Plan card's comments and who watches what (#1376, spec #1365 stories 50 to 52): a card's comments, each written by a
 -- person in Markdown with the people it mentions, edited and deleted by its author; the emoji reactions people put on a
--- comment; and who watches a card or a whole board (a list's watchers are 0004_list_menu.sql's). All about people: who
+-- comment; and who watches a card (a list's watchers are 0004_list_menu.sql's, a board's 0009_board_menu.sql's). All about people: who
 -- wrote, who reacted, who follows what (ADR 0045, vault decision 0121). Every row carries its Company and the same forced
 -- policy as 0002_lists_cards_activity.sql; a person is named by their id in gtmworks (plan_board.people): no name is kept.
 --
@@ -54,36 +54,26 @@ create table plan_board.card_watchers (
 -- are kept apart from its members, and a reader of the reminder is shown only themselves among them.
 alter table plan_board.reminders add column watchers uuid[] not null default '{}';
 
--- Who watches a whole board, each person their own.
-create table plan_board.board_watchers (
- company_id uuid not null,
- board_id uuid not null,
- person_id uuid not null,
- watched_at timestamptz not null default now(),
- primary key (board_id,person_id),
- foreign key (board_id,company_id) references plan_board.boards(id,company_id) on delete cascade
-);
-
 -- Each comment written, changed or deleted, each reaction, and each watch is an entry of the board's activity, so it
 -- reaches everyone on the board as it happens (#1369). A comment's entry names the comment alone: its text is the
 -- comment's, and goes when the comment is deleted.
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',
- 'list.archived','list.restored','card.created','card.moved','card.renamed',
- 'list.copied','list.sorted','list.colourChanged','list.collapsed','list.expanded','list.pinned','list.unpinned',
- 'list.watched','list.unwatched','list.limitChanged','card.archived',
- 'board.visibility','member.added','member.role','member.removed','member.left','member.joined','link.made','link.deleted','join.asked','join.declined',
- 'card.member_added','card.member_removed','card.label_added',
- 'card.label_removed','label.created','label.changed','label.deleted','card.start_changed','card.due_changed','card.completed',
- 'card.repeat_changed','card.reminder_changed','card.repeated',
+ 'list.archived','list.restored','card.created','card.moved','card.renamed','list.copied','list.sorted','list.colourChanged',
+ 'list.collapsed','list.expanded','list.pinned','list.unpinned','list.watched','list.unwatched','list.limitChanged',
+ 'card.archived','board.visibility','member.added','member.role','member.removed','member.left',
+ 'member.joined','link.made','link.deleted','join.asked','join.declined',
+ 'card.member_added','card.member_removed','card.label_added','card.label_removed','label.created','label.changed','label.deleted',
+ 'card.start_changed','card.due_changed','card.completed','card.repeat_changed','card.reminder_changed','card.repeated',
+ 'board.renamed','board.described','board.setting','board.closed','board.reopened','board.deleted','board.watched','board.unwatched',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
- 'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted',
- 'card.watched','card.unwatched','board.watched','board.unwatched'));
+ 'card.restored','card.deleted',
+ 'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched'));
 
 do $$ declare t text; begin
- foreach t in array array['comments','comment_reactions','card_watchers','board_watchers'] loop
+ foreach t in array array['comments','comment_reactions','card_watchers'] loop
   execute format('alter table plan_board.%I enable row level security',t);
   execute format('alter table plan_board.%I force row level security',t);
   execute format($p$create policy own_company on plan_board.%I using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)

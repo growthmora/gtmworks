@@ -98,6 +98,10 @@ _Avoid_: approval mode, learning setting
 A value an Administrator gives a command MCP server on the apps sheet so it can start: its name is the environment variable the server reads, and its value is hidden while typed and never shown again. A key may be given **as a file / كملف**, for a server that wants a path: the server's variable then holds the path of a file with the value, kept in the sandbox's memory only while the server runs. The value is kept in the Engine, in each Agent profile's own secrets, and reaches the server by name, never on a command line or the work disk; the card lists the names only. A key belongs to one command server on one Agent's profile, and removing the server removes its keys (ADR 0038).
 _Avoid_: token, secret (a token is a remote server's sign-in, ADR 0021)
 
+**Project / بروجكت**:
+A folder of one Agent's own folder of the Work sandbox, opened as one of the Engine's own projects of that Agent (plural «بروجكتات»): it has a name, one of the faces' eight colours and an idea, IDEA.md in the folder, and a Conversation started in it works in that folder. It is the Agent's, kept by the Engine, never by gtmworks: every Member who writes to that Agent sees it and may rename, colour, hide or delete it, and each sees only their own Conversations under it. Deleting it leaves the folder's files. It is not a Business line: a Project is where an Agent works, never a part of the Company's business.
+_Avoid_: مشروع, workspace, folder (for the project itself), Business line
+
 **Work sandbox / صندوق الشغل**:
 A Company's own machine for its Agents' work: commands, files, code, a Screen with a browser, and video rendering. Every Agent of the Company works in the same one, so anything in it can be seen by any Member who talks to any of the Company's Agents. It holds no key of gtmworks's own; a command server that has keys keeps them in its memory under the names the server reads, for as long as it runs (ADR 0038). From inside it nothing of another Company, of the Engine or of the install can be reached; it reaches the internet only.
 _Avoid_: container, VM, workspace, environment
@@ -148,7 +152,7 @@ _Avoid_: integration, account, credential, token
 
 **Business line / خط عمل**:
 A lasting part (plural «خطوط عمل») of one Company's business with its own audience, Offerings, prices and currency, rules, language, look, monthly target and way of being measured, under the same Company and the same accounts. It has no end. An Administrator makes one; what it is, is written as one of the Company's shared Skills. Every Card belongs to at most one, given when the Card is made as the Engine's `tenant` of the Card (its slug, made once from the line's first name and never changed), by which the board, the list and the calendar filter: a Card an Agent makes while working on another Card belongs to the same line, and a Card that belongs to none is work for the whole Company («الشركة كلها»); a person who may change the Card may change its line, which leaves a comment on it. Work with a start and an end inside a line is a Card with Cards under it. RS Academy has two: RS Learning (the platform) and the offline and live courses; an event or a workshop is an Offering inside a line, never a line.
-_Avoid_: project, مشروع, brand, sub-company, division, event, نشاط (the Activity log is «سجل النشاط»), قطاع, فرع, مسار, قسم
+_Avoid_: Project (a folder an Agent works in), مشروع, brand, sub-company, division, event, نشاط (the Activity log is «سجل النشاط»), قطاع, فرع, مسار, قسم
 
 **Offering / عرض**:
 The thing a company's content promotes, named the way its marketing names it: a course, a service, a collection. Each company's team writes its own list, and an offering may be linked to one or more of the company's Odoo products so its sales and dates can be read.
@@ -203,6 +207,18 @@ _Avoid_: Workspace visibility, sharing setting
 **Board invite link / لينك دعوة للبورد**:
 A link a board Admin makes for one Plan board, with the Board role it gives (Member or Observer, never Admin). Any Member of the Company who opens it joins the board; it works until the Admin deletes it. It is not an Invite link, which brings a new Person into the Company.
 _Avoid_: Invite link (the Company's), share link
+
+**Board setting / إعداد البورد**:
+A choice a board Admin makes for one Plan board about what it lets people do and what it shows: who may comment, who may add and remove its members, Company editing, the complete status on card fronts, card covers, card counts and card aging. It is not a Board feature, which turns a part of the board on or off.
+_Avoid_: board preference, Power-Up setting
+
+**Company editing / تعديل الشركة**:
+A Board setting: every Member of the Company who reads a Plan board that is not private may change it as a board Member does, and join it without asking. A Company Viewer stays an Observer.
+_Avoid_: Workspace editing, open board
+
+**Closed board / بورد مقفول**:
+A Plan board its Admin closed: everyone who read it still reads it, nobody changes it, and it leaves the list of boards for the closed ones. Its Admin reopens it or, only once it is closed, deletes it for good.
+_Avoid_: archived board, deleted board
 
 **Board feature / ميزة البورد**:
 A built-in part of a Plan board that its Admin turns on or off for that board, such as Custom Fields, Voting or the Map.

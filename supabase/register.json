@@ -552,9 +552,6 @@
     "card_watchers": {
      "why": "Who watches a Plan card, each person their own (#1376), for the reminders and notifications they are sent about it."
     },
-    "board_watchers": {
-     "why": "Who watches a Plan board, each person their own (#1376), for the notifications they are sent about it."
-    },
     "activity": {
      "why": "Every change people make on a Plan board, with who made it, when, and the values before and after (#1368): the board's activity, a card's history, notifications and undo are read from it."
     },
@@ -588,6 +585,12 @@
     },
     "join_requests": {
      "why": "Members of the Company who asked to be on a Plan board, until one of its Admins answers (#1370)."
+    },
+    "board_stars": {
+     "why": "Which Plan boards each person starred (#1381), their own, so their starred boards come first in their list of boards."
+    },
+    "board_watchers": {
+     "why": "Who watches a Plan board, each person their own (#1381), for the notifications they are sent about it."
     },
     "checklists": {
      "why": "A Plan card's checklists, named and ordered by the people who use them (#1374)."

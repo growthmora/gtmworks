@@ -8,7 +8,7 @@ import { signIn } from './sign-in';
 // #1376 (spec #1365 stories 50 to 52): a Plan card's comments, its history and watching. A Member comments on a card in
 // Markdown, mentions the board's members, reacts with emoji, edits and deletes their own comment, links to it and
 // replies to it; the card's history interleaves its comments with its other activity when Show details is on; a person
-// watches a card, a list and a board, and an eye marks what they watch. First at the Add-on's HTTP interface through
+// watches a card and a list (and a board, from its menu), and an eye marks what they watch. First at the Add-on's HTTP interface through
 // gtmworks's gate, for every role, then as people see it in the browser, in English and in Arabic.
 const people={
  omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
@@ -112,12 +112,12 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   expect(reacted.body.reactions).toEqual([{emoji:'👍',people:[{id:people.manager,name:'مدير'},{id:people.reviewer,name:'مراجع'}]}]);
 
   // Watching: anyone signed in who reads the board, an Observer and the Company's Viewer among them, for themselves.
-  expect((await call(observer.request,'PUT',`cards/${card}/watching`,{watching:true})).body).toEqual({id:card,watching:true});
-  expect((await call(viewer.request,'PUT',`boards/${board}/watching`,{watching:true})).body).toEqual({id:board,watching:true});
-  expect((await call(viewer.request,'PUT',`cards/${card}/watching`,{watching:true})).status).toBe(200);
-  expect((await call(viewer.request,'PUT',`cards/${card}/watching`,{watching:false})).status).toBe(200);
-  expect((await call(viewer.request,'PUT',`cards/${card}/watching`,{watching:'yes'})).status).toBe(400);
-  const seenBy=async(request:APIRequestContext)=>{ const read=(await call(request,'GET',`boards/${board}`)).body; return [read.watching,read.lists[0].cards[0].watching,read.you.mayComment]; };
+  expect((await call(observer.request,'PUT',`cards/${card}/watch`,{watching:true})).body).toEqual({id:card,watching:true});
+  expect((await call(viewer.request,'PUT',`boards/${board}/watch`,{watching:true})).body).toEqual({id:board,watching:true});
+  expect((await call(viewer.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
+  expect((await call(viewer.request,'PUT',`cards/${card}/watch`,{watching:false})).status).toBe(200);
+  expect((await call(viewer.request,'PUT',`cards/${card}/watch`,{watching:'yes'})).status).toBe(400);
+  const seenBy=async(request:APIRequestContext)=>{ const read=(await call(request,'GET',`boards/${board}`)).body; return [read.you.watching,read.lists[0].cards[0].watching,read.you.mayComment]; };
   expect(await seenBy(observer.request)).toEqual([false,true,false]);
   expect(await seenBy(viewer.request)).toEqual([true,false,false]);
   expect(await seenBy(admin.request)).toEqual([false,false,true]);
@@ -164,7 +164,7 @@ test('through the gate, comments are written, mentioned, reacted to, edited and 
   // Its watcher, the Observer, is not on the private board it is now on, nor is its member (#1663): a reminder of its
   // next due date is neither's. The board's Admin, who reads it, watches it too and is reminded.
   expect(laneRows(`select person_id from plan_board.card_watchers where card_id='${card}'`)).toEqual([{person_id:people.multi}]);
-  expect((await call(admin.request,'PUT',`cards/${card}/watching`,{watching:true})).status).toBe(200);
+  expect((await call(admin.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
   const later=new Date(Date.now()+120_000).toISOString();
   expect((await call(admin.request,'PATCH',`cards/${card}`,{dates:{start:null,due:later,repeat:null,reminder:5}})).status).toBe(200);
   await expect.poll(()=>laneRows(`select people,watchers from plan_board.reminders where card_id='${card}' and due_at='${later}'`),{timeout:15000})
@@ -188,7 +188,7 @@ test('the database keeps each Company to its own comments, reactions and watcher
 
 for(const language of ['en','ar'] as const) {
  const t=language==='ar'?ar:en;
- test(`a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card, a list and a board, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+ test(`a Member comments, mentions, reacts, replies, edits, deletes and links to a comment, sees the card's details, and watches a card and a list, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const author=await signedIn(browser,'reviewer@example.com');
   const reader=await signedIn(browser,'manager@example.com');
@@ -296,7 +296,7 @@ for(const language of ['en','ar'] as const) {
    await expect(seen.locator(`[data-comment="${id}"]`)).toHaveCount(0);
    expect(laneRows(`select count(*)::int as n from plan_board.comments where id='${id}'`)).toEqual([{n:0}]);
 
-   // Watching: the card from its actions, marked on it and on its front; the board from its head; a list from its menu.
+   // Watching: the card from its actions, marked on it and on its front; a list from its menu (the board is watched from its menu, #1381).
    await open.getByRole('button',{name:t.watch,exact:true}).click();
    await expect(open.getByRole('button',{name:`◉ ${t.watchingButton}`})).toHaveAttribute('aria-pressed','true');
    await expect(open.getByText(t.watchingCard)).toBeVisible();
@@ -305,21 +305,17 @@ for(const language of ['en','ar'] as const) {
    await open.getByRole('button',{name:t.closeCard}).click();
    await expect(open).toHaveCount(0);
    await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveAttribute('aria-label',t.watchingCard);
-   await mine.getByRole('button',{name:t.watchBoard}).click();
-   await expect(mine.getByRole('button',{name:t.watchingBoard})).toHaveAttribute('aria-pressed','true');
    await mine.getByRole('button',{name:fill(t.listActions,'Ideas')}).click();
    await mine.getByRole('menuitemcheckbox',{name:t.watchList}).click();
    await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
    // The Member watches none of them.
    await expect(theirs.locator(`li.card[data-card="${card}"] .watching-mark`)).toHaveCount(0);
-   await expect(theirs.getByRole('button',{name:t.watchBoard})).toHaveAttribute('aria-pressed','false');
    // Kept after a reload.
    await author.page.reload();
    await expect(mine.locator(`li.card[data-card="${card}"] .watching-mark`)).toBeVisible();
-   await expect(mine.getByRole('button',{name:t.watchingBoard})).toHaveAttribute('aria-pressed','true');
    await expect(mine.locator(`[data-list="${ideas}"]`).getByRole('img',{name:t.watching,exact:true})).toBeVisible();
-   expect(laneRows(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.board_watchers where board_id='${board}')::int as boards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`))
-    .toEqual([{cards:1,boards:1,lists:1}]);
+   expect(laneRows(`select (select count(*) from plan_board.card_watchers where card_id='${card}')::int as cards,(select count(*) from plan_board.list_watchers where list_id='${ideas}')::int as lists`))
+    .toEqual([{cards:1,lists:1}]);
    await author.page.screenshot({path:test.info().outputPath(`plan-board-comments-${language}.png`)});
   } finally { await author.context.close(); await reader.context.close(); }
  });
