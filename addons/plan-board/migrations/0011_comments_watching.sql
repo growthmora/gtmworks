@@ -69,7 +69,7 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
- 'card.restored','card.deleted',
+ 'card.restored','card.deleted','guest.invited',
  'comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched'));
 
 do $$ declare t text; begin
