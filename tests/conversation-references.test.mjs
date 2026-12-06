@@ -15,6 +15,11 @@ test('a reference is read as Hermes reads it: quoted values, trailing punctuatio
  assert.deepEqual(referencesIn('mail me at omar@file:x and @diff and @staged').map(each=>each.kind),['diff','staged']);
  assert.equal(referenceText('file','spring plan/a.md'),'@file:`spring plan/a.md`');
  assert.equal(referenceText('folder','reports/'),'@folder:reports');
+ // A value whose end Hermes would leave out is quoted, so it is read back whole.
+ for(const value of ['https://example.com/report!','https://example.com/a)']) {
+  assert.equal(referencesIn(referenceText('url',value))[0].target,value);
+ }
+ assert.equal(referenceText('url','https://example.com/report'),'@url:https://example.com/report');
  assert.equal(referenceText('url','https://example.com/x'),'@url:https://example.com/x');
 });
 
@@ -64,6 +69,18 @@ test('a file and a folder are staged on the Engine and named by the reference it
  let read=false;
  assert.equal((await prepareReferences({files:{list:async()=>{ read=true; return {state:'found',entries:[]}; },download:async()=>{ read=true; return {state:'missing'}; }},attach,detach},'@file:../x')).state,'outside');
  assert.equal(read,false);
+ // The same file named again is read and staged once; what one message reads is bounded in all, not only each file.
+ let downloads=0; staged.length=0;
+ const counted={...files(tree),download:async file=>{ downloads++; return files(tree).download(file); }};
+ const twice=await prepareReferences({files:counted,attach,detach},'@file:plans/brief.md and @file:plans/brief.md');
+ assert.equal(twice.state==='ready'&&twice.text,'@file:/opt/data/profiles/p/attachments/brief.md and @file:/opt/data/profiles/p/attachments/brief.md');
+ assert.equal(downloads,1); assert.equal(staged.length,1);
+ const big='x'.repeat(3*1024*1024);
+ const large={'':[1,2,3,4,5,6].map(n=>({name:`${n}.md`,isFolder:false,size:big.length,time:null,body:big}))};
+ staged.length=0;
+ const all=await prepareReferences({files:files(large),attach,detach},[1,2,3,4,5,6].map(n=>`@file:${n}.md`).join(' '));
+ assert.deepEqual(all,{state:'tooLarge',raw:'@file:6.md'});
+ assert.deepEqual(staged,[]);
 });
 
 test('"@" lists one folder of the Agent\'s own work folder, newest first, images told apart; tools as the Engine lists them',async()=>{
@@ -78,6 +95,9 @@ test('a sent message\'s leading references are drawn as chips by name, a staged 
  assert.deepEqual(leadingReferences('@file:/opt/data/profiles/co-1/attachments/brief.md @file:/opt/data/profiles/co-1/attachments/plans-folder.txt @url:https://example.com/a @tool:web what do they say? @file:x.md'),
   {references:[{kind:'file',name:'brief.md'},{kind:'folder',name:'plans'},{kind:'url',name:'example.com/a'},{kind:'tool',name:'web'}],words:'what do they say? @file:x.md'});
  assert.deepEqual(leadingReferences('no references here'),{references:[],words:'no references here'});
+ // A title names a staged file by its name wherever it is in the words.
+ assert.equal(referenceWords('summarize @file:/opt/data/profiles/co-1/attachments/brief.md please'),'summarize brief.md please');
+ assert.equal(referenceWords('look at @file:/opt/data/profiles/co-1/attachments/plans-folder-2.txt'),'look at plans');
  // A folder listed again is staged under a name the Engine made free (`-2`), and the Engine may name a staged file from
  // the session's working folder: each is still the folder, or the file, it was.
  assert.deepEqual(leadingReferences('@file:/opt/data/profiles/co-1/attachments/plans-folder-2.txt @file:attachments/brief-2.md @file:profiles/co-1/attachments/notes.md look').references,
@@ -95,6 +115,14 @@ test('a message the Engine keeps with a staged reference is the one the page sen
  assert.equal(sameSentWords('summarize @file:/opt/data/profiles/co-1/attachments/brief.md please','summarize @file:plans/brief.md please'),true);
  assert.equal(sameSentWords('summarize @file:/opt/data/profiles/co-1/attachments/brief.md please','summarize @folder:plans please'),false);
  assert.equal(sameSentWords('Yes','No'),false);
+ // Another message with a reference of the same kind is not this one: a staged file is matched by its own name, a
+ // name taken already by its "-2", and a file named like a folder's listing as the file it is.
+ const at='@file:/opt/data/profiles/co-1/attachments/';
+ assert.equal(sameSentWords(`read ${at}fast.md`,'read @file:slow.md'),false);
+ assert.equal(sameSentWords(`read ${at}fast-2.md`,'read @file:plans/fast.md'),true);
+ assert.equal(sameSentWords(`read ${at}plans-folder.txt`,'read @file:plans-folder.txt'),true);
+ assert.equal(sameSentWords(`read ${at}plans-folder.txt`,'read @folder:other'),false);
+ assert.equal(sameSentWords('read @url:https://example.com/a','read @url:https://example.com/b'),false);
  assert.equal(referenceWords(kept),'when is the launch?');
  assert.equal(referenceWords('@file:/opt/data/profiles/co-1/attachments/plans-folder.txt'),'plans');
  assert.equal(conversationTitle({body:`${kept}\nmore`,agent:'Ads'}),'when is the launch?');

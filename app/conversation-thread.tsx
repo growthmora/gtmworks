@@ -251,7 +251,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* What the message references with "@" (#1501) is drawn above its words as chips, each by its own name, as the box
        showed them (design-reference-conversation: "above the bubble in a sent message"). */}
    {(()=>{ const {references,words}=leadingReferences(message.body); return <>
-    {references.length>0&&<div className="msg-refs">{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
+    {references.length>0&&<div className="msg-refs" onClick={words.trim()?undefined:event=>row.tap(event,drawn[index].element)}>{references.map((reference,at)=><span key={at} className="rchip-set rchip-set--ref" data-ref={reference.kind}><span className="rchip"><ShellIcon name={referenceIcons[reference.kind]}/><bdi className="rchip__n" dir="auto">{reference.name}</bdi></span></span>)}</div>}
     {!!words.trim()&&<Bubble className="bubble bubble--user" c={c} time={<ReaderTime at={message.created_at} className="bubble__time"/>} onClick={event=>row.tap(event,drawn[index].element)}>{words}</Bubble>}
    </>; })()}
    {/* A message being sent has no stored files to open yet: their names alone (#756). */}

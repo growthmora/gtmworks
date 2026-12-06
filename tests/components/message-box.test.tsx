@@ -1126,3 +1126,20 @@ test('a reference picked with "@" goes after a command typed in the box, so the 
  await expect.poll(() => send.mock.calls.length).toBe(2);
  expect(send.mock.calls[1][0]).toBe('@file:brief.md what does it say?');
 });
+
+test('an undo of a reference picked with "@" takes its chip back with it, and a redo puts both back (#1501)', async () => {
+ const send = vi.fn<Send>(async () => null);
+ const references = { read: async () => ({ entries: [{ kind: 'file' as const, path: 'brief.md', name: 'brief.md', size: 9, time: null }], tools: [] }) };
+ const screen = await render(<LanguageProvider language="en"><MessageBox placeholder="Write" send={send} references={references}/></LanguageProvider>);
+ const message = screen.getByRole('textbox', { name: 'Message' });
+ await userEvent.type(message, '@bri');
+ await expect.element(screen.getByRole('listbox', { name: 'Files, folders, links, images and tools' }).getByRole('option', { name: /brief\.md/ })).toBeVisible();
+ await userEvent.keyboard('{Enter}');
+ await expect.element(screen.getByLabelText('File brief.md', { exact: true })).toBeVisible();
+ await userEvent.keyboard('{Control>}z{/Control}');
+ await expect.element(message).toHaveValue('@bri');
+ await expect.element(screen.getByLabelText('File brief.md', { exact: true })).not.toBeInTheDocument();
+ await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}');
+ await expect.element(screen.getByLabelText('File brief.md', { exact: true })).toBeVisible();
+ await expect.element(message).toHaveValue('');
+});

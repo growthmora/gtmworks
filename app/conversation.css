@@ -219,6 +219,8 @@
   flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: var(--gw-r-md); background: var(--gw-bg-pane); border: 0.5px solid var(--gw-border-3);
   box-shadow: var(--gw-shadow-popover); font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-2); white-space: normal;
 }
+/* the gap between a chip and its card is the card's too, so the pointer reaches Open without the card closing */
+.gw .rchip__card::after { content: ""; position: absolute; inset-inline: 0; inset-block-start: 100%; height: 6px; }
 .gw .rchip__card strong { font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); overflow-wrap: anywhere; }
 .gw .rchip-set--ref:focus-within .rchip__card { display: flex; }
 @media (hover: hover) { .gw .rchip-set--ref:hover .rchip__card { display: flex; } }

@@ -355,7 +355,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const sending=busy&&!drawn;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(text,files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined); },[keeping,keepPerson,keepPlace,text,files,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
  useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
@@ -399,7 +399,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  const waiting=useRef<{value:string,found:{start:number,end:number,code:string},sent:number}[]>([]);
  // Every text the box takes other than the person's own typing is one step of its undo, the caret put at `at`.
  function put(next:string,at:number) {
-  undo.record({text,caret:field.current?.selectionStart??text.length});
+  undo.record({text,caret:field.current?.selectionStart??text.length,references});
   show(next,at); walk.current=notWalking;
  }
  // The box shows `next` with the caret at `at` (or the text from `at` to `end` selected), as an edit, an undo or a redo
@@ -417,8 +417,10 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
  function travel(way:'undo'|'redo') {
   if(busy) return;
-  const current={text,caret:field.current?.selectionStart??text.length};
+  const current={text,caret:field.current?.selectionStart??text.length,references};
   const next=way==='undo'?undo.undo(current):undo.redo(current); if(!next) return;
+  // The chips picked with "@" come back with the text they went with.
+  if(next.references) setReferences(next.references as Reference[]);
   show(next.text,next.caret); walk.current=notWalking;
  }
  // Undo and Redo from the browser's own menu reach the box's undo too, never the browser's.
@@ -432,7 +434,7 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
  // the emoji table, and one that closes a known shortcode turns it into its emoji, as its own step.
  function typed(event:ChangeEvent<HTMLTextAreaElement>) {
   const value=event.target.value; const at=event.target.selectionStart??value.length; const input=event.nativeEvent as InputEvent;
-  undo.record({text,caret:selected.current},{typed:typing.test(input.inputType??'')});
+  undo.record({text,caret:selected.current,references},{typed:typing.test(input.inputType??'')});
   walk.current=notWalking;
   setText(value); touched(); updateList(value,at);
   if(input.inputType==='insertText'&&input.data?.includes(':')) void turnShortcode(value,at);
@@ -625,7 +627,8 @@ export function MessageBox({placeholder,label,send,stop,focus=false,attach=true,
   }
   const problem=conversationFilesProblem(carried,said);
   // A refused early message (#1417) stays in the box as it was typed: the box held nothing of it until now.
-  if(problem) { setError(refusalOf(problem)); if(said!==text) setText(said+after); return; }
+  // One from the box keeps its words and its chips as they are.
+  if(problem) { setError(refusalOf(problem)); if(!fromBox&&said!==text) setText(said+after); return; }
   flying.current=true; sends.current+=1; walk.current=notWalking;
   setBusy(true); setError(''); setList(null); slashRead.current=false; touched();
   flights.fly(sendButton.current);
