@@ -148,12 +148,27 @@ test('through the gate, notifications are emailed as each person chose and only 
   // A message that arrives while its list moves to another board (#1836): both are taken, one waiting for the other,
   // and the card is made on the address's board: in the list before it goes, or in the board's first list after.
   const elsewhere=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
+  const cardOf=(name:string)=>laneRows(`select c.board_id as now,(select a.board_id from plan_board.activity a where a.kind='card.created' and a.card_id=c.id) as made
+   from plan_board.cards c where c.name='${name}'`);
+  // Each order, one after the other: the list gone first, the card goes to the board's first open list; the card first,
+  // it is made in the list and leaves with it.
+  const gone=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Gone first'})).body.id as string;
+  expect((await call(member.request,'PUT',`boards/${board}/email`,{list:gone})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`lists/${gone}`,{board:elsewhere,position:1024})).status).toBe(200);
+  expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'After the move',text:'x'})).status).toBe(201);
+  expect(cardOf('After the move')).toEqual([{now:board,made:board}]);
+  const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Moved later'})).body.id as string;
+  expect((await call(member.request,'PUT',`boards/${board}/email`,{list:later})).status).toBe(200);
+  expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'Before the move',text:'x'})).status).toBe(201);
+  expect((await call(admin.request,'PATCH',`lists/${later}`,{board:elsewhere,position:2048})).status).toBe(200);
+  expect(cardOf('Before the move')).toEqual([{now:elsewhere,made:board}]);
+  // And at the same moment, three times over.
   for(const round of [1,2,3]) {
    const moving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:`Moving ${round}`})).body.id as string;
    expect((await call(member.request,'PUT',`boards/${board}/email`,{list:moving})).status).toBe(200);
    const [sent,moved]=await Promise.all([
     deliver(request,renewed.address,{from:'manager@example.com',subject:`Race ${round}`,text:'x'}),
-    call(admin.request,'PATCH',`lists/${moving}`,{board:elsewhere,position:4096*round}),
+    call(admin.request,'PATCH',`lists/${moving}`,{board:elsewhere,position:4096*(round+1)}),
    ]);
    expect(sent).toEqual({status:201,body:{card:expect.any(String)}});
    expect(moved.status).toBe(200);
