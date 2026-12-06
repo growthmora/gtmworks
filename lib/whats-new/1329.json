@@ -1,0 +1,6 @@
+{
+ "issue": 1329,
+ "date": "2026-12-05",
+ "en": { "title": "An agent's steps read in Hermes's own words", "body": "A finished reply's step through a connected app or Hermes's tool bridge now reads as Hermes's own label where Hermes gives one, such as \"Gmail · send email\", and so does the live step in a Conversation on Hermes's own chat channel; press it to see the tool and its raw detail, as before." },
+ "ar": { "title": "خطوات الوكيل بقت مكتوبة بكلام هيرمز نفسه", "body": "الخطوة اللي بتعدي على تطبيق متوصل أو على جسر الأدوات بتاع هيرمز في الرد بعد ما يخلص بقت بتتقري باسم هيرمز ليها لما هيرمز يديها اسم، زي «Gmail · send email»، وكمان الخطوة اللي شغالة دلوقتي في المحادثة اللي ماشية على قناة الشات بتاعة هيرمز نفسه؛ دوس عليها تشوف الأداة وتفاصيلها الخام زي الأول." }
+}
