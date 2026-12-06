@@ -122,7 +122,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   early.letGo();
   for(const write of await Promise.all(earlyWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect(held()).toEqual({boards:0,settings:0,activity:0});
-  // Installed again, the Plan board starts empty: no board, and no colour-blind setting (the store's default, off).
+  // Installed again, the Plan board starts empty: no board, and no colour-blind setting and no layout (the store's defaults).
   turnOn();
   expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
   // The others reach it only now, with the Plan board on again: they were let through under the turn-on before, so
@@ -130,7 +130,7 @@ test('writes the gate let through before the Plan board was turned off, reaching
   late.letGo();
   for(const write of await Promise.all(lateWrites)) expect(write).toMatchObject({status:404,reason:'notFound'});
   expect(held()).toEqual({boards:0,settings:0,activity:0});
-  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false});
+  expect(await lateStore.settings({...by,onSince:null})).toEqual({colourBlind:false,layout:null});
  } finally {
   for(const way of [early,late]) way.letGo();
   await Promise.all([earlyStore.end(),lateStore.end()]);

@@ -21,21 +21,24 @@ export function drawMenu(list) {
     const check = (text, on, onclick) => el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': on ? 'true' : 'false', class: 'check', text, onclick });
     const swatch = colour => el('button', { type: 'button', role: 'menuitemradio', class: 'swatch', 'data-colour': colour ?? 'none', 'aria-checked': list.colour === colour ? 'true' : 'false',
       'aria-label': colour ? colourWord(colour) : t('noColour'), title: colour ? colourWord(colour) : t('noColour'), onclick: () => { held.menu = null; setList(list, 'colour', colour); } });
+    // A Drawer keeps its one list as it is (#1394): only its cards are added, sorted and archived there (#1808).
+    const ofList = !held.board.drawer;
     return el('div', { class: 'list-menu', role: 'menu', 'aria-label': t('listActions', list.name), onkeydown },
       el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listMenuTitle') }),
       item(t('menuAddCard'), () => { held.menu = null; openComposer(list.id, null); }),
-      item(t('copyList'), () => openPanel(list, 'copy')),
-      item(t('moveList'), () => openPanel(list, 'move')),
-      item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
+      ofList && item(t('copyList'), () => openPanel(list, 'copy')),
+      ofList && item(t('moveList'), () => openPanel(list, 'move')),
+      ofList && item(t('moveAllCards'), () => openPanel(list, 'moveCards')),
       item(t('sortBy'), () => openPanel(list, 'sort')),
       el('hr', { role: 'separator' }),
-      check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
-      check(t('pinList'), list.pinned, () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
-      item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
-      item(t('setCardLimit'), () => openPanel(list, 'limit')),
-      el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listColour') }), swatch(null), listColours.map(swatch)),
-      el('hr', { role: 'separator' }),
-      item(t('archiveList'), () => archiveList(list, true)),
+      ofList && [
+        check(t('watchList'), list.watching, () => { held.menu = null; setList(list, 'watching', !list.watching); }),
+        check(t('pinList'), list.pinned, () => { held.menu = null; setList(list, 'pinned', !list.pinned); }),
+        item(t('collapseList'), () => { held.menu = null; setList(list, 'collapsed', true); }),
+        item(t('setCardLimit'), () => openPanel(list, 'limit')),
+        el('div', { role: 'group', class: 'swatches', 'aria-label': t('listColour') }, el('p', { class: 'menu-title', 'aria-hidden': 'true', text: t('listColour') }), swatch(null), listColours.map(swatch)),
+        el('hr', { role: 'separator' }),
+        item(t('archiveList'), () => archiveList(list, true))],
       item(t('archiveAllCards'), () => openPanel(list, 'archiveAll')),
       item(t('archiveCompleteCards'), () => openPanel(list, 'archiveComplete')));
   }
@@ -203,6 +206,8 @@ function inSavedOrder(list, answered) {
 function sortCards(list, by) {
   draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/sort`, { by, board: boardId }).then(made => {
+    // A sort that changes no card's place writes no change, so none comes back on the socket (#1808).
+    if (made && !made.cards.length) held.ownOnItsWay--;
     if (made?.cards.length) inSavedOrder(list, made.cards);
   });
 }
@@ -215,6 +220,8 @@ function archiveCards(list, which) {
   draw(`[data-list="${list.id}"] .list-menu-button`);
   write('POST', () => `lists/${list.id}/archive-cards`, { which, board: boardId }).then(made => {
     if (!made) return;
+    // Each card archived is a change of its own that comes back on the socket; write counted one (#1808).
+    held.ownOnItsWay += made.cards.length - 1;
     const archived = new Set(made.cards);
     if (list.cards.some(card => archived.has(card.id))) { list.cards.splice(0, list.cards.length, ...list.cards.filter(card => !archived.has(card.id))); draw(); }
   });

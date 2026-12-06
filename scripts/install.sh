@@ -916,8 +916,22 @@ engine_stop() {
   [ -f "$(engine_folder first)/.env" ] || docker stop "$(engine_project first)" > /dev/null 2>&1 || true
 }
 # A stop Docker did not carry out is named, and the backup stops before it copies a volume a live Engine still writes to
-# (#378, C9). What was stopped starts again from the exit handler, and no archive is written.
+# (#378, C9). What was stopped starts again from the exit handler, and no archive is written. A container that outlasts
+# Docker's kill window fails its stop while dockerd is still killing it, and exits seconds later: each is read again for
+# up to GTMWORKS_STOP_WAIT seconds (60 by default) before it counts as still running (#1804).
 engines_stopped() {
+  seconds=${GTMWORKS_STOP_WAIT:-60}
+  until engines_all_stopped; do
+    [ "$seconds" -gt 0 ] || {
+      echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
+      return 1
+    }
+    sleep 1
+    seconds=$((seconds-1))
+  done
+}
+# Zero once every Engine and sandbox reads stopped; otherwise the ones that do not are left in $running.
+engines_all_stopped() {
   running=
   for name in $(engine_names); do
     for container in "$(engine_project "$name")" "$(sandbox_container "$name")"; do
@@ -928,10 +942,7 @@ engines_stopped() {
       [ "$state" = false ] || running="$running $container"
     done
   done
-  [ -z "$running" ] || {
-    echo "This Engine or work sandbox did not stop:$running. Nothing was archived, and what was stopped starts again." >&2
-    return 1
-  }
+  [ -z "$running" ]
 }
 # An install the previous release made runs its one Engine in a `hermes` container of the install project and has no
 # Engine folder (#385): this release's backup would take no Engine data and its restore would take the Engine away, so
@@ -1561,21 +1572,39 @@ backup_archive() {
   # Every Company's work folder goes in too, under work/ by its Engine folder's name (#399), without the tool caches an
   # Agent's commands leave in it (`.cache`, `node_modules`, `__pycache__`): each one found under work/ is excluded by its
   # own path, so a file of the same name anywhere else in the archive (an upload in Storage) is kept. Caches outside the
-  # work folder live on the sandbox's own disk, which nothing keeps. A restore refuses an archive with a link member, so
-  # the links an Agent makes in a work folder stay out too: each symbolic link, and every name of a file with several
-  # but its first, which keeps the file itself. A name inside a cache counts for none, so a file linked from a cache keeps
-  # its name outside it.
+  # work folder live on the sandbox's own disk, which nothing keeps. Each Engine's volume goes in without what the Engine
+  # rebuilds by itself (#1803, ADR 0048): its uv cache (`cache/`), the dependency environments its install committed
+  # with their records (`installs/`) and its isolated tool environments (`environments/`), whose venvs link into the
+  # Engine's image. A restore refuses an archive with a link member, so the links an Agent makes in a work folder, and
+  # any left in an Engine's volume, stay out too: each symbolic link, and every name of a file with several but its
+  # first, which keeps the file itself. A name inside what is left out counts for none, so a file linked from a cache
+  # keeps its name outside it. A file is one by its device and inode, as two volumes may number files alike.
   mkdir -p .engines || return 1
   volumes ro -v "$PWD/.env.install:/.env.install:ro" -v "$PWD/.engines:/.engines:ro" \
     -v "$PWD/.install-lock/engines.list:/engines.list:ro" alpine:3.21 sh -ec '
       cd /
+      # What is left out whole: the three folders at the root of each Engine volume, and each cache in a work folder.
+      set -- \( -type d \( -path "engines/*/cache" -o -path "engines/*/installs" -o -path "engines/*/environments" \) ! -path "engines/*/*/*" \) \
+        -o \( -path "work/*" -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) \)
+      # tar is given every entry by its own path, one a line: tar reads a pattern to leave out (`-X`) against the end of
+      # every path. A name with a line break cannot be one line, so the backup stops and names it rather than lose it.
+      roots="var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work"
+      find $roots \( "$@" \) -prune -o -name "*
+*" -print > /tmp/broken
+      if [ -s /tmp/broken ]; then
+        echo "A file name holds a line break, so the backup cannot hold it: rename it, then back up again. $(head -c 300 /tmp/broken)" >&2
+        exit 1
+      fi
+      # Each walk is written whole before it is read, so one that fails stops the backup instead of leaving a part out.
+      find engines work -mindepth 1 \( "$@" \) -prune -o -type f -links +1 -exec stat -c "%d:%i %n" {} + > /tmp/numbered
+      # Every name of a file with several but its first.
+      sort /tmp/numbered | awk "seen[\$1]++ { sub(/^[0-9]+:[0-9]+ /, \"\"); print }" > /tmp/names
+      find engines work \( "$@" \) -prune -o ! -type l -print > /tmp/found
       {
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type l -print
-        find work -mindepth 1 -type d \( -name .cache -o -name node_modules -o -name __pycache__ \) -prune -o -type f -links +1 -exec stat -c "%i %n" {} + \
-          | sort -n | awk "seen[\$1]++ { sub(/^[0-9]+ /, \"\"); print }"
-      } > /tmp/caches
-      tar -czf - -X /tmp/caches -C / var/lib/postgresql/data etc/postgresql-custom var/lib/storage engines work .env.install .engines engines.list
+        find var/lib/postgresql/data etc/postgresql-custom var/lib/storage .env.install .engines engines.list
+        awk "FILENAME == ARGV[1] { name[\$0] = 1; next } !(\$0 in name)" /tmp/names /tmp/found
+      } > /tmp/entries
+      tar -czf - --no-recursion -T /tmp/entries
     ' > .install-lock/backup.tgz || return 1
   archive="$1/gtmworks-$(date -u +%Y%m%dT%H%M%SZ)-$$.tgz"
   mv .install-lock/backup.tgz "$archive" || return 1
@@ -1673,10 +1702,13 @@ check_backup() {
   docker run --rm -v "$PWD/.install-lock:/backup:ro" alpine:3.21 \
     tar -tvzf /backup/backup.tgz > .install-lock/listing || { echo 'Could not read the backup.' >&2; return 1; }
   # BusyBox (Alpine 3.21) lists a symbolic link as `l... name -> target` and a hard link as a regular `-...` member with
-  # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused.
-  if grep -Eq '^(l|h)| -> | link to ' .install-lock/listing; then echo 'Unsafe backup path.' >&2; return 1; fi
+  # ` -> target`; GNU tar marks a hard link `h` or `link to`. Any of these is refused, and the first is named, so a
+  # refusal reads without opening the archive (#1803).
+  if refused=$(grep -Em1 '^(l|h)| -> | link to ' .install-lock/listing); then
+    echo "Unsafe backup path. The first refused entry: $refused" >&2; return 1
+  fi
   while IFS= read -r entry; do
-    case "$entry" in /*|*../*|../*|*/..) echo 'Unsafe backup path.' >&2; return 1;; esac
+    case "$entry" in /*|*../*|../*|*/..) echo "Unsafe backup path. The first refused entry: $entry" >&2; return 1;; esac
     case "$entry" in .env.install|engines.list|var/lib/postgresql/data/*|etc/postgresql-custom/*|var/lib/storage/*|opt/data|opt/data/*|engines|engines/*|.engines|.engines/*|work|work/*) ;; *) echo 'Unrecognised backup.' >&2; return 1;; esac
   done < .install-lock/entries
   for entry in var/lib/postgresql/data/ etc/postgresql-custom/ var/lib/storage/ .env.install; do

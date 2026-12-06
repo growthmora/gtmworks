@@ -10,6 +10,7 @@ import { start as templates } from './templates.js';
 import './collections.js';
 import './calendar.js';
 import { start as live } from './live.js';
+import { start as bulk } from './bulk.js';
 
 // The Plan board's page script (#1366, #1368): the Company's boards and making one, a board's lists and Plan cards, every
 // write of them through the Add-on's API (behind gtmworks's gate like every request of the Add-on), its live socket and
@@ -44,6 +45,7 @@ sharing();
 background();
 boardExport();
 boardMenu();
+bulk();
 // Board templates, collections and the calendar link (#1383) add their panels to the board menu as they are read.
 templates();
 live();

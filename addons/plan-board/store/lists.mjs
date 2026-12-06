@@ -27,7 +27,7 @@ export const listsStore=({inCompany})=>({
 
   /** A new list at the end of a board. @param {Asker} by @param {string} boardId @param {{name?:unknown}} body */
   addList:(by,boardId,body)=>inCompany(by,async db=>{
-   const board=await lockedBoard(db,by,boardId);
+   const board=await lockedBoard(db,by,boardId,{lists:true});
    const name=nameOf(body.name,512);
    const [{last}]=await db.query('select max(position) as last from plan_board.lists where board_id=$1',[board]);
    const [list]=await db.query(`insert into plan_board.lists as l(company_id,board_id,name,position,created_by) values ($1,$2,$3,$4,$5) returning ${listColumns}`,[by.company,board,name,last===null?origin:last+step,by.person]);
@@ -60,7 +60,7 @@ export const listsStore=({inCompany})=>({
     for(const one of [found.board,target].sort()) {
      // Each locked as lockedBoard locks it (its place in the board's line taken then), and only when the person is a Member
      // or Admin of it (#1370); a board to move to that they do not read is no board they may name.
-     try { await lockedBoard(db,by,one); }
+     try { await lockedBoard(db,by,one,{lists:true}); }
      catch(error) { throw one===target&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
     }
     [list]=await db.query(`select ${listColumns},l.board_id as board from plan_board.lists l where l.id=$1`,[idOf(listId)]);
@@ -203,7 +203,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{by?:unknown,board?:unknown}} body
    */
   sortCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    const order=typeof body.by==='string'&&Object.hasOwn(sorts,body.by)?sorts[/** @type {keyof typeof sorts} */(body.by)]:null;
    if(!order) throw new Refused(400,'sortInvalid');
@@ -222,7 +222,7 @@ export const listsStore=({inCompany})=>({
    * @param {Asker} by @param {string} listId @param {{which?:unknown,board?:unknown}} body
    */
   archiveCards:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,body.board);
+   const list=await lockedList(db,by,listId,body.board,{cards:'changed'});
    if(list.archivedAt) throw notFound();
    if(body.which!=='all'&&body.which!=='complete') throw new Refused(400,'whichInvalid');
    const cards=await db.query(`update plan_board.cards set archived_at=now() where list_id=$1 and archived_at is null${body.which==='complete'?' and complete':''} returning id`,[list.id]);

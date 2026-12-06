@@ -101,7 +101,8 @@ export const write = (method, path, body, { gone, headers } = {}) => {
   const run = held.writes.then(async () => {
     try {
       const made = await api(method, typeof path === 'function' ? path() : path, typeof body === 'function' ? body() : body, true, headers);
-      held.ownOnItsWay++;
+      // A write that changed many cards at once (#1378) says how many changes it sent; any other sent one.
+      held.ownOnItsWay += Number.isInteger(made?.entries) ? made.entries : 1;
       if (made?.spreadOut) placed(made.spreadOut);
       return made;
     }

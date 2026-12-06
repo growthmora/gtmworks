@@ -14,10 +14,11 @@ export type EngineSend=ConversationStart|{state:'nothing'};
 // `rerun`: Try again on the Conversation's unanswered last message (#980), or the one a stopped turn (#1330) or a cut one (#1408) follows. The words the page sends must be that message
 // (checked here, on the Engine's own session, past any page of tool calls); the Run is started as any send with the same
 // send key, and the page hides the Run's own copy of the words by the id the Engine stamps on its row.
-export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],rerun=false,messageId,project}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],rerun?:boolean,messageId?:number,project?:string}):Promise<EngineSend> {
+export async function sendToEngine(db:Database,service:{rpc:(name:string,args:object)=>PromiseLike<{data?:unknown,error:unknown}>},{company,person,conversation,agent,message,sendKey,images=[],links=[],rerun=false,messageId,socket,project}:{company:string,person:string,conversation:string,agent?:string,message:string,sendKey:string,images?:File[],links?:string[],rerun?:boolean,messageId?:number,socket?:boolean,project?:string}):Promise<EngineSend> {
  // The last message the Conversation draws must be the person's, with these words: another message, a reply or a fresh
  // read that moved on means this press no longer answers the unanswered message. The newest page may be tool calls and
  // results alone (a Turn that failed after more than a page of them), so read older pages until one message is drawn.
+ let refs:string[]=[];
  if(rerun) {
   const {data:found}=await db.from('conversations').select('id,agent_id,hermes_session_id').eq('id',conversation).eq('company_id',company).eq('person_id',person).maybeSingle<{id:string,agent_id:string|null,hermes_session_id:string|null}>();
   if(!found?.agent_id||!found.hermes_session_id) return {state:'refused',error:'conversationNotFound',status:404};
@@ -37,13 +38,17 @@ export async function sendToEngine(db:Database,service:{rpc:(name:string,args:ob
    offset=page.nextOffset;
   }
   if(said?.author!=='person'||said.id!==messageId||said.body!==message) return {state:'nothing'};
+  // Its files and links (#1494) are the Engine's already: their references go again as they were, read from its row.
+  refs=(said.files??[]).flatMap(file=>file.ref?[file.ref]:[]);
+  if(!message.trim()&&!images.length&&!refs.length) return {state:'nothing'};
  }
- // A Company whose Conversations run their Turns on the Engine's socket (#1473): the message is the next Turn. Files do
- // not go on a Turn yet (#1494): such a send is refused, and its words and files stay in the box.
- if(await turnsOnSocket(db,company)) {
-  if(images.length) return {state:'refused',error:'conversationFilesLater',status:400};
-  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,project,kept:rerun});
+ // A Company whose Conversations run their Turns on the Engine's socket (#1473): the message is the next Turn, its files
+ // of any kind and its links with it (#1494), each file's own bytes, as the route checked them.
+ if(socket??await turnsOnSocket(db,company)) {
+  const files=await Promise.all(images.map(async file=>({name:file.name,type:file.type,body:new Uint8Array(await file.arrayBuffer())})));
+  return startConversationTurn(db,service,{company,person,conversation,agent,message,sendKey,files,links,refs,project,kept:rerun});
  }
+ if(links.length) return {state:'refused',error:'conversationFailed',status:400};
  // A project's folder is a session's working folder on the socket alone (#1497): a Run has none.
  if(project) return {state:'refused',error:'projectNotAllowed',status:403};
  const encoded=await Promise.all(images.map(async file=>({content_type:file.type,base64:Buffer.from(await file.arrayBuffer()).toString('base64')})));

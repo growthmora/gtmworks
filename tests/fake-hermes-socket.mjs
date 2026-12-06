@@ -54,6 +54,8 @@ const skillsProgress='⏳ Processing skills command...\n';
 // A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
 const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
+// The largest image image.attach_bytes takes (line 18.17).
+const attachImageMost=25*1024*1024;
 // The logs of another app the Engine finds on its own disk (hermes_cli/foreign_sessions.py _SOURCES), under the
 // dashboard's home, and the largest it reads (foreign_sessions_browser.py MAX_LOG_BYTES).
 const foreignLabels={claude:'Claude Code',codex:'Codex CLI'};
@@ -207,6 +209,9 @@ export function chatSocket(settings,engine) {
   // The Engine process's replay epoch (tui_gateway/event_replay.py): told on gateway.ready and by session.events.since,
   // and new after a restart, when every live session's numbering starts again.
   epoch:hex(12),rows:0,
+  // What each prompt.submit sent, as its row keeps it, and each file and image the socket was given (#1494, #1501): a test reads them.
+  submitted:/** @type {{live:string,text:string}[]} */([]),
+  attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
   // Read in code, not run: a session resumed after the Engine's process died mid-turn runs that turn again with its
@@ -310,7 +315,7 @@ export function chatSocket(settings,engine) {
   const parseForeign=log=>parseForeignText(log.source,log.bytes.toString('utf8'));
   const liveChat=(stored,profile)=>{
   const chat={live:hex(8),stored,profile,model:store({stored})?.model??engine.modelOf(profile),seq:0,ring:[],running:false,socket:null,
-   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:''};
+   steers:[],queue:[],after:[],calls:0,titled:false,pending:new Map(),allowed:new Set(),interrupted:false,gone:false,prompt:'',images:[]};
   state.live.set(chat.live,chat);
   return chat;
  };
@@ -493,6 +498,8 @@ export function chatSocket(settings,engine) {
    if(kind==='url') { state.fetched.push(target); const page=state.pages.get(target); if(page) blocks.push(`🌐 ${raw} (${Math.ceil(page.length/4)} tokens)\n${page}`); else warnings.push(`${raw}: no content extracted`); continue; }
    const held=kind==='file'?state.staged.get(target):undefined;
    if(held===undefined) { warnings.push(`${raw}: ${kind} not found`); continue; }
+   // A file that is not text is not inlined: the model is told where it is on disk, for its tools (lines 18.6, 18.10).
+   if(/\.(pdf|xlsx|docx)$/i.test(target)||held.includes('\u0000')) { blocks.push(`📎 ${raw} — binary file, not inlined as text. It is at ${target}.`); continue; }
    blocks.push(`📄 ${raw} (${Math.ceil(held.length/4)} tokens)\n\`\`\`\n${held}\n\`\`\``);
   }
   let final=text;
@@ -502,13 +509,15 @@ export function chatSocket(settings,engine) {
  }
 
  // `answer`: the Engine's own Turn (one answering a sub-agent's result), whose reply is that, with no Step.
- async function play(chat,text,answer) {
+ async function play(chat,text,answer,images=undefined) {
   chat.running=true; chat.interrupted=false; chat.prompt=text;
   const prompt=answer!==undefined?text:expanded(text);
   if(answer===undefined) {
    state.prompts.push(prompt);
-   // The images staged for this session go with this turn, and are let go then.
-   state.turnImages.push([...(chat.images??[])]); chat.images=[];
+   // The images its message claimed as it was sent go with this turn (line 18.1); a turn begun otherwise takes those
+   // staged for the session now.
+   const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
+   state.turnImages.push([...taken]);
   }
   const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:planOf(prompt);
   emit(chat,'session.info',infoOf(chat));
@@ -572,10 +581,13 @@ export function chatSocket(settings,engine) {
   if(state.dropSettled) { state.dropSettled=false; chat.socket?.terminate(); }
   else emit(chat,'session.info',infoOf(chat));
   for(const job of chat.after.splice(0)) void job();
-  const next=chat.steers.shift()??chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
-  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+  const steer=chat.steers.shift();
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
+  const next=chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
+  // person's message as its row's words and the words its Turn reads.
+  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
  }
 
  // A turn whose model calls the provider refused for its rate limit, every try (15.1–15.3): the Engine's waits and status
@@ -591,10 +603,13 @@ export function chatSocket(settings,engine) {
    error:rateLimited,recoverable:true,error_surface:surface});
   chat.running=false; chat.interrupted=false;
   emit(chat,'session.info',infoOf(chat));
-  const next=chat.steers.shift()??chat.queue.shift();
-  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it.
-  if(next!==undefined&&typeof next==='object') { push(chat,next.row); return play(chat,next.row.content,next.answer); }
-  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next}); return play(chat,next); }
+  const steer=chat.steers.shift();
+  if(steer!==undefined) { chat.userRow=push(chat,{role:'user',content:steer}); return play(chat,steer,undefined,[]); }
+  const next=chat.queue.shift();
+  // A sub-agent's result that came while a Turn ran waits in the queue as its row and the Engine's answer to it; a
+  // person's message as its row's words and the words its Turn reads.
+  if(next?.row) { push(chat,next.row); return play(chat,next.row.content,next.answer); }
+  if(next!==undefined) { chat.userRow=push(chat,{role:'user',content:next.text}); return play(chat,next.read,undefined,next.images); }
  }
 
 
@@ -744,9 +759,16 @@ export function chatSocket(settings,engine) {
   }
   case 'prompt.submit': {
    const chat=chatOf(); if(!chat) return true;
-   const text=typeof params.text==='string'?params.text:'';
+   const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
-   if(chat.running) { chat.queue.push(text); return ok({status:'queued'}),true; }
+   // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
+   // `@image:` lines after the words (18.18).
+   const images=chat.images; chat.images=[];
+   const text=images.length?`${sent}\n${images.map(path=>`@image:${path}`).join('\n')}`:sent;
+   state.submitted.push({live:chat.live,text});
+   // The turn reads each `@file:`, `@folder:` and `@url:` reference as it begins (expanded).
+   const read=sent;
+   if(chat.running) { chat.queue.push({text,read,images}); return ok({status:'queued'}),true; }
    // A rewind (Desktop's regenerate and Retry, 15.4–15.6): the session is cut before the person's row named, which must
    // still be there, and the words are sent as a new turn. A cut that leaves no message of the person's asks its own
    // consent. Read in the Engine's contract: the consent itself (confirm_truncate) is asked first.
@@ -762,11 +784,14 @@ export function chatSocket(settings,engine) {
     survivors=kept.filter(row=>row.role==='user').map(row=>row.row_id);
    }
    const userRowId=push(chat,{role:'user',content:text}); chat.userRow=userRowId;
-   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,text); return true; }
+   if(state.dropOnSubmit) { state.dropOnSubmit=false; ws.terminate(); void play(chat,read,undefined,images); return true; }
    ok({status:'streaming',...(survivors?{survivor_user_row_ids:survivors}:{}),user_row_id:userRowId});
-   void play(chat,text);
+   void play(chat,read,undefined,images);
    return true;
   }
+  // A PDF's pages are not rendered by the pinned image (18.4): a PDF goes as any other file (file.attach).
+  case 'pdf.attach':
+   return fail(5028,'pdftoppm not installed (poppler-utils package required)'),true;
   case 'session.steer': {
    const text=typeof params.text==='string'?params.text.trim():'';
    if(!text) return fail(4002,'text is required'),true;
@@ -901,7 +926,8 @@ export function chatSocket(settings,engine) {
    const root=`/opt/data/profiles/${chat.profile}/attachments`;
    const dot=name.lastIndexOf('.'); const stem=dot>0?name.slice(0,dot):name; const suffix=dot>0?name.slice(dot):'';
    let path=`${root}/${name}`; for(let counter=2;state.staged.has(path);counter++) path=`${root}/${stem}-${counter}${suffix}`;
-   state.staged.set(path,Buffer.from(data[1],'base64').toString('utf8'));
+   const body=Buffer.from(data[1],'base64');
+   state.staged.set(path,body.toString('utf8')); state.attached.push({live:chat.live,kind:'file',name:path.split('/').at(-1)??name,bytes:body.length});
    const ref=/[\s()[\]{}<>"'`]/.test(path)?`\`${path}\``:path;
    return ok({attached:true,name:path.split('/').at(-1),path,ref_path:path,ref_text:`@file:${ref}`,uploaded:true}),true;
   }
@@ -910,13 +936,20 @@ export function chatSocket(settings,engine) {
    const chat=chatOf(); if(!chat) return true;
    const bytes=Buffer.from(String(params.content_base64??''),'base64');
    if(!bytes.length) return fail(4015,'content_base64 required'),true;
+   if(bytes.length>attachImageMost) return fail(4018,`image too large (${bytes.length} bytes; cap is 25 MB)`),true;
    const filename=String(params.filename??'image.png');
-   const path=`/opt/data/profiles/${chat.profile}/images/upload_${++state.imageCount}_${filename}`;
-   (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path});
+   // Written by mkstemp as `upload_<random>` under the profile's images/ (line 18.18), where the dashboard's file routes
+   // read it.
+   const ext=bytes[0]===0xff?'jpg':bytes[0]===0x47?'gif':bytes[0]===0x52?'webp':'png';
+   const folder=`${chat.profile==='default'?'/opt/data':`/opt/data/profiles/${chat.profile}`}/images`; const stored=`upload_${hex(4)}${++state.imageCount}.${ext}`; const path=`${folder}/${stored}`;
+   settings.files.set(folder,[...(settings.files.get(folder)??[]),{name:stored,size:bytes.length}]); settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
+   (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path}); state.attached.push({live:chat.live,kind:'image',name:filename,bytes:bytes.length});
    // `attachLate`: the next image is staged at once and its answer comes this many ms later (an answer late on an open socket).
+   // Answered as line 18.1 recorded it.
+   const answer=()=>ok({attached:true,path,count:chat.images.length,remainder:'',text:`[User attached image: ${stored}]`,bytes:bytes.length,name:stored,width:1,height:1,token_estimate:85});
    const late=state.attachLate; state.attachLate=0;
-   if(late) { setTimeout(()=>ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),late); return true; }
-   return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${filename}]`}),true;
+   if(late) setTimeout(answer,late); else answer();
+   return true;
   }
   // An image already on the Engine's disk staged again by its path (image.attach), as a client attaches a dropped file.
   case 'image.attach': {

@@ -15,7 +15,8 @@
 // sent with, so a Run the Engine did start is the one replayed (Codex on #1575).
 // `after` holds words typed after an early Enter whose message was refused: they wait aside, as in the open box, and come
 // into the box once that message is sent (Codex on #1575).
-export type KeptDraft={text:string,files:string[],key?:string,after?:string};
+// `links` are the links attached to the message (#1494): words, so they always come back.
+export type KeptDraft={text:string,files:string[],key?:string,after?:string,links?:string[]};
 type Entry={person:string,drafts:Record<string,KeptDraft>};
 
 const entryKey='gtmworks:unsent';
@@ -59,15 +60,16 @@ export function claimDrafts(person:string) { readEntry(person); }
 export function readDraft(person:string,place:string):KeptDraft|null {
  const kept=readEntry(person).drafts[place];
  if(!kept||typeof kept.text!=='string'||!Array.isArray(kept.files)) return null;
- if(!kept.text&&!kept.files.length) return null;
+ const links=Array.isArray(kept.links)?kept.links.filter(link=>typeof link==='string'):[];
+ if(!kept.text&&!kept.files.length&&!links.length) return null;
  const files=kept.files.filter(name=>typeof name==='string');
- return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{})};
+ return {text:kept.text,files,...(typeof kept.key==='string'&&kept.key?{key:kept.key}:{}),...(typeof kept.after==='string'&&kept.after?{after:kept.after}:{}),...(links.length?{links}:{})};
 }
-// The words, the attachments' names and their send key; an empty box keeps nothing.
-export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string) {
+// The words, the attachments' names and their send key, and its links; an empty box keeps nothing.
+export function keepDraft(person:string,place:string,text:string,files:string[],key?:string,after?:string,links:string[]=[]) {
  if(!draftOwnedBy(person)) return;
  const entry=readEntry(person);
- if(text||files.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{})}; else delete entry.drafts[place];
+ if(text||files.length||links.length) entry.drafts[place]={text,files,...(key?{key}:{}),...(after?{after}:{}),...(links.length?{links}:{})}; else delete entry.drafts[place];
  writeEntry(entry);
 }
 

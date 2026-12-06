@@ -446,10 +446,7 @@ button.danger { background: var(--pb-danger); color: var(--pb-on-primary); borde
 .confirm { margin-block-start: var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); border: 1px solid var(--pb-danger); }
 .description { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* A Plan card's front as the board's settings say: its complete mark, and card aging. */
-.card.complete { display: flex; align-items: flex-start; gap: var(--pb-space-xs); }
-.complete-badge { flex: none; order: -1; width: 16px; height: 16px; border-radius: var(--pb-radius-full); background: var(--pb-colour-green); }
-.complete-badge::before { content: "✓"; display: block; text-align: center; font-size: var(--pb-fs-xs); line-height: 16px; color: var(--pb-on-primary); }
+/* A Plan card's front as the board's settings say: card aging (its complete box is in fronts.css, #1378). */
 /* A card fades into its list as it ages: its surface and shadow go, its words stay as readable as on any card. */
 .canvas[data-aging="fade"] .card[data-age="1"] { background: color-mix(in srgb, var(--pb-pane) 70%, var(--pb-column)); }
 .canvas[data-aging="fade"] .card[data-age="2"] { background: color-mix(in srgb, var(--pb-pane) 40%, var(--pb-column)); box-shadow: none; }
@@ -579,8 +576,6 @@ button.link:hover { background: none; color: var(--pb-text-1); }
 .mention-list li { display: flex; align-items: center; gap: var(--pb-space-sm); padding: 4px var(--pb-space-xs); border-radius: var(--pb-radius-sm); cursor: pointer; }
 .mention-list li[aria-selected="true"], .mention-list li:hover { background: var(--pb-hover); }
 .mention-list .face { width: 24px; height: 24px; }
-/* A complete card with a full cover keeps its name at the foot of the cover, the complete mark above it (#1375, #1381). */
-.card.cover-full.complete { flex-direction: column; align-items: stretch; }
 /* An Agent mentioned on a Plan card (#1384): its face in its own colour, its Run working, and the files it handed. */
 .face.agent { color: var(--pb-on-primary); background: var(--pb-agent-slate); border-radius: var(--pb-radius-md); }
 .face.agent-indigo { background: var(--pb-agent-indigo); } .face.agent-violet { background: var(--pb-agent-violet); } .face.agent-sky { background: var(--pb-agent-sky); } .face.agent-teal { background: var(--pb-agent-teal); } .face.agent-jade { background: var(--pb-agent-jade); } .face.agent-rose { background: var(--pb-agent-rose); } .face.agent-dusk { background: var(--pb-agent-dusk); }

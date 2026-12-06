@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachmentHeaders, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, maxBytes, maxFiles, maxRequestBytes } from '../lib/attachments.mjs';
+import { attachedLink, attachmentHeaders, engineImagePath, bodyLengthRefused, conversationFilesProblem, fileRefusal, filesProblem, isThumbnail, linkReference, maxBytes, maxFiles, maxRequestBytes, pastedContent, pastedContentName, turnFileKind, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '../lib/attachments.mjs';
 
 test('a raster image is shown in the page; any other type is downloaded as opaque bytes', () => {
  for(const type of ['image/png','image/jpeg','image/gif','image/webp']) {
@@ -81,4 +81,49 @@ test('the message is refused when its text and base64 images would pass the Engi
  assert.equal(conversationFilesProblem([image(almost-200,'image/png')],'x'.repeat(400)),'request','the text counts beside the images');
  assert.equal(conversationFilesProblem([image(almost/2,'image/png'),image(almost/2,'image/png')],''),'request','many images count together');
  assert.equal(conversationFilesProblem([],'x'.repeat(maxRequestBytes+1)),'request','the text alone can pass it');
+});
+
+test('a Turn on the socket takes any kind of file, at most five of at most 20 MiB, words and files under the request gtmworks takes', () => {
+ const pdf={size:1000,type:'application/pdf'};
+ assert.equal(turnFilesProblem([pdf,{size:10,type:'text/csv'},{size:10,type:''}]),null);
+ assert.equal(turnFilesProblem(Array.from({length:maxFiles+1},()=>pdf)),'count');
+ assert.equal(turnFilesProblem([{size:maxBytes+1,type:'application/pdf'}]),'size');
+ assert.equal(turnFilesProblem([{size:0,type:'text/plain'}]),'size');
+ assert.equal(turnFilesProblem([{size:maxBytes,type:'a'}],'x'.repeat(turnRequestBytes-maxBytes)),'request');
+ // An image goes as the Engine's image, any other file as a file it reads with its tools.
+ assert.equal(turnFileKind('image/png'),'image'); assert.equal(turnFileKind('application/pdf'),'file'); assert.equal(turnFileKind('image/svg+xml'),'file');
+ // Its refusals name files, not images.
+ assert.deepEqual(['count','size','request'].map(turnFileRefusal),['attachFilesCountRefused','attachFilesSizeRefused','attachFilesRequestRefused']);
+});
+
+test('a link is an http or https address with no space, quoted in its reference only when it must be', () => {
+ assert.equal(attachedLink(' https://tidewater.example/launch '),'https://tidewater.example/launch');
+ for(const bad of ['tidewater.example','javascript:alert(1)','ftp://a.example/x','https://a b.example','https://',`https://a.example/${'x'.repeat(2000)}`,12])
+  assert.equal(attachedLink(bad),null,String(bad).slice(0,40));
+ assert.equal(linkReference('https://a.example/x'),'@url:https://a.example/x');
+ assert.equal(linkReference('https://a.example/(x)'),'@url:`https://a.example/(x)`');
+ assert.equal(linkReference('https://a.example/`(x)'),'@url:"https://a.example/`(x)"');
+ // The Engine takes `,.;!?` off the end of a value written bare (agent/context_references.py
+ // _strip_trailing_punctuation), so a link ending in one is quoted and reaches it whole (#1696 review).
+ assert.equal(linkReference('https://a.example/report?mode=go!'),'@url:`https://a.example/report?mode=go!`');
+ assert.equal(linkReference('https://a.example/a.'),'@url:`https://a.example/a.`');
+ // A link holding all three quotes has no quote left to wrap it in, so it is not taken.
+ assert.equal(attachedLink('https://a.example/?q=(x)"\'`.'),null);
+ assert.equal(attachedLink('https://a.example/?q="\''),'https://a.example/?q="\'');
+});
+
+test('a large paste is named as Hermes Desktop names one, and read back by that name', () => {
+ const name=pastedContentName(new Date('2026-12-05T10:52:03Z'),'ab12');
+ assert.equal(name,'pasted_content_20261205_105203_ab12.txt');
+ assert.match(`attachments/${name}`,pastedContent);
+ assert.doesNotMatch('attachments/notes.txt',pastedContent);
+});
+
+// #1696 review: a person's row ends in `@image:` lines the Engine wrote (probe line 18.18); only a path of the Engine's
+// own staged images is read as one, so words that happen to end in such a line stay words.
+test('an image line is the Engine\'s only when it names an image the Engine staged in a profile\'s images folder', () => {
+ for(const path of ['/opt/data/images/upload_a1b2c3d4.png','/opt/data/profiles/chat/images/upload_x9_Q.jpeg','/opt/data/profiles/chat/images/upload_k2.webp'])
+  assert.equal(engineImagePath(path),true,path);
+ for(const path of ['hello','/etc/passwd','/opt/data/profiles/chat/images/notes.png','/opt/data/profiles/chat/images/upload_a.txt','/opt/data/profiles/chat/images/../secret/upload_a.png','images/upload_a.png'])
+  assert.equal(engineImagePath(path),false,path);
 });

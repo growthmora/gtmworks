@@ -33,6 +33,26 @@ test('a profile\'s sessions are listed newest activity first, archived ones besi
  } finally { await fake.close(); }
 });
 
+// #1494: a message with attachments opens with its `@file:` and `@url:` lines, which the Engine keeps in the text it
+// previews; the preview is read from its words, else from what the message carries when it is those lines alone.
+test('a session\'s preview leaves out the attachment lines its first message opens with',async()=>{
+ const fake=await fakeHermes();
+ try {
+  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+  fake.settings.sessions.set('files',{profile,messages:[user(3000,'@file:attachments/a.pdf\n@file:`attachments/b 1.csv`\n\nTop shop?')]});
+  // The Engine cuts its preview at 60 characters, lines and all, so long lines leave fewer of the words.
+  fake.settings.sessions.set('cut',{profile,messages:[user(2500,'@file:attachments/brief.pdf\n@file:attachments/week1.csv\n\nWhich shop sold the most?')]});
+  fake.settings.sessions.set('link',{profile,messages:[user(2000,'@url:https://tidewater.example/launch')]});
+  fake.settings.sessions.set('file',{profile,messages:[user(1000,'@file:attachments/brief.pdf')]});
+  fake.settings.sessions.set('words',{profile,messages:[user(500,'Email @file:attachments/a.txt to Omar')]});
+  // A staged file's whole path is longer than the preview: the reference cut short is left out, and so is the preview.
+  fake.settings.sessions.set('long',{profile,messages:[user(250,'@file:/opt/data/profiles/co-10000000000000000000000000000001/attachments/brief.pdf\n\nWhich shop?')]});
+  fake.settings.sessions.set('long-then',{profile,messages:[user(125,'@url:https://a.example/x @file:/opt/data/profiles/co-10000000000000000000000000000001/attachments/brief.pdf')]});
+  const read=await readSessionList(connection(fake));
+  assert.deepEqual(read.state==='found'&&read.sessions.map(session=>session.preview),['Top shop?','Which s...','tidewater.example/launch','brief.pdf','Email @file:attachments/a.txt to Omar','','a.example/x']);
+ } finally { await fake.close(); }
+});
+
 test('a deleted profile lists missing, and a busy or stopped Engine unreachable',async()=>{
  const fake=await fakeHermes();
  try {

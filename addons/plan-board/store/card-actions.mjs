@@ -26,7 +26,7 @@ const placeFrom=async(db,by,cardId,body)=>{
  await readBoard(db,by,source.board);
  const board=body.board===undefined||body.board===null?source.board:typeof body.board==='string'&&uuid.test(body.board)?body.board.toLowerCase():null;
  if(!board) throw new Refused(400,'boardInvalid');
- try { await lockedBoard(db,by,board); }
+ try { await lockedBoard(db,by,board,{cards:true}); }
  catch(error) { throw board!==source.board&&error instanceof Refused&&error.status===404?new Refused(400,'boardInvalid'):error; }
  // The source is read again and held (a move waits for this copy), and its board is read again if a move came first:
  // nothing is copied from a board the person does not read.
@@ -41,48 +41,51 @@ const placeFrom=async(db,by,cardId,body)=>{
  return {source,board,list:open.id,position:positionOf(body.position)};
 };
 
+/**
+ * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
+ * another of the Company): with its description and its images (#1373), and the parts chosen of its labels, its members (those who read that board) and its dates.
+ * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
+ * made on, naming the card it came from and what it kept.
+ * @param {Connection} db @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
+ */
+export async function copyOne(db,by,cardId,body) {
+ const {source,board,list,position}=await placeFrom(db,by,cardId,body);
+ if(source.mirror_of) throw new Refused(400,'mirrorCard');
+ // An archived card is sent back to its board before it is copied, as before it is mirrored.
+ if(source.archived_at) throw new Refused(400,'cardInvalid');
+ const name=nameOf(body.name,16384);
+ if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
+ const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
+ // Its description always comes with it, its images copied as the copy's own files (#1373).
+ const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,created_by)
+  select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,$7
+  from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
+ await copyFiles(db,source.id,made.id,by.person);
+ if(keep.includes('members')) {
+  await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
+   select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
+   where m.card_id=$5 and ${readsBoard}`,[by.company,board,made.id,by.person,source.id]);
+ }
+ if(keep.includes('labels')) {
+  if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
+   select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
+  else await labelsThere(db,by,board,await db.query(`select $2::uuid as card,l.name,l.colour,l.created_at from plan_board.card_labels x
+   join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
+ }
+ if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
+ const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
+ const spreadOut=await spreadAfter(db,change,'cards',list);
+ const copy=await cardRead(db,made.id);
+ return spreadOut?{...copy,spreadOut}:copy;
+}
+
 /** @param {StoreFrame} frame */
 export const cardActionsStore=({inCompany})=>({
 
   // ---------- the open card's actions (#1379) ----------
 
-  /**
-   * A copy of a Plan card, by the name given, at a position of an open list of a board the person may change (its own or
-   * another of the Company): with its description and its images (#1373), and the parts chosen of its labels, its members (those who read that board) and its dates.
-   * A copy of a template is a card made from it, and is no template. The copy is an activity entry of the board it is
-   * made on, naming the card it came from and what it kept.
-   * @param {Asker} by @param {string} cardId @param {{name?:unknown,board?:unknown,list?:unknown,position?:unknown,keep?:unknown}} body
-   */
-  copyCard:(by,cardId,body)=>inCompany(by,async db=>{
-   const {source,board,list,position}=await placeFrom(db,by,cardId,body);
-   if(source.mirror_of) throw new Refused(400,'mirrorCard');
-   // An archived card is sent back to its board before it is copied, as before it is mirrored.
-   if(source.archived_at) throw new Refused(400,'cardInvalid');
-   const name=nameOf(body.name,16384);
-   if(!Array.isArray(body.keep)||body.keep.some(part=>!copyParts.includes(part))) throw new Refused(400,'keepInvalid');
-   const keep=copyParts.filter(part=>/** @type {unknown[]} */(body.keep).includes(part));
-   // Its description always comes with it, its images copied as the copy's own files (#1373).
-   const [made]=await db.query(`insert into plan_board.cards(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,created_by)
-    select $1,$2,$3,$4,$5,${keep.includes('dates')?'start_at,due_at,complete,repeat,repeat_zone,reminder':'null,null,false,null,null,null'},description,$7
-    from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
-   await copyFiles(db,source.id,made.id,by.person);
-   if(keep.includes('members')) {
-    await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
-     select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
-     where m.card_id=$5 and ${readsBoard}`,[by.company,board,made.id,by.person,source.id]);
-   }
-   if(keep.includes('labels')) {
-    if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)
-     select company_id,board_id,$2,label_id from plan_board.card_labels where card_id=$1`,[source.id,made.id]);
-    else await labelsThere(db,by,board,await db.query(`select $2::uuid as card,l.name,l.colour,l.created_at from plan_board.card_labels x
-     join plan_board.labels l on l.id=x.label_id where x.card_id=$1`,[source.id,made.id]));
-   }
-   if(keep.includes('checklists')) await copyChecklists(db,by,source.id,made.id);
-   const change=await recordActivity(db,by,{board,list,card:made.id,kind:'card.created',after:{name,list,position,copiedFrom:source.id,kept:keep}});
-   const spreadOut=await spreadAfter(db,change,'cards',list);
-   const copy=await cardRead(db,made.id);
-   return spreadOut?{...copy,spreadOut}:copy;
-  }),
+  /** copyOne, above, in a transaction of its own. */
+  copyCard:(by,cardId,body)=>inCompany(by,db=>copyOne(db,by,cardId,body)),
 
   /**
    * A mirror of a Plan card, at a position of an open list of a board the person may change: it shows the card, live, to

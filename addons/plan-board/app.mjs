@@ -12,6 +12,7 @@ import { backgroundsRoutes } from './routes/backgrounds.mjs';
 import { boardMenuRoutes } from './routes/board-menu.mjs';
 import { boardExportRoutes } from './routes/board-export.mjs';
 import { boardName, boardsRoutes } from './routes/boards.mjs';
+import { bulkRoutes } from './routes/bulk.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarRoutes, calendarText } from './routes/calendar.mjs';
 import { cardActionsRoutes, cardEmail, cardExport } from './routes/card-actions.mjs';
 import { cardsRoutes } from './routes/cards.mjs';
@@ -25,6 +26,9 @@ import { listsRoutes } from './routes/lists.mjs';
 import { membersRoutes } from './routes/members.mjs';
 import { id, pageOf } from './routes/requests.mjs';
 import { stickersRoutes } from './routes/stickers.mjs';
+import { drawerRoutes } from './routes/drawer.mjs';
+import { plannerRoutes } from './routes/planner.mjs';
+import { splitRoutes } from './routes/split.mjs';
 import { templatesRoutes } from './routes/templates.mjs';
 import { ownStickers } from './stickers.mjs';
 
@@ -54,11 +58,11 @@ export { boardName, cardEmail, version };
 
 // The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
 /** @type {Record<string,{type:string,body:Buffer}>} */
-// The QR code of a card's link is drawn by the Add-on's own module (#1379); a description's Markdown by its own (#1373);
+// The QR code of a card's link is drawn by the Add-on's own module (#1379); a card's kind by its name by another, and a card front's look is its own stylesheet (#1378); a description's Markdown by its own (#1373);
 // gtmworks's own stickers, drawn for it (stickers.mjs, #1375), are among them. The page's script is native ES modules:
 // app.js, and a module for each area of the page under page/ (#1701), each a name of letters and hyphens (contract.mjs).
 const files=Object.fromEntries([['/app.js','text/javascript; charset=utf-8'],
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
+ ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,'text/javascript; charset=utf-8']),['/qr.mjs','text/javascript; charset=utf-8'],['/card-role.mjs','text/javascript; charset=utf-8'],['/markdown.js','text/javascript; charset=utf-8'],['/app.css','text/css; charset=utf-8'],['/fronts.css','text/css; charset=utf-8'],['/backgrounds.css','text/css; charset=utf-8'],['/split.css','text/css; charset=utf-8'],['/tokens.css','text/css; charset=utf-8'],
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
 
@@ -84,12 +88,16 @@ const routes=[
  ...cardsRoutes,
  ...labelsRoutes,
  ...cardActionsRoutes,
+ ...bulkRoutes,
  ...descriptionFilesRoutes,
  ...checklistsRoutes,
  ...commentsRoutes,
  ...attachmentsRoutes,
  ...stickersRoutes,
  ...mentionableAgentsRoutes,
+ ...drawerRoutes,
+ ...plannerRoutes,
+ ...splitRoutes,
  ...backgroundsRoutes,
  ...boardExportRoutes,
  ...templatesRoutes,
@@ -112,8 +120,8 @@ export function planBoardServer({key,store,receiving}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** The person's own choices, colour-blind mode, as the board page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
- const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false};
+ /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
   * One of the routes of `table` answered, when one matches the request; false when none does, and with `agent`, the missing
   * page then (an Agent reaches nothing else). A Viewer's change is refused before the store is asked but where a route says
@@ -195,7 +203,7 @@ export function planBoardServer({key,store,receiving}) {
    const all=await store.boards(by), collections=store.collections?await store.collections(by):[];
    const collection=collections.find(one=>one.id===chosen?.toLowerCase())??null;
    const shown=collection?await store.boards(by,{collection:collection.id}):all;
-   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template)}),status);
+   return send(homePage(at,shown,said,await store.boards(by,{closed:true}),{collections,collection,templates:all.filter(board=>board.template),layout:(await settingsOf(at)).layout}),status);
   };
   if(reading&&path==='/') return home();
   const opened=reading&&/^\/b\/([^/]+)$/.exec(path);

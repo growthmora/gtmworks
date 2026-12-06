@@ -1,0 +1,514 @@
+import { test, expect, freshSeed } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf } from './lane.mjs';
+import { signIn } from './sign-in';
+
+// #1378 (spec #1365 stories 32 to 36): a Plan card's front shows everything the card holds (its cover, labels as bars or
+// names toggled with `;`, name, members' faces, stickers and badges, and a complete box while the board shows the
+// complete status); the quick editor (E, or the front's edit button) changes its name, labels, members, dates and cover,
+// moves, copies, copies its link, mirrors and archives it; up to 20 cards selected with Shift and a press are moved,
+// copied, labelled, marked complete or not and archived together, and restored or deleted together from Archived items;
+// a separator card and a link card (to a web page or a Plan board) divide a list and point elsewhere. First at the
+// Add-on's HTTP interface through gtmworks's gate, then as a person sees it in the browser, in English and in Arabic.
+const reviewer='20000000-0000-0000-0000-000000000003', manager='20000000-0000-0000-0000-000000000002';
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const en=JSON.parse(readFileSync('addons/plan-board/messages/en.json','utf8')) as Record<string,string>;
+const ar=JSON.parse(readFileSync('addons/plan-board/messages/ar.json','utf8')) as Record<string,string>;
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
+
+async function signedIn(browser:Browser,email:string,path=frame) {
+ const context=await browser.newContext({viewport:{width:1280,height:900},permissions:['clipboard-read','clipboard-write']});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:text?JSON.parse(text):null};
+}
+type Entry={id:number,kind:string,list:string|null,card:string|null,before:Record<string,unknown>|null,after:Record<string,unknown>|null};
+const activity=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}/activity`)).body as Entry[];
+type Card={id:string,name:string|null,list:string,position:number,complete:boolean,due:string|null,labels:string[],members:string[],comments:number,
+ checklists:unknown[],linked?:{board:string,name?:string,hidden:boolean}};
+type Read={lists:{id:string,name:string,cards:Card[]}[],archivedCards:Card[],labels:{id:string,name:string,colour:string}[]};
+const contents=async(request:APIRequestContext,board:string)=>(await call(request,'GET',`boards/${board}`)).body as Read;
+const cardIn=(read:Read,id:string)=>read.lists.flatMap(list=>list.cards).find(card=>card.id===id);
+const names=(read:Read,list:string)=>read.lists.find(one=>one.id===list)?.cards.map(card=>card.name);
+const bulk=(request:APIRequestContext,board:string,body:unknown)=>call(request,'POST',`boards/${board}/cards/bulk`,body);
+
+test('through the gate, a card front reads its comments, a card with no due date is marked complete, and a name makes a separator or a link card (#1378)',async({browser,playwright})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const other=await signedIn(browser,'manager@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Fronts'})).body.id as string;
+  const hidden=(await call(request,'POST','boards',{name:'Hidden plans',visibility:'private'})).body.id as string;
+  const open=(await call(request,'POST','boards',{name:'Open plans'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const plain=(await call(request,'POST',`lists/${list}/cards`,{name:'Plain'})).body as Card;
+  // Its comments are counted for its front.
+  expect(plain.comments).toBe(0);
+  await call(request,'POST',`cards/${plain.id}/comments`,{body:'First'});
+  await call(request,'POST',`cards/${plain.id}/comments`,{body:'Second'});
+  expect(cardIn(await contents(request,board),plain.id)?.comments).toBe(2);
+
+  // A card with no due date is marked complete, and not, from its front, each an activity entry; given a due date, it is
+  // no longer complete, and a mark naming none changes nothing then. A card with a due date is marked naming it.
+  expect((await call(request,'PATCH',`cards/${plain.id}`,{complete:true})).body).toMatchObject({complete:true,due:null});
+  expect((await activity(request,board))[0]).toMatchObject({kind:'card.completed',card:plain.id,before:{complete:false},after:{complete:true}});
+  expect((await call(request,'PATCH',`cards/${plain.id}`,{complete:false})).body.complete).toBe(false);
+  await call(request,'PATCH',`cards/${plain.id}`,{complete:true});
+  const due='2027-04-01T09:00:00.000Z';
+  expect((await call(request,'PATCH',`cards/${plain.id}`,{dates:{start:null,due,repeat:null,reminder:null}})).body.complete).toBe(false);
+  expect((await call(request,'PATCH',`cards/${plain.id}`,{complete:true,due:null})).body.complete).toBe(false);
+  expect(await call(request,'PATCH',`cards/${plain.id}`,{complete:true})).toEqual({status:400,body:{error:'dueInvalid'}});
+  expect((await call(request,'PATCH',`cards/${plain.id}`,{complete:true,due})).body.complete).toBe(true);
+
+  // Three hyphens make a separator, a web address a link card, and a Plan board's address a link to that board: its name
+  // to whoever reads it, and that it is hidden to anybody else. An address shaped like a board's that is no board of
+  // the Company is a link card like any other.
+  const separator=(await call(request,'POST',`lists/${list}/cards`,{name:'---'})).body as Card;
+  const link=(await call(request,'POST',`lists/${list}/cards`,{name:'https://example.com/guide'})).body as Card;
+  const toOpen=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${frame}/b/${open}`})).body as Card;
+  expect(toOpen.linked).toEqual({board:open,name:'Open plans',hidden:false});
+  const toHidden=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${frame}/b/${hidden}`})).body as Card;
+  const nowhere=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${frame}/b/70000000-0000-4000-8000-00000000dead`})).body as Card;
+  expect(nowhere.linked).toBeUndefined();
+  // Only a Plan board's own address makes one: the same board id at the end of another path is a web link.
+  const elsewhere=(await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example/help/plan/b/${open}`})).body as Card;
+  expect(elsewhere.linked).toBeUndefined();
+  expect((await call(request,'POST',`lists/${list}/cards`,{name:`https://gtm.example${addon}/b/${open}`})).body.linked).toEqual({board:open,name:'Open plans',hidden:false});
+  const theirs=await contents(other.page.request,board);
+  expect(cardIn(theirs,toOpen.id)?.linked).toEqual({board:open,name:'Open plans',hidden:false});
+  expect(cardIn(theirs,toHidden.id)?.linked).toEqual({board:hidden,hidden:true});
+  expect(cardIn(theirs,separator.id)?.name).toBe('---');
+  expect(cardIn(theirs,link.id)?.linked).toBeUndefined();
+  // The kind follows the name: renamed to words it is a card again, renamed to a board's address a link to it.
+  expect((await call(request,'PATCH',`cards/${toOpen.id}`,{name:'Words again'})).body.linked).toBeUndefined();
+  expect((await call(request,'PATCH',`cards/${link.id}`,{name:`https://gtm.example${frame}/b/${open}`})).body.linked).toEqual({board:open,name:'Open plans',hidden:false});
+  // The module that says so is served to the page, a visitor's too (contract.mjs).
+  expect((await request.get(`${addon}/card-role.mjs`)).status()).toBe(200);
+  expect((await request.get(`${addon}/fronts.css`)).status()).toBe(200);
+  // Someone signed out on a public board loads them too, and is told nothing of a linked board they do not read, as if
+  // it were not there (a Guest likewise, rows.mjs `linked`).
+  expect((await call(request,'PATCH',`boards/${board}`,{visibility:'public'})).status).toBe(200);
+  const visitor=await playwright.request.newContext({baseURL:new URL(page.url()).origin});
+  try {
+   for(const asset of ['card-role.mjs','fronts.css']) expect((await visitor.get(`${addon}/${asset}`)).status(),asset).toBe(200);
+   const seen=await (await visitor.get(`${addon}/api/boards/${board}`)).json() as Read;
+   expect(cardIn(seen,toHidden.id)).toBeDefined();
+   expect(cardIn(seen,toHidden.id)?.linked).toBeUndefined();
+   expect(cardIn(seen,link.id)?.linked).toBeUndefined();
+  } finally { await visitor.dispose(); }
+ } finally { await Promise.all([context.close(),other.context.close()]); }
+});
+
+test('through the gate, up to 20 cards of a board are moved, copied, labelled, marked complete or not and archived together, each an activity entry (#1378)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ const observer=await signedIn(browser,'manager@example.com');
+ const viewer=await signedIn(browser,'viewer@example.com');
+ try {
+  const board=(await call(request,'POST','boards',{name:'Bulk'})).body.id as string;
+  const away=(await call(request,'POST','boards',{name:'Bulk away'})).body.id as string;
+  const other=(await call(request,'POST','boards',{name:'Bulk other'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const there=(await call(request,'POST',`boards/${away}/lists`,{name:'There'})).body.id as string;
+  const otherList=(await call(request,'POST',`boards/${other}/lists`,{name:'Else'})).body.id as string;
+  const ids:Record<string,string>={};
+  for(const name of ['A','B','C','D']) ids[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+  const stranger=(await call(request,'POST',`lists/${otherList}/cards`,{name:'Stranger'})).body.id as string;
+  // C repeats every day: marked complete, its due date moves to the next, as it does alone.
+  await call(request,'PATCH',`cards/${ids.C}`,{dates:{start:null,due:'2027-05-01T09:00:00.000Z',repeat:'daily',reminder:null,zone:'Africa/Cairo'}});
+  // A mirror among them takes no label, mark or copy, and is named among those skipped.
+  const mirror=(await call(request,'POST',`cards/${stranger}/mirror`,{board,list:ideas,position:2**49})).body.id as string;
+  const [green]=(await contents(request,board)).labels;
+
+  // Refused: none, too many, one twice, a card of another board, an act not offered, a label of no board of theirs.
+  const many=Array.from({length:21},(_,index)=>`70000000-0000-4000-8000-${String(index).padStart(12,'0')}`);
+  for(const [body,reason] of [[{cards:[],act:'archive'},'cardsInvalid'],[{cards:many,act:'archive'},'tooManyCards'],[{cards:[ids.A,ids.A],act:'archive'},'cardsInvalid'],
+   [{cards:[ids.A,stranger],act:'archive'},'cardsInvalid'],[{cards:[ids.A],act:'delete'},'actInvalid'],[{cards:[ids.A],act:'label',label:'nope',on:true},'labelInvalid'],
+   [{cards:[ids.A],act:'move',list:doing,positions:[]},'positionInvalid'],[{cards:[ids.A],act:'label',label:(await contents(request,other)).labels[0].id,on:true},'labelInvalid']] as const) {
+   expect(await bulk(request,board,body),JSON.stringify(body)).toEqual({status:400,body:{error:reason}});
+  }
+  // A Member changes them; an Observer and a Company Viewer do not.
+  expect((await call(request,'POST',`boards/${board}/members`,{person:manager,role:'observer'})).status).toBe(201);
+  expect(await bulk(observer.page.request,board,{cards:[ids.A],act:'archive'})).toEqual({status:403,body:{error:'readOnly'}});
+  expect(await bulk(viewer.page.request,board,{cards:[ids.A],act:'archive'})).toEqual({status:403,body:{error:'readOnly'}});
+
+  // Labelled together, and the label taken off together; the mirror is left as it is.
+  const before=(await activity(request,board))[0].id;
+  const labelled=await bulk(request,board,{cards:[ids.A,ids.B,mirror],act:'label',label:green.id,on:true});
+  expect(labelled.body).toMatchObject({skipped:[mirror],entries:2});
+  expect(labelled.body.cards.map((card:Card)=>card.labels)).toEqual([[green.id],[green.id]]);
+  expect((await activity(request,board)).filter(entry=>entry.id>before).map(entry=>[entry.kind,entry.card])).toEqual([['card.label_added',ids.B],['card.label_added',ids.A]]);
+  expect((await bulk(request,board,{cards:[ids.A,ids.B],act:'label',label:green.id,on:false})).body.cards.map((card:Card)=>card.labels)).toEqual([[],[]]);
+  // Marked complete together: one with no due date is complete; the repeating one moves to its next due date.
+  const completed=(await bulk(request,board,{cards:[ids.A,ids.C],act:'complete',complete:true})).body.cards as Card[];
+  expect(completed.map(card=>[card.complete,card.due])).toEqual([[true,null],[false,'2027-05-02T09:00:00.000Z']]);
+  expect((await bulk(request,board,{cards:[ids.A],act:'complete',complete:false})).body.cards[0].complete).toBe(false);
+  // Sent again naming the due date the person saw, the repeating card has moved on and is not marked a second time.
+  const again=(await bulk(request,board,{cards:[ids.C],act:'complete',complete:true,dues:['2027-05-01T09:00:00.000Z']})).body.cards as Card[];
+  expect(again[0].due).toBe('2027-05-02T09:00:00.000Z');
+  expect(await bulk(request,board,{cards:[ids.C],act:'complete',complete:true,dues:[]})).toEqual({status:400,body:{error:'dueInvalid'}});
+  // Moved together into Doing, in the order selected, between nothing; then to another board, at its end.
+  await bulk(request,board,{cards:[ids.B,ids.A],act:'move',list:doing,positions:[2**47,2**47+16384]});
+  let read=await contents(request,board);
+  expect(names(read,doing)).toEqual(['B','A']);
+  expect(names(read,ideas)).toEqual(['C','D',null]);
+  await bulk(request,board,{cards:[ids.B],act:'move',board:away,list:there,positions:[2**47]});
+  expect(names(await contents(request,away),there)).toEqual(['B']);
+  // Copied together, with all of each: their names, labels and dates; the mirror is skipped.
+  await call(request,'POST',`cards/${ids.D}/labels`,{label:green.id});
+  const copies=(await bulk(request,board,{cards:[ids.C,ids.D,mirror],act:'copy',list:doing,positions:[2**48,2**48+16384,2**48+32768]})).body;
+  expect(copies.skipped).toEqual([mirror]);
+  expect(copies.cards.map((card:Card)=>[card.name,card.labels,card.due])).toEqual([['C',[],'2027-05-02T09:00:00.000Z'],['D',[green.id],null]]);
+  // Into a gap too narrow for them all, the list is spread out on the way and the cards still land in the order selected.
+  const tight=(await call(request,'POST',`boards/${board}/lists`,{name:'Tight'})).body.id as string;
+  const edge:Record<string,string>={};
+  for(const [name,position] of [['L',2**47],['R',2**47+1]] as const) {
+   edge[name]=(await call(request,'POST',`lists/${tight}/cards`,{name})).body.id;
+   await call(request,'PATCH',`cards/${edge[name]}`,{list:tight,position});
+  }
+  const [x,y,z]=await Promise.all(['X','Y','Z'].map(async name=>(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id as string));
+  const narrow=[2**47+0.25,2**47+0.5,2**47+0.75];
+  expect((await bulk(request,board,{cards:[x,y,z],act:'move',list:tight,positions:narrow})).status).toBe(200);
+  expect(names(await contents(request,board),tight)).toEqual(['L','X','Y','Z','R']);
+  await call(request,'PATCH',`cards/${edge.R}`,{list:tight,position:(await contents(request,board)).lists.find(one=>one.id===tight)!.cards[0].position+1});
+  const nearL=(await contents(request,board)).lists.find(one=>one.id===tight)!.cards[0].position;
+  expect((await bulk(request,board,{cards:[x,y],act:'copy',list:tight,positions:[nearL+0.25,nearL+0.5]})).status).toBe(200);
+  expect(names(await contents(request,board),tight)).toEqual(['L','X','Y','R','X','Y','Z']);
+  // Copies spread on the way keep before a card they were sent before, one of those copied among them: it stays.
+  const kept=(await call(request,'POST',`boards/${board}/lists`,{name:'Kept'})).body.id as string;
+  const at:Record<string,string>={};
+  for(const [name,position] of [['L',2**47],['Y',2**47+1],['R',2**47+16384],['X',2**47+32768]] as const) {
+   at[name]=(await call(request,'POST',`lists/${kept}/cards`,{name})).body.id;
+   await call(request,'PATCH',`cards/${at[name]}`,{list:kept,position});
+  }
+  expect((await bulk(request,board,{cards:[at.X,at.Y],act:'copy',list:kept,positions:[2**47+1/3,2**47+2/3]})).status).toBe(200);
+  const keptCards=(await contents(request,board)).lists.find(one=>one.id===kept)!.cards;
+  expect(keptCards.map(card=>card.name)).toEqual(['L','X','Y','Y','R','X']);
+  expect(keptCards[3].id).toBe(at.Y);
+
+  // Archived together; sent back and deleted together from Archived items (#1381).
+  await bulk(request,board,{cards:[ids.C,ids.D],act:'archive'});
+  read=await contents(request,board);
+  expect(read.archivedCards.map(card=>card.name).sort()).toEqual(['C','D']);
+  expect((await call(request,'POST',`boards/${board}/archived`,{act:'restore',cards:[ids.C]})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[ids.D]})).status).toBe(200);
+  read=await contents(request,board);
+  expect(read.archivedCards).toEqual([]);
+  expect(names(read,ideas)).toContain('C');
+ } finally { await Promise.all([context.close(),observer.context.close(),viewer.context.close()]); }
+});
+
+const inside=(page:Page)=>page.frameLocator('iframe');
+const frontOf=(board:FrameLocator,id:string)=>board.locator(`#canvas li.card[data-card="${id}"]`);
+
+for(const [language,t] of [['en',en],['ar',ar]] as const) {
+ test(`a Member reads a card's front, marks it complete, edits it in the quick editor, selects cards and changes them together, and makes separator and link cards, in ${language==='en'?'English':'Arabic'} (#1378)`,async({browser})=>{
+  test.setTimeout(180_000);
+  query(`update public.people set language='${language}' where id in ('${reviewer}','${manager}')`);
+  const {context,page}=await signedIn(browser,'reviewer@example.com');
+  const request=page.request;
+  try {
+   const board=(await call(request,'POST','boards',{name:`Fronts ${language}`})).body.id as string;
+   const elsewhere=(await call(request,'POST','boards',{name:`Elsewhere ${language}`})).body.id as string;
+   const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   await call(request,'POST',`boards/${board}/lists`,{name:'Doing'});
+   await call(request,'POST',`boards/${elsewhere}/lists`,{name:'Wall'});
+   const cards:Record<string,string>={};
+   for(const name of ['Launch','Late','Plain','Spare']) cards[name]=(await call(request,'POST',`lists/${ideas}/cards`,{name})).body.id;
+   const video=(await call(request,'POST',`boards/${board}/labels`,{name:'Video',colour:'sky_bold'})).body.id as string;
+   await call(request,'POST',`cards/${cards.Launch}/labels`,{label:video});
+   await call(request,'POST',`cards/${cards.Launch}/members`,{person:reviewer});
+   const soon=new Date(Date.now()+3*3600_000).toISOString(), past='2026-01-02T09:00:00.000Z';
+   await call(request,'PATCH',`cards/${cards.Launch}`,{dates:{start:null,due:soon,repeat:null,reminder:null}});
+   await call(request,'PATCH',`cards/${cards.Launch}`,{description:'The plan'});
+   await call(request,'POST',`cards/${cards.Launch}/comments`,{body:'Looks good'});
+   const steps=(await call(request,'POST',`cards/${cards.Launch}/checklists`,{name:'Steps'})).body.made.id as string;
+   const step=(await call(request,'POST',`checklists/${steps}/items`,{name:'Draft'})).body.made.id as string;
+   await call(request,'POST',`checklists/${steps}/items`,{name:'Send'});
+   await call(request,'PATCH',`items/${step}`,{checked:true});
+   await call(request,'PATCH',`cards/${cards.Late}`,{dates:{start:null,due:past,repeat:null,reminder:null}});
+   // A separator, a link card, and a link to the other board, made from the composer as anyone types them.
+   await page.goto(`${frame}/b/${board}`);
+   const inner=inside(page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   const doingList=inner.locator('.list',{has:inner.locator('.list-name:text-is("Doing")')});
+   await doingList.getByRole('button',{name:`+ ${t.addCard}`}).click();
+   const composer=doingList.locator('.composer textarea');
+   for(const name of ['---','https://example.com/guide',`${new URL(page.url()).origin}${frame}/b/${elsewhere}`,`https://other.example${frame}/b/${elsewhere}`]) { await composer.fill(name); await composer.press('Enter'); }
+   await composer.press('Escape');
+
+   // The front: the label as a bar, the dates in their state, the description, comments, checklist and the face.
+   const launch=frontOf(inner,cards.Launch);
+   await expect(launch.locator('.label-bar')).toHaveAttribute('aria-label','Video');
+   await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','soon');
+   await expect(frontOf(inner,cards.Late).locator('.dates-badge')).toHaveAttribute('data-state','overdue');
+   await expect(launch.locator('.badge-description')).toHaveAttribute('aria-label',t.hasDescription);
+   await expect(launch.locator('.badge-comments')).toHaveAttribute('aria-label',fill(t.commentsBadge,'1'));
+   await expect(launch.locator('.checklist-badge')).toHaveAttribute('aria-label',fill(t.checklistBadge,'1','2'));
+   await expect(launch.locator('.front-faces .face')).toHaveCount(1);
+   // `;` shows the labels' names, and again hides them; the choice is kept on this browser.
+   await launch.focus();
+   await page.keyboard.press(';');
+   await expect(launch.locator('.front-labels.named .chip')).toHaveText('Video');
+   await expect(inner.locator('#status')).toHaveText(t.labelNamesShown);
+   await page.reload();
+   await expect(frontOf(inner,cards.Launch).locator('.front-labels.named .chip')).toHaveText('Video');
+   await frontOf(inner,cards.Launch).focus();
+   await page.keyboard.press(';');
+   await expect(frontOf(inner,cards.Launch).locator('.label-bar')).toHaveCount(1);
+
+   // Marked complete from its front, and the due date's badge says so.
+   await launch.hover();
+   await launch.getByRole('checkbox',{name:fill(t.markComplete,'Launch')}).click();
+   await expect(launch.getByRole('checkbox',{name:fill(t.markComplete,'Launch')})).toHaveAttribute('aria-checked','true');
+   await expect(launch.locator('.dates-badge')).toHaveAttribute('data-state','done');
+   const plain=frontOf(inner,cards.Plain);
+   await plain.hover();
+   await plain.getByRole('checkbox',{name:fill(t.markComplete,'Plain')}).click();
+   await expect.poll(async()=>(await contents(request,board)).lists[0].cards.find(card=>card.id===cards.Plain)?.complete).toBe(true);
+
+   // Separator and link cards, as made.
+   const madeCards=(await contents(request,board)).lists[1].cards;
+   const [separator,link,toBoard,foreign]=madeCards.map(card=>card.id);
+   await expect(frontOf(inner,separator)).toHaveClass(/separator-card/);
+   await expect(frontOf(inner,separator)).toHaveAttribute('aria-label',t.separatorCard);
+   await expect(frontOf(inner,link).locator('.link-site')).toHaveText('example.com');
+   await expect(frontOf(inner,link).locator('a')).toHaveAttribute('href','https://example.com/guide');
+   await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText(`Elsewhere ${language}`);
+   // The same path on another site is a page there, not the Company's board.
+   await expect(frontOf(inner,foreign)).toHaveClass(/link-card/);
+   await expect(frontOf(inner,foreign).locator('a')).toHaveAttribute('href',`https://other.example${frame}/b/${elsewhere}`);
+   await page.screenshot({path:test.info().outputPath(`plan-board-card-fronts-${language}.png`)});
+
+   // The quick editor: E on the front with focus; the name changed and saved with Enter.
+   await frontOf(inner,cards.Spare).focus();
+   await page.keyboard.press('e');
+   let quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Spare')});
+   await expect(quick).toBeVisible();
+   await expect(quick.getByRole('group',{name:t.actions}).getByRole('button')).toHaveText([t.openCardAction,t.editLabels,t.changeMembers,t.changeCover,t.editDates,t.moveAction,t.copyAction,t.copyLink,t.mirrorAction,t.archiveCard]);
+   await page.screenshot({path:test.info().outputPath(`plan-board-quick-editor-${language}.png`)});
+   await quick.getByRole('textbox',{name:t.cardTitle}).fill('Spare part');
+   await quick.getByRole('textbox',{name:t.cardTitle}).press('Enter');
+   await expect(quick).toBeHidden();
+   await expect(frontOf(inner,cards.Spare).locator('.card-title-text')).toHaveText('Spare part');
+   // From its edit button: its labels, members, cover and dates, each the open card's own popover.
+   const spare=frontOf(inner,cards.Spare);
+   const reopen=async()=>{ await spare.hover(); await spare.getByRole('button',{name:fill(t.quickEdit,'Spare part')}).click(); quick=inner.getByRole('dialog',{name:fill(t.quickEditor,'Spare part')}); await expect(quick).toBeVisible(); };
+   await reopen();
+   await quick.getByRole('button',{name:t.editLabels}).click();
+   await quick.getByRole('dialog',{name:t.labels}).getByRole('checkbox',{name:'Video'}).check();
+   await expect(spare.locator('.label-bar')).toHaveAttribute('aria-label','Video');
+   await page.keyboard.press('Escape');
+   await quick.getByRole('button',{name:t.changeMembers}).click();
+   await quick.getByRole('dialog',{name:t.members}).locator('.picks button').first().click();
+   await expect(spare.locator('.front-faces .face')).toHaveCount(1);
+   await page.keyboard.press('Escape');
+   await quick.getByRole('button',{name:t.changeCover}).click();
+   await quick.getByRole('dialog',{name:t.cover}).locator('[data-focus="colour-green"]').click();
+   await expect(spare).toHaveAttribute('data-cover-colour','green');
+   await page.keyboard.press('Escape');
+   await quick.getByRole('button',{name:t.editDates}).click();
+   await expect(quick.getByRole('dialog',{name:t.dates})).toBeVisible();
+   await page.keyboard.press('Escape');
+   // Copy link: the card's own address.
+   await quick.getByRole('button',{name:t.copyLink}).click();
+   await expect(inner.locator('#status')).toHaveText(t.linkCopied);
+   expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(new RegExp(`/c/${cards.Spare}$`));
+   // Copied to Doing, moved to Doing, mirrored on the other board, then archived.
+   await quick.getByRole('button',{name:t.copyAction,exact:true}).click();
+   const copying=quick.getByRole('dialog',{name:t.copyCard});
+   await copying.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
+   await copying.getByRole('button',{name:t.copyCardButton}).click();
+   await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(1);
+   await quick.getByRole('button',{name:t.moveAction,exact:true}).click();
+   const moving=quick.getByRole('dialog',{name:t.moveCard});
+   await moving.getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
+   await moving.getByRole('button',{name:t.move,exact:true}).click();
+   await expect(doingList.locator('.card-title-text',{hasText:'Spare part'})).toHaveCount(2);
+   await quick.getByRole('button',{name:t.mirrorAction,exact:true}).click();
+   const mirroring=quick.getByRole('dialog',{name:t.mirrorCard});
+   await mirroring.getByRole('combobox',{name:t.boardLabel}).selectOption({label:`Elsewhere ${language}`});
+   await expect(mirroring.getByRole('combobox',{name:t.list})).toHaveText('Wall');
+   await mirroring.getByRole('button',{name:t.mirrorButton}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.mirroredTo,`Elsewhere ${language}`));
+   await quick.getByRole('button',{name:t.archiveCard,exact:true}).click();
+   await expect(quick).toBeHidden();
+   await expect(frontOf(inner,cards.Spare)).toHaveCount(0);
+   // Open card goes on to the whole card at its own address.
+   await frontOf(inner,cards.Late).hover();
+   await frontOf(inner,cards.Late).getByRole('button',{name:fill(t.quickEdit,'Late')}).click();
+   await inner.getByRole('dialog',{name:fill(t.quickEditor,'Late')}).getByRole('button',{name:t.openCardAction}).click();
+   await expect(inner.getByRole('dialog',{name:'Late'})).toBeVisible();
+   await expect(page).toHaveURL(new RegExp(`/c/${cards.Late}$`));
+   await page.keyboard.press('Escape');
+   // Back to a card opened before, with another's quick editor open and a name typed: that card opens whole, as it is.
+   await frontOf(inner,cards.Plain).hover();
+   await frontOf(inner,cards.Plain).getByRole('button',{name:fill(t.quickEdit,'Plain')}).click();
+   await inner.getByRole('dialog',{name:fill(t.quickEditor,'Plain')}).getByRole('textbox',{name:t.cardTitle}).fill('Not Late');
+   await page.goBack();
+   const late=inner.getByRole('dialog',{name:'Late'});
+   await expect(late).toBeVisible();
+   await expect(late.locator('.quick-name')).toHaveCount(0);
+   await page.keyboard.press('Escape');
+   await expect(frontOf(inner,cards.Late).locator('.card-title-text')).toHaveText('Late');
+
+   // Selected with Shift and a press, then labelled, marked complete, moved and archived together.
+   const selectedOnes=[cards.Late,cards.Plain,cards.Launch];
+   for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
+   const bar=inner.getByRole('region',{name:fill(t.selectedCount,'3')});
+   await expect(bar).toBeVisible();
+   await expect(frontOf(inner,cards.Late)).toHaveClass(/selected/);
+   await page.screenshot({path:test.info().outputPath(`plan-board-bulk-${language}.png`)});
+   // Every part of a front and of the bar is drawn or left out, never written as nothing.
+   await expect(inner.locator('#canvas')).not.toContainText(/null|undefined|false/);
+   await expect(bar).not.toContainText(/null|undefined|false/);
+   await bar.getByRole('button',{name:t.labels,exact:true}).click();
+   await bar.getByRole('button',{name:fill(t.bulkLabelOn,'Video')}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.bulkLabelled,'3'));
+   for(const id of selectedOnes) await expect(frontOf(inner,id).locator('.label-bar')).toHaveAttribute('aria-label','Video');
+   for(const id of selectedOnes) await frontOf(inner,id).click({modifiers:['Shift']});
+   await inner.getByRole('region',{name:fill(t.selectedCount,'3')}).getByRole('button',{name:t.markIncomplete}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.bulkIncomplete,'3'));
+   // An unchecked box shows under the pointer.
+   await expect(frontOf(inner,cards.Plain).locator('.front-complete')).toHaveAttribute('aria-checked','false');
+   await frontOf(inner,cards.Plain).hover();
+   await expect(frontOf(inner,cards.Plain).getByRole('checkbox',{name:fill(t.markComplete,'Plain')})).toHaveAttribute('aria-checked','false');
+   for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+   const two=inner.getByRole('region',{name:fill(t.selectedCount,'2')});
+   await two.getByRole('button',{name:t.moveAction,exact:true}).click();
+   await two.getByRole('dialog',{name:t.bulkMoveTitle}).getByRole('combobox',{name:t.list}).selectOption({label:'Doing'});
+   await two.getByRole('dialog',{name:t.bulkMoveTitle}).getByRole('button',{name:t.move,exact:true}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.bulkMoved,'2'));
+   await expect(doingList.locator(`[data-card="${cards.Late}"]`)).toHaveCount(1);
+   await expect(doingList.locator(`[data-card="${cards.Plain}"]`)).toHaveCount(1);
+   for(const id of [cards.Late,cards.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+   await inner.getByRole('region',{name:fill(t.selectedCount,'2')}).getByRole('button',{name:t.archiveCard,exact:true}).click();
+   await expect(inner.locator('#status')).toHaveText(fill(t.bulkArchived,'2'));
+   await expect(frontOf(inner,cards.Late)).toHaveCount(0);
+   // Escape lets a selection go.
+   await frontOf(inner,cards.Launch).click({modifiers:['Shift']});
+   await expect(inner.getByRole('region',{name:fill(t.selectedCount,'1')})).toBeVisible();
+   await page.keyboard.press('Escape');
+   await expect(inner.locator('.bulk-bar')).toBeHidden();
+   await expect(frontOf(inner,cards.Launch)).not.toHaveClass(/selected/);
+  } finally { await context.close(); }
+ });
+}
+
+test('a link on a front is selected with Shift and keeps the focus, a bulk act goes once and is tried again, dates hide complete with the board, a rename drops a board link, and Back opens a card whole from its quick editor (#1378)',async({browser})=>{
+ test.setTimeout(150_000);
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Front details'})).body.id as string;
+  const elsewhere=(await call(request,'POST','boards',{name:'Linked away'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  await page.goto(frame);
+  const origin=new URL(page.url()).origin;
+  const ids:Record<string,string>={};
+  for(const name of ['https://example.com/guide','Words','Done','Plain',`${origin}${frame}/b/${elsewhere}`]) ids[name]=(await call(request,'POST',`lists/${list}/cards`,{name})).body.id;
+  const link=ids['https://example.com/guide'], toBoard=ids[`${origin}${frame}/b/${elsewhere}`];
+  await call(request,'PATCH',`cards/${ids.Done}`,{dates:{start:null,due:'2026-01-02T09:00:00.000Z',repeat:null,reminder:null}});
+  await call(request,'PATCH',`cards/${ids.Done}`,{complete:true,due:'2026-01-02T09:00:00.000Z'});
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  await expect(frontOf(inner,toBoard).locator('.board-preview a')).toHaveText('Linked away');
+
+  // Shift with a press on the link's own words selects the card, and opens nothing.
+  await frontOf(inner,link).locator('.link-site').click({modifiers:['Shift']});
+  await expect(frontOf(inner,link)).toHaveClass(/selected/);
+  expect(context.pages()).toHaveLength(1);
+  await page.keyboard.press('Escape');
+  // A link with the keyboard's focus keeps it when someone else's change draws the board again.
+  const anchor=frontOf(inner,link).locator('.link-preview a');
+  await anchor.focus();
+  await call(request,'POST',`boards/${board}/lists`,{name:'Later'});
+  await expect(inner.locator('.list-name:text-is("Later")')).toBeVisible();
+  await expect(anchor).toBeFocused();
+
+  // A bulk act goes once while it is on its way; one that failed is tried again.
+  let sent=0, release:()=>void=()=>{};
+  const held=new Promise<void>(resolve=>{ release=resolve; });
+  await page.route('**/api/boards/*/cards/bulk',async route=>{ sent++; await held; await route.fulfill({status:500,contentType:'application/json',body:'{"error":"failed"}'}); });
+  for(const id of [ids.Words,ids.Plain]) await frontOf(inner,id).click({modifiers:['Shift']});
+  const bar=inner.getByRole('region',{name:fill(en.selectedCount,'2')});
+  const archive=bar.getByRole('button',{name:en.archiveCard,exact:true});
+  await archive.click();
+  await expect(archive).toBeDisabled();
+  expect(sent).toBe(1);
+  release();
+  await expect(archive).toBeEnabled();
+  expect(sent).toBe(1);
+  await page.unroute('**/api/boards/*/cards/bulk');
+  await archive.click();
+  await expect(inner.locator('#status')).toHaveText(fill(en.bulkArchived,'2'));
+  await expect(frontOf(inner,ids.Words)).toHaveCount(0);
+
+  // A complete card's dates say so while the board shows complete status, and not once it does not.
+  await expect(frontOf(inner,ids.Done).locator('.dates-badge')).toHaveAttribute('data-state','done');
+  expect((await call(request,'PATCH',`boards/${board}`,{showComplete:false})).status).toBe(200);
+  await page.reload();
+  await expect(frontOf(inner,ids.Done).locator('.dates-badge')).toHaveAttribute('data-state','overdue');
+  await expect(frontOf(inner,ids.Done).locator('.front-complete')).toHaveCount(0);
+
+  // Renamed to the address of no board, a link to a board is a web link: the board it named is not shown.
+  const missing=`${origin}${frame}/b/70000000-0000-4000-8000-00000000dead`;
+  await frontOf(inner,toBoard).hover();
+  await frontOf(inner,toBoard).locator('.front-edit').click();
+  const quick=inner.getByRole('dialog',{name:fill(en.quickEditor,`${origin}${frame}/b/${elsewhere}`)});
+  await quick.getByRole('textbox',{name:en.cardTitle}).fill(missing);
+  const saved=page.waitForResponse(answer=>answer.url().endsWith(`/cards/${toBoard}`)&&answer.request().method()==='PATCH');
+  await quick.getByRole('textbox',{name:en.cardTitle}).press('Enter');
+  await saved;
+  await expect(frontOf(inner,toBoard)).toHaveClass(/link-card/);
+  await expect(frontOf(inner,toBoard).locator('.board-preview')).toHaveCount(0);
+  await expect(frontOf(inner,toBoard).locator('.link-address')).toHaveText(missing);
+
+  // A card opened whole and closed, then its quick editor: Back opens it whole again, with its comments and their box.
+  await frontOf(inner,ids.Done).click();
+  await expect(page).toHaveURL(new RegExp(`/c/${ids.Done}$`));
+  await page.keyboard.press('Escape');
+  await frontOf(inner,ids.Done).hover();
+  await frontOf(inner,ids.Done).getByRole('button',{name:fill(en.quickEdit,'Done')}).click();
+  await expect(inner.getByRole('dialog',{name:fill(en.quickEditor,'Done')})).toBeVisible();
+  await page.goBack();
+  const whole=inner.getByRole('dialog',{name:'Done'});
+  await expect(whole).toBeVisible();
+  await expect(whole.getByLabel(en.writeComment)).toBeVisible();
+ } finally { await context.close(); }
+});
+
+test('no more than 20 cards are selected together, and the 21st is refused with why (#1378)',async({browser})=>{
+ test.setTimeout(120_000);
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Twenty-one'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Many'})).body.id as string;
+  const ids:string[]=[];
+  for(let index=1;index<=21;index++) ids.push((await call(request,'POST',`lists/${list}/cards`,{name:`Card ${index}`})).body.id);
+  await page.goto(`${frame}/b/${board}`);
+  const inner=inside(page);
+  for(const id of ids.slice(0,20)) await frontOf(inner,id).click({modifiers:['Shift']});
+  await expect(inner.getByRole('region',{name:fill(en.selectedCount,'20')})).toBeVisible();
+  await frontOf(inner,ids[20]).click({modifiers:['Shift']});
+  await expect(inner.locator('#status')).toHaveText(fill(en.selectionFull,'20'));
+  await expect(frontOf(inner,ids[20])).not.toHaveClass(/selected/);
+  await expect(inner.getByRole('region',{name:fill(en.selectedCount,'20')})).toBeVisible();
+ } finally { await context.close(); }
+});

@@ -68,7 +68,8 @@ function newLive():LiveStore {
 // the record is read. `archived` (#674): the Conversation is archived; its head's menu restores it, and a line
 // over the composer says so, and that writing in it brings it back. `unnamed`: the page's read of the Engine held
 // nothing of the session yet, so `title` is its Agent's name (#1228).
-export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,children:ReactNode}) {
+// `anyFile`: the Company's Turns run on the Engine's socket, so the box takes any file and links (#1494).
+export default function ConversationView({slug,agent,details,tab,company,conversation,title,titled=false,unnamed=false,writer,person='',first,invites,archived=false,anyFile=false,children}:{slug:string,agent:DetailsAgent|null,details:Promise<AgentDetailsView>|null,tab?:DetailsTab,company:string,conversation:ThreadConversation,title:string,titled?:boolean,unnamed?:boolean,writer:boolean,person?:string,first?:'alone'|'team',invites?:number,archived?:boolean,anyFile?:boolean,children:ReactNode}) {
  const panel=useDetailsPanel();
  const [isArchived,setArchived]=useState(archived);
  // This chat's own archive and restore show at once; the server's answer, read again after one from elsewhere (the
@@ -88,7 +89,7 @@ export default function ConversationView({slug,agent,details,tab,company,convers
   <ChatHead panel={panel} agent={agent} conversation={conversation} title={title} titled={titled} unnamed={unnamed}/>
   <ChatMore slug={slug} company={company} conversation={conversation} title={title} unnamed={unnamed} archived={isArchived} changed={setArchived}/>
   <Transcript>{children}</Transcript>
-  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)}/>
+  <ChatComposer company={company} conversation={conversation} writer={writer} person={person} box={composer} archived={isArchived} restored={()=>setArchived(false)} anyFile={anyFile}/>
  </div>{agent&&details&&<AgentDetails panel={panel} agent={agent} details={details} tab={tab} slug={slug} suggest={writer?fill:undefined}/>}</div></ChatView></ReadAloudPlace>;
 }
 
@@ -145,7 +146,7 @@ function ChatMore({slug,company,conversation,title,unnamed,archived,changed}:{sl
 // The composer, told the record when it is there and given the send made before it as the transcript asks for its reply
 // once loaded (#297). Over it, while the Conversation is archived, the line that says so (design-reference-card:
 // renderChat's arc-line); a message sent then has brought it back (restore_written_conversation), which a toast says.
-function ChatComposer({company,conversation,writer,person,box,archived,restored}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void}) {
+function ChatComposer({company,conversation,writer,person,box,archived,restored,anyFile}:{company:string,conversation:ThreadConversation,writer:boolean,person:string,box:Ref<MessageBoxHandle>,archived:boolean,restored:()=>void,anyFile:boolean}) {
  const {live:store}=useView(); const {t}=useI18n(); const router=useRouter();
  const live=useSyncExternalStore(store.subscribe,store.get,()=>undefined);
  const sent=()=>{ if(!archived) return; restored(); router.refresh(); toast(t('conversationBack'),{icon:'restore'}); };
@@ -157,7 +158,7 @@ function ChatComposer({company,conversation,writer,person,box,archived,restored}
  const className=`composer-area${held?' is-live':''}`;
  const inside=<>{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
   <ReadAloudBar/>
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer}/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} anyFile={anyFile}/>
   <ReadAloudNotSetUp/></>;
  return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }
