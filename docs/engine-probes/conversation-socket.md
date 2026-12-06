@@ -137,7 +137,13 @@ mark a socket session by its stored id. Not run: the probe marked no session.
 | Completion | `complete.slash {session_id, text: "/"}` | 110 items of kind `command`, each `{text, display, meta, kind}`. |
 | Run a command | `slash.exec {session_id, command: "/help"}` | `{output}`, the list of commands as text. |
 | A Skill added while the Engine runs | `POST /api/skills?profile=chat {name, content}` on the management listener, then the same two calls | `commands.catalog` lists it (`skill_count` 41), and `complete.slash {text: "/probe-socket"}` gives `/probe-socket-skill` of kind `skill`. **No restart.** |
-| Run a Skill | `slash.exec {command: "/probe-socket-skill"}` | Error `4018`: "skill command: use command.dispatch for /probe-socket-skill". A Skill is sent with `command.dispatch`, which the pinned Engine has and which v0.23.0's Desktop calls. Not run here. |
+| Run a Skill with `slash.exec` | `slash.exec {command: "/probe-socket-skill"}` | Error `4018`: "skill command: use command.dispatch for /probe-socket-skill". A Skill is sent with `command.dispatch`, which v0.23.0's Desktop calls. |
+| The whole catalogue (#1490) | `commands.catalog`, its categories but "Plugin commands" and "User commands" | 98 built-in commands in 6 categories, and 25 aliases. Kept, with each command's category and words, in `conversation-socket/commands.json`, which `tests/engine-commands.test.mjs` holds `lib/engine-commands.mjs` to: every one has a written Role. |
+| Run a Skill (#1490) | `command.dispatch {session_id, name: "probe-socket-skill", arg: "on this request …"}` | `{type: "skill", message, name, display}`. `message` is the Skill's whole text under the Engine's header (`[IMPORTANT: The user has invoked the "probe-socket-skill" skill …]`), with the request; `display` is `/probe-socket-skill on this request …`. **It runs nothing:** the client sends `message` as the turn, with `prompt.submit`, as Desktop does (`use-prompt-actions/slash.ts`). That turn ran, and the fake model was asked with the Skill's words. |
+| The Skill's turn, read back | `GET /api/sessions/<id>/messages?profile=` and `session.history` | The management route gives the person's message as the Skill's whole text (`content`). Only the socket's `session.history` gives it back as it was typed (`/probe-socket-skill on this request …`, `display_kind: skill_invocation`, `tui_gateway/session_history.py`). |
+| A built-in sent to `command.dispatch` | `command.dispatch {name: "help"}` | Error `4018`: "not a quick/plugin/bundle/skill command: help". A built-in runs with `slash.exec`. |
+| A built-in that writes a message | `slash.exec {command: "/plan a launch week"}` | `{type: "send", message}`: as for a Skill, the client sends `message` as the next turn (`/plan`, `/queue`, `/learn`, `/init`, `_SLASH_BUILTINS` in `tui_gateway/methods_tools.py`). |
+| What the socket's client may run | `slash.exec {command: "/whoami"}` | "You: cli (local terminal) … Slash commands: all available": the Engine gates no command for a socket client, so gtmworks's written Roles are the only gate. |
 
 ## 6. Read-outs
 
@@ -184,7 +190,7 @@ queues at most 256 calls (`_WS_DISPATCH_QUEUE_MAX`). When a socket closes, the s
   session's model is `config.set {session_id, key: "model"}` (question 3). The pinned Engine's Desktop goes back in a
   chat with `prompt.submit`'s `truncate_before_*` parameters and `session.branch`. Read in the contract, not run.
 - Every method this probe called answered: `approval.pending`, `approval.respond`, `client.capabilities`,
-  `commands.catalog`, `complete.slash`, `config.set`, `prompt.submit`, `session.context_breakdown`, `session.create`,
+  `command.dispatch` (#1490), `commands.catalog`, `complete.slash`, `config.set`, `prompt.submit`, `session.context_breakdown`, `session.create`,
   `session.events.since`, `session.history`, `session.interrupt`, `session.resume`, `session.steer`, `session.usage` and
   `slash.exec`.
 - **Not answered as the ticket asks.** Desktop v0.23.5's own calls were not read: Docker Hub refused the image pull
@@ -352,9 +358,11 @@ approval route to `approval.respond`.
 
 # 4. The run
 
-The lines below are the first of two runs, which printed the same answers and left no container, volume or network
-behind. Section 10 was added on 2026-12-05 (#1494) and the whole probe run again then: sections 1 to 9 printed the same
-lines but 4.10, whose refusal the plugin words since #1442. The tables above give the parameters the probe sent and the shape of each answer.
+The lines below are the run of #1490, which added lines 5.6 to 5.13 (the whole commands catalogue and a Skill run on the
+socket) to the probe of #1462, whose two runs printed the same answers; this run left no container, volume or network
+behind. Section 12 was added on 2026-12-05 (#1494) and its lines are from that day's run of the whole probe, in which
+sections 1 to 9 printed the same lines but 4.10, whose refusal the plugin words since #1442. The tables above give the
+parameters the probe sent and the shape of each answer.
 
 ```
 engine image: nousresearch/hermes-agent:v0.23.0 (nousresearch/hermes-agent@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002)
@@ -408,6 +416,14 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 5.3 slash.exec {command: /help} answers: output; the output lists the commands
 5.4 a Skill added on the management listener, with no restart: commands.catalog lists it (skill_count 41); complete.slash "/probe-socket" gives /probe-socket-skill (skill)
 5.5 slash.exec of the Skill answers: error 4018: skill command: use command.dispatch for /probe-socket-skill
+5.6 the catalogue's built-in commands, kept in commands.json: 98 in 6 categories, 25 aliases; with no Role in lib/engine-commands.mjs: none
+5.7 command.dispatch {name: the Skill, arg} answers: type, message, name, display; type skill; display /probe-socket-skill on this request <marker>; the message holds the Skill's words: true, the request: true
+5.8 prompt.submit of that message runs a turn: submit status, user_row_id; reply fake reply; the model was asked with the Skill's words: true
+5.9 its stored message, as GET /api/sessions/<id>/messages gives it: fields absorbed_message_uids, active, api_content, codex_message_items, codex_reasoning_items, compacted, content, display_kind, display_metadata, effect_disposition, finish_reason, id, message_uid, observed, platform_message_id, reasoning, reasoning_content, reasoning_details, role, session_id, timestamp, token_count, tool_call_id, tool_call_uid, tool_call_uids, tool_calls, tool_name; content the Skill's whole message; starts [IMPORTANT: The user has invoked the "probe-socket-skill" sk
+5.10 the same message in session.history: text /probe-socket-skill on this request <marker>
+5.11 command.dispatch of a built-in (/help) answers: error 4018: not a quick/plugin/bundle/skill command: help
+5.12 slash.exec {command: /plan a launch week} answers: type, message; type send
+5.13 slash.exec {command: /whoami} answers: output; You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available
 --- 6. read-outs
 6.1 session.usage answers: model, input, output, reasoning, prompt, completion, total, calls, context_used, context_max, context_percent, context_source, context_estimated, compressions, avg_latency_s, avg_tps, active_subagents
 6.2 session.context_breakdown answers: categories, estimated_total, context_max, context_percent, context_used, context_source, context_estimated, model, context_files; categories system_prompt, tool_definitions, subagent_definitions, conversation; context files SOUL.md
@@ -432,7 +448,7 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 9.1 session.model: error -32601 unknown method: session.model — not available on this Hermes backend
 9.1 session.rewind: error -32601 unknown method: session.rewind — not available on this Hermes backend
 9.2 the socket's method table in the pinned Engine holds (read in its own table): 261 methods
-9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
+9.3 the methods this probe called, each answered: approval.pending, approval.respond, client.capabilities, command.dispatch, commands.catalog, complete.slash, config.set, prompt.submit, session.context_breakdown, session.create, session.events.since, session.history, session.interrupt, session.resume, session.steer, session.usage, slash.exec
 --- 10. voice
 10.1 voice.toggle {action: status} answers: audio_available, available, details, enabled, record_key, stt_available, tts; enabled false, available false, audio_available false, stt_available false
 10.2 voice.record {action: start} with voice mode off: error 4015: voice mode is off — enable with /voice on

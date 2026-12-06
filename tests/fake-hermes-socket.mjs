@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 // The Engine's own chat on the management listener's JSON-RPC socket (/api/ws, tui_gateway/ in the pinned v0.23.0), as
 // docs/engine-probes/conversation-socket.md recorded it (#1313) and as Hermes Desktop's chat drives it: the wire the
@@ -25,12 +26,15 @@ const failedTurnText='Your request was not processed. Send it again if you still
 // The seventeen fields of a session's usage (lines 1.9 and 6.1).
 const usageFields=['model','input','output','reasoning','prompt','completion','total','calls','context_used','context_max','context_percent',
  'context_source','context_estimated','compressions','avg_latency_s','avg_tps','active_subagents'];
-// The pinned Engine's commands the probe and spec #1460 name. The probe recorded the catalogue's size (138 pairs, 110 for
-// "/"), not its names or words, so this list holds only the names known and no description; the commands gate's ticket
-// extends the probe to record the whole catalogue, and this list with it.
-const knownCommands=['help','steer','undo','retry','queue','bg','btw','agents','plan','moa','bundles','suggestions','blueprint',
- 'whoami','pause','skills','memory','cron','yolo','approvals','model','reasoning','fast','tools','plugins','reload-mcp','update',
- 'restart','import','export','snapshot','debug','topup','subscription','login','quit','rollback','review','pet','hatch','battery'];
+// The pinned Engine's built-in commands, their categories, words and aliases, as the probe recorded the whole catalogue
+// (line 5.6, docs/engine-probes/conversation-socket/commands.json, #1490).
+const recordedCatalogue=JSON.parse(readFileSync('docs/engine-probes/conversation-socket/commands.json','utf8'));
+const knownCommands=recordedCatalogue.commands.map(command=>command.name.slice(1));
+// The built-ins that write a message the client sends as its next turn (_SLASH_BUILTINS' `send`, lines 5.12): slash.exec
+// answers them as command.dispatch does. Read in code: /queue with no prompt is refused with its usage.
+const sendingCommands={plan:arg=>`Write a markdown implementation plan for: ${arg}`,queue:arg=>arg,learn:arg=>`Learn a reusable skill from: ${arg}`};
+// A Skill's message as build_skill_invocation_message writes it (line 5.7, 5.9): the Engine's header, the Skill, the request.
+const skillMessage=(name,content,arg)=>`[IMPORTANT: The user has invoked the "${name}" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]\n\n${content}${arg?`\n\nThe user has provided the following instruction alongside the skill invocation: ${arg}`:''}`;
 
 // The largest image image.attach_bytes takes (line 12.17).
 const attachImageMost=25*1024*1024;
@@ -97,6 +101,11 @@ export function chatSocket(settings,engine) {
   // `label`: Hermes's label of a call to it, as a connected app's is (#1329): {kind, app, action, preview}.
   tools:/** @type {Map<string,{approval?:(args:any)=>{command:string,description:string,pattern_key:string},label?:(args:any)=>any,run:(args:any,session:{stored:string,live:string})=>any}>} */(new Map()),
   commands:[...knownCommands],
+  // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
+  // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
+  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
+  // The profile's own quick commands (config.yaml quick_commands), listed in the category "User commands".
+  quick:/** @type {Map<string,string>} */(new Map()),
   // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
   // `reply`): (the REPLY line's text, the answers in order) → the reply. Null: the REPLY line's text.
   replyFrom:/** @type {((reply:string,answers:any[])=>string)|null} */(null),
@@ -113,6 +122,8 @@ export function chatSocket(settings,engine) {
   attachLate:0,
   // The next this many image.detach are refused, the image left staged.
   detachRefused:0,
+  // The next slash.exec runs, and its socket is dropped before it is answered (a command's answer lost).
+  dropOnCommand:false,
   epoch:hex(12),rows:0,
   // What each prompt.submit sent, as its row keeps it, and each file the socket was given (#1494): a test reads them.
   submitted:/** @type {{live:string,text:string}[]} */([]),
@@ -517,12 +528,22 @@ export function chatSocket(settings,engine) {
    const messages=history(chat);
    return ok({count:messages.length,messages}),true;
   }
+  // A draft with no session yet is read on the profile it names; an unknown profile is 4064 (methods_tools.py, #1490).
   case 'commands.catalog': {
-   const chat=chatOf(); if(!chat) return true;
-   const pairs=state.commands.map(name=>[`/${name}`,'']);
-   const skills=engine.skillsOf(chat.profile).map(name=>[`/${name}`,'']);
-   return ok({pairs,sub:{},canon:{},commands:pairs.map(([name])=>name),categories:[{name:'Commands',pairs}],skills,skill_count:skills.length,
-    warning:'',plugin_discovery_error:null,plugin_commands:[]}),true;
+   const sessionless=params.session_id===undefined&&typeof params.profile==='string';
+   if(sessionless&&!engine.hasProfile(params.profile)) return fail(4064,`profile not found: ${params.profile}`),true;
+   const chat=sessionless?{profile:params.profile}:chatOf(); if(!chat) return true;
+   const described=new Map(recordedCatalogue.commands.map(command=>[command.name,command]));
+   const commandPairs=state.commands.map(name=>[`/${name}`,described.get(`/${name}`)?.description??'']);
+   const categories=[...new Set(state.commands.map(name=>described.get(`/${name}`)?.category??'Session'))]
+    .map(category=>({name:category,pairs:commandPairs.filter(([name])=>(described.get(name)?.category??'Session')===category)}));
+   if(state.quick.size) categories.push({name:'User commands',pairs:[...state.quick].map(([name,description])=>[`/${name}`,description])});
+   const skillNames=engine.skillsOf(chat.profile);
+   const skills=Object.fromEntries(skillNames.map(name=>[`/${name}`,{usage:state.skillUsage.get(name)??0,origin:'local'}]));
+   const pairs=[...commandPairs,...skillNames.map(name=>[`/${name}`,engine.skillDescription?.(chat.profile,name)??'Skill'])];
+   const canon={...Object.fromEntries(commandPairs.map(([name])=>[name.toLowerCase(),name])),...recordedCatalogue.aliases};
+   return ok({pairs,sub:recordedCatalogue.sub,canon,commands:{},categories,skills,skill_count:skillNames.length,
+    warning:'',plugin_discovery_error:'',plugin_commands:{}}),true;
   }
   // "/" alone completes the commands only; a word after it completes the commands and the Skills it begins (5.2, 5.4).
   case 'complete.slash': {
@@ -535,13 +556,30 @@ export function chatSocket(settings,engine) {
     ...(word&&chat?engine.skillsOf(chat.profile).filter(name=>name.startsWith(word)).map(name=>item(name,'skill')):[])];
    return ok({items}),true;
   }
-  // /help lists the commands (5.3); a Skill is refused here, sent with command.dispatch (5.5). The probe ran no other.
+  // /help lists the commands (5.3); a Skill is refused here, sent with command.dispatch (5.5); a built-in that writes a
+  // message answers as command.dispatch does (5.12); /whoami says what the socket's client may run (5.13).
   case 'slash.exec': {
    const chat=chatOf(); if(!chat) return true;
-   const name=String(params.command??'').replace(/^\//,'').split(/\s/)[0];
+   const [name,...rest]=String(params.command??'').trim().replace(/^\//,'').split(/\s+/); const arg=rest.join(' ');
+   state.ran.push({method,name,arg});
+   if(state.dropOnCommand) { state.dropOnCommand=false; ws.terminate(); return true; }
    if(engine.skillsOf(chat.profile).includes(name)&&!state.commands.includes(name)) return fail(4018,`skill command: use command.dispatch for /${name}`),true;
+   if(Object.hasOwn(sendingCommands,name)) return call(ws,'command.dispatch',{session_id:params.session_id,name,arg},ok,fail);
    if(name==='help') return ok({output:`Available Commands\n${state.commands.map(each=>`/${each}`).join('\n')}`}),true;
-   return ok({output:''}),true;
+   if(name==='whoami') return ok({output:'You: cli (local terminal) User: hermes Tier: unrestricted Slash commands: all available'}),true;
+   return ok({output:state.outputs.get(name)??''}),true;
+  }
+  // A Skill (5.7) or a built-in that writes a message; any other built-in is not this method's (5.11).
+  case 'command.dispatch': {
+   const chat=chatOf(); if(!chat) return true;
+   const name=String(params.name??'').replace(/^\//,''); const arg=typeof params.arg==='string'?params.arg:'';
+   state.ran.push({method,name,arg});
+   if(engine.skillsOf(chat.profile).includes(name)) {
+    state.skillUsage.set(name,(state.skillUsage.get(name)??0)+1);
+    return ok({type:'skill',message:skillMessage(name,engine.skillContent?.(chat.profile,name)??'',arg),name,display:`/${name}${arg?` ${arg}`:''}`}),true;
+   }
+   if(Object.hasOwn(sendingCommands,name)) return arg?ok({type:'send',message:sendingCommands[name](arg)}):fail(4004,`usage: /${name} <prompt>`),true;
+   return fail(4018,`not a quick/plugin/bundle/skill command: ${name}`),true;
   }
   // A branch (section 11): the first `count` rows a person reads (a person's or an Agent's row with words) copied into a
   // new stored session of the same profile, each keeping its time, named by `name`, its row naming its parent; the same

@@ -18,9 +18,20 @@ export const gateHeaders=Object.freeze({
  theme:'x-gtmworks-theme',
  // The path the Add-on is served under, so its links and its socket stay behind the gate.
  prefix:'x-forwarded-prefix',
+ // When the Plan board was last turned on for the Company, as the gate read it when it let the request through
+ // (public.plan_board_turned_on, #1628): the Add-on goes on only while it is still on under that turn-on, so a request
+ // let through before a turn-off never writes after the Company's data was erased, even once it is installed again. A
+ // visitor's request names none.
+ onSince:'x-gtmworks-on-since',
 });
-/** A Member's Role in the Company, from the weakest (lib/member-roles.mjs). */
-const roles=Object.freeze(['viewer','contributor','manager','owner']);
+/**
+ * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
+ * person outside the Company invited to its boards, with no Role in it. A Guest is on the boards they were invited to
+ * and reaches nothing else of the Company: no other board, no board made by them, no Agent.
+ */
+const roles=Object.freeze(['guest','viewer','contributor','manager','owner']);
+/** A Guest's standing, as the gate passes it in place of a Role. */
+export const guest='guest';
 /**
  * A visitor's standing: someone who is no Member of the Company (signed out, or of another Company) opening a public
  * board by its address (#1370). The gate passes them with no person, and only for the paths `visitorPath` names; the
@@ -28,12 +39,13 @@ const roles=Object.freeze(['viewer','contributor','manager','owner']);
  */
 export const visitor='visitor';
 /**
- * The activity a board's Admins alone are told of (#1370): its invite links and the requests to join it. Its other readers
- * read the rest of its activity, on its socket and in its activity read alike.
+ * The activity a board's Admins alone are told of (#1370): its invite links, the requests to join it, and the Guests
+ * invited to it by email (#1371). Its other readers read the rest of its activity, on its socket and in its activity read
+ * alike.
  */
-export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined']);
+export const adminsAlone=Object.freeze(['link.made','link.deleted','join.asked','join.declined','guest.invited']);
 /**
- * Every kind of a board's activity entry, as its database checks them (migrations/0009_board_menu.sql): its Activity
+ * Every kind of a board's activity entry, as its database checks them (migrations/0010_guests.sql): its Activity
  * panel (#1381) has a sentence for each. A comment's kinds start `comment.`: the panel's Comments tab reads those alone.
  */
 export const activityKinds=Object.freeze(['board.created','list.created','list.renamed','list.moved',
@@ -47,7 +59,7 @@ export const activityKinds=Object.freeze(['board.created','list.created','list.r
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
  'card.described','card.file_added',
- 'card.restored','card.deleted']);
+ 'card.restored','card.deleted','guest.invited']);
 /**
  * A board's settings (#1381) as its API names them, each with the values it may take; only its Admins change them.
  * `commenting`: who may comment on its Plan cards; `addingMembers`: who may add and remove its members;
@@ -75,6 +87,8 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|files)/${id}|ap
 // The address the gate serves the Add-on under: a Company's, /c/<slug>/plan/addon.
 const prefixPattern=/^\/c\/[a-z0-9-]+\/plan\/addon$/;
 
+/** An instant as Postgres writes a timestamptz (ISO 8601 with its offset, to the microsecond). @param {string} value */
+const isInstant=value=>/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/.test(value);
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
 
@@ -85,17 +99,19 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * The person a request came through the gate for, or null when it did not come through the gate: no key or another
  * key, or any of the gate's values missing or malformed.
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
- * A visitor (`role` visitor) has the empty person.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string}|null}
+ * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
+ * null when it named none (a visitor, or a gate from before #1628).
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
  if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
  const person=read(gateHeaders.person), company=read(gateHeaders.company), role=read(gateHeaders.role);
- const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix);
+ const language=read(gateHeaders.language), theme=read(gateHeaders.theme), prefix=read(gateHeaders.prefix), onSince=read(gateHeaders.onSince);
  if(!uuid.test(company)) return null;
+ if(onSince&&!isInstant(onSince)) return null;
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix};
+ return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null};
 }

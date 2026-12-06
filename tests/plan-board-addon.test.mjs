@@ -9,7 +9,7 @@ import { frameReader } from '../addons/plan-board/frames.mjs';
 import { planBoardServer, boardName } from '../addons/plan-board/app.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { imageType } from '../addons/plan-board/files.mjs';
-import { activityKinds, boardSettings, visitorPath } from '../addons/plan-board/contract.mjs';
+import { activityKinds, boardSettings, cameThroughGate, visitorPath } from '../addons/plan-board/contract.mjs';
 import { mayAdd, mayComment } from '../addons/plan-board/db.mjs';
 
 // The Plan board Add-on (#1366, ADR 0045) as a running program: it answers only what came through gtmworks's gate, which
@@ -454,8 +454,92 @@ test('a visitor, passed by the gate with no person, reads a public board\'s page
  assert.equal((await ask(`/b/${open.id}`,gate({'x-gtmworks-person':''}))).status,404);
 });
 
+test('a Guest, passed by the gate with the standing guest, lands on their boards before anything is answered, makes none, and a Company Administrator alone has the Guests page (#1371)',async()=>{
+ const asked=[];
+ const guests=[{id:person,name:'Sara <Guest>',boards:[{id:plan.id,name:'Content plan',role:'member'}]}];
+ const guestStore={...store,
+  arrived:async by=>{ asked.push(['arrived',by.role]); return []; },
+  boards:async by=>{ asked.push(['boards',by.role]); return by.role==='guest'?[shown(boards[0])]:boards.filter(board=>board.company===by.company).map(shown); },
+  guests:async by=>{ if(by.role!=='owner') throw new Refused(403,'adminOnly'); return guests; },
+  removeGuest:async(by,id)=>{ asked.push(['removed',id]); guests.length=0; return {id}; },
+ };
+ const own=planBoardServer({key,store:guestStore});
+ const ownPort=port+1000;
+ await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ const at=(path,headers,init={})=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual',...init});
+ try {
+  const guest=gate({'x-gtmworks-role':'guest'});
+  assert.equal((await (await at('/api/me',guest)).json()).role,'guest','the gate\'s guest standing is a standing the Add-on takes');
+  const home=await (await at('/',guest)).text();
+  // The boards' page reads the open boards and the closed ones (#1381), each after the Guest has arrived.
+  assert.deepEqual(asked.slice(-4),[['arrived','guest'],['arrived','guest'],['boards','guest'],['boards','guest']],'arrived is asked first, on each request');
+  assert.match(home,/Open Content plan/);
+  assert.doesNotMatch(home,/<form class="make"/,'a Guest is offered no board to make');
+  assert.doesNotMatch(home,/href="guests"/);
+  assert.equal((await at('/boards',{...guest,'content-type':'application/x-www-form-urlencoded'},{method:'POST',body:'name=Mine'})).status,404);
+  assert.deepEqual(await (await at('/api/boards',{...guest,'content-type':'application/json'},{method:'POST',body:'{"name":"Mine"}'})).json(),{error:'readOnly'});
+  assert.equal((await at('/guests',guest)).status,404);
+  // A Member who is no Company Administrator gets the missing page too, and is never asked to arrive.
+  const before=asked.length;
+  assert.equal((await at('/guests',gate({'x-gtmworks-role':'manager'}))).status,404);
+  assert.equal(asked.length,before);
+  // The Company Administrator sees the link, the page, and removes a Guest by its form.
+  const owner=gate({'x-gtmworks-role':'owner'});
+  assert.match(await (await at('/',owner)).text(),/<a class="guests-link" href="guests">Guests<\/a>/);
+  const page=await (await at('/guests',owner)).text();
+  assert.match(page,/<bdi class="who">Sara &#60;Guest&#62;<\/bdi>/);
+  assert.match(page,/<a href="b\/70000000-0000-4000-8000-000000000001"><bdi>Content plan<\/bdi><\/a> <span class="note">Member<\/span>/);
+  assert.match(page,/<form method="post" action="guests\/20000000-0000-0000-0000-000000000004\/remove">/);
+  const removed=await at(`/guests/${person}/remove`,owner,{method:'POST'});
+  assert.equal(removed.status,303);
+  assert.equal(removed.headers.get('location'),'/c/rs-learning/plan/addon/guests?removed=Sara%20%3CGuest%3E');
+  assert.deepEqual(asked.at(-1),['removed',person]);
+  const after=await (await at('/guests?removed=Sara%20%3CGuest%3E',owner)).text();
+  assert.match(after,/<p class="said" role="status">Sara &#60;Guest&#62; is no longer a Guest of the Company\.<\/p>/);
+  assert.match(after,/The Company has no Guests\./);
+ } finally { own.closeAllConnections(); own.close(); }
+});
+
+test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written, none when it names none, and a malformed one is no gate\'s (#1628)',()=>{
+ const headers=over=>Object.fromEntries(Object.entries(gate(over)).filter(([,value])=>value!==undefined));
+ // As Postgres writes a timestamptz through the gate's client, to the microsecond.
+ for(const since of ['2026-12-05T21:58:08.123456+00:00','2026-12-05 21:58:08+02','2026-12-05T21:58:08Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key)?.onSince,since);
+ }
+ assert.equal(cameThroughGate(headers(),key)?.onSince,null);
+ for(const since of ['yesterday','2026-12-05','2026-12-05T21:58:08','2026-12-05T21:58:08.1234567Z']) {
+  assert.equal(cameThroughGate(headers({'x-gtmworks-on-since':since}),key),null,since);
+ }
+});
+
+test('the turn-on the gate names reaches the store with the person, unchanged, and none when it names none (#1628)',async()=>{
+ const boards=store.boards;
+ /** @type {unknown[]} */ const asked=[];
+ store.boards=async by=>{ asked.push(by.onSince); return []; };
+ try {
+  const since='2026-12-05T21:58:08.123456+00:00';
+  assert.equal((await ask('/api/boards',gate({'x-gtmworks-on-since':since}))).status,200);
+  assert.equal((await ask('/api/boards',gate())).status,200);
+  assert.deepEqual(asked,[since,null]);
+ } finally { store.boards=boards; }
+});
+
+test('a page or a read the store refuses as missing, the Plan board turned off for the Company meanwhile, is the missing page, not a failure (#1628)',async()=>{
+ const boards=store.boards;
+ store.boards=async()=>{ throw new Refused(404,'notFound'); };
+ try {
+  for(const path of ['/','/api/boards']) {
+   const answer=await ask(path,gate());
+   assert.equal(answer.status,404,path);
+  }
+  // A board with no name shows the boards again: read before its answer starts, so a refusal is still the missing page.
+  const unnamed=await fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',headers:{...gate({'x-gtmworks-role':'contributor'}),'content-type':'application/x-www-form-urlencoded'},body:'name=%20%20'});
+  assert.equal(unnamed.status,404);
+ } finally { store.boards=boards; }
+});
+
 test('every kind of a board\'s activity is the database\'s list, and the Activity panel has a sentence for each in both catalogues (#1381)',()=>{
- const migrations=readFileSync('addons/plan-board/migrations/0009_board_menu.sql','utf8');
+ const migrations=readFileSync('addons/plan-board/migrations/0010_guests.sql','utf8');
  const checked=[...migrations.matchAll(/add constraint activity_kind_check check \(kind in \(([^)]*)\)\)/g)].at(-1)[1];
  assert.deepEqual([...checked.matchAll(/'([^']+)'/g)].map(match=>match[1]),[...activityKinds]);
  const script=/const sentenceKeys = \{([^}]*)\};/.exec(readFileSync('addons/plan-board/public/app.js','utf8'))?.[1]??'';
