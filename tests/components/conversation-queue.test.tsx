@@ -89,23 +89,23 @@ test('a message on its way to the Engine stays kept but is no longer drawn in th
  expect(readQueue('p1', 'c1').entries[0].handing).toBe(true);
 });
 
-test('a hand-off with no answer is kept unsure, with when it began; one the Engine refused is not', () => {
+test('a hand-off with no answer is kept unsure; one the Engine refused is not', () => {
  queued('one', 'two');
  const [first, second] = readQueue('p1', 'c1').entries;
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true, { since: 1000 }), first.id, false, { unsure: true }));
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true, { since: 1000 }), second.id, false));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true), first.id, false, { unsure: true }));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true), second.id, false));
  const [unsure, refused] = readQueue('p1', 'c1').entries;
- expect([unsure.unsure, unsure.handing, unsure.since, refused.unsure, refused.handing, refused.since]).toEqual([true, undefined, 1000, undefined, undefined, undefined]);
+ expect([unsure.unsure, unsure.handing, refused.unsure, refused.handing]).toEqual([true, undefined, undefined, undefined]);
  expect(unsure.key).toBe(first.key);
- // Asked again, it keeps when it began: the server's memory of its key runs from then.
+ // Asked again, it is on its way under the same key.
  changeQueue('p1', 'c1', queue => queueActs.handing(queue, first.id, true));
- expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, since: 1000 });
+ expect(readQueue('p1', 'c1').entries[0]).toEqual({ id: first.id, key: first.key, text: 'one', at: first.at, handing: true });
 });
 
 test('a message the Engine may have already is kept "Maybe sent" for its person under a new send key: the queue goes on past it, and Send next or Edit makes it theirs again', async () => {
  queued('one', 'two');
  const [first] = readQueue('p1', 'c1').entries;
- changeQueue('p1', 'c1', queue => queueActs.doubt(queueActs.handing(queue, first.id, true, { since: 1000 }), first.id));
+ changeQueue('p1', 'c1', queue => queueActs.doubt(queueActs.handing(queue, first.id, true), first.id));
  const doubted = readQueue('p1', 'c1').entries[0];
  // Sent again, it is a new message to the server, never answered with the Turn its old key may have started.
  expect(doubted).toEqual({ id: first.id, key: doubted.key, text: 'one', at: first.at, doubt: true });
@@ -120,8 +120,8 @@ test('a message the Engine may have already is kept "Maybe sent" for its person 
  expect([readQueue('p1', 'c1').entries[0].doubt, nextUp(readQueue('p1', 'c1'))?.text]).toEqual([undefined, 'one']);
  changeQueue('p1', 'c1', queue => queueActs.edit(queueActs.doubt(queue, first.id), first.id, 'one, edited'));
  expect(readQueue('p1', 'c1').entries[0].doubt).toBeUndefined();
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.doubt(queue, first.id), first.id, true, { since: 2000 }));
- expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, since: 2000 });
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.doubt(queue, first.id), first.id, true));
+ expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true });
  expect(readQueue('p1', 'c1').entries[0].doubt).toBeUndefined();
 });
 

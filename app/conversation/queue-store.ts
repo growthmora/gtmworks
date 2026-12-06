@@ -16,17 +16,14 @@ import { useCallback, useSyncExternalStore } from 'react';
 //  - `handing`: the message is on its way to the Engine. It stays kept, out of the panel, until the Engine took it, so a
 //    reload meanwhile sends it again under the same key, which the server answers with the Turn it already started.
 //  - `unsure`: its hand-off got no answer (a network that cut it off): the Engine may have taken it. It stays first, and
-//    is asked again under its own key.
-//  - `since`: when the hand-off began, by this browser's clock. Asked again, the server is told how long ago that was,
-//    and says whether it took the message: it answers the Turn it started, or sends it now if it never saw it, as long
-//    as it has kept send keys since then (lib/conversation-start.mjs). The same words sent meanwhile from another device
-//    never stand for it, as the Engine's session cannot tell them apart.
-//  - `doubt`: the server cannot say (it restarted since, or let the key go after ten minutes): the message may be the
-//    Engine's or may not. It is neither sent nor dropped, but kept, marked "Maybe sent", for its person to send again or
+//    is asked again under its own key, which the server answers with the Turn it started (lib/conversation-start.mjs).
+//  - `doubt`: the server does not know the key (the first asking never arrived, or is still on its way, or the server
+//    restarted or let the key go after ten minutes): the message may be the Engine's or may not, and the same words in
+//    the Engine's session may be another device's. It is neither sent nor dropped, but kept, marked "Maybe sent", for its person to send again or
 //    delete, and the messages after it go on. It takes a new send key, so sent again it is a new message to the server;
 //    edited or sent next, it is theirs again.
 // Every read and write is tried and let go: with storage blocked the queue lives in this tab's memory only.
-export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true,since?:number,doubt?:true};
+export type Queued={id:string,key:string,text:string,at:string,handing?:true,unsure?:true,doubt?:true};
 // Where a deleted message stood, by the messages either side of it, so Undo puts it back among those still waiting.
 export type Place={after:string|null,before:string|null};
 export type Queue={entries:Queued[],paused:boolean,next?:string};
@@ -95,11 +92,10 @@ export const queueActs={
   return {...queue,entries:[...queue.entries.slice(0,at),entry,...queue.entries.slice(at)],paused:queue.paused||paused,...(next?{next:entry.id}:{})};
  },
  placeOf:(queue:Queue,id:string):Place=>{ const at=queue.entries.findIndex(each=>each.id===id); return {after:queue.entries[at-1]?.id??null,before:queue.entries[at+1]?.id??null}; },
- handing:(queue:Queue,id:string,on:boolean,{unsure=false,since}:{unsure?:boolean,since?:number}={}):Queue=>({...queue,entries:queue.entries.map(each=>{
+ handing:(queue:Queue,id:string,on:boolean,{unsure=false}:{unsure?:boolean}={}):Queue=>({...queue,entries:queue.entries.map(each=>{
   if(each.id!==id) return each;
-  const began=since??each.since;
-  if(on) return {id:each.id,key:each.key,text:each.text,at:each.at,handing:true as const,...(began!==undefined?{since:began}:{})};
-  return {id:each.id,key:each.key,text:each.text,at:each.at,...(unsure&&each.since!==undefined?{unsure:true as const,since:each.since}:{})};
+  if(on) return {id:each.id,key:each.key,text:each.text,at:each.at,handing:true as const};
+  return {id:each.id,key:each.key,text:each.text,at:each.at,...(unsure?{unsure:true as const}:{})};
  })}),
  // Saved words go under a new send key: the Engine never took these words, and a key it may have seen stands for the old.
  edit:(queue:Queue,id:string,text:string):Queue=>({...queue,entries:queue.entries.map(each=>each.id===id?{id:each.id,key:crypto.randomUUID(),text,at:each.at}:each)}),

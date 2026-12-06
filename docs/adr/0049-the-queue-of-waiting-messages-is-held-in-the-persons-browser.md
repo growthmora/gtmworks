@@ -39,14 +39,11 @@ order, edited, removed, sent next, and paused by Stop until Resume.
    never merges them. One tab hands each message (a Web Lock per Conversation), and the message stays kept until the
    Engine took it: a reload meanwhile sends it again under the same send key, which the server answers with the Turn it
    already started. A message whose hand-off got no answer, or one left on its way by a page now gone, is asked again
-   under its key, with how long ago its hand-off began by the browser's clock (`ago`). The server answers the Turn it
-   started, marked `again`, and the page draws it from the session; or, when its memory of send keys (the process's own,
-   kept ten minutes) is older than the hand-off and never saw the key, sends it now. Both ends are judged with the time
-   a request may take on its way (30 seconds) counted against the server, so an asking that arrives after a restart or
-   after its key went is unknown, never a second Turn. The same words sent meanwhile from
-   another device never stand for it. When the server cannot say, because it restarted since the hand-off began or let
-   the key go, it refuses the message as unknown (`queueUnknown`): the Engine's socket carries no send key, and the same
-   words in its session may be another device's, so nothing else can say either. The message is then neither sent nor
+   under its key (`again`). The server answers the Turn it started, marked `again`, and the page draws it from the
+   session. A key it does not know it never sends: the first asking may still be on its way, or have been taken before a
+   restart or before its memory of send keys (the process's own, kept ten minutes) let the key go, and no delay on the
+   way can be ruled out. It refuses the message as unknown (`queueUnknown`): the Engine's socket carries no send key, and
+   the same words in its session may be another device's, so nothing else can say either. The message is then neither sent nor
    dropped: it stays in the queue marked "Maybe sent", under a new send key, for its person to send again or delete,
    and the messages after it go on.
 3. **A message with files or links, and a command, still go to the Engine at once**, which queues a message behind a
