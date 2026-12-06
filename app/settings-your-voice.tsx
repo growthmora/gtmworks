@@ -5,6 +5,7 @@ import { longestRecordings, turnEnds, type VoicePreferences } from '@/lib/voice-
 import { Label } from './settings-overlay-parts';
 import { ShellIcon } from '@/components/shell-icon';
 import { toast } from './toast';
+import { playThinkingSound } from '@/lib/thinking-sound';
 
 // Your voice (#1481, design-reference-conversation/4-voice.html minePage): a Member's own voice preferences, saved as each
 // is made. Hermes keeps each of them per profile, an Agent many people share; a choice here is the person's own
@@ -28,24 +29,6 @@ function arrows(event:KeyboardEvent<HTMLElement>) {
  // Up and Down go back and on whatever the direction; Left and Right follow the page's reading order.
  const forward=event.key==='ArrowDown'||(event.key!=='ArrowUp'&&(event.key==='ArrowLeft')===(document.documentElement.dir==='rtl'));
  const next=items[(at+(forward?1:-1)+items.length)%items.length]; next.focus(); next.click();
-}
-
-// The thinking sound, made with the browser's own audio: a soft tick every 600 ms, or a low hum.
-function play(sound:'tick'|'hum') {
- const Context=typeof window!=='undefined'?window.AudioContext:undefined;
- if(!Context) return ()=>{};
- const context=new Context(); const gain=context.createGain(); gain.connect(context.destination);
- if(sound==='hum') {
-  const tone=context.createOscillator(); tone.type='sine'; tone.frequency.value=110;
-  gain.gain.value=0.04; tone.connect(gain); tone.start();
- } else {
-  for(let at=0;at<LISTEN_MS/1000;at+=0.6) {
-   const tick=context.createOscillator(); tick.type='triangle'; tick.frequency.value=1200;
-   const level=context.createGain(); level.gain.setValueAtTime(0.06,context.currentTime+at); level.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+at+0.05);
-   tick.connect(level); level.connect(gain); tick.start(context.currentTime+at); tick.stop(context.currentTime+at+0.06);
-  }
- }
- return ()=>{ void context.close().catch(()=>{}); };
 }
 
 export default function YourVoice({preferences,save}:{preferences:VoicePreferences,save:Save}) {
@@ -77,7 +60,7 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
  const listen=()=>{
   if(playing) { quiet(); return; }
   if(current.thinkingSound!=='tick'&&current.thinkingSound!=='hum') return;
-  stopSound.current=play(current.thinkingSound); setPlaying(true);
+  stopSound.current=playThinkingSound(current.thinkingSound); setPlaying(true);
   timer.current=setTimeout(quiet,LISTEN_MS);
  };
  const row=(id:string,title:string,hint:string,control:ReactNode,more?:ReactNode)=><li className="panel-row" id={`yv-${id}-row`}>
@@ -108,7 +91,6 @@ export default function YourVoice({preferences,save}:{preferences:VoicePreferenc
        <ShellIcon name={playing?'stop':'play'}/>{t(playing?'yourVoiceStop':'yourVoiceListen')}</button>}</span>,
      playing&&(sound==='tick'||sound==='hum')?<span className="panel-row__d vplay" role="status"><span className="sbars" aria-hidden="true"><i/><i/><i/></span><span>{t(sound==='tick'?'yourVoicePlayingTick':'yourVoicePlayingHum')}</span></span>:null)}
    </ul>
-   <p className="set-hint">{t('yourVoiceLiveSoon')}</p>
   </section>
   {error&&<p className="set-err" role="alert">{error}</p>}
  </>;
