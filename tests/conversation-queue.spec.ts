@@ -270,8 +270,7 @@ test('a queued message on its way to the Engine when the page reloads is sent ag
  await expect(replies(page).filter({hasText:'first answer'})).toHaveCount(1,{timeout:30000});
  await expect(page.locator('.msg[data-author=person]').last()).toContainText('REPLY after the reload');
  await expect(panel(page)).toHaveCount(0);
- await page.unrouteAll({behavior:'ignoreErrors'});
- await page.reload();
+ await reopened(page,()=>page.unrouteAll({behavior:'ignoreErrors'}));
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/after the reload/],{timeout:30000});
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY after the reload']);
@@ -314,20 +313,41 @@ test('a queued message the Engine took whose answer was lost is asked again unde
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken once']);
 });
 
-test('past the server\'s memory of its send key, a queued message the Engine took whose answer was lost is not sent again: the session holds it',async({page})=>{
- test.setTimeout(120000);
- const {stored,handOffs}=await answerLost(page,'REPLY taken long ago');
- // Its hand-off began longer ago than the server remembers send keys (as after a long Turn).
- await page.evaluate(()=>{
-  const kept=JSON.parse(localStorage.getItem('gtmworks:queued')!);
+// The page left and opened again. Left first, so a hand-off the test holds on its way dies with it and never arrives
+// (`next` then lets go of what held it), and the page gone hands nothing on meanwhile. `later`: opened as if its
+// hand-off began longer ago than the server remembers send keys (as after a long Turn), set before the page's own code
+// reads the queue.
+const reopened=async(page:Page,next:()=>unknown=()=>{},later=false)=>{
+ const url=page.url();
+ await page.goto('about:blank');
+ await next();
+ if(later) await page.addInitScript(()=>{
+  const raw=localStorage.getItem('gtmworks:queued'); if(!raw) return;
+  const kept=JSON.parse(raw);
   for(const queue of Object.values(kept.queues) as {entries:{since?:number}[]}[]) for(const entry of queue.entries) if(entry.since!==undefined) entry.since=0;
   localStorage.setItem('gtmworks:queued',JSON.stringify(kept));
  });
- const before=handOffs.asked;
- await page.reload();
+ await page.goto(url);
+};
+const openedLater=(page:Page,next:()=>unknown=()=>{})=>reopened(page,next,true);
+const maybeSent=async(page:Page,words:string)=>{
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued',{timeout:30000});
+ await opened(page);
+ await expect(panel(page).locator('.qrow').filter({hasText:words}).getByText('Maybe sent')).toBeVisible();
+};
+
+test('past the server\'s memory of its send key, a queued message the Engine took whose answer was lost is not sent again: it is kept "Maybe sent" for the person',async({page})=>{
+ test.setTimeout(120000);
+ const {stored,handOffs}=await answerLost(page,'REPLY taken long ago');
+ let before=0;
+ await openedLater(page,()=>{ before=handOffs.asked; });
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/first answer/,/taken long ago/],{timeout:30000});
- await expect(panel(page)).toHaveCount(0);
+ await maybeSent(page,'REPLY taken long ago');
+ expect(handOffs.asked).toBe(before);
+ // The person sees it ran, and deletes it.
+ await panel(page).getByRole('button',{name:'Delete queued message 1'}).click();
+ await expect(queued(page)).toHaveCount(0);
  expect(handOffs.asked).toBe(before);
  expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY taken long ago']);
 });
@@ -351,12 +371,42 @@ test('a queued message cut off before the server is still sent after a reload wh
  expect(other.ok()).toBe(true);
  await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY said twice']);
  await expect.poll(()=>liveOf(stored)?.running,{timeout:30000}).toBe(false);
- await page.unrouteAll({behavior:'ignoreErrors'});
- await page.reload();
+ await reopened(page,()=>page.unrouteAll({behavior:'ignoreErrors'}));
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY said twice','REPLY said twice']);
  await expect(replies(page)).toHaveText([/first answer/,/said twice/,/said twice/],{timeout:30000});
  await expect(panel(page)).toHaveCount(0);
+});
+
+test('past the server\'s memory of its send key, a queued message cut off before the server is kept "Maybe sent" when another device sent the same words, and Send next sends it',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ const stored=await holding(page,conversation);
+ await send(page,'REPLY said again later');
+ await expect(panel(page).locator('.queue__head')).toContainText('1 queued');
+ let handed=(body:Record<string,unknown>)=>{ void body; }; const reached=new Promise<Record<string,unknown>>(resolve=>{ handed=resolve; });
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()==='POST'&&route.request().postDataJSON()?.idle===true) { handed(route.request().postDataJSON()); return; }
+  await route.continue();
+ });
+ release(stored);
+ const body=await reached;
+ const elsewhere:Record<string,unknown>={...body,sendKey:randomUUID()}; delete elsewhere.idle;
+ expect((await page.request.post('/api/conversations',{data:elsewhere})).ok()).toBe(true);
+ await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY said again later']);
+ await expect.poll(()=>liveOf(stored)?.running,{timeout:30000}).toBe(false);
+ // The page held on its way leaves first, so its hand-off never arrives.
+ await openedLater(page,()=>page.unrouteAll({behavior:'ignoreErrors'}));
+ await expect(box(page)).toBeVisible({timeout:20000});
+ // Past the key's memory the same words in the session may be this message or another device's: it is neither sent nor
+ // dropped, and the person sends it.
+ await maybeSent(page,'REPLY said again later');
+ expect(sentToEngine(stored)).toEqual(['DELAY 60\nREPLY first answer','REPLY said again later']);
+ await panel(page).getByRole('button',{name:'More for queued message 1'}).click();
+ await page.getByRole('menuitem',{name:/Send next/}).click();
+ await expect.poll(()=>sentToEngine(stored),{timeout:30000}).toEqual(['DELAY 60\nREPLY first answer','REPLY said again later','REPLY said again later']);
+ await expect(replies(page)).toHaveText([/first answer/,/said again later/,/said again later/],{timeout:30000});
+ await expect(queued(page)).toHaveCount(0);
 });
 
 test('a queued message cut off before the server, with the same words as one sent earlier, is still sent after a reload',async({page})=>{
@@ -379,8 +429,7 @@ test('a queued message cut off before the server, with the same words as one sen
  });
  release(stored);
  await reached;
- await page.unrouteAll({behavior:'ignoreErrors'});
- await page.reload();
+ await reopened(page,()=>page.unrouteAll({behavior:'ignoreErrors'}));
  await expect(box(page)).toBeVisible({timeout:20000});
  await expect(replies(page)).toHaveText([/the same words/,/first answer/,/the same words/],{timeout:30000});
  expect(sentToEngine(stored)).toEqual(['REPLY the same words','DELAY 60\nREPLY first answer','REPLY the same words']);

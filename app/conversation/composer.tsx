@@ -13,7 +13,7 @@ import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import { useConversationText } from '@/app/conversation/text';
 import { QueuePanel } from '@/app/conversation/queue';
-import { keyKept, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
+import { keyKept, nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/app/conversation/queue-store';
 
 // What goes under the messages (design-reference: composerHTML): the composer for a person who may write, whose stop
 // square stops the open run for the person who started it, or a Manager or Owner; the view-only line for a Viewer. The
@@ -140,14 +140,10 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // A message left on its way by a page now gone, or whose hand-off got no answer, may have reached the Engine. While the
  // server still remembers its send key (queue-store.ts, `keyKept`) it is asked again under that key: the server answers
  // the Turn it started, or sends it now if it never reached it, so the same words sent meanwhile from another device
- // never stand for it. Past that memory (a long wait), the session's record decides: the person's same words in a row
- // after the newest one there as its hand-off began (`after`) are taken as this message; a hand-off with no `after` is
- // never taken as sent. Left: a server restarted while it remembered the key (the message may run twice), and, past
- // that memory, the same words sent from another device after a hand-off that never reached the server (it is not sent).
- const read=useRef(record); useEffect(()=>{ read.current=record; },[record]);
- const sessionRows=()=>(read.current?.messages??[]).filter(message=>message.author==='person'&&message.kind!=='sending'&&typeof message.row==='number');
- const newestRow=()=>sessionRows().reduce((high,message)=>Math.max(high,message.row!),0);
- const tookIt=(entry:Queued)=>!keyKept(entry)&&entry.after!==undefined&&sessionRows().some(message=>message.row!>entry.after!&&message.body.trim()===entry.text.trim());
+ // never stand for it. Past that memory nothing can say: the Engine's socket carries no key, and the same words in the
+ // session may be another device's. So it is neither sent nor dropped: it stays, marked "Maybe sent", for its person to
+ // send again or delete (queue-store.ts, `doubt`). Left: a server restarted while it remembered the key, after which the
+ // message may run twice.
  const hand=useCallback(async(id:string,alone=false)=>{
   const person=queueing?.person; if(!person||handing.current) return;
   // Looked at again only after a hand-off this tab made: another tab's on its way, or a Turn running, changes nothing.
@@ -156,13 +152,10 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    await oneHand(conversation.id,async()=>{
     const now=readQueue(person,conversation.id);
     const entry=now.entries.find(each=>each.id===id);
-    if(!entry||!alone&&(now.paused||now.entries[0]?.id!==id)) return;
-    if(entry.handing||entry.unsure) {
-     if(!read.current) return;
-     if(tookIt(entry)) { again=true; change(queue=>queueActs.remove(queue,id)); return; }
-    }
-    // Asked again, a hand-off keeps when and after which row it began: the server's memory of its key runs from then.
-    change(queue=>queueActs.handing(queue,id,true,entry.since!==undefined?{}:{after:newestRow(),since:Date.now()}));
+    if(!entry||!alone&&(now.paused||nextUp(now)?.id!==id)) return;
+    if((entry.handing||entry.unsure)&&!keyKept(entry)) { again=true; change(queue=>queueActs.doubt(queue,id)); return; }
+    // Asked again, a hand-off keeps when it began: the server's memory of its key runs from then.
+    change(queue=>queueActs.handing(queue,id,true,entry.since!==undefined?{}:{since:Date.now()}));
     const answered=await sendNow(entry.text,entry.key,[],[],true,entry.since!==undefined);
     if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
     else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
@@ -173,13 +166,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    });
   } finally { handing.current=false; if(again) setHanded(count=>count+1); }
  },[queueing?.person,conversation.id,change]); // eslint-disable-line react-hooks/exhaustive-deps -- sendNow reads this render's sending
- // A message whose hand-off got no answer leaves the queue once a read of the session holds it, past the server's memory
- // of its key (before that, asking again under the key says).
- useEffect(()=>{
-  const taken=queue.entries.filter(entry=>entry.unsure&&tookIt(entry));
-  if(taken.length) change(now=>taken.reduce((left,entry)=>queueActs.remove(left,entry.id),now));
- },[record,queue]); // eslint-disable-line react-hooks/exhaustive-deps -- tookIt reads the record through its ref
- const head=queue.entries[0];
+ const head=nextUp(queue);
  useEffect(()=>{
   if(!queueing||queueing.busy||queue.paused||!head||editing?.id===head.id) return;
   void hand(head.id);

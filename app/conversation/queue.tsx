@@ -11,6 +11,7 @@ import { queueActs, type Place, type Queue, type Queued } from '@/app/conversati
 // next, Edit and Delete. Delete asks nothing: the row's place says so, with Undo, for six seconds (PROPOSALS 13). After
 // Stop the head says Paused, with Resume (PROPOSALS 14). While a reply waits to be continued (a rate limit's retry, #1493)
 // a message is held, not started in the gap: "N held", "Sends when <Agent> finishes this reply".
+// A message whose hand-off may have reached the Engine, its answer lost, is marked "Maybe sent" and waits for its person.
 // "Steer with this" (design q8) sends a row into the running Turn as a steer (#1499); offered only while the Agent works.
 // Where each part of the Conversation lives: docs/conversation-code.md.
 const undoFor=6000;
@@ -60,7 +61,8 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
  };
  const rows=entries.map((entry,index)=>{
   const number=index+1; const editingThis=editing===entry.id; const opened=preview===entry.id;
-  const tag=editingThis?<span className="tag">{c('queueEditing')}</span>:held?<span className="tag"><ShellIcon name="pause"/>{c('queueHeld')}</span>:queue.next===entry.id?<span className="tag tag--ink">{c('queueNext')}</span>:null;
+  // A message the Engine may have already (queue-store.ts, `doubt`) waits for its person: Send next or Delete.
+  const tag=editingThis?<span className="tag">{c('queueEditing')}</span>:entry.doubt?<span className="tag" title={c('queueMaybeSentLine',agent)}>{c('queueMaybeSent')}</span>:held?<span className="tag"><ShellIcon name="pause"/>{c('queueHeld')}</span>:queue.next===entry.id?<span className="tag tag--ink">{c('queueNext')}</span>:null;
   return <li key={entry.id} className={`qrow${editingThis?' is-editing':''}`} style={{'--i':index} as CSSProperties} data-queued={entry.id}>
    <span className="qrow__n" aria-hidden="true">{number}</span>
    <button type="button" className="qrow__body" aria-expanded={opened} aria-label={c('queueRow',number,entry.text)} onClick={()=>setPreview(opened?null:entry.id)}><span className={`qrow__text${opened?' is-open':''}`} dir="auto">{entry.text}</span></button>
@@ -87,7 +89,7 @@ export function QueuePanel({queue,change,busy,held,agent,editing,acts}:{queue:Qu
    <button type="button" className="queue__toggle" title={c('queueWhere')} aria-expanded={open} aria-controls={listId} onClick={()=>setOpen(!open)}>
     <ShellIcon name="queue"/><span className="queue__count">{label}</span>
     {paused&&<span className="tag"><ShellIcon name="pause"/>{c('queuePaused')}</span>}
-    {open&&!held?<span className="queue__gap"/>:<span className="queue__next" dir="auto">{held?c('queueHeldLine',agent):entries[0].text}</span>}
+    {open&&!held?<span className="queue__gap"/>:<span className="queue__next" dir="auto">{held?c('queueHeldLine',agent):(entries.find(each=>!each.doubt)??entries[0]).text}</span>}
     <ShellIcon name="chevronDown" className="chev"/>
    </button>
    {paused&&<button type="button" className="sbtn sbtn--primary" onClick={acts.resume}><ShellIcon name="play"/>{c('queueResume')}</button>}

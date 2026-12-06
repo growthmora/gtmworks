@@ -349,6 +349,8 @@
   "queueEditCancel": "إلغاء",
   "queueSave": "احفظ الرسالة اللي في الطابور",
   "queueSend": "حطها في الطابور لدورها",
+  "queueMaybeSent": "يمكن اتبعتت",
+  "queueMaybeSentLine": "يمكن {0} يكون وصلته. «ابعتها اللي بعدها» تبعتها تاني، و«امسح» تسيبها.",
   "queueSendHeld": "ابعتها لما الرد ده يخلص",
   "messageRegenerate": "اكتب الرد تاني",
   "messageEdit": "عدّل",

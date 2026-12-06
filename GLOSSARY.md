@@ -67,7 +67,7 @@ A message a person sends into a Turn that is still running, to change its direct
 _Avoid_: redirect, interrupt, nudge
 
 **Queued message / رسالة في الطابور**:
-A message a person sends while a Turn runs, shown above the box, that waits for its own Turn in the order sent. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends. The queue is kept in the person's own browser (ADR 0049): it is sent only while a page of that Conversation is open, and another device does not see it.
+A message a person sends while a Turn runs, shown above the box, that waits for its own Turn in the order sent. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends. The queue is kept in the person's own browser (ADR 0049): it is sent only while a page of that Conversation is open, and another device does not see it. A message the page lost track of on its way, too long ago to ask the server about, is marked Maybe sent, for its person to send again or delete.
 _Avoid_: pending message, waiting turn
 
 **Engine / المحرك**:

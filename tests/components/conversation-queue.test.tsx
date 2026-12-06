@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { QueuePanel, type QueuePanelActs } from '@/app/conversation/queue';
-import { changeQueue, keyKept, keyKeptFor, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
+import { changeQueue, keyKept, keyKeptFor, nextUp, queueActs, readQueue, useQueue } from '@/app/conversation/queue-store';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/tokens.css';
@@ -89,24 +89,44 @@ test('a message on its way to the Engine stays kept but is no longer drawn in th
  expect(readQueue('p1', 'c1').entries[0].handing).toBe(true);
 });
 
-test('a hand-off with no answer is kept unsure, with when and after which row it began; one the Engine refused is not', () => {
+test('a hand-off with no answer is kept unsure, with when it began; one the Engine refused is not', () => {
  queued('one', 'two');
  const [first, second] = readQueue('p1', 'c1').entries;
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true, { after: 7, since: 1000 }), first.id, false, { unsure: true }));
- changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true, { after: 7, since: 1000 }), second.id, false));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, first.id, true, { since: 1000 }), first.id, false, { unsure: true }));
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.handing(queue, second.id, true, { since: 1000 }), second.id, false));
  const [unsure, refused] = readQueue('p1', 'c1').entries;
- expect([unsure.unsure, unsure.handing, unsure.after, unsure.since, refused.unsure, refused.handing, refused.after, refused.since]).toEqual([true, undefined, 7, 1000, undefined, undefined, undefined, undefined]);
+ expect([unsure.unsure, unsure.handing, unsure.since, refused.unsure, refused.handing, refused.since]).toEqual([true, undefined, 1000, undefined, undefined, undefined]);
  expect(unsure.key).toBe(first.key);
  // Asked again, it keeps when it began: the server's memory of its key runs from then.
  changeQueue('p1', 'c1', queue => queueActs.handing(queue, first.id, true));
- expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, after: 7, since: 1000 });
+ expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, since: 1000 });
 });
 
-test('the send key decides a hand-off while the server remembers it, and the session\'s record only after', () => {
- const entry = { id: 'a', key: 'k', text: 'one', at: '', after: 7, since: 1000 };
+test('the send key decides a hand-off for eight minutes from its start, while the server remembers it', () => {
+ const entry = { id: 'a', key: 'k', text: 'one', at: '', since: 1000 };
  expect(keyKept(entry, 1000 + keyKeptFor - 1)).toBe(true);
  expect(keyKept(entry, 1000 + keyKeptFor)).toBe(false);
  expect(keyKept({ id: 'a', key: 'k', text: 'one', at: '' }, 1000)).toBe(false);
+});
+
+test('a message the Engine may have already is kept "Maybe sent" for its person: the queue goes on past it, and Send next or Edit makes it theirs again', async () => {
+ queued('one', 'two');
+ const [first] = readQueue('p1', 'c1').entries;
+ changeQueue('p1', 'c1', queue => queueActs.doubt(queueActs.handing(queue, first.id, true, { since: 1000 }), first.id));
+ expect(readQueue('p1', 'c1').entries[0]).toEqual({ id: first.id, key: first.key, text: 'one', at: first.at, doubt: true });
+ expect(nextUp(readQueue('p1', 'c1'))?.text).toBe('two');
+ const { screen } = await panel();
+ await expect.poll(() => text(screen.container.querySelector('.queue__next'))).toBe('two');
+ await screen.getByRole('button', { name: /2 queued/ }).click();
+ const mark = screen.getByText('Maybe sent');
+ await expect.poll(() => mark.query()?.getAttribute('title')).toBe('Ads may have this already. Send next sends it again; Delete leaves it.');
+ changeQueue('p1', 'c1', queue => queueActs.first(queue, first.id));
+ expect([readQueue('p1', 'c1').entries[0].doubt, nextUp(readQueue('p1', 'c1'))?.text]).toEqual([undefined, 'one']);
+ changeQueue('p1', 'c1', queue => queueActs.edit(queueActs.doubt(queue, first.id), first.id, 'one, edited'));
+ expect(readQueue('p1', 'c1').entries[0].doubt).toBeUndefined();
+ changeQueue('p1', 'c1', queue => queueActs.handing(queueActs.doubt(queue, first.id), first.id, true, { since: 2000 }));
+ expect(readQueue('p1', 'c1').entries[0]).toMatchObject({ handing: true, since: 2000 });
+ expect(readQueue('p1', 'c1').entries[0].doubt).toBeUndefined();
 });
 
 test('Send next while a Turn runs puts a message first, marked Next', async () => {
