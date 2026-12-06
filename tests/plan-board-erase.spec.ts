@@ -73,17 +73,20 @@ function turnOffAndDelete() {
  query(`begin; ${asOmar(deleteData)}; commit;`);
 }
 /**
- * A database session of its own, kept open: `send` runs statements in it, `said` waits until it printed a word, and
- * `close` ends it, rolling back what it left open, whether the test passed or not.
+ * A database session of its own, kept open: `send` runs statements in it, `said` waits until it printed a word, `failed`
+ * until it stopped on an error that names one, and `close` ends it, rolling back what it left open, whether the test
+ * passed or not.
  */
 function session() {
- const child=spawn('docker',[...psql,'-At'],{stdio:['pipe','pipe','inherit']});
- let out='';
+ const child=spawn('docker',[...psql,'-At'],{stdio:['pipe','pipe','pipe']});
+ let out='', errors='';
  child.stdout.setEncoding('utf8').on('data',part=>{ out+=part; });
+ child.stderr.setEncoding('utf8').on('data',part=>{ errors+=part; process.stderr.write(part); });
  const ended=new Promise(resolve=>child.on('exit',resolve));
  return {
   send:(sql:string)=>{ child.stdin.write(`${sql}\n`); },
   said:(word:string)=>out.split('\n').includes(word),
+  failed:(word:string)=>errors.includes(word),
   close:async()=>{ if(child.exitCode===null) { child.stdin.end('rollback;\n'); await ended; } },
  };
 }
@@ -185,4 +188,28 @@ test('turned off and its data asked to be deleted in one transaction, writes mad
   turnOn();
   expect(await (await at.request.get(`${addon}/`)).text()).toContain('No Plan boards yet.');
  } finally { await administrator.close(); await at.context.close(); }
+});
+
+test('installed again while its data\'s deletion waits for a write under way, the request is refused and the new turn-on\'s writes stay',async({browser})=>{
+ const at=await signedIn(browser);
+ const holder=session(), deleting=session();
+ try {
+  const before=Number(query('select coalesce(max(id),0) from public.addon_erasures'));
+  // A write under way for the Company: its lock, taken shared as every person's transaction in the Add-on takes it.
+  holder.send(`begin; select pg_advisory_xact_lock_shared(hashtextextended('plan_board company '||'${rsLearning}',0)); select 'held';`);
+  await expect.poll(()=>holder.said('held')).toBe(true);
+  query(`begin; ${asOmar(turnOff)}; commit;`);
+  deleting.send(`begin; ${asOmar(deleteData)}; commit;`);
+  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(1);
+  // Installed again meanwhile, and a board made under the new turn-on: it waits behind the request for the lock.
+  turnOn();
+  const made=call(at.request,'POST','boards',{name:'After the reinstall'});
+  await expect.poll(()=>Number(query(`select count(*) from pg_stat_activity where wait_event='advisory'`)),{timeout:10000}).toBe(2);
+  holder.send('commit;');
+  await expect.poll(()=>deleting.failed('addonStillOn')).toBe(true);
+  expect((await made).status).toBe(201);
+  // The Plan board is on again: no request to delete its data is recorded, and the new board stays.
+  expect(query(`select count(*) from public.addon_erasures where company_id='${rsLearning}' and id>${before}`)).toBe('0');
+  expect(held().boards).toBe(1);
+ } finally { await Promise.all([holder.close(),deleting.close()]); await at.context.close(); }
 });

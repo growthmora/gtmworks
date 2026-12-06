@@ -294,7 +294,11 @@ export function planBoardServer({key,store}) {
    if(!writes(at.role)) return missing(response);
    const form=await formOf(request);
    const name=boardName(form?.get('name'));
-   if(!name) return response.writeHead(400,pageHeaders).end(homePage(at,await store.boards(by),true));
+   if(!name) {
+    // Read before the answer starts, so a refusal is still the missing page.
+    const boards=await store.boards(by);
+    return response.writeHead(400,pageHeaders).end(homePage(at,boards,true));
+   }
    const board=await store.make(by,name,form?.get('visibility')??undefined);
    return seeOther(`b/${board.id}`);
   }

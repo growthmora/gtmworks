@@ -1447,11 +1447,14 @@ export function boardStore(url) {
     const client=await pool.connect();
     try {
      await client.query('begin');
+     const [pending]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null",[id])).rows;
+     if(!pending) { await client.query('rollback'); continue; }
+     // The Company's lock, alone (above), before the request's row, in the order public.delete_addon_data takes them, so
+     // the two never wait for each other: every write under way is done first, and none starts until this commits.
+     await client.query(`select pg_advisory_xact_lock(${companyLock})`,[pending.company_id]);
      // Taken by no other erase meanwhile, and not done yet.
      const [row]=(await client.query("select company_id from public.addon_erasures where id=$1 and erased_at is null for update skip locked",[id])).rows;
      if(!row) { await client.query('rollback'); continue; }
-     // The Company's lock, alone (above): every write under way for it is done first, and none starts until this commits.
-     await client.query(`select pg_advisory_xact_lock(${companyLock})`,[row.company_id]);
      // The boards' policies let a transaction reach one Company's rows at a time: this request's. A board's lists, Plan
      // cards and activity go with it.
      await client.query("select set_config('plan_board.company',$1::text,true)",[row.company_id]);

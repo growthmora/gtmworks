@@ -454,6 +454,18 @@ test('the gate\'s turn-on of the Plan board reaches the Add-on as it was written
  }
 });
 
+test('the turn-on the gate names reaches the store with the person, unchanged, and none when it names none (#1628)',async()=>{
+ const boards=store.boards;
+ /** @type {unknown[]} */ const asked=[];
+ store.boards=async by=>{ asked.push(by.onSince); return []; };
+ try {
+  const since='2026-12-05T21:58:08.123456+00:00';
+  assert.equal((await ask('/api/boards',gate({'x-gtmworks-on-since':since}))).status,200);
+  assert.equal((await ask('/api/boards',gate())).status,200);
+  assert.deepEqual(asked,[since,null]);
+ } finally { store.boards=boards; }
+});
+
 test('a page or a read the store refuses as missing, the Plan board turned off for the Company meanwhile, is the missing page, not a failure (#1628)',async()=>{
  const boards=store.boards;
  store.boards=async()=>{ throw new Refused(404,'notFound'); };
@@ -462,5 +474,8 @@ test('a page or a read the store refuses as missing, the Plan board turned off f
    const answer=await ask(path,gate());
    assert.equal(answer.status,404,path);
   }
+  // A board with no name shows the boards again: read before its answer starts, so a refusal is still the missing page.
+  const unnamed=await fetch(`http://127.0.0.1:${port}/boards`,{method:'POST',headers:{...gate({'x-gtmworks-role':'contributor'}),'content-type':'application/x-www-form-urlencoded'},body:'name=%20%20'});
+  assert.equal(unnamed.status,404);
  } finally { store.boards=boards; }
 });
