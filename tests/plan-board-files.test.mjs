@@ -303,3 +303,27 @@ test('a gate held up past a minute after listing an upload writes nothing, so no
  assert.equal(calls.length,0);
  assert.equal(drops.rows.length,1);
 });
+
+test('a gate stopped after its write and before its check leaves the upload listed and untaken, and the worker deletes it once due', async t => {
+ t.mock.timers.enable({apis:['Date'],now:0});
+ const drops=fakeDrops([],{due:row=>!row.upload||Date.now()-row.asked>10*60000});
+ /** @type {string[]} */
+ const deleted=[];
+ const {fetching}=fakeStorage((_url,init)=>{ if(init.method==='DELETE') deleted.push(...JSON.parse(String(init.body)).prefixes); return new Response('[]'); });
+ // The write lands; the process stops before the check (storeFile alone, no uploadStored).
+ const kept=await storeFile(company,streamOf(new Uint8Array([1])),'image/png',{storage,fetching,listing:async()=>{
+  const id=await listUpload(company,{db:drops.db});
+  Object.assign(drops.rows[0],{asked:Date.now()});
+  return id;
+ }});
+ assert.ok(kept&&'id' in kept);
+ // The write is over within two minutes of its listing, long before the worker may take it: no pass takes it before.
+ t.mock.timers.tick(2*60000);
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),0);
+ assert.deepEqual(drops.rows.map(row=>({upload:row.upload,taken_at:row.taken_at??null})),[{upload:true,taken_at:null}]);
+ // Ten minutes on, the worker's pass deletes it.
+ t.mock.timers.tick(9*60000);
+ assert.equal(await dropForgottenFiles(drops.db,{storage,fetching}),1);
+ assert.deepEqual(deleted,[`${company}/${kept.id}`]);
+ assert.deepEqual(drops.rows,[]);
+});

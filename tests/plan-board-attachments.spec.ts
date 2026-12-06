@@ -303,6 +303,10 @@ test('a file whose answer the gate gave up on is kept when the Add-on\'s transac
   holding.stdin.end();
   await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.attachments where file='${file}'`),{timeout:10000}).toEqual([{n:1}]);
   expect(laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${file}'`)).toEqual([{n:0}]);
+  // A file listed now is deleted by the worker's next pass: once it is gone, that pass, after the commit, has left the
+  // committed file alone, and it is still read.
+  query(`insert into public.plan_board_file_drops(company_id,file) values ('${company}','0b0a0000-0000-4000-8000-00000000c0de')`);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='0b0a0000-0000-4000-8000-00000000c0de'`),{timeout:15000}).toEqual([{n:0}]);
   expect(stored()).toContain(file);
   expect((await request.get(`${addon}/api/files/${file}`)).status()).toBe(200);
  } finally {
