@@ -1,4 +1,5 @@
 import type { PermissionChoice } from './engine.mjs';
+import type { Reaction } from './message-reactions.mjs';
 export type { PermissionChoice };
 // The conversation record as the page shows it: run ids stay on the server. A note is a person's message addressed to
 // another Member (`to`, no run); a queued message waits for the Agent to finish the current reply (`queued`), or was
@@ -24,7 +25,8 @@ export type LeadCard={kind:'made',agent:MadeAgent}|{kind:'reply',card:ReplyCard}
 export type RunStepCard={id:string,title:string,agent:{id:string,name:string,face:string}|null};
 // An App the main Agent gave an Agent that waits for the Administrator's sign-in for that Agent (#1135).
 export type RunStepSignIn={app:string,agent:{id:string,name:string}};
-export type RunStep={tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,sandbox?:true,routine?:{name:string,schedule:string},card?:RunStepCard,signIns?:RunStepSignIn[]};
+// `call` (#1475): the open Turn's own name for a live call, which what it opens to is sent under.
+export type RunStep={call?:string,tool:string,preview:string|null,state:'started'|'done'|'failed',label?:string,sandbox?:true,routine?:{name:string,schedule:string},card?:RunStepCard,signIns?:RunStepSignIn[]};
 export type RunSteps={list:RunStep[],seconds:number|null};
 // A file a person sent with a message (#155; design-reference: filesHTML), or an Agent handed over in its reply (#708):
 // its name, the id its own route serves it by, and whether it is a raster image the page draws as a thumbnail.
@@ -45,7 +47,11 @@ export type MessageFile={id:number,name:string,image?:true,key?:string,state?:'n
 export function readAloudable(message:Pick<ConversationMessage,'author'|'kind'|'turn'|'stopped'|'cut'|'body'>) {
  return message.author==='agent'&&!message.kind&&!!message.turn&&!message.stopped&&!message.cut&&!!message.body.trim();
 }
-export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,thought?:Thought};
+// The reactions on a message (#1492), as the Engine keeps them on its row (lib/message-reactions.mjs): its person's own
+// and its Agent's. `row` is the Engine's row of an Agent's reply, which its person reacts to, given only where the
+// Conversation's Turns run on the Engine's socket, where a reaction is written.
+export type MessageReaction={row?:number,mine:Reaction|null,agent:Reaction|null};
+export type ConversationMessage={id:number,author:'person'|'agent'|'engine',author_name:string,body:string,turn?:string,lost?:boolean,created_at:string,kind?:'note'|'queued'|'made'|'asked'|'answer'|'sending'|'summary'|'plain'|'routine'|'routineFailed'|'fromAgent'|'toAgent'|'profileFrom'|'profileTo'|'profileReply'|'undelivered',to?:string,failed?:boolean,behind?:true,key?:string,posting?:true,ended?:true,stopped?:true,cut?:true,parts?:string[],agent_id?:string|null,face?:string,cards?:LeadCard[],steps?:RunSteps,files?:MessageFile[],missed?:string[],run?:string,row?:number,thought?:Thought,reaction?:MessageReaction};
 // The Agent's thinking in a Turn (#1487): the reasoning the Engine kept with it, read from the session, never kept here, and how
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};

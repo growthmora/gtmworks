@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { partSize, stepDetail } from '../lib/step-detail.mjs';
+
+// #1475: what a Step opens to, from the Engine's own arguments and answer (design-reference-conversation
+// 5-reading-a-reply.html "Steps": a search's query and links, a command and its output, a read's path and output, a write's
+// path and code, a failed page's link and error), with what a Step's line leaves out still left out.
+
+test('a search opens to its query and the links its answer found, with its arguments and raw answer as the Engine gave them',()=>{
+ const answer={success:true,data:{web:[{title:'Courses',url:'https://example.com/courses'},{title:'Prices',url:'https://example.org/prices'},{title:'Again',url:'https://example.com/courses'}]}};
+ const detail=stepDetail({tool:'web_search',args:'{"query":"accounting courses Cairo","limit":5}',answer:JSON.stringify(answer),ended:true,failed:false,seconds:2.14});
+ assert.deepEqual(detail.fields,[{name:'query',text:'accounting courses Cairo'}]);
+ assert.deepEqual(detail.links,['https://example.com/courses','https://example.org/prices']);
+ assert.equal(detail.args,'{\n  "query": "accounting courses Cairo",\n  "limit": 5\n}');
+ assert.deepEqual(JSON.parse(/** @type {string} */(detail.answer)),answer);
+ assert.equal(detail.error,null);
+ assert.equal(detail.seconds,2.1);
+});
+
+test('a running command opens to its command alone; once it ended, to its output too',()=>{
+ const args={command:'ls -la /work/co-1'};
+ const running=stepDetail({tool:'terminal',args,ended:false,failed:false});
+ assert.deepEqual(running.fields,[{name:'command',text:'ls -la /work/co-1'}]);
+ assert.equal(running.answer,null);
+ assert.equal(running.seconds,null);
+ const ended=stepDetail({tool:'terminal',args,answer:{output:'total 8\nreport.md',exit_code:0,error:null},ended:true,failed:false,seconds:0.4});
+ assert.deepEqual(ended.fields,[{name:'command',text:'ls -la /work/co-1'},{name:'output',text:'total 8\nreport.md'}]);
+});
+
+test('a read opens to its path and output, a write to its path and code',()=>{
+ assert.deepEqual(stepDetail({tool:'read_file',args:{path:'/work/co-1/plan.md'},answer:{content:'# Plan\nWeek one'},ended:true,failed:false}).fields,
+  [{name:'path',text:'/work/co-1/plan.md'},{name:'output',text:'# Plan\nWeek one'}]);
+ assert.deepEqual(stepDetail({tool:'write_file',args:{path:'/work/co-1/a.py',content:'print(1)\n'},answer:{bytes_written:9},ended:true,failed:false}).fields,
+  [{name:'path',text:'/work/co-1/a.py'},{name:'code',text:'print(1)\n'}]);
+});
+
+test('a failed call shows its error text, and its output is not drawn twice',()=>{
+ const page=stepDetail({tool:'web_extract',args:{urls:['https://example.com/gone']},answer:'{"success": false, "error": "404 Not Found"}',ended:true,failed:true});
+ assert.equal(page.error,'404 Not Found');
+ assert.deepEqual(page.fields,[{name:'link',text:'https://example.com/gone'}]);
+ const command=stepDetail({tool:'terminal',args:{command:'false'},answer:{output:'no such file',exit_code:1,error:null},ended:true,failed:true});
+ assert.equal(command.error,'no such file');
+ assert.deepEqual(command.fields,[{name:'command',text:'false'}]);
+ assert.equal(stepDetail({tool:'terminal',args:{command:'false'},answer:{output:'no such file',exit_code:1},ended:true,failed:false}).error,null);
+});
+
+test('a key, a password and the Engine\'s name are left out of every part, line by line and key by key',()=>{
+ const detail=stepDetail({tool:'terminal',
+  args:{command:'curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456" https://api.example.com',api_key:'s3cr3t-value',note:'run by Hermes',env:{HERMES_HOME:'/opt/data'},keep:'yes'},
+  answer:{output:'ok\nOPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz\nhermes v0.23.0\ndone'},ended:true,failed:false});
+ const all=JSON.stringify(detail);
+ for(const left of ['abcdefghijklmnopqrstuvwxyz123456','s3cr3t-value','sk-abcdefghijklmnopqrstuvwxyz','Hermes','hermes','HERMES_HOME','/opt/data']) assert.ok(!all.includes(left),`${left} is left out`);
+ assert.deepEqual(detail.fields,[{name:'output',text:'ok\ndone'}]);
+ assert.equal(detail.args,'{\n  "env": {},\n  "keep": "yes"\n}');
+});
+
+test('a sign-in header is left out whatever its scheme: Basic, a cookie and one a proxy reads, in text and as a key',()=>{
+ const detail=stepDetail({tool:'terminal',
+  args:{command:'curl -H "Authorization: Basic dXNlcjpzM2NyM3Q=" -H \'Cookie: session=c00kie-value\' https://api.example.com',headers:{Authorization:'Basic dXNlcjpzM2NyM3Q=',cookie:'session=c00kie-value','Proxy-Authorization':'Basic cHJveHk6cGFzcw==',accept:'json'}},
+  answer:{output:'HTTP/1.1 200 OK\nSet-Cookie: session=c00kie-value; HttpOnly\nproxy-authorization: Basic cHJveHk6cGFzcw==\ndone'},ended:true,failed:false});
+ const all=JSON.stringify(detail);
+ for(const left of ['dXNlcjpzM2NyM3Q','c00kie-value','cHJveHk6cGFzcw']) assert.ok(!all.includes(left),`${left} is left out`);
+ assert.deepEqual(detail.fields,[{name:'output',text:'HTTP/1.1 200 OK\ndone'}]);
+ assert.equal(detail.args,'{\n  "headers": {\n    "accept": "json"\n  }\n}');
+});
+
+test('a part longer than the Engine\'s answer is read is cut, and a call with no arguments opens to none',()=>{
+ const long='x'.repeat(partSize+10);
+ const detail=stepDetail({tool:'read_file',args:{path:'a.txt'},answer:{content:long},ended:true,failed:false});
+ const output=detail.fields.find(field=>field.name==='output')?.text??'';
+ assert.equal(Array.from(output).length,partSize);
+ assert.ok(output.endsWith('…'));
+ assert.deepEqual(stepDetail({tool:'clock',args:null,ended:false,failed:false}),{fields:[],links:[],args:null,answer:null,error:null,seconds:null});
+});
+
+test('a private key is left out whole, not its first line alone',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'id_rsa'},answer:{content:'before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1x\nQk9Cc2VjcmV0\n-----END RSA PRIVATE KEY-----\nafter'},ended:true,failed:false});
+ assert.deepEqual(detail.fields,[{name:'path',text:'id_rsa'},{name:'output',text:'before\n\nafter'}]);
+ assert.ok(!JSON.stringify(detail).includes('MIIEowIBAAKCAQEA1x'));
+});
+
+test('a secret whose value is on the line after its name is left out with its name',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:'name: shop\npassword:\n  not-for-the-browser\nport: 80'},ended:true,failed:false});
+ assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'name: shop\nport: 80'});
+ assert.ok(!JSON.stringify(detail).includes('not-for-the-browser'));
+});
+
+test('a long answer is read once along it: 64,000 letters in one line take well under a second',()=>{
+ for(const long of ['x'.repeat(200000),'ab1-'.repeat(50000),`https://${'a'.repeat(100000)}`]) {
+  const started=performance.now();
+  stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:long},ended:true,failed:false});
+  assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
+ }
+ assert.equal(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'see postgresql://user:pa55word@db:5432/app'},ended:true,failed:false}).fields.length,1,'a sign-in in an address is still left out');
+});
+
+test('a secret the cut splits is left out, not kept as its harmless-looking start',()=>{
+ const secret='postgresql://user:pa55word@database/app';
+ const pad='x'.repeat(partSize-1-secret.indexOf('@'));
+ const detail=stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:`ok\n${pad}${secret}`},ended:true,failed:false});
+ assert.ok(!JSON.stringify(detail).includes('pa55word'));
+ assert.deepEqual(detail.fields.find(field=>field.name==='output'),{name:'output',text:'ok'});
+});
+
+for(const [form,value] of [
+ ['a YAML block after its name','password: |\n  first-secret-line\n  second-secret-line'],
+ ['a value set in after a blank line','password:\n\n  lone-secret-line'],
+ ['a quoted value split over lines','password: "first-secret-half\n second-secret-half"'],
+ ['a folded block inside a map','db:\n  password: >-\n    folded-secret-line\n  port: 80'],
+ ['a block whose indentation mark comes before its chomping mark','password: |2-\n  first-secret-line\n  second-secret-line'],
+ ['a block whose header holds a comment','password: | # the shop\'s key\n  first-secret-line'],
+ ['a quoted value with an escaped quote inside','password: "first-secret-half\n  escaped \\" secret quote\n  still-secret"'],
+ ['a single-quoted value with a doubled quote inside','password: \'first-secret-half\n  it\'\'s secret\n  still-secret\''],
+ ['a TOML value between triple double quotes','password = """\nfirst-secret-line\nsecond-secret-line\n"""'],
+ ['a TOML value between triple single quotes','password = \'\'\'\nfirst-secret-line\nit\'s\nlast-secret-line\n\'\'\''],
+ ['a value set in under a name whose line ends in a comment','password: # the shop\'s login\n  lone-secret-line'],
+ ['a sign-in header whose value is a block','Authorization: |\n  Basic c2VjcmV0LXVzZXI6c2VjcmV0\n  secret-second-line'],
+ ['a cookie whose quoted value runs over lines','Cookie: "session=secret-first\n  secret-second"'],
+ ['a tagged block','password: !!str |\n  first-secret-line\n  second-secret-line'],
+ ['an anchored and tagged quoted value split over lines','password: &db !!str "first-secret-half\n  second-secret-half"'],
+ ['a plain value that runs on over the lines set in under it','password: first-secret-half\n  second-secret-half'],
+ ['a triple-quoted value with an escaped quote run inside','password = """first-secret-half\nescaped \\""" secret\nstill-secret"""'],
+]) test(`a secret's value over the lines after its name is left out whole: ${form}`,()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'config.yaml'},answer:{content:`name: shop\n${value}\nmode: live`},ended:true,failed:false});
+ const output=detail.fields.find(field=>field.name==='output')?.text??'';
+ for(const part of [output,detail.answer??'']) assert.ok(!part.includes('secret'),`${part} keeps no secret`);
+ assert.ok(output.startsWith('name: shop\n')&&output.endsWith('\nmode: live'),output);
+});
+
+test('a secret in a list item takes the lines set in under its name, not its siblings\' keys',()=>{
+ const detail=stepDetail({tool:'read_file',args:{path:'users.yaml'},answer:{content:'users:\n  - password: !!str |\n      first-secret-line\n    name: bob\n  - name: ann'},ended:true,failed:false});
+ assert.equal(detail.fields.find(field=>field.name==='output')?.text,'users:\n    name: bob\n  - name: ann');
+});
+
+test('a run of a token\'s start is read once along it',()=>{
+ const started=performance.now();
+ stepDetail({tool:'terminal',args:{command:'cat big'},answer:{output:'eyJ'.repeat(21333)},ended:true,failed:false});
+ assert.ok(performance.now()-started<1000,`read in ${Math.round(performance.now()-started)} ms`);
+ assert.deepEqual(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:'token eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4\nok'},ended:true,failed:false}).fields,
+  [{name:'command',text:'x'},{name:'output',text:'ok'}],'a token is still left out');
+ for(const before of ['x','_','-','eyJ']) assert.deepEqual(stepDetail({tool:'terminal',args:{command:'x'},answer:{output:`${before}eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.SflKxwRJSMeKKF2QT4\nok`},ended:true,failed:false}).fields,
+  [{name:'command',text:'x'},{name:'output',text:'ok'}],`a token written straight after ${before} is left out too`);
+});
