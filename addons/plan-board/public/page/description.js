@@ -20,8 +20,11 @@ const largestImage = 10 * 1024 * 1024;
 export const imageTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
 /** A description's Markdown drawn as elements. */
-/** Markdown drawn as elements: a description, or a comment with the people it mentions as the Add-on read them (#1376). */
-export function drawMarkdown(markdown, known = []) {
+/**
+ * Markdown drawn as elements: a description, or a comment with the people it mentions as the Add-on read them (#1376),
+ * and the Agents (#1384), each named as gtmworks has it now.
+ */
+export function drawMarkdown(markdown, known = [], agents = []) {
   const inline = (pieces, linked = false) => pieces.map(piece => {
     switch (piece.kind) {
       case 'text': return piece.text;
@@ -38,6 +41,9 @@ export function drawMarkdown(markdown, known = []) {
       case 'mention': { const person = held.board.people.find(one => one.id === piece.person) ?? known.find(one => one.id === piece.person);
         // Only one of the board's people is a mention; any other reads as the Markdown it is.
         return person ? el('bdi', { class: 'mention', 'data-person': piece.person, text: `@${person.name}` }) : `[@${piece.name}](mention:${piece.person})`; }
+      // An Agent's mention names it as gtmworks has it now, or as it was written once the Agent is gone.
+      case 'agent': { const agent = agents.find(one => one?.id === piece.agent && one.name);
+        return el('bdi', { class: 'mention agent', 'data-agent': piece.agent, text: `@${agent ? agent.name : piece.name}` }); }
       default: return null;
     }
   });

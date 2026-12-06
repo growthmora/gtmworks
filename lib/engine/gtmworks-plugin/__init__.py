@@ -33,6 +33,10 @@ refuses whatever reaches the Nous portal, whoever asks (#1361), and the sign-in 
 session no Administrator asked in, with the Apps screen's own words; a ``post_tool_call`` hook keeps the port of each
 sign-in it left waiting, so the person's way back finishes it (connections.py).
 
+Every Agent's profile also has the three tools of a Run a Member started by mentioning it on a Plan card (#1384):
+read this card, read this board, comment on this card, each with the grant gtmworks handed the plugin for that Run's
+session, and refused in any other (plan.py).
+
 A time zone written for an Agent reaches it with no Engine restart (#1245): the Engine's cached zone is cleared where
 the rule's section is rendered for a new session's system prompt, just before the line that names the zone, and at the
 start of each turn, so the clock a turn's tools read is the one the config holds.
@@ -57,7 +61,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, removals, routines, servers
+from . import acts, apps, connections, marks, plan, removals, routines, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1025,6 +1029,8 @@ def register(ctx) -> None:
     # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes.
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
+    plan.register(ctx)
     if MAIN_PROFILE.match(_profile()):
         # The team tools are named in the main Agent's own section of the prompt, whatever its instructions say.
         ctx.register_system_prompt_section(TEAM_SECTION, lambda _info: TEAM_RULE)

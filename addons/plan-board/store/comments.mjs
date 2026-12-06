@@ -1,4 +1,5 @@
-import { longestComment, mentionsIn, reactions } from '../comments.mjs';
+import { agentMentionsIn, longestComment, mentionsIn, reactions } from '../comments.mjs';
+import { guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedCard, notFound, readBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
@@ -10,11 +11,19 @@ import { aboutCard, iso } from './rows.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 /** A person as a comment names them: their id and their name as gtmworks has it now (null once they left the Company). @param {string} person */
 const personNamed=person=>`json_build_object('id',${person},'name',(select p.name from plan_board.people p where p.person_id=${person} and p.company_id=c.company_id))`;
+/** An Agent as a comment names it (#1384): its id, and its name and face's colour as gtmworks has them now (null once removed). @param {string} agent */
+const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'colour',a.colour) from (select null) x
+ left join plan_board.agents a on a.agent_id=${agent} and a.company_id=c.company_id)`;
 /**
  * A Plan card's comment as its history reads it (#1376): its author, its Markdown, the people it mentions, when it was
- * written and last edited, and each emoji people reacted with, with who, in the order they were first put on.
+ * written and last edited, and each emoji people reacted with, with who, in the order they were first put on. A comment an
+ * Agent wrote (#1384) names the Agent beside the person it acted for, the mention its Run answered, and the files it handed.
  */
 const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",${personNamed('c.person_id')} as person,
+ case when c.agent_id is null then null else ${agentNamed('c.agent_id')} end as agent,c.mention_id as mention,
+ coalesce((select json_agg(${agentNamed('u.agent')} order by u.n) from unnest(c.agents) with ordinality u(agent,n)),'[]') as agents,
+ coalesce((select json_agg(json_build_object('id',f.id,'name',f.name,'file',f.file,'type',f.type,'size',f.size) order by f.created_at,f.id)
+  from plan_board.comment_files f where f.comment_id=c.id),'[]') as files,
  coalesce((select json_agg(${personNamed('u.person')} order by u.n) from unnest(c.mentions) with ordinality u(person,n)),'[]') as mentions,
  coalesce((select json_agg(json_build_object('emoji',r.emoji,'people',r.people) order by r.first,r.emoji) from (select x.emoji,min(x.reacted_at) as first,
   json_agg(${personNamed('x.person_id')} order by x.reacted_at,x.person_id) as people from plan_board.comment_reactions x where x.comment_id=c.id group by x.emoji) r),'[]') as reactions`;
@@ -22,8 +31,22 @@ const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edit
 const commentOf=comment=>({...comment,madeAt:iso(comment.madeAt),editedAt:iso(comment.editedAt)});
 /** The kinds of activity a card's history leaves out: its comments are there themselves, and who watches it is each person's own. */
 const notInHistory=Object.freeze(['comment.added','comment.edited','comment.deleted','comment.reacted','comment.unreacted','card.watched','card.unwatched']);
+/** A card's comments as its history reads them, newest first (#1376). @param {Connection} db @param {string} card */
+export const commentsOn=async(db,card)=>(await db.query(`select ${commentColumns} from plan_board.comments c where c.card_id=$1 order by c.made_at desc,c.id desc`,[card])).map(commentOf);
 /** A comment as the card's history reads it (#1376). @param {Connection} db @param {string} id */
-const commentRead=async(db,id)=>commentOf((await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1`,[id]))[0]);
+export const commentRead=async(db,id)=>commentOf((await db.query(`select ${commentColumns} from plan_board.comments c where c.id=$1`,[id]))[0]);
+/**
+ * The Agents mentioned on a card and the Runs that answer them (#1384), the newest first: each with the Agent, who
+ * mentioned it in which comment and when, and where its Run stands: `waiting` for gtmworks to start it, `working`,
+ * `completed`, `failed`, or `refused` (the Member or the Agent no longer allowed); and whether the Agent commented in it.
+ * @param {Connection} db @param {string} card
+ */
+const runsOn=async(db,card)=>(await db.query(`select n.id,n.comment_id as comment,n.asked_at as "askedAt",n.ended_at as "endedAt",
+ case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end as state,
+ exists(select 1 from plan_board.comments x where x.mention_id=n.id) as answered,
+ ${agentNamed('n.agent_id')} as agent,${personNamed('n.person_id')} as person
+ from public.plan_board_mentions n join plan_board.cards c on c.id=n.card_id where n.card_id=$1 order by n.asked_at desc,n.id desc`,[card]))
+ .map(run=>({...run,askedAt:iso(run.askedAt),endedAt:iso(run.endedAt)}));
 /**
  * A comment of a Plan card of the Company, with its card locked as `lockedCard` locks it for a comment (the person may
  * comment on it), and refused when it is not the person's own unless `anyone`.
@@ -33,24 +56,49 @@ const lockedComment=async(db,by,id,{anyone=false}={})=>{
  const [found]=await db.query('select card_id as card from plan_board.comments where id=$1 and company_id=$2',[idOf(id),by.company]);
  if(!found) throw notFound();
  const card=await lockedCard(db,by,found.card,{may:'comment'});
- const [comment]=await db.query('select id,person_id as person,body,mentions from plan_board.comments where id=$1',[idOf(id)]);
+ const [comment]=await db.query('select id,person_id as person,agent_id as agent,body,mentions,agents from plan_board.comments where id=$1',[idOf(id)]);
  if(!comment) throw notFound();
- if(!anyone&&comment.person!==by.person) throw new Refused(403,'notYourComment');
+ // An Agent's comment (#1384) is its own: the person it acted for neither edits nor deletes it.
+ if(!anyone&&(comment.person!==by.person||comment.agent)) throw new Refused(403,'notYourComment');
  return {comment,card};
 };
 /**
- * A comment's text as it is kept, and the people it mentions: trimmed, 1 to 16384 characters, each person it mentions
- * on the card's board (or, for an edit, mentioned by it already). @param {Connection} db @param {string} board
- * @param {unknown} value @param {string[]} [kept] the people the comment mentioned before
+ * A comment's text as it is kept, the people it mentions and the Agents it mentions: trimmed, 1 to 16384 characters, each
+ * person it mentions on the card's board (or, for an edit, mentioned by it already), and each Agent one picked for the
+ * writer (#1384, plan_board.agent_picks) or, for an edit, mentioned by it already. A Guest is offered no Agent: an Agent
+ * a Guest's text names is kept as its words and mentions no one, so it starts nothing; so does an Agent's own comment
+ * (`by` null), which mentions no Agent. @param {Connection} db @param {Asker|null} by @param {string} board
+ * @param {unknown} value @param {{people?:string[],agents?:string[]}} [kept] whom the comment mentioned before
  */
-const commentBody=async(db,board,value,kept=[])=>{
+export const commentBody=async(db,by,board,value,kept={})=>{
  if(typeof value!=='string'||!value.trim()) throw new Refused(400,'commentMissing');
  const body=value.replace(/\r\n?/g,'\n').trim();
  if([...body].length>longestComment) throw new Refused(400,'commentTooLong');
  const mentions=mentionsIn(body);
  const onBoard=new Set((await db.query('select person_id from plan_board.members where board_id=$1 and person_id=any($2::uuid[])',[board,mentions])).map(row=>row.person_id));
- if(mentions.some(person=>!onBoard.has(person)&&!kept.includes(person))) throw new Refused(400,'mentionInvalid');
- return {body,mentions};
+ if(mentions.some(person=>!onBoard.has(person)&&!(kept.people??[]).includes(person))) throw new Refused(400,'mentionInvalid');
+ const agents=by&&by.role!==guest?agentMentionsIn(body):[];
+ const picked=new Set(agents.length?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by?.person,agents])).map(row=>row.agent_id):[]);
+ if(agents.some(agent=>!picked.has(agent)&&!(kept.agents??[]).includes(agent))) throw new Refused(400,'mentionInvalid');
+ return {body,mentions,agents};
+};
+/**
+ * Each Agent a comment newly mentions, asked to answer it (#1384): one row of public.plan_board_mentions per Agent and
+ * comment, written in the comment's transaction, which gtmworks's worker starts the Agent's Run for. An Agent the comment
+ * already mentioned is not asked again. @param {Connection} db @param {Asker} by @param {{id:string,board:string}} card
+ * @param {string} comment @param {string[]} agents
+ */
+const askAgents=async(db,by,card,comment,agents)=>{
+ if(agents.length) await db.query(`insert into public.plan_board_mentions(company_id,board_id,card_id,comment_id,agent_id,person_id)
+  select $1,$2,$3,$4,unnest($5::uuid[]),$6 on conflict (comment_id,agent_id) do nothing`,[by.company,card.board,card.id,comment,agents,by.person]);
+};
+/**
+ * The open mentions of a comment, Plan card or board being deleted, withdrawn in the deleting transaction (#1384): no
+ * mention row names a comment that is gone, so gtmworks's worker refuses each, starts no Run for it, and takes back the
+ * grant of one already started (the Run itself goes on, ADR 0020). @param {Connection} db @param {'comment_id'|'card_id'|'board_id'} of @param {string} id
+ */
+export const withdrawMentions=async(db,of,id)=>{
+ await db.query(`update public.plan_board_mentions set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
 };
 
 /** @param {StoreFrame} frame */
@@ -78,10 +126,11 @@ export const commentsStore=({inCompany})=>({
    const [card]=await db.query('select id,board_id as board from plan_board.cards where id=$1 and company_id=$2',[idOf(cardId),by.company]);
    if(!card) throw notFound();
    await readBoard(db,by,card.board);
-   const comments=(await db.query(`select ${commentColumns} from plan_board.comments c where c.card_id=$1 order by c.made_at desc,c.id desc`,[card.id])).map(commentOf);
+   const comments=await commentsOn(db,card.id);
+   const runs=by.role===guest?[]:await runsOn(db,card.id);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 and a.kind<>all($3::text[])
     order by a.id desc limit 200`,[card.id,card.board,notInHistory]);
-   return {card:card.id,comments,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
+   return {card:card.id,comments,runs,activity:activity.map(entry=>({...entry,at:new Date(entry.at).toISOString()}))};
   },{snapshot:true}),
   /**
    * A comment written on a Plan card by one who may comment on it (#1376): Markdown, mentioning people of the board.
@@ -89,9 +138,10 @@ export const commentsStore=({inCompany})=>({
    */
   addComment:(by,cardId,body)=>inCompany(by,async db=>{
    const card=await lockedCard(db,by,cardId,{may:'comment'});
-   const said=await commentBody(db,card.board,body.body);
-   const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [by.company,card.board,card.id,by.person,said.body,said.mentions]);
+   const said=await commentBody(db,by,card.board,body.body);
+   const [made]=await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [by.company,card.board,card.id,by.person,said.body,said.mentions,said.agents]);
+   await askAgents(db,by,card,made.id,said.agents);
    await recordActivity(db,by,{...aboutCard(card),kind:'comment.added',after:{comment:made.id}});
    return commentRead(db,made.id);
   }),
@@ -101,9 +151,11 @@ export const commentsStore=({inCompany})=>({
    */
   editComment:(by,commentId,body)=>inCompany(by,async db=>{
    const {comment,card}=await lockedComment(db,by,commentId);
-   const said=await commentBody(db,card.board,body.body,comment.mentions);
+   const said=await commentBody(db,by,card.board,body.body,{people:comment.mentions,agents:comment.agents});
    if(said.body!==comment.body) {
-    await db.query('update plan_board.comments set body=$2,mentions=$3,edited_at=now() where id=$1',[comment.id,said.body,said.mentions]);
+    await db.query('update plan_board.comments set body=$2,mentions=$3,agents=$4,edited_at=now() where id=$1',[comment.id,said.body,said.mentions,said.agents]);
+    // An Agent the edit mentions for the first time is asked as a new comment would ask it; one already asked is not.
+    await askAgents(db,by,card,comment.id,said.agents);
     await recordActivity(db,by,{...aboutCard(card),kind:'comment.edited',before:{mentions:comment.mentions},after:{comment:comment.id}});
    }
    return commentRead(db,comment.id);
@@ -111,6 +163,7 @@ export const commentsStore=({inCompany})=>({
   /** A comment deleted by its author, with its reactions: nothing of its text is kept. @param {Asker} by @param {string} commentId */
   deleteComment:(by,commentId)=>inCompany(by,async db=>{
    const {comment,card}=await lockedComment(db,by,commentId);
+   await withdrawMentions(db,'comment_id',comment.id);
    await db.query('delete from plan_board.comments where id=$1',[comment.id]);
    await recordActivity(db,by,{...aboutCard(card),kind:'comment.deleted',before:{comment:comment.id}});
    return {id:comment.id};

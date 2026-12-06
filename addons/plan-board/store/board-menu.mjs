@@ -2,6 +2,7 @@ import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { withdrawMentions } from './comments.mjs';
 import { boardCopied, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
@@ -144,10 +145,12 @@ export const boardMenuStore=({inCompany})=>({
    if(!access.closed) throw new Refused(409,'notClosed');
    // The entry's row goes with the board, but its change reaches the pages open on it after the commit.
    await recordActivity(db,by,{board:access.id,kind:'board.deleted',before:{name:access.name}});
-   // Its attachments' files go with it: listed for gtmworks's worker to delete from storage, in this transaction (#1375),
-   // and its uploaded background (#1382).
+   // Its attachments' files go with it, its uploaded background (#1382) and those its Agents' comments handed (#1384):
+   // listed for gtmworks's worker to delete from storage, in this transaction (#1375).
    const files=await db.query(`select file from plan_board.attachments where board_id=$1 and file is not null
-    union select background_file from plan_board.boards where id=$1 and background_file is not null`,[access.id]);
+    union select background_file from plan_board.boards where id=$1 and background_file is not null
+    union select file from plan_board.comment_files where board_id=$1`,[access.id]);
+   await withdrawMentions(db,'board_id',access.id);
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:access.id};
@@ -214,8 +217,11 @@ export const boardMenuStore=({inCompany})=>({
     if(body.act==='delete') {
      // Written before the card goes, while its mirrors (#1379), which go with it, still name it, so their boards are told.
      await recordActivity(db,by,{board:access.id,list:card.list,card:card.id,kind:'card.deleted',before:{name:card.name,list:card.list}});
-     // Its attachments' files go with it, listed for gtmworks's worker to delete from storage (#1375).
-     const files=await db.query('select file from plan_board.attachments where card_id=$1 and file is not null',[card.id]);
+     // Its attachments' files go with it, and those its Agents' comments handed (#1384), listed for gtmworks's worker to
+     // delete from storage (#1375).
+     const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
+      select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
+     await withdrawMentions(db,'card_id',card.id);
      await db.query('delete from plan_board.cards where id=$1',[card.id]);
      await listDropped(db,by.company,files.map(one=>one.file));
      done.push({id:card.id});
