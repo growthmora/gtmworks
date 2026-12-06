@@ -98,5 +98,6 @@
   "importKeyTo": "They’re sent to {0} only, the address the export names for its board.",
   "importReportFailed": "The board was imported, but its report couldn’t be shown.",
   "importRetry": "Try again",
+  "importKeyNotAllowed": "This board’s host isn’t allowed for keys on this install, so its files come in as links.",
   "didBoardImported": "{0} imported this board from “{3}”"
 }

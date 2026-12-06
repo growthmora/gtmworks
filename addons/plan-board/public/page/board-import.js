@@ -14,7 +14,7 @@ const partWords = { people: 'importPartPeople', lists: 'importPartLists', cards:
   values: 'importPartValues', votes: 'importPartVotes', board: 'importPartBoard', history: 'importPartHistory' };
 const capital = word => `${word[0].toUpperCase()}${word.slice(1)}`;
 const refusals = { matchMissing: 'importMatchMissing', emailInvalid: 'importEmailInvalid', personInCompany: 'importPersonInCompany', exportInvalid: 'importInvalid',
-  tooLarge: 'importTooLarge', importKeyInvalid: 'importKeyInvalid' };
+  tooLarge: 'importTooLarge', importKeyInvalid: 'importKeyInvalid', importHostNotAllowed: 'importKeyNotAllowed' };
 /** A refusal's words, or `otherwise` when the answer said nothing (lost, or not a refusal). */
 const refused = (error, otherwise) => refusals[error?.reason] ? t(refusals[error.reason]) : otherwise;
 const alert = text => el('p', { class: 'error', role: 'alert', text });
@@ -85,16 +85,20 @@ function matching(exported, preview) {
   el('p', { class: 'note', text: t('importFound', preview.name, String(preview.counts.lists.in), String(preview.counts.cards.in), String(preview.counts.comments.in), String(preview.counts.attachments.in)) }),
   el('section', { 'aria-labelledby': 'import-people-title' }, el('h2', { id: 'import-people-title', text: t('importPeopleTitle') }),
     el('p', { class: 'note', text: t('importPeopleSaid') }), el('ul', { class: 'import-people', id: 'import-people' }, rows.map(row => row.item))),
-  keyFields(key, token, preview.host),
+  keyFields(key, token, preview.host, preview.keys),
   el('label', { for: 'import-name', text: t('importName') }), name, button);
   root.replaceChildren(form, said);
 }
 
-/** Where the key and token are typed, what they are for, and the host they are sent to. */
-const keyFields = (key, token, host) => el('section', { class: 'import-key', 'aria-labelledby': 'import-key-title' },
+/**
+ * Where the key and token are typed, what they are for, and the host they are sent to; switched off, with why, when the
+ * install does not let a key go to that host (PLAN_BOARD_IMPORT_HOSTS), the files then coming in as links.
+ */
+const keyFields = (key, token, host, keys) => { key.disabled = !keys; token.disabled = !keys; return el('section', { class: 'import-key', 'aria-labelledby': 'import-key-title' },
   el('h2', { id: 'import-key-title', text: t('importKeyTitle') }), el('p', { class: 'note', text: t('importKeySaid') }),
   host ? el('p', { class: 'note', id: 'import-key-host' }, ...t('importKeyTo', '\u0000').split('\u0000').flatMap((part, at) => at ? [el('bdi', { dir: 'ltr', text: host }), part] : [part])) : null,
-  el('label', { for: 'import-key', text: t('importKey') }), key, el('label', { for: 'import-token', text: t('importToken') }), token);
+  keys ? null : el('p', { class: 'note', id: 'import-key-off', text: t('importKeyNotAllowed') }),
+  el('label', { for: 'import-key', text: t('importKey') }), key, el('label', { for: 'import-token', text: t('importToken') }), token); };
 
 /**
  * The board's attachment files brought in, one at a time, with the key and token: each through the gate, which fetches
@@ -107,7 +111,7 @@ async function bringFiles(board, files, credential, progress) {
     try {
       last = await api('POST', `imports/${board}/files/${file.id}`, undefined, false, { 'X-Plan-Board-Import-Key': credential.key, 'X-Plan-Board-Import-Token': credential.token });
     } catch (error) {
-      if (error.reason === 'importKeyInvalid') { progress.replaceChildren(alert(t('importKeyInvalid'))); credential.key = ''; credential.token = ''; return last; }
+      if (error.reason === 'importKeyInvalid' || error.reason === 'importHostNotAllowed') { progress.replaceChildren(alert(refused(error, ''))); credential.key = ''; credential.token = ''; return last; }
     }
   }
   progress.textContent = '';
@@ -164,7 +168,7 @@ function draw(read, guests) {
   } }, el('p', { class: 'note', text: t('importWaiting', String(read.files.length)) }),
     el('ul', { class: 'import-notes', id: 'import-waiting-list' }, read.files.map(file => el('li', { 'data-attachment': file.id }, el('bdi', { text: file.name }),
       file.failed ? ` — ${t(`importFail${capital(file.failed)}`)}` : null))),
-    keyFields(keyAgain, tokenAgain, read.host), el('button', { type: 'submit', text: t('importBringFiles') })) : null;
+    keyFields(keyAgain, tokenAgain, read.host, read.keys), read.keys ? el('button', { type: 'submit', text: t('importBringFiles') }) : null) : null;
   // A part that has nothing to show is null, and append would write it as the word.
   root.append(...[
     el('h2', { id: 'import-report-title', text: t('importReportTitle') }),

@@ -95,6 +95,8 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
   expect(preview.body.people.map((one:{name:string})=>one.name).sort()).toEqual(['Hady Samir','Karim Fawzy','Nour Adel','Salma Reda']);
   expect(preview.body.company.map((one:{id:string})=>one.id)).toContain(people.manager);
   expect(preview.body.counts.cards).toEqual({in:7,out:0});
+  // The install lists the export's host (PLAN_BOARD_IMPORT_HOSTS, playwright.config.ts): a key may go there.
+  expect([preview.body.host,preview.body.keys]).toEqual(['boards.example',true]);
   expect(boards()).toBe(before);
 
   // A person left unmatched, a Guest's bad email or someone of the Company named as a Guest refuse the whole import.
@@ -177,6 +179,19 @@ test('through the gate, the Company\'s Administrator matches an export\'s people
    expect(readFileSync(serverLogOf(),'utf8').includes(secretPart),secretPart).toBe(false);
   }
 
+  // A board of a host the install does not list: its files are links, and no key goes there, even sent straight to the gate.
+  const elsewhere=JSON.parse(JSON.stringify(exported).replaceAll('boards.example','unlisted.example'));
+  expect((await call(owner.request,'POST','imports/preview',elsewhere)).body.keys).toBe(false);
+  const other=await call(owner.request,'POST','imports',{exported:elsewhere,matches:{...matches,[personNamed('Karim Fawzy')]:{name:true}},name:'Lab elsewhere'});
+  expect(other.status).toBe(201);
+  const otherReport=await call(owner.request,'GET',`imports/${other.body.board}`);
+  expect([otherReport.body.host,otherReport.body.keys,otherReport.body.files.length]).toEqual(['unlisted.example',false,2]);
+  const askedBefore=asked.length;
+  expect(await call(owner.request,'POST',`imports/${other.body.board}/files/${otherReport.body.files[0].id}`,undefined,{'x-plan-board-import-key':key,'x-plan-board-import-token':token}))
+   .toEqual({status:403,body:{error:'importHostNotAllowed'}});
+  expect(asked).toHaveLength(askedBefore);
+  expect((await call(owner.request,'GET',`imports/${other.body.board}`)).body.files).toHaveLength(2);
+
   // The Guest joins with their link: what they wrote is theirs, and they are on the cards they were on.
   const {context:guestContext,answer}=await claimed(browser,secret,'Karim Fawzy','karim.import@example.com');
   contexts.push(guestContext);
@@ -227,6 +242,23 @@ test('a Guest the import invited who is made a Member before their first request
  }
 });
 
+test('on the import page, a board of a host the install does not list for keys has its key fields switched off, with why (#1398)',async({browser})=>{
+ const owner=await signedIn(browser,'omar@example.com');
+ try {
+  const inner=owner.page.frameLocator('iframe');
+  await inner.getByRole('link',{name:en.importBoard}).click();
+  const elsewhere=JSON.stringify(exported).replaceAll('boards.example','unlisted.example');
+  await inner.locator('#import-file').setInputFiles({name:'board.json',mimeType:'application/json',buffer:Buffer.from(elsewhere)});
+  await inner.getByRole('button',{name:en.importRead}).click();
+  await expect(inner.locator('#import-key-host')).toContainText('unlisted.example');
+  await expect(inner.locator('#import-key-off')).toHaveText(en.importKeyNotAllowed);
+  await expect(inner.locator('#import-key')).toBeDisabled();
+  await expect(inner.locator('#import-token')).toBeDisabled();
+ } finally {
+  await owner.context.close();
+ }
+});
+
 for(const [language,t] of [['en',en],['ar',ar]] as const) {
  test(`the Company's Administrator imports a board on its page, matching its people, and reads what came in, in ${language==='en'?'English':'Arabic'} (#1398)`,async({browser})=>{
   query(`update public.people set language='${language}' where id='${people.owner}'`);
@@ -245,6 +277,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator(`#guest-${personNamed('Karim Fawzy')}`)).toBeDisabled();
    await inner.locator(`#match-${personNamed('Karim Fawzy')}`).selectOption('guest');
    await expect(inner.locator('#import-key-host')).toContainText('boards.example');
+   await expect(inner.locator('#import-key')).toBeEnabled();
+   await expect(inner.locator('#import-key-off')).toHaveCount(0);
    await inner.locator(`#guest-${personNamed('Karim Fawzy')}`).fill(`karim.${language}@example.com`);
    await inner.locator('#import-name').fill(`Lab ${language}`);
    await owner.page.screenshot({path:test.info().outputPath(`import-matching-${language}.png`),fullPage:true});

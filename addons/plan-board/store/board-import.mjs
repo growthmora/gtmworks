@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readExport } from '../board-import.mjs';
-import { importFailures, uuid } from '../contract.mjs';
+import { importFailures, keyHostAllowed, uuid } from '../contract.mjs';
 import { imageTypes } from '../files.mjs';
 import { Refused } from '../refused.mjs';
 import { cappedRole, idOf, notFound } from './access.mjs';
@@ -79,7 +79,9 @@ export const boardImportStore=({inCompany})=>({
    administrator(by);
    const read=readExport(exported);
    // `host`: where a key and token given for the files are sent, shown beside them.
-   return {name:read.name,host:read.origin?new URL(read.origin).host:null,people:read.people,company:await companyPeople(db,by.company),counts:read.counts,missed:read.missed,changed:read.changed};
+   const host=read.origin?new URL(read.origin).host:null;
+   // `keys`: whether this install lets a key go to that host (PLAN_BOARD_IMPORT_HOSTS); without, the files stay links.
+   return {name:read.name,host,keys:read.origin!==null&&keyHostAllowed(new URL(read.origin).hostname,by.importHosts??[]),people:read.people,company:await companyPeople(db,by.company),counts:read.counts,missed:read.missed,changed:read.changed};
   },{snapshot:true}),
 
   /**
@@ -315,7 +317,8 @@ export const boardImportStore=({inCompany})=>({
    const waiting=await db.query(`select f.attachment_id as id,a.name,f.failed,f.source from plan_board.import_files f join plan_board.attachments a on a.id=f.attachment_id
     where f.import_id=$1 order by a.name,f.attachment_id`,[idOf(importId)]);
    return {board:idOf(importId),name:row.name,madeAt:new Date(row.madeAt).toISOString(),madeBy:row.madeBy,report:row.report,
-    host:waiting.length?new URL(waiting[0].source).host:null,files:waiting.map(({id,name,failed})=>({id,name,failed}))};
+    host:waiting.length?new URL(waiting[0].source).host:null,
+    keys:waiting.length>0&&keyHostAllowed(new URL(waiting[0].source).hostname,by.importHosts??[]),files:waiting.map(({id,name,failed})=>({id,name,failed}))};
   },{snapshot:true}),
 
   /**

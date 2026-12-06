@@ -31,6 +31,9 @@ export const gateHeaders=Object.freeze({
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
+ // The hosts the install lets an import send its key and token to (#1398, PLAN_BOARD_IMPORT_HOSTS), comma-separated, so
+ // the import page says when a board's files can only come in as links. The gate alone sends the key, and checks again.
+ importHosts:'x-gtmworks-import-hosts',
  // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
  // links back to gtmworks's pages.
  origin:'x-gtmworks-origin',
@@ -199,6 +202,17 @@ export const importFailures=Object.freeze(['notFound','refused','tooLarge','unav
  */
 export const namedHost=host=>/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)&&!/^[0-9.]+$/.test(host)&&!/\.(local|internal|localhost)$/i.test(host);
 /**
+ * The hosts an import may send its key and token to, from a comma-separated list (PLAN_BOARD_IMPORT_HOSTS, as the gate
+ * passes it on): each an exact name, kept lower case; anything else in the list is left out. None when it is empty.
+ * @param {string|undefined} list @returns {string[]}
+ */
+export const hostsOf=list=>[...new Set(String(list??'').split(',').map(one=>one.trim().toLowerCase()).filter(one=>one&&namedHost(one)))];
+/**
+ * Whether an import's key and token may go to a host: one the install lists, exactly, whatever its case; a name under a
+ * listed one is not that one. @param {string} host @param {readonly string[]} allowed
+ */
+export const keyHostAllowed=(host,allowed)=>allowed.includes(host.toLowerCase());
+/**
  * An imported attachment's source address, when it is one the gate fetches with the key: https, on a named host (no
  * address of numbers, no single word such as localhost), at the path its source keeps a card's uploaded file at
  * (/1/cards/<card>/attachments/<attachment>/download/<name>), with nothing after it; null for anything else. The Add-on
@@ -238,7 +252,7 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
  * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,origin:string,agent:string|null,mention:string|null}|null}
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,agent:string|null,mention:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -253,5 +267,5 @@ export function cameThroughGate(headers,key) {
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
  if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
 }

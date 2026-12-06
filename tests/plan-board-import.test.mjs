@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parts, readExport, sourceFile, whys } from '../addons/plan-board/board-import.mjs';
-import { importFailures, importSource } from '../addons/plan-board/contract.mjs';
+import { hostsOf, importFailures, importSource, keyHostAllowed } from '../addons/plan-board/contract.mjs';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { credentialOf, guardedGet, importedFile } from '../lib/plan-board-import.mjs';
@@ -147,13 +147,37 @@ function fakeSource(answer) {
 }
 const source=`https://boards.example/1/cards/${id(41)}/attachments/${id(71)}/download/brief%20cover.png`;
 const credential={key:'0123456789abcdef0123456789abcdef',token:'ATTAabcdefghijklmnopqrstuvwxyz0123456789'};
+/** An install that lets the key go to the fixture's host (PLAN_BOARD_IMPORT_HOSTS). */
+const listed={PLAN_BOARD_IMPORT_HOSTS:'other.example, boards.example'};
+
+test('the key goes only to a host the install lists, exactly and whatever its case; unlisted, unset or a name under a listed one gets nothing',async()=>{
+ const store=async()=>({id:'f0000000-0000-0000-0000-000000000001',size:1,type:'image/png'});
+ const at=(/** @type {string} */ host)=>source.replace('boards.example',host);
+ for(const [env,url,sent] of /** @type {Array<[Record<string,string>,string,boolean]>} */([
+  [listed,source,true],
+  [{PLAN_BOARD_IMPORT_HOSTS:'BOARDS.Example'},at('Boards.EXAMPLE'),true],
+  [{PLAN_BOARD_IMPORT_HOSTS:'other.example'},source,false],
+  [{},source,false],
+  [{PLAN_BOARD_IMPORT_HOSTS:''},source,false],
+  [listed,at('files.boards.example'),false],
+  [{PLAN_BOARD_IMPORT_HOSTS:'*.example,example'},source,false],
+ ])) {
+  const {calls,fetching}=fakeSource(()=>new Response('x'));
+  const got=await importedFile('c',url,credential,{fetching,store,env});
+  assert.equal('stored' in got,sent,`${url} with ${JSON.stringify(env)}`);
+  if(!sent) { assert.deepEqual(got,{notAllowed:true}); assert.equal(calls.length,0); }
+ }
+ assert.deepEqual(hostsOf(' boards.example ,Other.Example,,*.bad,10.0.0.1,boards.example'),['boards.example','other.example']);
+ assert.equal(keyHostAllowed('Boards.Example',['boards.example']),true);
+ assert.equal(keyHostAllowed('a.boards.example',['boards.example']),false);
+});
 
 test('the gate fetches a file with the key once, sends it to the source alone, and stores what came back as an upload',async()=>{
  const {calls,fetching}=fakeSource(()=>new Response(new Uint8Array([137,80,78,71]),{headers:{'content-type':'image/png','content-length':'4'}}));
  /** @type {Array<{company:string,type:string|null}>} */
  const stored=[];
  const store=async(/** @type {string} */ company,/** @type {any} */ _body,/** @type {string|null} */ type)=>{ stored.push({company,type}); return {id:'f0000000-0000-0000-0000-000000000001',size:4,type:'image/png'}; };
- const got=await importedFile('10000000-0000-0000-0000-000000000001',source,credential,{fetching,store,env:{}});
+ const got=await importedFile('10000000-0000-0000-0000-000000000001',source,credential,{fetching,store,env:listed});
  assert.deepEqual(got,{stored:{id:'f0000000-0000-0000-0000-000000000001',size:4,type:'image/png'}});
  assert.deepEqual(calls,[{url:source,headers:{'accept-encoding':'identity',authorization:`OAuth oauth_consumer_key="${credential.key}", oauth_token="${credential.token}"`}}]);
  assert.deepEqual(stored,[{company:'10000000-0000-0000-0000-000000000001',type:'image/png'}]);
@@ -163,30 +187,30 @@ test('the gate fetches a file with the key once, sends it to the source alone, a
 test('a redirect elsewhere leaves the key behind, one to plain http or a bare address is not followed, and a refusal says why',async()=>{
  const redirected=fakeSource(url=>url===source?new Response(null,{status:302,headers:{location:'https://files.example/signed/a.png'}}):new Response('x',{headers:{'content-type':'image/png'}}));
  const store=async()=>({id:'f0000000-0000-0000-0000-000000000001',size:1,type:'image/png'});
- assert.ok('stored' in await importedFile('c',source,credential,{fetching:redirected.fetching,store,env:{}}));
+ assert.ok('stored' in await importedFile('c',source,credential,{fetching:redirected.fetching,store,env:listed}));
  assert.deepEqual(redirected.calls.map(call=>[call.url,Object.keys(call.headers)]),[[source,['accept-encoding','authorization']],['https://files.example/signed/a.png',['accept-encoding']]]);
  for(const location of ['http://files.example/a.png','https://127.0.0.1/a.png','https://localhost/a.png']) {
   const {fetching}=fakeSource(()=>new Response(null,{status:302,headers:{location}}));
-  assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:{}}),{failed:'unavailable'},location);
+  assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:listed}),{failed:'unavailable'},location);
  }
  for(const [status,why] of [[404,'notFound'],[401,'refused'],[403,'refused'],[500,'unavailable']]) {
   const {fetching}=fakeSource(()=>new Response('no',{status:/** @type {number} */(status)}));
-  assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:{}}),{failed:why});
+  assert.deepEqual(await importedFile('c',source,credential,{fetching,store,env:listed}),{failed:why});
  }
  // A file sent encoded would be kept as its encoded bytes: it does not come in.
  const encoded=fakeSource(()=>new Response('x',{headers:{'content-encoding':'gzip'}}));
- assert.deepEqual(await importedFile('c',source,credential,{fetching:encoded.fetching,store,env:{}}),{failed:'unavailable'});
+ assert.deepEqual(await importedFile('c',source,credential,{fetching:encoded.fetching,store,env:listed}),{failed:'unavailable'});
  const big=fakeSource(()=>new Response('x',{headers:{'content-length':String(11*1024*1024)}}));
- assert.deepEqual(await importedFile('c',source,credential,{fetching:big.fetching,store,env:{}}),{failed:'tooLarge'});
+ assert.deepEqual(await importedFile('c',source,credential,{fetching:big.fetching,store,env:listed}),{failed:'tooLarge'});
  const nothing=fakeSource(()=>new Response('x'));
- assert.deepEqual(await importedFile('c','https://10.0.0.1/1/cards/a/attachments/b/download/c',credential,{fetching:nothing.fetching,store,env:{}}),{failed:'notSource'});
+ assert.deepEqual(await importedFile('c','https://10.0.0.1/1/cards/a/attachments/b/download/c',credential,{fetching:nothing.fetching,store,env:listed}),{failed:'notSource'});
  assert.equal(nothing.calls.length,0);
  // A test's fake source, on this machine alone, answers the same path.
  const fake=fakeSource(()=>new Response('x'));
- await importedFile('c',source,credential,{fetching:fake.fetching,store,env:{PLAN_BOARD_IMPORT_FILES_ADDRESS:'http://127.0.0.1:4555'}});
+ await importedFile('c',source,credential,{fetching:fake.fetching,store,env:{...listed,PLAN_BOARD_IMPORT_FILES_ADDRESS:'http://127.0.0.1:4555'}});
  assert.equal(fake.calls[0].url,`http://127.0.0.1:4555/1/cards/${id(41)}/attachments/${id(71)}/download/brief%20cover.png`);
  const outside=fakeSource(()=>new Response('x'));
- await importedFile('c',source,credential,{fetching:outside.fetching,store,env:{PLAN_BOARD_IMPORT_FILES_ADDRESS:'http://files.example'}});
+ await importedFile('c',source,credential,{fetching:outside.fetching,store,env:{...listed,PLAN_BOARD_IMPORT_FILES_ADDRESS:'http://files.example'}});
  assert.equal(outside.calls[0].url,source);
 });
 
