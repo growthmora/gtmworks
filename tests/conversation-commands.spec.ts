@@ -152,12 +152,14 @@ test('an Administrator runs a command: its words are one quiet line of the threa
 const manager='20000000-0000-0000-0000-000000000002';
 const run=async(page:Page,typed:string)=>{ await box(page).fill(typed); await box(page).press('Escape'); await box(page).press('Enter'); };
 const noteOf=(page:Page,name:string)=>page.locator(`li.turn--note[data-command="${name}"]`);
+// The box is ready for a command once "/" lists the commands its reader may run.
+const commandsReady=async(page:Page)=>{ await expect(box(page)).toBeVisible({timeout:20000}); await box(page).fill('/'); await expect(list(page).getByRole('option',{name:/\/help$/})).toBeVisible({timeout:20000}); };
 
 test('a Contributor runs Hermes\'s own commands: each shows its result in the Conversation; /pause and /skills are not theirs',async({page})=>{
  test.setTimeout(180000);
  const conversation=fresh(contributor);
  await signIn(page,'reviewer@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(box(page)).toBeVisible({timeout:20000});
+ await commandsReady(page);
  // /whoami is gtmworks's own answer: the person's Role, never the Engine's local terminal.
  await run(page,'/whoami');
  await expect(noteOf(page,'/whoami')).toContainText('Your Role here is Contributor.',{timeout:20000});
@@ -188,9 +190,13 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
   await expect(noteOf(page,`/${name}`)).toContainText(words,{timeout:20000});
  }
  // /plan runs as the Conversation's next Turn, drawn as the person typed it; /moa's Turn comes with its notice.
- await run(page,'/plan REPLY Here is the plan.');
- await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Here is the plan.',{timeout:20000});
- await expect(page.locator('.msg[data-author=person] .bubble').last()).toHaveText('/plan REPLY Here is the plan.');
+ // (The fake's /plan message names the task after its own words, as the Engine's does, so the fake model gives its own reply.)
+ const replies=page.locator('.msg[data-author=agent]:not([data-live])');
+ const repliedBefore=await replies.count();
+ await run(page,'/plan a launch week');
+ await expect(replies).toHaveCount(repliedBefore+1,{timeout:20000});
+ await expect(page.locator('.msg[data-author=person] .bubble').last()).toHaveText('/plan a launch week');
+ expect(ran()).toContain('slash.exec plan a launch week');
  await run(page,'/moa REPLY The second headline.');
  await expect(noteOf(page,'/moa')).toContainText('MoA one-shot queued with preset default',{timeout:20000});
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('The second headline.',{timeout:20000});
@@ -214,7 +220,9 @@ test('a Contributor runs Hermes\'s own commands: each shows its result in the Co
  expect(row).toMatchObject({person_id:contributor,agent_id:agent});
  await expect(page.locator(`a[href="${href}"]`).nth(1)).toBeVisible({timeout:20000});
  await bg.getByRole('link',{name:'Open it'}).click();
- await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Done in the background.',{timeout:20000});
+ await expect(page).toHaveURL(new RegExp(`${String(href)}$`),{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-live])')).toContainText('Done in the background.');
 });
 
 test('a Manager reviews a held Skill with /skills and approves it: the Agent has it; /memory pending answers',async({page})=>{
@@ -225,7 +233,7 @@ test('a Manager reviews a held Skill with /skills and approves it: the Agent has
  const content=skill('weekly-recap','Write the weekly recap','REPLY The recap is written.');
  fake.settings.chat.pendingSkills.set('9f8e7d6c',{profile,name:'weekly-recap',content,summary:`create 'weekly-recap' — Write the weekly recap (${content.length} chars)`});
  await signIn(page,'manager@example.com',`/c/rs-learning/conversations/${conversation}`);
- await expect(box(page)).toBeVisible({timeout:20000});
+ await commandsReady(page);
  await run(page,'/skills pending');
  const notes=noteOf(page,'/skills');
  await expect(notes.last()).toContainText("9f8e7d6c  create 'weekly-recap' — Write the weekly recap",{timeout:20000});
