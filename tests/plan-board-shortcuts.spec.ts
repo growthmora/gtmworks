@@ -227,7 +227,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    const read=()=>contents(request,board);
    const card=async(name:string)=>cardIn(await read(),ids[name]);
    /** A key pressed on another keyboard: what it writes and where it is, sent to what has the focus. */
-   const azerty=(key:string,code:string)=>inner.locator('body').evaluate((_,[key,code])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true})),[key,code]);
+   const azerty=(key:string,code:string,shiftKey=false)=>inner.locator('body').evaluate((_,[key,code,shiftKey])=>(document.activeElement??document).dispatchEvent(new KeyboardEvent('keydown',{key:key as string,code:code as string,shiftKey:Boolean(shiftKey),bubbles:true,cancelable:true})),[key,code,shiftKey] as const);
    await page.goto(`${frame}/b/${board}`);
    const inner=inside(page);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
@@ -403,6 +403,14 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.getByRole('dialog',{name:t.members})).toHaveCount(0);
    await page.keyboard.press('z');
    await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+   // On AZERTY `.` is typed with Shift: it is still `.`, to the end of the list on its right, not `>` to its top.
+   if(language==='en') {
+    await one.focus();
+    await azerty('.','Comma',true);
+    await expect.poll(async()=>(await read()).lists[1].cards.map(one=>one.name).at(-1)).toBe('One');
+    await page.keyboard.press('z');
+    await expect.poll(async()=>(await card('One'))?.listName).toBe('Ideas');
+   }
    // ] opens the board menu and closes it, from inside it too.
    await page.keyboard.press(']');
    const menu=inner.getByRole('dialog',{name:t.boardMenu});

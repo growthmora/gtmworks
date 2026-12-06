@@ -144,8 +144,8 @@ export function cardShortcut(event, card, list, { open = false } = {}) {
     case 'r': undoAct('repeat', { card: card.id }); return true;
     case ',': case '.': case 'shift+,': case 'shift+.':
       if (open) return false;
-      // `<` and `>` are Shift with `,` and `.` on most keyboards, and keys of their own on some.
-      moveBeside(card, list, (key === '.') !== rtl ? 1 : -1, event.shiftKey || event.key === '<' || event.key === '>');
+      // To the top for `<` and `>`, by what the key types, not by Shift: on AZERTY `.` itself is typed with Shift.
+      moveBeside(card, list, (key === '.') !== rtl ? 1 : -1, event.key === '<' || event.key === '>');
       return true;
     default: {
       if (!(key in hueOfKey) || event.shiftKey || mirror) return false;
