@@ -32,4 +32,4 @@ alter table plan_board.activity add constraint activity_kind_check check (kind i
  'card.repeat_changed','card.reminder_changed','card.repeated',
  'checklist.added','checklist.renamed','checklist.moved','checklist.deleted',
  'item.added','item.renamed','item.checked','item.unchecked','item.moved','item.deleted','item.member_changed','item.due_changed','item.converted',
- 'guest.invited'));
+ 'card.described','card.file_added','guest.invited'));
