@@ -42,7 +42,7 @@ removes every container, volume and network it made. The answer lines hold no id
 same answers; the stack's header lines, which name its addresses, are left out of section 4. The probe exits non-zero when a step fails, not when an
 answer differs from this record: compare the lines by hand at a pin bump. The fake Engine the tests run against speaks
 this socket from these lines (`tests/fake-hermes-socket.mjs`, #1462): `tests/engine-chat-socket.test.mjs` drives it as the
-probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 13's lines 13.1 (its keys), 13.4 to 13.6, 13.7 (its messages), 13.8 to 13.12, 13.14 and 13.15 (not 4.8 to 4.11, which
+probe drives the Engine and compares its answers with the lines of sections 1, 2, 4, 5, 7 and 8, lines 6.1 and 9.1, lines 10.2, 10.3, 10.7, 10.8 and 10.10, and section 14's lines 14.1 (its keys), 14.4 to 14.6, 14.7 (its messages), 14.8 to 14.12, 14.14 and 14.15 (not 4.8 to 4.11, which
 read the plugin inside the real Engine, nor 7.8, a model of the session's own; lines 5.1
 and 5.2 are compared without their counts, 138 pairs and 110 items, which the fake does not hold: check those by hand),
 so a line that changes
@@ -280,7 +280,42 @@ says "the wake word" then, and shows a phrase only when it does not name the Eng
 Omar: the listener reads only the launch profile, which gtmworks gives no speech-to-text, and it is one per Engine, so
 one person of a Company listens at a time.
 
-## 13. A session from another app (#1498)
+## 13. What a plugin adds around the box (#1503)
+
+**The pinned Engine gives a web client nothing for them, so gtmworks builds nothing.** Read on 2026-12-06 in the source
+of the pinned release (tag `v0.23.0` of `NousResearch/hermes-agent`, commit `2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19`),
+not run: Docker Hub refused the image pull twice (`429 Too Many Requests`). The probe asks the questions that settle
+it as lines 13.1 to 13.3 (`conversation-socket/probe.mjs`); they are not yet in section 4 and are added there at the
+next run.
+
+What Hermes Desktop shows around the box for a plugin (A21 of the inventory, `docs/measurements/conversation-itself.md`) is not data the Engine sends. It is the plugin's desktop
+half, `<plugin>/desktop/plugin.js`, plain ES module code that the Desktop's renderer loads and runs with the app's full
+authority (`apps/desktop/src/contrib/runtime-loader.ts`: "this is NOT a capability boundary"). Its `register(ctx)` adds
+React contributions to the composer's areas (`apps/desktop/src/app/chat/composer/contrib.ts`):
+
+| What a person sees | Desktop area | What it is |
+| --- | --- | --- |
+| A banner above the box | `composer.top` (render) | A React component of the plugin's |
+| A row in the attach menu | `composer.attachments` (data) | `{label, icon, run(ctx)}`: `run` is the plugin's function |
+| Action pills | `composer.microActions` (data) | `{resolve(ctx)}`, a plugin function that returns the pills, each `{id, label, icon, run(sessionId)}` with `run` the plugin's function |
+| A send rewritten | `composer.middleware` (data) | `{handler(draft)}`, a plugin function run in the renderer before `prompt.submit` |
+
+| Where a client could get them | What the pinned Engine gives | Read in |
+| --- | --- | --- |
+| The socket, `/api/ws` | No method or event for any of the four. `plugins.list` answers `{plugins: [{name, version, enabled}]}`. `plugins.manage {action: "list"}`, the Desktop's Plugins hub, gives each plugin's row with `has_desktop_half` and `install_dir`: it says a desktop half exists, not what it shows, and that half is code. Neither gives a banner, a row or a pill to draw. The pinned contract's 261 methods hold no `composer` method; `plugin.card`, an event only v0.23.5 declares (section 9), is not in the pinned Engine. | `tui_gateway/methods_tools.py` (`_SIMPLE_RPCS`, `_plugins_list`), `apps/shared/src/gateway-contract.openrpc.json` |
+| The management listener's `/api/desktop-plugins/*` | `404`: the routes are mounted with `route_on("desktop_plugins")`, which only the Webapp surface turns on, the browser-hosted Desktop a gateway serves when its `config.yaml` sets `webapp.enabled: true`. gtmworks's managed configuration (`scripts/engine-managed.yml`) does not, so its Engine's listener is the `gateway` surface, with `desktop_plugins=False`. | `hermes_cli/web_server_surface.py` (`POLICIES`), `hermes_cli/web_server.py` (its `include_router` of `desktop_plugins`), `gateway/run_api.py` (where it sets `ui_surface = "webapp"`), `gateway/webapp_listener.py` |
+
+So a web client of gtmworks's Engine cannot read a plugin's banner, attach rows or pills, and even where the Webapp
+serves the desktop half, what it serves is code to run with the page's authority, not a banner and pills to draw in
+gtmworks's look. Running a plugin's code in a gtmworks page would let it act as the person signed in, past gtmworks's
+gate (ADR 0033); drawing it needs a description the Engine does not give.
+
+The middleware of A21 is the renderer's `composer.middleware`, not the Engine's: in Hermes Desktop it runs in the app,
+so a web client that does not load the plugin's code runs none. What a plugin does to a send inside the Engine, its
+hooks (`pre_llm_call`, `transform_llm_output`, `pre_tool_call` and the rest, `hermes_cli/plugins.py`), runs on a socket
+turn as on a Run: section 4 shows gtmworks's own plugin's rule and hook on a socket turn.
+
+## 14. A session from another app (#1498)
 
 Run on 2026-12-05 on the same pinned image. Hermes Desktop's import (`apps/desktop/src/app/session-import`) drives
 `tui_gateway/methods_session_foreign.py` (`hermes_cli/foreign_sessions_browser.py`, `hermes_cli/foreign_sessions.py`).
@@ -543,23 +578,23 @@ engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d
 12.9 the launch profile's wake_word.enabled after the gesture: true
 
 
---- 13. a session from another app
-13.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
-13.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
-13.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
-13.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
-13.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-13.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
-13.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
-13.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
-13.9 a Run on the imported session: 409 permission_denied
-13.10 the same file imported again: already_imported true, the same session: true
-13.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
-13.12 the same file into another profile: already_imported false, another session: true
-13.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
-13.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
-13.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
-13.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
+--- 14. a session from another app
+14.1 session.foreign.list answers: sessions, next_offset, host, unreadable; 0 sessions on a fresh Engine
+14.2 where the dashboard looks for them: its HOME: /opt/data, ~/.claude/projects/*/*.jsonl and ~/.codex/sessions/**/rollout-*.jsonl
+14.3 /api/files/upload {path: ".claude/projects/<folder>/<file>.jsonl", data_url} answers: ok true; the file is under the dashboard's HOME: true
+14.4 session.foreign.list then lists it, by sha256("<source>:<path>"): id, source, label, title, cwd, mtime, turn_count, excerpt; source claude, title "Pricing page review", turn_count 2
+14.5 session.foreign.preview {id, profile} answers: messages, total, truncated, already_imported, cwd; user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.6 session.foreign.import {id, profile} answers: session_id, already_imported; already_imported false
+14.7 the imported session, read with the session routes: source claude-code, title "Pricing page review", in the profile's list true; its messages user "Review the pricing page copy", assistant "Here is my review. [ran tool: Read] Shorten the headline."
+14.8 session.resume of it, then prompt.submit: "continued here"; the session holds user, assistant, user, assistant
+14.9 a Run on the imported session: 409 permission_denied
+14.10 the same file imported again: already_imported true, the same session: true
+14.11 the same Claude Code session (its own sessionId) from another file, into the same profile: already_imported true, the same session: true
+14.12 the same file into another profile: already_imported false, another session: true
+14.13 a Codex log under ~/.codex/sessions/<folder>/rollout-<name>.jsonl, imported: already_imported false; source codex-cli; its messages user "Draft a launch email", assistant "[ran tool: shell] Subject: We are live"
+14.14 files that are not a session: a Codex log put where Claude Code logs go: error -32602 This session has no readable conversation messages; plain text: error -32602 This session has no readable conversation messages; an empty file: error -32602 This session has no readable conversation messages
+14.15 a handle of no file: error -32602 Session no longer available. Refresh the list and try again
+14.16 the uploaded folder removed (DELETE /api/files {path, recursive}): 200; the imported session stays: true
 ```
 
 # 5. The load (#1473)

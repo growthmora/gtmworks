@@ -1,14 +1,14 @@
 -- #1498 (spec #1460, story 86): a person brings a session from Claude Code or Codex into a private Conversation. The Engine
 -- imports the log into the Agent's profile as a session (session.foreign.import, docs/engine-probes/conversation-socket.md
--- section 13), and the database keeps what is about people: the new Conversation is the person's own, with the Agent
+-- section 14), and the database keeps what is about people: the new Conversation is the person's own, with the Agent
 -- they chose, on the session the Engine made.
 --
 -- import_engine_conversation writes that row, checked as a send is: an active Member who may write, an Agent they see,
 -- and a Company whose Conversations run on the Engine's socket (#1473), since the Run API refuses a turn on an imported
--- session (line 13.9). Only the server calls it, naming the person, as it does hold_conversation_session: the session id
+-- session (line 14.9). Only the server calls it, naming the person, as it does hold_conversation_session: the session id
 -- is the one the Engine's import answered the server, never one a person names, so no one binds a session of the
 -- Agent's profile they were not given to a Conversation of their own. The Engine keeps one import of a foreign session
--- per profile and answers a second with the first (lines 13.10 and 13.11): a session a Conversation already holds is
+-- per profile and answers a second with the first (lines 14.10 and 14.11): a session a Conversation already holds is
 -- answered as that Conversation to its own person with its own Agent, refused to anyone else (conversationImportTaken),
 -- who would otherwise read another person's Conversation, and refused with another Agent sharing that profile
 -- (conversationImportElsewhere), which the Engine cannot give a session of its own. The same Conversation id asked
