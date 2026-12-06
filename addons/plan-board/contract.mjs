@@ -37,10 +37,11 @@ const themes=new Set(['light','dark','device']);
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * The Add-on's paths a visitor may be passed on for: a board's page, a Plan card's own address (its board's page with
- * the card open, #1644), the board's read, the page's own files, gtmworks's own stickers (#1375), and a file of a public
- * board (an attachment, a cover or a person's sticker on it, #1375).
+ * the card open, #1644), the board's read, the page's own files, the images its Plan cards' descriptions show (#1373),
+ * gtmworks's own stickers (#1375), and a file of a public board (an attachment, a cover or a person's sticker on it,
+ * #1375), which the Add-on serves a visitor for a public board alone.
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files)/${id}|app\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|app\\.js|markdown\\.js|app\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every

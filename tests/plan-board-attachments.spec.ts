@@ -387,7 +387,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // A link, its preview shown as it is typed, with its display text.
    await open.getByRole('button',{name:t.attachmentAction,exact:true}).click();
    await popover.getByLabel(t.linkAddress).fill('https://www.example.com/brief');
-   await popover.getByLabel(t.linkText).fill('موجز الإطلاق');
+   await popover.getByLabel(t.linkDisplay).fill('موجز الإطلاق');
    await expect(popover.locator('.link-preview')).toContainText('موجز الإطلاق');
    await expect(popover.locator('.link-preview')).toContainText('example.com');
    await popover.getByRole('button',{name:t.insert}).click();
