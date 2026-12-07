@@ -15,7 +15,8 @@
 //     the Engine catalogues is set through the driver (#124): it is set in the first Company's space and both of its
 //     Agents' profiles, in none of the second Company's and never the root, and removed from both again. Both rules of
 //     gtmworks's plugin are read in a Run's prompt, a Team chat turn's and a Routine's (#1056, #1128); the board step
-//     reads them in every board session's.
+//     reads them in every board session's. A Routine made before the Company knowledge is written runs again after it,
+//     and its prompt holds the auto-loaded Company knowledge and Business lines once each, as a Conversation's does (#1884).
 //   toolsets-prepare, then the Engine restarts, then toolsets: an Agent's Run on the pinned Engine is offered the
 //     toolsets this release turned on for every Agent (#1120, ADR 0042): X search, video analysis and video generation.
 //     Hermes hides a tool whose provider or key is missing, so the profile is given the fake model as its video provider
@@ -376,20 +377,28 @@ try {
  // Run, a Team chat turn, a Routine's run and a board worker's run carry them on the main Agent and on another Agent, and
  // no profile's own instructions or settings remove them.
  assert.ok(runAsks.every(one=>ruleIn(one.sent)),'both rules are in every Run\'s prompt, on the main Agent and on another Agent');
+ // A Routine's run, by Run now: its prompt as the model is asked it. Each Routine is made with the Engine's own create
+ // route and nothing of gtmworks's, as every Routine made before #1884 was, and is kept to run again below.
+ const routines=new Map();
+ const runRoutine=async(profile,job)=>{
+  const before=asked.length;
+  const triggered=await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}/trigger?profile=${encodeURIComponent(profile)}`,{method:'POST'});
+  assert.equal(triggered.status,200,`the Routine runs on ${profile}`);
+  return until(`the Routine's run on ${profile} reached the model`,async()=>asked.slice(before).map(promptOf)
+   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(job.marker))??null,90);
+ };
  for(const [agent,profile] of [[first.agent,first.profile],[first.second,first.secondProfile]]) {
   const routineMarker=`routine-${randomUUID().slice(0,8)}`;
   const job=await (await manage(firstEngine,`/api/cron/jobs?profile=${encodeURIComponent(profile)}`,{method:'POST',body:JSON.stringify({name:`install ${routineMarker}`,prompt:`Routine ${routineMarker}. Answer in one line.`,schedule:'every 12h',deliver:'local'})})).json();
   assert.ok(job?.id,`a Routine is made on ${profile}`);
-  const before=asked.length;
-  const triggered=await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}/trigger?profile=${encodeURIComponent(profile)}`,{method:'POST'});
-  assert.equal(triggered.status,200,`the Routine runs on ${profile}`);
-  const sent=await until(`the Routine's run on ${profile} reached the model`,async()=>asked.slice(before).map(promptOf)
-   .find(one=>one?.body?.tools?.length&&JSON.stringify(one.body.messages).includes(routineMarker))??null,90);
+  // #1884: no workdir, so the run's terminal folder stays the Agent's own in the Work sandbox.
+  assert.ok(!job.workdir,`the Routine on ${profile} has no workdir: ${job.workdir}`);
+  routines.set(profile,{...job,marker:routineMarker});
+  const sent=await runRoutine(profile,routines.get(profile));
   assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules are in the Routine's prompt on ${profile}`);
   // #1355: a Routine's run is offered the board as the same Agent's Conversation is, from the managed `cron` list.
   const routineTools=sent.body.tools.map(tool=>tool?.function?.name);
   for(const name of ['kanban_list','kanban_show']) assert.ok(routineTools.includes(name),`the Routine on ${profile} is offered ${name}: ${routineTools.join(',')}`);
-  await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
  }
  // A Team chat turn is the Engine's Bot Chat session, where the Agent's message between Agents and a person's turns both
  // land (#1027): it carries both rules too (#1128).
@@ -449,6 +458,23 @@ try {
  const lessons=[];
  for(const one of carried) lessons.push((await ask(one.entry,one.agent,one.label)).sent.some(raw=>raw.includes(lesson)));
  assert.deepEqual(lessons,[true,true,false,false]);
+ // #1884: the Engine's auto-loaded block of each locked shared Skill, the Company knowledge and the Business lines, is in
+ // a Routine's run as in a Conversation's, once each. The Routines were made before the knowledge was written and are
+ // unchanged since: their jobs hold no workdir, and the plugin's section gives them the blocks on the run.
+ const autoLoaded=skill=>`The "${skill}" skill is auto-loaded via config (skills.auto_load)`;
+ const times=(text,part)=>text.split(part).length-1;
+ const chat=await ask(first,first.second,first.secondProfile,`The knowledge once. ${randomUUID().slice(0,8)}`);
+ const chatPrompt=chat.sent.map(promptOf).find(one=>one?.body?.tools?.length);
+ for(const skill of sharedSkillNames) assert.equal(times(chatPrompt.text,autoLoaded(skill)),1,`a Conversation's prompt holds ${skill} once`);
+ for(const [profile,job] of routines) {
+  const listed=await (await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`)).json();
+  assert.ok(listed?.id===job.id&&!listed.workdir,`the Routine on ${profile} is unchanged, with no workdir: ${JSON.stringify(listed?.workdir)}`);
+  const sent=await runRoutine(profile,job);
+  for(const skill of sharedSkillNames) assert.equal(times(sent.text,autoLoaded(skill)),1,`the Routine's prompt on ${profile} holds ${skill} once`);
+  assert.ok(sent.text.includes(lesson),`the Routine's prompt on ${profile} holds the Company knowledge`);
+  assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules stay beside the Skills in the Routine's prompt on ${profile}`);
+  await manage(firstEngine,`/api/cron/jobs/${encodeURIComponent(job.id)}?profile=${encodeURIComponent(profile)}`,{method:'DELETE'});
+ }
 
  // A Run on a shared space is refused: each Engine serves its space but gives it no Run API key.
  for(const [index,entry] of pair.entries()) {
