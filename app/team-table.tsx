@@ -8,7 +8,8 @@ import { InviteLinkSection, type MakeLink } from './invite-link-section';
 import { PasswordLinkButton, PasswordLinkMade, type MakePasswordLink, type MadePasswordLink } from './password-link-section';
 import { AddMemberSection, type AddMember } from './add-member-section';
 import { toast } from './toast';
-import { AgentSwitch } from './agent-switch';
+import { AgentSwitch, type SaveSwitch } from './agent-switch';
+export type { SaveSwitch } from './agent-switch';
 import { roleOrder, type Role } from '@/lib/member-roles.mjs';
 
 // The Team table (#15, #185, #187; design-reference: teamTableHTML): one row per Member, the main Agent shown to all,
@@ -23,7 +24,6 @@ export type TeamLink={id:string,label:string,role:string,made_by_name:string|nul
 // beside their name, as two People may share one.
 export type TeamCandidate={person_id:string,name:string,company:string};
 export type TeamData={members:TeamMember[],ended:TeamEndedInvitation[],links:TeamLink[],agents:TeamAgent[],allowed:string[],candidates:TeamCandidate[]};
-export type SaveSwitch=(company:string,target:string,agent:string,visible:boolean)=>Promise<string>;
 export type CancelLink=(link:string)=>Promise<string>;
 // A Member's Role changed, or the Member removed (#1351): '' when saved, else the catalogue key of why not
 // (app/member-actions.ts). The database stays the only judge of who may.

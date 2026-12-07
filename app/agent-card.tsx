@@ -60,10 +60,10 @@ function SeenRow({agent}:{agent:MadeAgent}) {
  return <div className="kv__row ac-seen"><dt>{c('madeAgentSeen')}</dt><dd>
   <span className="ac-seen__line"><span data-seen={seers.seen}>{words}</span>
    {members&&members.length>0&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={list} aria-label={c('madeAgentChooseLabel',agent.name)} onClick={()=>setOpen(!open)}>{c('madeAgentChoose')}</button>}</span>
-  {members&&open&&<ul className="ac-seers" id={list}>{members.map(member=><li key={member.person}>
-   <span className="ac-seers__who"><bdi>{member.name||t('member')}</bdi><span className="ac-seers__role">{t(member.role)}</span></span>
-   <AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={member.name||t('member')} on={member.on} label={`${member.name||t('member')} · ${agent.name}`} save={place.save} saved={on=>turned(member.person,on)}/>
-  </li>)}</ul>}
+  {members&&open&&<ul className="ac-seers" id={list}>{members.map(member=>{ const name=member.name||t('member'); return <li key={member.person}>
+   <span className="ac-seers__who"><bdi>{name}</bdi><span className="ac-seers__role">{t(member.role)}</span></span>
+   <AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={name} on={member.on} label={`${name} · ${agent.name}`} save={place.save} saved={on=>turned(member.person,on)}/>
+  </li>; })}</ul>}
  </dd></div>;
 }
 

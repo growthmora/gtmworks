@@ -146,7 +146,7 @@
 .gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"] { background: var(--gw-primary); }
 .gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"]::after { transform: translateX(-12px); background: var(--gw-bg-pane); }
 [dir="ltr"] .gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"]::after { transform: translateX(12px); }
-:root[data-theme="dark"] .gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { background: var(--gw-on-primary); }
+:root[data-theme="dark"] .gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"]::after { background: var(--gw-on-primary); }
 .gw :is(.sov, .modal.team-dlg, .details) .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
   background: var(--gw-bg-pane); color: var(--gw-text-1); font: inherit; font-size: var(--gw-fs-sm); outline: none; box-shadow: none;

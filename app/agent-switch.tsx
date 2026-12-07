@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useI18n } from '@/lib/i18n-client';
 import { toast } from './toast';
-import type { SaveSwitch } from './team-table';
+
+export type SaveSwitch=(company:string,target:string,agent:string,visible:boolean)=>Promise<string>;
 
 // One Member × Agent switch, kept as the database holds it. It turns at once and goes back, with the reason, when the
 // database refuses or the save cannot be sent. `saved` hears each change the database kept (the made card's count, #1548).
