@@ -59,9 +59,16 @@ test('the Conversation\'s route answers a message of 20,001 characters `conversa
  assert.equal(answer.status,400);
  assert.deepEqual(await answer.json(),{error:'conversationTooLong'});
  assert.deepEqual(sentToEngine(calls),[]);
- // A steer past the limit says the same.
- const steer=await post(route,'/api/conversations',{company,conversation,intent:'steer',run:'run-1',text:'x'.repeat(messageChars+1)});
- assert.deepEqual([steer.status,await steer.json()],[400,{error:'conversationTooLong'}]);
+ // A steer, a typed answer (or a part of one) and an edit past the limit say the same, and so does a body past the
+ // JSON allowance.
+ const long='x'.repeat(messageChars+1);
+ for(const body of [{intent:'steer',run:'run-1',text:long},{intent:'answer',run:'run-1',question:'q-1',text:long},
+  {intent:'answer',run:'run-1',question:'q-1',parts:[{skip:true},{text:long}]},{intent:'edit',row:3,sendKey,message:long},
+  {sendKey,message:'\u0001'.repeat(messageChars*7)}]) {
+  const refused=await post(route,'/api/conversations',{company,conversation,...body});
+  assert.deepEqual([refused.status,await refused.json()],[400,{error:'conversationTooLong'}],JSON.stringify(body).slice(0,60));
+ }
+ assert.deepEqual(sentToEngine(calls),[]);
 });
 
 test('a message of exactly 20,000 characters of line breaks and double quotes is taken: escaping never refuses it', async () => {

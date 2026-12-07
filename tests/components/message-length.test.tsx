@@ -5,6 +5,9 @@ import { userEvent } from 'vitest/browser';
 import { MessageBox } from '@/app/conversation-composer';
 import AgentChat from '@/app/c/[slug]/chat/[[...agent]]/agent-chat';
 import TeamChat from '@/app/c/[slug]/team/[agent]/team-chat';
+import { EditBox } from '@/app/conversation/rerun';
+import conversationEn from '@/lib/messages/conversation.en.json';
+import type { ConversationMessage } from '@/lib/conversations';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { Language } from '@/lib/i18n.mjs';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -95,4 +98,24 @@ test('the Team chat\'s box says it before sending, and sends nothing', async () 
  await userEvent.keyboard('{Enter}');
  expect(fetches.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toEqual([]);
  await expect.element(field).toHaveValue(words(messageChars + 1));
+});
+
+test('an edited message past the limit says it under the editor, and the rerun stays off', async () => {
+ const c = (key: string, ...values: unknown[]) => (conversationEn as Record<string, string>)[key].replace(/\{(\d+)\}/g, (_, index) => String(values[Number(index)] ?? ''));
+ const rerun = vi.fn(async () => true);
+ const message = { id: 3, body: 'Plan next week' } as unknown as ConversationMessage;
+ const screen = keep(await render(<div className="gw"><LanguageProvider language="en">
+  <EditBox c={c} message={message} time="10:00" agent="Lead" later={false} close={() => {}} say={() => {}} rerun={rerun}/>
+ </LanguageProvider></div>));
+ const field = screen.getByRole('textbox');
+ await field.fill(words(messageChars + 1));
+ await expect.element(screen.getByRole('alert')).toHaveTextContent(en.conversationTooLong);
+ await expect.element(screen.getByRole('button', { name: conversationEn.messageRerun })).toBeDisabled();
+ await userEvent.click(field);
+ await userEvent.keyboard('{Control>}{Enter}{/Control}');
+ expect(rerun).not.toHaveBeenCalled();
+ await expect.element(field).toHaveValue(words(messageChars + 1));
+ await field.fill(words(messageChars));
+ await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+ await expect.element(screen.getByRole('button', { name: conversationEn.messageRerun })).toBeEnabled();
 });

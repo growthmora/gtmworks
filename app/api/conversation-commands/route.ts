@@ -43,7 +43,7 @@ export async function POST(request:NextRequest) {
   if(!user) return reply({error:'conversationNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
   // The words escaped at worst and 5,000 characters for the other fields (lib/message-length.mjs, #1585).
-  const raw=await request.text(); if(raw.length>messageJsonChars+5000) return reply({error:'conversationFailed'},400);
+  const raw=await request.text(); if(raw.length>messageJsonChars+5000) return reply({error:'conversationTooLong'},400);
   const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,agent?:unknown,text?:unknown,sendKey?:unknown,intent?:unknown}|null;
   // `complete` (#1509): `text` is the message up to the caret, a command and the words after it.
   const completing=body?.intent==='complete';
