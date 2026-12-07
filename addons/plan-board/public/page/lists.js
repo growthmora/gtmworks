@@ -1,4 +1,5 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
+import { drawListActs } from './acts.js';
 import { locationBadge } from './map.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
@@ -118,6 +119,9 @@ function drawList(list) {
     if (held.composer?.list === list.id && held.composer.after === card.id) cards.append(drawComposer(list));
   }
   item.append(cards);
+  // A card being made from an image here (#1385), while the person decides on it.
+  const making = drawListActs(list);
+  if (making) item.append(making);
   if (held.composer?.list === list.id && held.composer.after === 'end') item.append(drawComposer(list));
   else if (canChange) item.append(el('button', { type: 'button', class: 'add-card', text: `+ ${t('addCard')}`, onclick: () => openComposer(list.id, 'end') }));
   if (canChange) head.addEventListener('pointerdown', event => startDrag(event, item, 'list'));

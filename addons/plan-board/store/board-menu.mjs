@@ -2,6 +2,7 @@ import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
 import { boardCopied, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
@@ -151,6 +152,7 @@ export const boardMenuStore=({inCompany})=>({
     union select background_file from plan_board.boards where id=$1 and background_file is not null
     union select file from plan_board.comment_files where board_id=$1`,[access.id]);
    await withdrawMentions(db,'board_id',access.id);
+   await withdrawActs(db,'board_id',access.id);
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:access.id};
@@ -222,6 +224,7 @@ export const boardMenuStore=({inCompany})=>({
      const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
       select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
      await withdrawMentions(db,'card_id',card.id);
+     await withdrawActs(db,'card_id',card.id);
      await db.query('delete from plan_board.cards where id=$1',[card.id]);
      await listDropped(db,by.company,files.map(one=>one.file));
      done.push({id:card.id});

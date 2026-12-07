@@ -503,6 +503,64 @@ test('checklist changes made while an earlier write is on its way are saved as t
  } finally { await context.close(); }
 });
 
+// #1887: a checklist dragged as soon as it was added, before its add was answered, was not moved, and no move was sent
+// (four CI runs of the English and Arabic tests above, at their first checklist drag).
+test('a checklist just added is dragged before the page has its answer, and the move is saved; an item goes into it once it is saved (#1887)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Dragged at once',visibility:'private'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  const first=(await call(request,'POST',`cards/${card}/checklists`,{name:'A'})).body.made.id as string;
+  for(const name of ['x','y']) await call(request,'POST',`checklists/${first}/items`,{name});
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  const checklistNamed=(name:string)=>open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:new RegExp(`^${name}$`)})});
+  await expect(open.locator('.checklist-title')).toHaveText(['A']);
+  /** A checklist added on the page with the answer to its add held; the function returned lets the answer through. */
+  const addHeld=async(name:string)=>{
+   let release=()=>{};
+   const holding=new Promise<void>(resolve=>{ release=resolve; });
+   await context.route(`**/plan/addon/api/cards/${card}/checklists`,async route=>{ await holding; await route.continue(); },{times:1});
+   await open.getByRole('button',{name:en.checklist,exact:true}).click();
+   const adding=open.getByRole('dialog',{name:en.addChecklist});
+   await adding.getByRole('textbox',{name:en.checklistTitle}).fill(name);
+   await adding.getByRole('button',{name:en.addChecklistButton}).click();
+   await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
+   await expect(checklistNamed(name)).toBeVisible();
+   return release;
+  };
+  const saved=async()=>(await cardOf(request,board,card)).checklists;
+
+  // B, not saved yet, dragged by its head above A: the move is saved once B is.
+  const letB=await addHeld('B');
+  const checklistMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/checklists\/[^/]+$/.test(answer.url()));
+  await checklistNamed('B').locator('.checklist-mark').dragTo(checklistNamed('A').locator('.checklist-head'),{targetPosition:{x:20,y:4}});
+  await expect(open.locator('.checklist-title')).toHaveText(['B','A']);
+  letB();
+  expect((await checklistMoved).status()).toBe(200);
+  await expect.poll(async()=>(await saved()).map(one=>one.name)).toEqual(['B','A']);
+  // y dragged into C, not saved yet: it stays in A, as a move into it would fail if C's add did, while a later change
+  // (A deleted) still went. Once C is saved, the same drag moves it.
+  const letC=await addHeld('C');
+  const handle=checklistNamed('A').locator('.item',{hasText:'y'}).locator('.item-handle');
+  await handle.dragTo(checklistNamed('C').locator('.progress'));
+  await expect(checklistNamed('A').locator('.item .item-name')).toHaveText(['x','y']);
+  await expect(checklistNamed('C').locator('.item')).toHaveCount(0);
+  const cSaved=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`));
+  letC();
+  expect((await cSaved).ok()).toBe(true);
+  const itemMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/items\/[^/]+$/.test(answer.url())&&answer.request().postData()?.includes('"checklist"')===true);
+  await handle.dragTo(checklistNamed('C').locator('.progress'));
+  expect((await itemMoved).status()).toBe(200);
+  await expect(checklistNamed('C').locator('.item .item-name')).toHaveText(['y']);
+  await expect.poll(async()=>(await saved()).map(one=>[one.name,one.items.map(item=>item.name)])).toEqual([['B',[]],['A',['x']],['C',['y']]]);
+ } finally { await context.close(); }
+});
+
 test('one person\'s checklist changes appear on another\'s open card and card front within a second, without a reload (#1374)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

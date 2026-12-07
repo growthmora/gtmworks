@@ -1,4 +1,5 @@
 import { uuid } from '../contract.mjs';
+import { withdrawMovedActs } from './acts.mjs';
 import { isZone, nextDue, reminders, repeats } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, readsBoard } from './access.mjs';
@@ -184,6 +185,8 @@ export async function changeOne(db,by,cardId,body) {
    where was.id=i.id and k.id=i.checklist_id and k.card_id=$1 and i.person_id is not null
    and not exists(select 1 from plan_board.people p where p.person_id=i.person_id and p.company_id=$3 and ${readsBoard})
    returning i.id as item,was.person_id as person`,[card.id,board,by.company]);
+  // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
+  if(board!==card.board) await withdrawMovedActs(db,{card:card.id});
   await db.query('update plan_board.cards set board_id=$2,list_id=$3,position=$4 where id=$1',[card.id,board,target,position]);
   await labelsThere(db,by,board,labelled);
   // Who was taken off it and its items is kept with the move, so undoing it puts back those who read this board (#1391).
@@ -199,6 +202,32 @@ export async function changeOne(db,by,cardId,body) {
  }
  const moved=await cardRead(db,card.id);
  return spreadOut?{...moved,spreadOut}:moved;
+}
+
+/**
+ * A new Plan card in an open list (addCard, below), in the transaction given: an AI act's card the person adds (#1385)
+ * is made in the transaction that decides it. @param {Connection} db @param {Asker} by @param {string} listId
+ * @param {{name?:unknown,at?:unknown,position?:unknown}} body
+ */
+export async function addOne(db,by,listId,body) {
+ const list=await lockedList(db,by,listId,undefined,{cards:'added'});
+ if(list.archivedAt) throw notFound();
+ const name=nameOf(body.name,16384);
+ if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
+ if(body.at!==undefined&&body.position!==undefined) throw new Refused(400,'oneChange');
+ const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[list.id]);
+ const due=body.due===undefined?null:dateOf(body.due,'dueInvalid');
+ const location=body.location===undefined?null:locationOf(body.location);
+ if(location) await refuseOff(db,list.board,'map');
+ const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
+ const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,location_name,location_address,location_lat,location_lng,created_by)
+  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,due,location?.name??null,location?.address??null,location?.lat??null,location?.lng??null,by.person]);
+ const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...(due&&{due:iso(due)}),...(location&&{location})}});
+ const spreadOut=await spreadAfter(db,change,'cards',list.id);
+ // A link to a board comes with that board as the person may see it (#1378).
+ if(!spreadOut) return (await linked(db,by,[card]))[0];
+ const [made]=await linked(db,by,await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]));
+ return {...made,spreadOut};
 }
 
 /**
@@ -254,26 +283,7 @@ export const cardsStore=({inCompany})=>({
    * board's Map view (#1389), with its location (store/map.mjs), while the board has the Map on.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown,location?:unknown}} body
    */
-  addCard:(by,listId,body)=>inCompany(by,async db=>{
-   const list=await lockedList(db,by,listId,undefined,{cards:'added'});
-   if(list.archivedAt) throw notFound();
-   const name=nameOf(body.name,16384);
-   if(body.at!==undefined&&body.at!=='top'&&body.at!=='end') throw new Refused(400,'atInvalid');
-   if(body.at!==undefined&&body.position!==undefined) throw new Refused(400,'oneChange');
-   const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null',[list.id]);
-   const due=body.due===undefined?null:dateOf(body.due,'dueInvalid');
-   const location=body.location===undefined?null:locationOf(body.location);
-   if(location) await refuseOff(db,list.board,'map');
-   const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
-   const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,location_name,location_address,location_lat,location_lng,created_by)
-    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,due,location?.name??null,location?.address??null,location?.lat??null,location?.lng??null,by.person]);
-   const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...(due&&{due:iso(due)}),...(location&&{location})}});
-   const spreadOut=await spreadAfter(db,change,'cards',list.id);
-   // A link to a board comes with that board as the person may see it (#1378).
-   if(!spreadOut) return (await linked(db,by,[card]))[0];
-   const [made]=await linked(db,by,await db.query(`select ${cardColumns} from plan_board.cards c where c.id=$1`,[card.id]));
-   return {...made,spreadOut};
-  }),
+  addCard:(by,listId,body)=>inCompany(by,db=>addOne(db,by,listId,body)),
 
   /**
    * One change to a Plan card (changeOne, above), in a transaction of its own.

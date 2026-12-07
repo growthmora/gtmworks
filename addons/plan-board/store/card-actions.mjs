@@ -2,6 +2,7 @@ import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
+import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
 import { copyValues } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
@@ -131,6 +132,7 @@ export const cardActionsStore=({inCompany})=>({
    const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
     select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
    await withdrawMentions(db,'card_id',card.id);
+   await withdrawActs(db,'card_id',card.id);
    await db.query('delete from plan_board.cards where id=$1',[card.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:card.id};

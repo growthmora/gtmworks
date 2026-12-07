@@ -8,6 +8,7 @@ import { attachmentCalls } from './fake-hermes-socket/attachments.mjs';
 import { rowCalls } from './fake-hermes-socket/rows.mjs';
 import { projectsOf, projectCalls } from './fake-hermes-socket/projects.mjs';
 import { foreignOf, foreignCalls } from './fake-hermes-socket/foreign.mjs';
+import { shelfOf, shelfCalls } from './fake-hermes-socket/shelf.mjs';
 
 export { labelsOf } from './fake-hermes-socket/model.mjs';
 
@@ -33,8 +34,8 @@ export { labelsOf } from './fake-hermes-socket/model.mjs';
 // This file puts the socket together. Each family of the Engine's methods it fakes is a file of its own under
 // tests/fake-hermes-socket/ (#1753): the sessions and their state (sessions.mjs), a turn (turns.mjs), the Engine's
 // requests (requests.mjs), the commands (commands.mjs), the side tasks (side-tasks.mjs), files and images
-// (attachments.mjs), a session's rows reacted to and branched (rows.mjs), the projects (projects.mjs) and a session from
-// another app (foreign.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
+// (attachments.mjs), a session's rows reacted to and branched (rows.mjs), the projects (projects.mjs), a session from
+// another app (foreign.mjs) and the shelf above the box (shelf.mjs), with the Engine's own words (words.mjs) and the fake model (model.mjs) they share. Each part
 // is made from one `ctx`, the socket's parts made before it, and each method is answered by one part, named here.
 
 /**
@@ -46,7 +47,7 @@ export function chatSocket(settings,engine) {
  const ctx=/** @type {any} */({settings,engine});
  const sessions=sessionsOf(ctx);
  Object.assign(ctx,sessions);
- Object.assign(ctx,turnsOf(ctx),commandsOf(ctx),projectsOf(ctx),foreignOf(ctx));
+ Object.assign(ctx,turnsOf(ctx),commandsOf(ctx),projectsOf(ctx),foreignOf(ctx),shelfOf(ctx));
  const {state,findRequest}=sessions;
 
  // One call on a socket opened with the Engine key. Answers false when the method is not the chat's, for the Screen's
@@ -59,7 +60,7 @@ export function chatSocket(settings,engine) {
  ctx.call=call;
  // Each method by its name, from the part that answers it: a name two parts answer is a mistake, said at once.
  const methods=new Map();
- for(const family of [sessionCalls,turnCalls,requestCalls,commandCalls,sideCalls,attachmentCalls,rowCalls,projectCalls,foreignCalls]) {
+ for(const family of [sessionCalls,turnCalls,requestCalls,commandCalls,sideCalls,attachmentCalls,rowCalls,projectCalls,foreignCalls,shelfCalls]) {
   for(const [names,answer] of family(ctx)) for(const name of names) {
    if(methods.has(name)) throw new Error(`two parts of the fake chat socket answer ${name}`);
    methods.set(name,answer);

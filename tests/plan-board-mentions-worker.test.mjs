@@ -121,7 +121,7 @@ test('a mention no longer allowed is closed as refused, its grant taken back onc
  }
 });
 
-test('the tools\' route reads a grant from its header alone, and knows the three tools\' paths and nothing else (#1384)',()=>{
+test('the tools\' route reads a grant from its header alone, and knows the Plan card tools\' paths and nothing else (#1384, #1385)',()=>{
  const grant='A'.repeat(43);
  assert.equal(grantOf(new Headers({authorization:`Bearer ${grant}`})),grant);
  for(const header of [undefined,'Bearer short',`Basic ${grant}`,`Bearer ${grant}x`]) assert.equal(grantOf(new Headers(header?{authorization:header}:{})),null,String(header));
@@ -130,6 +130,10 @@ test('the tools\' route reads a grant from its header alone, and knows the three
  assert.ok(agentPath('GET',['board'],new URLSearchParams({board})));
  assert.ok(agentPath('POST',['comments'],new URLSearchParams()));
  assert.ok(agentPath('POST',['comments',comment,'files'],new URLSearchParams()));
- for(const [method,tool] of [['POST',['card']],['PATCH',['comments']],['DELETE',['comments']],['GET',['cards']],['POST',['cards','x','move']],['PUT',['comments',comment,'files']],['GET',['comments',comment,'files']]])
+ // An AI act's: the image a card is made from, and the suggestion it hands, as words or as a cover image (#1385).
+ assert.ok(agentPath('GET',['image'],new URLSearchParams()));
+ assert.ok(agentPath('POST',['suggestion'],new URLSearchParams()));
+ assert.ok(agentPath('POST',['suggestion','image'],new URLSearchParams()));
+ for(const [method,tool] of [['POST',['card']],['PATCH',['comments']],['DELETE',['comments']],['GET',['cards']],['POST',['cards','x','move']],['PUT',['comments',comment,'files']],['GET',['comments',comment,'files']],['GET',['suggestion']],['POST',['image']],['PUT',['suggestion','image']]])
   assert.equal(agentPath(method,tool,new URLSearchParams({board})),null,`${method} ${tool.join('/')}`);
 });

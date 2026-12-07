@@ -1,0 +1,166 @@
+import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { fakeHermes } from './fake-hermes.mjs';
+import { laneHermes } from './lane-hermes';
+import { signIn } from './sign-in';
+
+// #1508: the shelf above the box (spec #1460 A133, A134, A138, B11, B12; design-reference-conversation:
+// 3-steer-queue-shelf.html). "Ads's work" shows the Agent's background processes, its goal and its to-do list, read from
+// the Conversation's session on the Engine's socket (docs/engine-probes/conversation-socket.md section 13) through
+// gtmworks's server. A process the Agent started reads running, then its exit code; Stop ends one; Dismiss removes an ended
+// one's row. A goal set with /goal shows its state and criteria, and Pause, Resume and Clear act on the Engine's own goal.
+// The to-do list updates while the Agent works, and the Conversation's row says "Tasks completed" once the Agent finished
+// it while it was unread. Hide is remembered in the person's browser. A process ends when the test ends it
+// (`endProcess`) and a Turn holds on `DELAY` until the test releases it, so no step here waits a fixed time.
+const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
+const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
+const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
+const company='10000000-0000-0000-0000-000000000001';
+const omar='20000000-0000-0000-0000-000000000001';
+const profile=`co-${company.replaceAll('-','')}`;
+const agent=randomUUID();
+let fake:Awaited<ReturnType<typeof fakeHermes>>;
+
+test.describe.configure({mode:'serial'});
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ fake=await laneHermes();
+ fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ query(`do $$ begin
+  update public.people set language='en' where id='${omar}';
+  update public.companies set conversation_socket=true where id='${company}';
+  insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
+  insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
+   on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
+ end $$;`);
+});
+test.afterAll(async()=>{ await fake.close(); });
+
+type LiveChat={stored:string,live:string,running:boolean};
+const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
+const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+const fresh=()=>{
+ const conversation=randomUUID();
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
+ return conversation;
+};
+const box=(page:Page)=>page.getByLabel('Message',{exact:true});
+const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
+const shelf=(page:Page)=>page.getByRole('region',{name:'Ads\'s work'});
+const replied=(page:Page,text:string)=>expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText(text,{timeout:20000});
+const call=(tool:string,args:object)=>`CALL ${tool} ${JSON.stringify(args)}`;
+const open=async(page:Page,conversation:string)=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+};
+
+test('a background process the Agent started reads running, then its exit code; Stop ends one; Dismiss removes an ended one\'s row, also after a reload',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await open(page,conversation);
+ await expect(shelf(page)).toHaveCount(0);
+ await send(page,`${call('terminal',{command:'npm run build',background:true,notify_on_complete:true})}\n${call('terminal',{command:'npm run watch',background:true})}\nREPLY started two`);
+ await replied(page,'started two');
+ const build=shelf(page).locator('[data-process-command="npm run build"]');
+ const watch=shelf(page).locator('[data-process-command="npm run watch"]');
+ await expect(build).toContainText('Running');
+ await expect(watch).toContainText('Running');
+ // With no Turn running, the Turn goes on by itself once the process it asked to be told of ends.
+ await expect(shelf(page)).toContainText('Will resume when 1 background task finishes');
+ // Opened, a row shows its command and its output so far.
+ await build.getByRole('button',{name:'Show more of npm run build'}).click();
+ await expect(build.locator('pre.scode').first()).toHaveText('npm run build');
+ // The build fails: its row reads its exit code, and the Engine's own Turn answers it.
+ fake.settings.chat.endProcess('npm run build',1);
+ await expect(build).toContainText('Failed · exit code 1',{timeout:20000});
+ await expect(shelf(page)).not.toContainText('Will resume');
+ // Stop ends the running one for real.
+ await watch.getByRole('button',{name:'Stop npm run watch'}).click();
+ await expect(watch).toContainText('Stopped by you',{timeout:20000});
+ const stored=storedOf(conversation);
+ expect((fake.settings.chat.processes as {owner?:string,command:string,status:string,completion_reason?:string}[]).filter(row=>row.owner===stored).map(row=>[row.command,row.status,row.completion_reason]))
+  .toEqual([['npm run build','exited','exited'],['npm run watch','exited','killed']]);
+ // Dismiss removes an ended row; the Engine still keeps the process, so the dismissal is the browser's, kept on a reload.
+ await build.getByRole('button',{name:'Dismiss npm run build'}).click();
+ await expect(build).toHaveCount(0);
+ await page.reload();
+ await expect(watch).toContainText('Stopped',{timeout:20000});
+ await expect(build).toHaveCount(0);
+ await watch.getByRole('button',{name:'Dismiss npm run watch'}).click();
+ await expect(shelf(page)).toHaveCount(0);
+});
+
+test('a goal set with /goal shows its state, turns and criteria; Pause, Resume and Clear act on the Engine\'s own goal',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await open(page,conversation);
+ // Typed as the person types it, once the commands menu has read the catalogue; the menu is closed before Enter sends.
+ await box(page).fill('/');
+ await expect(page.getByRole('listbox',{name:'Commands and Skills'}).getByRole('option',{name:/\/goal$/})).toBeVisible({timeout:20000});
+ await box(page).fill('/goal Write three posts\nverify: three posts saved\nconstraints: no prices');
+ await box(page).press('Escape');
+ await box(page).press('Enter');
+ await replied(page,'fake reply');
+ const goal=shelf(page).locator('[data-shelf-goal]');
+ await expect(goal).toContainText('Write three posts',{timeout:20000});
+ await expect(goal).toContainText('Turn 0 of 20');
+ await expect(goal.locator('[data-goal-state]')).toHaveText('Active');
+ await goal.getByRole('button',{name:'Show more of Goal'}).click();
+ await expect(goal.locator('.schecks li')).toHaveText(['Checked by: three posts saved','Constraints: no prices']);
+ const engineGoal=()=>(fake.settings.chat.goals as Map<string,{status:string}>).get(storedOf(conversation))?.status??'none';
+ await goal.getByRole('button',{name:'Pause'}).click();
+ await expect(goal.locator('[data-goal-state]')).toHaveText('Paused',{timeout:20000});
+ expect(engineGoal()).toBe('paused');
+ await goal.getByRole('button',{name:'Resume'}).click();
+ await expect(goal.locator('[data-goal-state]')).toHaveText('Active',{timeout:20000});
+ expect(engineGoal()).toBe('active');
+ // Clear asks once, in place.
+ await goal.getByRole('button',{name:'Clear',exact:true}).click();
+ await expect(goal).toContainText('Clear this goal? Ads stops working toward it. What it made so far stays.');
+ await goal.getByRole('button',{name:'Keep it'}).click();
+ expect(engineGoal()).toBe('active');
+ await goal.getByRole('button',{name:'Clear',exact:true}).click();
+ await goal.getByRole('button',{name:'Clear goal'}).click();
+ await expect(shelf(page)).toHaveCount(0,{timeout:20000});
+ expect(engineGoal()).toBe('none');
+});
+
+test('the to-do list updates while the Agent works; hiding the shelf is remembered; the row says "Tasks completed" once the list is done while unread',async({page})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await open(page,conversation);
+ const todos=[{id:'1',content:'Draft the posts',status:'completed'},{id:'2',content:'Pick the images',status:'in_progress'},{id:'3',content:'Schedule them',status:'pending'}];
+ // The list is written, then the Turn holds before its reply: the shelf shows it while the Agent still works.
+ await send(page,`${call('tool_call',{name:'todo_list',arguments:{todos}})}\nHOLD\nREPLY planned`);
+ const list=shelf(page).locator('[data-shelf-todos]');
+ await expect(list).toContainText('Now: Pick the images',{timeout:20000});
+ await expect(list.locator('[data-todo-count]')).toHaveText('1 of 3 done');
+ await list.getByRole('button',{name:'Show more of To-do list'}).click();
+ await expect(list.locator('[data-todo]')).toHaveText(['Draft the posts (Done)','Pick the images (Now)','Schedule them (Next)']);
+ // Hidden, the shelf is one pill, also after a reload; shown again, it is back.
+ await shelf(page).getByRole('button',{name:'Hide Ads\'s work'}).click();
+ await expect(shelf(page)).toHaveCount(0);
+ await page.reload();
+ await expect(page.getByRole('button',{name:'Show Ads\'s work'})).toBeVisible({timeout:20000});
+ await expect(shelf(page)).toHaveCount(0);
+ await page.getByRole('button',{name:'Show Ads\'s work'}).click();
+ await expect(list).toContainText('Now: Pick the images');
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ await replied(page,'planned');
+ // The Agent finishes the list in its next Turn, held until the person has gone to another Conversation.
+ await send(page,`${call('tool_call',{name:'todo_list',arguments:{todos:todos.map(todo=>({...todo,status:'completed'}))}})}\nDELAY 60\nREPLY all done`);
+ await expect.poll(()=>liveOf(storedOf(conversation))?.running===true,{timeout:20000}).toBe(true);
+ const elsewhere=fresh();
+ await page.goto(`/c/rs-learning/conversations/${elsewhere}`);
+ await expect(box(page)).toBeVisible({timeout:20000});
+ fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+ await expect.poll(()=>liveOf(storedOf(conversation))?.running,{timeout:20000}).toBe(false);
+ query(`update public.conversations set read_at=now()-interval '1 hour' where id='${conversation}'`);
+ const row=page.locator(`a[href$="/conversations/${conversation}"]`).first();
+ await expect(row.locator('[data-tasks-done]')).toHaveText(', Tasks completed',{timeout:30000});
+ // Opened, it is read: the row shows its time again.
+ await row.click();
+ await expect(box(page)).toBeVisible({timeout:20000});
+ await expect(page.locator(`a[href$="/conversations/${conversation}"] [data-tasks-done]`)).toHaveCount(0,{timeout:30000});
+});
