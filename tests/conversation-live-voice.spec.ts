@@ -498,8 +498,6 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
   await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Book the studio',{timeout:20000});
-  // The call's send has reached the server and its answer is held before anything is let go.
-  await holding;
   // The typed request's reply lands while the call's send has no answer: it is not said.
   release(session);
   await expect(replies).toHaveCount(1,{timeout:30000});
@@ -507,6 +505,8 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
   // Once the send names its request, the held reply is weighed as another request's, and the call's own reply is said.
+  // Its answer is let go only once the route holds it, so the release is never lost.
+  await holding;
   answer();
   await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
   expect(await playing(page)).toBe(0);
@@ -520,7 +520,7 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
 test('the call\'s own reply that lands before its send is answered is said once the send names its request',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
- await openConversation(page);
+ const {session}=await openConversation(page);
  const said='Book the van';
  fake.settings.transcriptionTranscript=said;
  const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Book the van'});
@@ -539,12 +539,14 @@ test('the call\'s own reply that lands before its send is answered is said once 
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
   await holding;
-  await expect(replies).toHaveCount(1,{timeout:30000});
-  // Its send has not told which request it was taken as: the reply waits, not said.
+  // The Turn has run to its end on the Engine, its reply written, while the page has no answer to its send: nothing is said.
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:30000}).toBe(false);
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
   answer();
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
   await expect(replies).toHaveCount(1);
+  expect(turnsOf(said)).toBe(1);
  } finally { answer(); }
 });
