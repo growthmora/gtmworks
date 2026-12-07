@@ -213,6 +213,17 @@ function drawItemComposer(card, checklist) {
 }
 
 /**
+ * The position of the one at `index` of `among`, worked out when its write's turn comes. Its neighbours are the ones it
+ * was dropped between, as a card's drop keeps them, so a later move does not change where this one goes; a neighbour
+ * not saved by then (its add refused) anchors nothing, and the nearest one saved on that side stands in, or the start
+ * or end it was dropped at when none is (#1903).
+ */
+function placedAmong(among, index) {
+  const before = among.slice(0, index).reverse(), after = among.slice(index + 1);
+  const nearest = side => side.find(one => one.position !== undefined)?.position;
+  return () => between(nearest(before), nearest(after));
+}
+/**
  * A checklist moved to stand at `index` among the card's others. One just added moves too, before it is saved (#1887):
  * the move is written after it, when its id and its neighbours' positions are known; one saved while it was dragged is
  * found by the id it was saved with.
@@ -224,9 +235,8 @@ function moveChecklist(card, id, index) {
   if (index < 0 || from === index) return drawCard();
   card.checklists.splice(from, 1);
   card.checklists.splice(index, 0, checklist);
-  // The neighbours it was dropped between, as a card's drop keeps them: a later move must not change where this one goes.
-  const before = card.checklists[index - 1], after = card.checklists[index + 1];
-  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
+  const placed = placedAmong(card.checklists, index);
+  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: placed() }));
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
 /**
@@ -240,8 +250,8 @@ function moveItem(card, id, to, index) {
   if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
   from.items.splice(from.items.indexOf(item), 1);
   target.items.splice(index, 0, item);
-  const before = target.items[index - 1], after = target.items[index + 1];
-  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: between(before?.position, after?.position) }));
+  const placed = placedAmong(target.items, index);
+  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: placed() }));
   say(t('itemMoved', item.name, target.name, String(index + 1)));
 }
 
