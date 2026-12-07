@@ -113,7 +113,8 @@ test('at 390 wide Escape on a preview closes only the preview, and the next Esca
  await expect(details).toHaveClass(/is-open/);
  await expect(pill).toHaveAttribute('aria-expanded','true');
  await page.keyboard.press('Escape');
- await expect(details).not.toHaveClass(/is-open/);
+ // Closed over the chat, the panel is out of the accessibility tree, so it is read by its id.
+ await expect(page.locator('#details')).not.toHaveClass(/is-open/);
  await expect(pill).toHaveAttribute('aria-expanded','false');
  await expect(pill).toBeFocused();
 });
