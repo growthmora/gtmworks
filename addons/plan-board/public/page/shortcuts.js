@@ -8,7 +8,9 @@ import { closeBoardMenu, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
 import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
-import { shown } from './filter.js';
+import { clearFilter, filterMine, openFilter, shown } from './filter.js';
+import { focusSearch } from './search.js';
+import { keyOf } from '../key-of.mjs';
 
 /** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
 export const starts = { when: 'board', after: ['card-keys'] };
@@ -26,31 +28,14 @@ export const starts = { when: 'board', after: ['card-keys'] };
 // by its name, `]` opens or closes the board menu, Z undoes the person's last change and Shift+Z makes it again.
 // Ctrl (or Cmd) with C or X copies or cuts the card under the pointer, and with V pastes it into the list under the
 // pointer, on this board or another; text or a link pasted there makes a card, and a link pasted on the open card is
-// attached to it. The reading's F, `/`, Q and X open the board's filter and search, which #1390 built; their keys are #1877.
+// attached to it. F opens the board's filter with its keyword box focused, `/` puts the focus in the search box in the
+// header, Q shows only the person's own cards or all again, and X clears the filter (#1390's filter and search, #1877).
+// A key is read as keyOf (../key-of.mjs) reads it.
 //
 // Undo, redo and repeat are the store's (store/undo.mjs), read from the activity record: each is a write of its own,
 // one after the page's other writes, whose change comes back on the board's socket and is put on the board like anyone's.
 // Once a change of the person's own that Z undoes comes back, a notice offers to undo it, as recorded.
 
-/**
- * The letter, digit or mark a key stands for: the Latin letter, digit or mark it writes (Z is Z and `,` is `,` on AZERTY
- * and QWERTZ too); a digit row that writes no digit unshifted (AZERTY) by its place; and on a keyboard that writes another
- * script (Arabic), the letter or mark in its place on a Latin keyboard.
- */
-export function keyOf(event) {
-  const key = event.key?.length === 1 ? event.key.toLowerCase() : event.key;
-  if (/^[a-z0-9]$/.test(key ?? '')) return key;
-  if ([',', '.', '-', ']'].includes(key)) return key;
-  if (Object.hasOwn(angles, key ?? '')) return angles[key];
-  if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code.slice(5);
-  // A Latin letter that is no shortcut (ö, é) stays itself: its place is another letter's on this keyboard.
-  if (/^\p{Script=Latin}$/u.test(key ?? '')) return key;
-  if (/^Key[A-Z]$/.test(event.code ?? '')) return event.code.slice(3).toLowerCase();
-  const marks = { Comma: ',', Period: '.', Minus: '-', BracketRight: ']' };
-  return marks[event.code] ?? key;
-}
-/** `<` and `>` are Shift with `,` and `.` on a Latin keyboard. */
-const angles = { '<': ',', '>': '.' };
 /** Whether the focus is where text is typed, so a key writes there and is no shortcut. */
 const typing = target => target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]'));
 
@@ -285,8 +270,14 @@ export function start() {
     const front = event.target.closest?.('[data-card]');
     const here = cardOf(front?.dataset.card ?? hovered);
     if (here && cardShortcut(event, here.card, here.list)) { event.preventDefault(); return; }
+    // `/` with Shift too: some keyboards write it with Shift (QWERTZ).
+    // A visitor's page has no search box (pages.mjs).
+    if (key === '/' && !visitor) { event.preventDefault(); focusSearch(); return; }
     if (event.shiftKey) return;
     if (key === 'b' && !visitor) { event.preventDefault(); openFinder(); return; }
+    if (key === 'f') { event.preventDefault(); openFilter(); return; }
+    if (key === 'q' && !visitor) { event.preventDefault(); filterMine(); return; }
+    if (key === 'x') { event.preventDefault(); clearFilter(); return; }
     // N on an empty list under the pointer adds a card to it.
     if (key === 'n' && canChange && !here && listOf(hoveredList)) { event.preventDefault(); openComposer(hoveredList, 'end'); return; }
     if (key === 'j' || key === 'k') {
