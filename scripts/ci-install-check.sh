@@ -1564,7 +1564,7 @@ for attempt in $(seq 1 60); do docker exec install-proxy cat /data/caddy/pki/aut
 [[ -s ca.crt ]] || { docker logs install-proxy; fail 'HTTPS proxy certificate authority'; }
 docker run --rm -i --network host --add-host app.gtmworks.test:127.0.0.1 -v "$PWD/ca.crt:/ca.crt:ro" \
   --env-file <(grep -E '^(NEXT_PUBLIC_SUPABASE_ANON_KEY|SUPABASE_SERVICE_ROLE_KEY)=' .env.install) --env-file <(grep -E '^SETUP_CODE=' .env.install) \
-  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" \
+  -e NODE_EXTRA_CA_CERTS=/ca.crt -e APP_ORIGIN="$public" -e CHECK_FRAMES=required \
   node:22.14.0-alpine3.21 node --input-type=module - < scripts/check-install-proxy.mjs || { docker logs install-proxy; fail 'first run and the Invite link through the HTTPS proxy'; }
 # First run here was the proxy check's own, so the main Agent's plugin is waited for as complete_setup waits for it, and
 # no check below meets the Engine mid-restart.

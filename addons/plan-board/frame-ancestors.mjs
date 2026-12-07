@@ -26,10 +26,13 @@ export function refuseForeignFrames(response) {
    for(let at=0;at<headers.length;at+=2) response.removeHeader(headers[at]);
    for(let at=0;at<headers.length;at+=2) response.appendHeader(headers[at],headers[at+1]);
   } else if(headers) for(const [name,value] of Object.entries(headers)) response.setHeader(name,value);
+  // A route's DENY is stricter and kept, as frame-ancestors 'none', which newer browsers read over X-Frame-Options;
+  // anything else is refused to every site but gtmworks's own.
+  const denied=String(response.getHeader('x-frame-options')??'').trim().toUpperCase()==='DENY';
+  const policy=denied?"frame-ancestors 'none'":refusal;
   const policies=[response.getHeader('content-security-policy')??[]].flat().map(String);
-  if(!policies.includes(refusal)) response.setHeader('Content-Security-Policy',[...policies,refusal]);
-  // Older browsers read X-Frame-Options alone: a route's DENY is stricter and kept, anything else is SAMEORIGIN.
-  if(String(response.getHeader('x-frame-options')??'').toUpperCase()!=='DENY') response.setHeader('X-Frame-Options','SAMEORIGIN');
+  if(!policies.includes(policy)) response.setHeader('Content-Security-Policy',[...policies,policy]);
+  if(!denied) response.setHeader('X-Frame-Options','SAMEORIGIN');
   return reason===undefined?writeHead.call(response,status):writeHead.call(response,status,reason);
  };
  response.writeHead=withRefusal;

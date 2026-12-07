@@ -44,11 +44,14 @@ for(const [name,refuseForeignFrames] of [['gtmworks',gtmworks],['the Plan board 
    assert.equal((await fetch(`${at}/sandboxed`)).headers.get('content-security-policy'),"sandbox; default-src 'none', frame-ancestors 'self'");
    assert.equal((await fetch(`${at}/sandbox-set`)).headers.get('content-security-policy'),"sandbox, frame-ancestors 'self'");
    // Nothing a route or an answer passed on writes opens a frame: its own frame-ancestors is enforced beside the refusal,
-   // which still holds, and X-Frame-Options is SAMEORIGIN unless the route's is the stricter DENY.
+   // which still holds, and X-Frame-Options is SAMEORIGIN unless the route's is the stricter DENY, kept as
+   // frame-ancestors 'none' so a newer browser, which reads the policy over X-Frame-Options, does not loosen it.
    const opened=await fetch(`${at}/opened`);
    assert.equal(opened.headers.get('content-security-policy'),"frame-ancestors *, frame-ancestors 'self'");
    assert.equal(opened.headers.get('x-frame-options'),'SAMEORIGIN');
-   assert.equal((await fetch(`${at}/denied`)).headers.get('x-frame-options'),'DENY');
+   const denied=await fetch(`${at}/denied`);
+   assert.equal(denied.headers.get('x-frame-options'),'DENY');
+   assert.equal(denied.headers.get('content-security-policy'),"frame-ancestors 'none'");
   } finally { server.close(); }
  });
 }
