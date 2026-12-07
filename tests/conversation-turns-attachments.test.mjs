@@ -269,13 +269,19 @@ test('an image whose image.detach failed is let go before the next message, whic
  fake.settings.chat.detachFails=1;
  assert.equal((await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]})).state,'refused');
  assert.equal(liveOf(session).images.length,1,'the first image is still staged');
- const sent=await sendWith(conversation,{text:'REPLY with my own image',files:[pixel]});
+ const sent=await sendWith(conversation,{text:'REPLY words alone'});
  assert.equal(sent.state,'started');
  await ended(conversation);
- // The Turn went with its own image only.
+ assert.deepEqual(fake.settings.chat.turnImages.at(-1),[]);
+ assert.deepEqual(userRows(session),['REPLY words alone']);
+ // A message with an image of its own goes with that image alone.
+ fake.settings.chat.detachFails=1;
+ assert.equal((await sendWith(conversation,{text:'two images',files:[pixel,tooLarge]})).state,'refused');
+ await sendWith(conversation,{text:'REPLY with my own image',files:[pixel]});
+ await ended(conversation,2);
  const [own]=fake.settings.chat.turnImages.at(-1);
  assert.equal(fake.settings.chat.turnImages.at(-1).length,1);
- assert.equal(userRows(session)[0],`REPLY with my own image\n@image:${own}`);
+ assert.equal(userRows(session)[1],`REPLY with my own image\n@image:${own}`);
 });
 
 test('a stray image that cannot be let go refuses the next message with its words and files kept, and nothing is submitted (#1761)',async()=>{

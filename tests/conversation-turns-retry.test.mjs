@@ -50,11 +50,11 @@ test('a message staging an image lets the scheduled retry go first, so the retry
  await sendTurn({conversation,text:'LIMIT 60\nREPLY never retried'});
  await ended(conversation);
  const retry=turnEvents(conversation,0).at(-1).retry.turn;
- assert.equal(letRetryGo({conversation}),true);
+ assert.equal(await letRetryGo({conversation}),true);
  const let_=turnEvents(conversation,0).at(-1);
  assert.deepEqual([let_.turn,let_.outcome,let_.cause],[retry,'stopped','rateLimit']);
  assert.equal(scheduledRetry(conversation),null);
- assert.equal(letRetryGo({conversation}),false);
+ assert.equal(await letRetryGo({conversation}),false);
 });
 
 test('Cancel stops the retry before it is sent, and leaves the person\'s message to send again',async()=>{
