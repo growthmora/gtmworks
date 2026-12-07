@@ -16,6 +16,7 @@
   "searchClosedBadge": "This board is closed",
   "searchUpdated": "Updated {0}",
   "searchShowMore": "Show more",
+  "searchMost": "Showing the first {0} cards. Add words or filters to find the others.",
   "searchStarred": "Starred",
   "searchByUpdated": "Filter cards by last updated",
   "searchUpdatedAny": "By last updated",

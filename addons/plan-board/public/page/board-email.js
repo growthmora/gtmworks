@@ -4,6 +4,9 @@ import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area is read: its panel is in the board menu as it is read, after the calendar link's (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['calendar'] };
+
 // Email-to-board (#1396, spec #1365 stories 20 and 98), from the board menu, worded as the REA reading records it: the
 // person's own address for emailing Plan cards into this board ("Anyone with this email can add cards as you"), the list
 // and position (top or bottom) the cards land in, a new address (the old one stops at once), and the address sent to
