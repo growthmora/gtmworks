@@ -160,16 +160,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/npx-cache
           key: npx-${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-redocly-2.76.0
-      # Temporary (#1953): the flaky Engine Turn tests 20 times in a row with no retry; reverted before the merge.
-      - name: 'proof for #1953: the Engine Turn tests 20 runs in a row'
-        run: |
-          for i in $(seq 1 20); do
-            node --import ./tests/offline.mjs --test --test-reporter=spec \
-              --test-name-pattern='rate-limited first message|answer is lost is taken as sent|timer fires before the reset|1\. a turn, start to end|a reaction on a reply is kept' \
-              tests/conversation-turns-retry.test.mjs tests/engine-chat-socket.test.mjs tests/conversation-turns-react-branch-import.test.mjs 2>&1 | grep -E '^(✔|✖)|ℹ (pass|fail)'
-            [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "run $i failed"; exit 1; }
-            echo "run $i of 20 passed"
-          done
       - name: fast
         id: fast
         env:
