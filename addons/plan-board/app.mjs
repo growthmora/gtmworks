@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders } from './assets.mjs';
-import { cameThroughGate, cameWithMail, emailInPath, fileHeaders, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
+import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
@@ -337,9 +337,7 @@ export function planBoardServer({key,store}) {
    const file=await store.file(by,filed[1]);
    if(!file) return missing(response);
    if('send' in file) return response.writeHead(200,fileAnswer(file,file.send,false)).end();
-   const answered=fileAnswer(file,'',false);
-   delete answered[fileHeaders.send];
-   return response.writeHead(200,{...answered,'Content-Length':file.bytes.length}).end(request.method==='HEAD'?undefined:file.bytes);
+   return response.writeHead(200,{...fileAnswer(file,null,false),'Content-Length':file.bytes.length}).end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
   const found=reading?fileAt(path):null;

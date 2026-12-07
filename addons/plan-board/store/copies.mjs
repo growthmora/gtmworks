@@ -29,14 +29,14 @@ export async function listDropped(db,company,files) {
 /**
  * A file of the Company copied in the install's storage under a new id (#1719): its own file, whatever becomes of the
  * one it is copied from. The copy is written by gtmworks's worker (public.plan_board_file_writes,
- * lib/plan-board-files.mjs writeWaitingFiles), which deletes neither file before it is; a source not written yet itself
- * is copied from where it waits, its own source or its bytes. Until then the Add-on answers the copy from there.
+ * lib/plan-board-files.mjs writeWaitingFiles), which deletes neither file before it is. A source that is itself a copy
+ * not written yet is copied from its own source; one still waiting with its bytes is written first, and the copy after
+ * it. Until then the Add-on answers the copy from where its source is.
  * @param {Connection} db @param {string} company @param {string} source the file copied @param {string} file the copy's id
  */
 export async function copyStored(db,company,source,file) {
- await db.query(`insert into public.plan_board_file_writes(company_id,file,source,type,bytes)
-  select $1,$3,case when w.bytes is null then coalesce(w.source,$2::uuid) end,w.type,w.bytes
-  from (select 1) one left join public.plan_board_file_writes w on w.company_id=$1 and w.file=$2`,[company,source,file]);
+ await db.query(`insert into public.plan_board_file_writes(company_id,file,source)
+  select $1,$3,coalesce((select w.source from public.plan_board_file_writes w where w.company_id=$1 and w.file=$2),$2::uuid)`,[company,source,file]);
 }
 /**
  * A copied card's files (#1373): each of its source's copied as its own, its image copied in the storage (#1719), and its

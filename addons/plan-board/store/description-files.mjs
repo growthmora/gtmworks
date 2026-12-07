@@ -40,7 +40,8 @@ export const descriptionFilesStore=({inCompany})=>({
   /**
    * A file of a Plan card, for anyone who reads its board (a visitor a public board's), or null: its name and type, and
    * where it is read from (#1719). `send`, the file in the Company's folder the gate sends: its own, or while its copy
-   * is not written yet, the one it is copied from; or `bytes`, while an image carried from before is not written yet.
+   * is not written yet, the one it is copied from; or `bytes`, while an image carried from before (or the one it is copied
+   * from) is not written yet.
    * @param {Asker} by @param {string} id
    * @returns {Promise<{name:string,type:string,send:string}|{name:string,type:string,bytes:Buffer}|null>}
    */
@@ -51,9 +52,11 @@ export const descriptionFilesStore=({inCompany})=>({
      const [found]=await db.query('select board_id as board,name,type from plan_board.files where id=$1 and company_id=$2',[id.toLowerCase(),by.company]);
      if(!found) return null;
      await readBoard(db,by,found.board);
-     const [waiting]=await db.query('select source,bytes from public.plan_board_file_writes where company_id=$1 and file=$2',[by.company,id.toLowerCase()]);
+     // Its own write, or its source's while it is a copy: bytes while one waits with them, else the file to send.
+     const [waiting]=await db.query(`select coalesce(w.source,w.file) as send,coalesce(w.bytes,s.bytes) as bytes from public.plan_board_file_writes w
+      left join public.plan_board_file_writes s on s.company_id=w.company_id and s.file=w.source where w.company_id=$1 and w.file=$2`,[by.company,id.toLowerCase()]);
      if(waiting?.bytes) return {name:found.name,type:found.type,bytes:waiting.bytes};
-     return {name:found.name,type:found.type,send:waiting?.source??id.toLowerCase()};
+     return {name:found.name,type:found.type,send:waiting?.send??id.toLowerCase()};
     },{snapshot:true});
    } catch(error) { if(error instanceof Refused&&error.status===404) return null; throw error; }
   },

@@ -288,6 +288,21 @@ export function importSource(value) {
  return /^\/1\/cards\/[0-9a-z]{1,64}\/attachments\/[0-9a-z]{1,64}\/download\/[^/]+$/i.test(url.pathname)?url:null;
 }
 
+// What an image is (#1373, #1719): read from a file's own bytes by gtmworks's gate as it stores an upload, and by the
+// Add-on as it decides what is shown in place.
+/**
+ * An image's type, read from its own first bytes (#1373): PNG, JPEG, GIF or WebP, whatever its sender called it; null
+ * for anything else (an SVG among them, which could carry a script). @param {Buffer} bytes
+ */
+export function imageType(bytes) {
+ if(bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return 'image/png';
+ if(bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff) return 'image/jpeg';
+ if(bytes.length>=6&&['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('latin1'))) return 'image/gif';
+ if(bytes.length>=12&&bytes.subarray(0,4).toString('latin1')==='RIFF'&&bytes.subarray(8,12).toString('latin1')==='WEBP') return 'image/webp';
+ return null;
+}
+/** The types an image is shown in place as, and may be a cover or an uploaded sticker (#1375). SVG is not one: it is a page. */
+export const imageTypes=Object.freeze(['image/png','image/jpeg','image/gif','image/webp']);
 /** The largest file a page may send: 10 MiB, as the bucket holds (supabase/migrations/20270617013750_plan_board_files.sql). */
 export const largestFile=10*1024*1024;
 /** The storage bucket the Plan board's files are kept in, each in its Company's folder. */

@@ -5,7 +5,7 @@
 -- (lib/plan-board-files.mjs, writeWaitingFiles): a copy of another of the Company's files, made when a Plan card is
 -- copied with its description's images (the bucket's own copy of `source`, so deleting the source never takes the
 -- copy's), or a description image's bytes carried out of the Add-on's schema once (`bytes` with its `type`,
--- addons/plan-board/migrations/0026_description_files_in_storage.sql). The Add-on writes the row in the transaction that
+-- addons/plan-board/migrations/0026_description_files.sql). The Add-on writes the row in the transaction that
 -- makes the row naming the file, and reads one to answer a file still waiting (a copy from its source, bytes as they
 -- are); the worker deletes it once the file is written. Only the server's own key and the Add-on's role, in the Company
 -- it acts for, reach it, as the list of files to delete (20270617013750_plan_board_files.sql).

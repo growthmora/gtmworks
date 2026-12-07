@@ -434,3 +434,14 @@ test('the worker\'s pass writes the waiting files before it deletes, and a faile
  assert.deepEqual(order,['write','delete']);
  assert.deepEqual(drops.rows,[]);
 });
+
+test('a copy whose source still waits with its bytes is made once the source is written, never before (#1719)', async () => {
+ const writes=[{company_id:company,file:two,source:three,type:null,bytes:null},{company_id:company,file:three,source:null,type:'image/png',bytes:`\\x${pixel.toString('hex')}`}];
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),1);
+ assert.deepEqual(calls.map(call=>call.url),[`http://storage.test/storage/v1/object/plan-board/${company}/${three}`]);
+ assert.deepEqual(writes.map(row=>row.file),[two]);
+ assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),1);
+ assert.deepEqual(JSON.parse(String(calls[1].init.body)),{bucketId:'plan-board',sourceKey:`${company}/${three}`,destinationKey:`${company}/${two}`});
+ assert.deepEqual(writes,[]);
+});

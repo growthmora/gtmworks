@@ -508,7 +508,7 @@ test('a Plan card\'s description images are kept in the install\'s storage: copi
   await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and not upload`),{timeout:20000}).toEqual([{n:0}]);
 
   // An image put in a description before #1719 was bytes in the Add-on's schema: its migration handed each to the files
-  // waiting to be written (0026_description_files_in_storage.sql). It shows at once, and the worker carries it to the
+  // waiting to be written (0026_description_files.sql). It shows at once, and the worker carries it to the
   // storage, where it is read from after.
   const kept=(await call(request,'POST','boards',{name:'Before'})).body.id as string;
   const keptList=(await call(request,'POST',`boards/${kept}/lists`,{name:'Ideas'})).body.id as string;
