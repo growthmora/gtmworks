@@ -6,7 +6,7 @@ import { ShellIcon } from '@/components/shell-icon';
 // alone in an empty box opens it where the lists open. What "/", "@" and "?" do; the commands this person's Role can
 // use, as gtmworks listed them for "/" (already filtered, so nothing else reaches it), each a press that writes it into
 // the box; and the keys, with Mac's ⌘ named. On a phone the keys are left out, and one line says the + button holds the
-// same things. Esc or × closes it, and the "?" stays in the box as a character.
+// same things. Esc or × closes it, and the "?" (or the Arabic "؟") stays in the box as a character.
 // Where each part of the Conversation lives: docs/conversation-code.md.
 export type HelpCommand={name:string,description:string};
 const kbd=(keys:string[])=><span className="kbds" dir="ltr">{keys.map(key=><span key={key} className="kbd">{key}</span>)}</span>;
@@ -14,7 +14,9 @@ const kbd=(keys:string[])=><span className="kbds" dir="ltr">{keys.map(key=><span
 export function QuickHelp({id,commands,pick,close}:{id:string,commands:HelpCommand[]|null,pick:(name:string)=>void,close:()=>void}) {
  const {t}=useI18n();
  const row=(keys:string[],words:string)=><div className="hrow">{kbd(keys)}<span>{words}</span></div>;
- return <div className="menu qhelp" role="dialog" id={id} aria-labelledby={`${id}-t`} data-help>
+ // Esc closes it from any of its own buttons too, as it does from the box.
+ return <div className="menu qhelp" role="dialog" id={id} aria-labelledby={`${id}-t`} data-help
+  onKeyDown={event=>{ if(event.key!=='Escape') return; event.preventDefault(); event.stopPropagation(); close(); }}>
   <div className="qhelp__head"><p className="qhelp__t" id={`${id}-t`}>{t('quickHelp')}</p>
    <button type="button" className="ibtn" aria-label={t('quickHelpClose')} onMouseDown={event=>event.preventDefault()} onClick={close}><ShellIcon name="x"/></button></div>
   <div className="qhelp__cols">

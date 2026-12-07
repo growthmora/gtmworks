@@ -381,9 +381,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
  // (read again each time it opens). Closed, it stays closed while the "?" stays; any other words let it open again.
- const helping=!!slash&&text==='?'&&!helpShut&&!busy&&!editing;
+ const helping=!!slash&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
  const [helpText,setHelpText]=useState(text);
- if(helpText!==text) { setHelpText(text); if(text!=='?') setHelpShut(false); }
+ if(helpText!==text) { setHelpText(text); if(text!=='?'&&text!=='؟') setHelpShut(false); }
  useEffect(()=>{
   if(!helping||!slash) return;
   let current=true;
@@ -578,7 +578,17 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(!token||token.type!=='/') slashRead.current=false;
   if(!atReference) referenceRead.current=null;
   argumentReads.current++; clearTimeout(argumentTimer.current);
-  if(!token) { const asking=askArguments(value,at,known); setList(current=>asking&&current?.after?current:null); return; }
+  if(!token) {
+   const asking=askArguments(value,at,known);
+   // While the next answer is on its way, the arguments shown are only those the words typed since still begin.
+   setList(current=>{
+    if(!asking||!current?.after||at<current.token.start||!value.slice(0,at).startsWith(current.after)) return null;
+    const q=value.slice(current.token.start,at);
+    const items=/\s/.test(q)?[]:current.items.filter(item=>item.argument?.text.toLowerCase().startsWith(q.toLowerCase()));
+    return items.length?{...current,token:{...current.token,q,end:at},index:0,items}:null;
+   });
+   return;
+  }
   if(atReference) {
    const folder=referenceFolder(atReference.q);
    if(folder!==null&&referenceRead.current!==folder) {
@@ -637,8 +647,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  function pickEntry(at:number) {
   if(!list) return;
   const chosen=list.items[at]; if(!chosen) return;
-  // An argument takes the words from where the Engine said, up to the caret as it is now.
-  const next=insertToken(text,list.after?{...list.token,end:Math.max(list.token.start,field.current?.selectionStart??list.token.end)}:list.token,chosen.insert);
+  // An argument takes the words from where the Engine said up to the caret it was asked for; a caret moved since, the
+  // list is out of date and closes with nothing written.
+  if(list.after&&(field.current?.selectionStart??list.token.end)!==list.token.end) { closeList(); return; }
+  const next=insertToken(text,list.token,chosen.insert);
   // A reference leaves its chip in the box in place of the token (#1501); the next "@" reads its folder again.
   if(chosen.reference) { const picked=chosen.reference; setReferences(current=>[...current.filter(each=>each.kind!==picked.kind||each.value!==picked.value),picked]); referenceRead.current=null; }
   // A Skill leaves its chip in the box in place of the token (#1490): one Skill to a message.
@@ -928,7 +940,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   :files.length>0&&<div className="composer__files">{files.map((file,index)=><AttachedImage key={attachedKey(file)} file={file} remove={()=>remove(index)}/>)}</div>}
   <input ref={picker} type="file" className="composer__file-input" accept={attachAny?undefined:imageTypes.join(',')} multiple hidden tabIndex={-1} aria-hidden="true" onChange={chose}/>
   {list&&!dictation.recording&&<MentionPop listId={listId} label={t('mentionSuggestions')} items={list.items} index={list.index} pick={pickEntry} slash={slash&&list.token.type==='/'?{q:list.token.q}:undefined} references={list.items.some(item=>item.reference)} after={list.after}/>}
-  {helping&&!list&&!dictation.recording&&<QuickHelp id={`${listId}-help`} commands={slashList?.commands??null} close={()=>{ setHelpShut(true); field.current?.focus(); }}
+  {helping&&!list&&!dictation.recording&&<QuickHelp id={`${listId}-help`} commands={slashList?[...commands.map(entry=>({name:entry.command,description:t(entry.label)})),...slashList.commands]:null} close={()=>{ setHelpShut(true); field.current?.focus(); }}
    pick={name=>{ put(`${name} `,name.length+1); }}/>}
   <div className="composer__row">
    {dictation.recording?dictation.cancel:<PlusMenu open={plusOpen} setOpen={next=>{ if(next) { setList(null); setLinkField(false); } setPlusOpen(next); }} agents={callable} commands={commands} attach={attach} anyFile={attachAny} pickFile={()=>picker.current?.click()} insert={insertAtCaret}

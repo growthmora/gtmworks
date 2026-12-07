@@ -229,11 +229,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const session=useMemo(():Steer|undefined=>writer?{
   retry:async()=>{
    if(!lastAsked) return 'nothing';
-   if(lastAsked.row===undefined) return 'busy';
+   // One sent here the Engine has not written yet, or a Regenerate still on its way, waits for the reply.
+   if(lastAsked.row===undefined||rerunning.rerunning) return 'busy';
    await rerunning.retry(lastAsked);
    return null;
   },
-  undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.refresh(); },
+  undone:()=>{ release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[])); void engine.cut(); },
  }:undefined,[writer,lastAsked,rerunning.retry,record.messages]); // eslint-disable-line react-hooks/exhaustive-deps
  const steer=useMemo(():Steer|undefined=>{
   if(!writer||!followed) return session;

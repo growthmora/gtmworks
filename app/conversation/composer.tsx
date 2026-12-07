@@ -55,7 +55,8 @@ function slashSource(company:string,conversation:string,agent:string|null):Slash
  return {complete:async typed=>{
   // What can follow the command typed (#1509): asked of gtmworks, which asks the Engine and filters it for the Role.
   try {
-   const response=await fetch(`/api/conversation-commands?${new URLSearchParams({company,conversation,...(agent?{agent}:{}),text:typed})}`,{cache:'no-store'});
+   // In the body, never the address: the words are not sent yet.
+   const response=await fetch('/api/conversation-commands',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,conversation,...(agent?{agent}:{}),intent:'complete',text:typed})});
    if(!response.ok) return null;
    return await response.json() as {items:{text:string,description:string}[],from:number};
   } catch { return null; }
@@ -237,7 +238,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     change(queue=>queue.entries.some(each=>each.id===id)?queueActs.edit(queue,id,typed):queueActs.add(queue,typed));
     return {fill:aside};
    }
-   if(steer?.answer&&!files.length&&!links.length&&!chats.length) return await steer.answer(message);
+   // A typed session command is never the answer to a question (#1509): it does what its button does.
+   if(steer?.answer&&!files.length&&!links.length&&!chats.length&&!(queueing&&sessionCommand(typed))) return await steer.answer(message);
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before.
    if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {

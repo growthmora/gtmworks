@@ -72,7 +72,7 @@ const commandsReady=async(page:Page)=>{
 };
 // What follows a command, typed, and the box's read of it answered.
 const arguments_=async(page:Page,typed:string)=>{
- const answered=page.waitForResponse(response=>response.url().includes('/api/conversation-commands')&&new URL(response.url()).searchParams.get('text')===typed);
+ const answered=page.waitForResponse(response=>response.url().includes('/api/conversation-commands')&&response.request().method()==='POST'&&response.request().postDataJSON()?.intent==='complete'&&response.request().postDataJSON()?.text===typed);
  await box(page).fill(typed);
  return (await (await answered).json()) as {items:{text:string}[]};
 };
@@ -81,7 +81,7 @@ const options=(page:Page,name:string)=>after(page,name).getByRole('option');
 // (the box drops an answer to words no longer typed), and the server, asked directly, answers none.
 const notOffered=async(page:Page,typed:string)=>{
  await box(page).fill(typed);
- const read=await page.request.get(`/api/conversation-commands?${new URLSearchParams({company,conversation:new URL(page.url()).pathname.split('/').at(-1)!,text:typed})}`);
+ const read=await page.request.post('/api/conversation-commands',{data:{company,conversation:new URL(page.url()).pathname.split('/').at(-1)!,intent:'complete',text:typed}});
  expect((await read.json()).items??[]).toEqual([]);
  await expect(after(page,typed.trim())).toHaveCount(0);
  await arguments_(page,'/skills ');
@@ -136,6 +136,13 @@ test('"?" in an empty box opens the quick help with only what the person may run
  // Words with it are a message, not the help; "?" alone again opens it, and a command pressed is written in the box.
  await box(page).fill('What is next?');
  await expect(help).toHaveCount(0);
+ // The Arabic "؟" opens it too, and Esc on one of its own buttons closes it and gives the box back.
+ await box(page).fill('؟');
+ await help.locator('[data-command="/help"]').focus();
+ await page.keyboard.press('Escape');
+ await expect(help).toHaveCount(0);
+ await expect(box(page)).toHaveValue('؟');
+ await expect(box(page)).toBeFocused();
  await box(page).fill('?');
  await help.locator('[data-command="/help"]').click();
  await expect(box(page)).toHaveValue('/help ');

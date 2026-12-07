@@ -125,9 +125,11 @@ await main(async()=>{
  const retried=socket.events.length;
  const retry=await exec('20.22','/retry');
  answer('20.23','the session holds after /retry, before its message is sent',await history(socket,live));
+ // What /retry sent of its own is read before its message is sent, so the next Turn's events are not counted as its.
+ const ofItsOwn=socket.events.slice(retried).filter(each=>each.session_id===live).map(each=>each.type).filter((type,at,all)=>all.indexOf(type)===at).join(', ')||'none';
  if(retry.result?.message) await turn(socket,live,retry.result.message);
  answer('20.24','after its message is sent as the next Turn',await history(socket,live));
- answer('20.25','events /retry sent of its own',socket.events.slice(retried).filter(each=>each.session_id===live).map(each=>each.type).filter((type,at,all)=>all.indexOf(type)===at).join(', ')||'none');
+ answer('20.25','events /retry sent of its own',ofItsOwn);
  await exec('20.26','/undo');
  answer('20.27','the session holds after /undo',await history(socket,live));
  await exec('20.28','/undo 9');

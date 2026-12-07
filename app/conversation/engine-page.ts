@@ -75,7 +75,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // Answers how the Engine's read went: `read`, so a Run's end lets go of its live words only once the session holds them;
  // `again` for a read that may answer later (the Engine slow or not reached); `stop` for one that never will (signed out,
  // no longer allowed, the Conversation or its session gone).
- const refresh=async():Promise<Refreshed>=>{
+ // `cut` (#1509; the hook's `cut()`): the session lost rows to /undo, so an empty read is its whole history now, not a page that adds
+ // nothing: what was drawn goes.
+ const refresh=async(cut=false):Promise<Refreshed>=>{
   const held=rememberedPage(storage);
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
   void readUsage(); besides?.();
@@ -85,7 +87,7 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   if(readNow.state==='agentMissing') { setMode('missing'); return 'stop'; }
   // A Conversation whose session the Engine has not made yet (no Run started on it) holds no message.
   if(readNow.state==='none') {
-   if(!pageRef.current) { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); }
+   if(!pageRef.current||cut) { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); if(cut) rememberPage(storage,empty); }
    setMode('engine'); setFailed(false); return 'read';
   }
   if(readNow.state==='found') {
@@ -116,15 +118,15 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     const next=overlaps&&!wasCut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
     if(readNow.messages.length) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
-   } else if(modeRef.current==='engine'&&pageRef.current) setFailed(false);
-   else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); }
+   } else if(modeRef.current==='engine'&&pageRef.current&&!cut) setFailed(false);
+   else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); setFailed(false); if(cut) rememberPage(storage,empty); }
    return 'read';
   }
   if(pageRef.current||modeRef.current==='engine') setFailed(true);
   else setMode('unread');
   return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
  };
- const refreshRef=useRef<()=>Promise<Refreshed>>(async()=>'again');
+ const refreshRef=useRef<(cut?:boolean)=>Promise<Refreshed>>(async()=>'again');
  useEffect(()=>{ refreshRef.current=refresh; });
  // The last good read this browser kept shows at once, then a read asks the Engine again (and a tab that comes back
  // asks once more).
@@ -170,5 +172,5 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
    return false;
   } finally { olderRef.current=false; setOlder(false); }
  };
- return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),hasMore:page?.hasMore??false};
+ return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
 }
