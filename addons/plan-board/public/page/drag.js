@@ -4,6 +4,9 @@ import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
 import { held } from './state.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // Dragging a list or a Plan card, and moving through a wide board (#1368, #1701).
 export function startDrag(event, source, kind) {
   if (event.button !== 0 || event.pointerType === 'touch') return;
@@ -84,22 +87,33 @@ function dropCard(source) {
   const index = order.indexOf(id);
   const target = listOf(to);
   const others = target.cards.filter(one => one.id !== id);
-  let before = others.find(one => one.id === order[index - 1]);
-  const after = others.find(one => one.id === order[index + 1]);
+  const drawnBefore = others.find(one => one.id === order[index - 1]);
+  const drawnAfter = others.find(one => one.id === order[index + 1]);
   // With the board's filter on (#1390) the fronts are some of the list's cards: the card lands right after the one drawn
   // before it, or right before the one drawn after it; dropped where no other front is drawn, at the list's end.
-  if (!before && !after) before = others.at(-1);
-  const at = before ? others.indexOf(before) + 1 : others.indexOf(after);
-  const unmoved = from.id === to && from.cards.indexOf(card) === at;
-  if (unmoved) return draw();
+  // Saved between its neighbours in the whole list, hidden ones too, so a reload keeps its place (moveCardTo, #1878).
+  moveCardTo(card, target, drawnBefore ? others.indexOf(drawnBefore) + 1 : drawnAfter ? others.indexOf(drawnAfter) : others.length);
+}
+/**
+ * A Plan card moved to the place `index` among the other cards of a list of its board (#1368), drawn there at once and
+ * saved at the position between its new neighbours: a card dropped on the board, or a row of the Table view moved
+ * (#1387). Returns false when it is already there.
+ */
+export function moveCardTo(card, target, index) {
+  const from = held.board.lists.find(list => list.cards.includes(card));
+  const others = target.cards.filter(one => one.id !== card.id);
+  const before = others[index - 1], after = others[index];
+  const unmoved = from === target && from.cards.indexOf(card) === index;
+  if (unmoved) { draw(); return false; }
   from.cards.splice(from.cards.indexOf(card), 1);
-  card.list = to;
-  target.cards.splice(at, 0, card);
+  card.list = target.id;
+  target.cards.splice(index, 0, card);
   if (target !== from) warnPast(target);
   draw();
   // The position is worked out when the write's turn comes, from the neighbours' saved positions.
   write('PATCH', () => `cards/${card.id}`, () => ({ list: target.id, position: between(before?.position, after?.position) }))
     .then(made => { if (made) card.position = made.position; });
+  return true;
 }
 function dropList(source) {
   const list = listOf(source.dataset.list);

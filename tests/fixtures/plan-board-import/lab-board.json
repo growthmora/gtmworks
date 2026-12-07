@@ -1,0 +1,787 @@
+{
+ "id": "000000000000000000000001",
+ "name": "Lab content plan",
+ "desc": "Where the lab plans its posts.",
+ "closed": false,
+ "url": "https://boards.example/b/lab01/lab-content-plan",
+ "shortUrl": "https://boards.example/b/lab01",
+ "prefs": {
+  "permissionLevel": "org",
+  "comments": "members",
+  "invitations": "admins",
+  "selfJoin": true,
+  "cardCovers": true,
+  "cardAging": "regular",
+  "calendarFeedEnabled": false,
+  "voting": "members",
+  "background": "green",
+  "backgroundColor": "#4BBF6B",
+  "backgroundImage": null,
+  "showCompleteStatus": true
+ },
+ "labels": [
+  {
+   "id": "00000000000000000000001f",
+   "idBoard": "000000000000000000000001",
+   "name": "Plan",
+   "color": "green"
+  },
+  {
+   "id": "000000000000000000000020",
+   "idBoard": "000000000000000000000001",
+   "name": "Urgent",
+   "color": "red"
+  },
+  {
+   "id": "000000000000000000000021",
+   "idBoard": "000000000000000000000001",
+   "name": "Video",
+   "color": "purple_light"
+  },
+  {
+   "id": "000000000000000000000022",
+   "idBoard": "000000000000000000000001",
+   "name": "No colour",
+   "color": null
+  },
+  {
+   "id": "000000000000000000000023",
+   "idBoard": "000000000000000000000001",
+   "name": "",
+   "color": "blue_dark"
+  }
+ ],
+ "lists": [
+  {
+   "id": "000000000000000000000015",
+   "idBoard": "000000000000000000000001",
+   "name": "Ideas",
+   "closed": false,
+   "pos": 16384,
+   "color": null,
+   "softLimit": null
+  },
+  {
+   "id": "000000000000000000000016",
+   "idBoard": "000000000000000000000001",
+   "name": "Doing",
+   "closed": false,
+   "pos": 32768,
+   "color": "yellow",
+   "softLimit": 5
+  },
+  {
+   "id": "000000000000000000000017",
+   "idBoard": "000000000000000000000001",
+   "name": "Review",
+   "closed": false,
+   "pos": 49152,
+   "color": null,
+   "softLimit": null
+  },
+  {
+   "id": "000000000000000000000018",
+   "idBoard": "000000000000000000000001",
+   "name": "Old ideas",
+   "closed": true,
+   "pos": 65536,
+   "color": null,
+   "softLimit": null
+  }
+ ],
+ "members": [
+  {
+   "id": "00000000000000000000000b",
+   "fullName": "Nour Adel",
+   "username": "nouradel"
+  },
+  {
+   "id": "00000000000000000000000c",
+   "fullName": "Karim Fawzy",
+   "username": "karimf"
+  },
+  {
+   "id": "00000000000000000000000d",
+   "fullName": "Salma Reda",
+   "username": "salmar"
+  }
+ ],
+ "memberships": [
+  {
+   "id": "0000000000000000000000c9",
+   "idMember": "00000000000000000000000b",
+   "memberType": "admin",
+   "deactivated": false
+  },
+  {
+   "id": "0000000000000000000000ca",
+   "idMember": "00000000000000000000000c",
+   "memberType": "normal",
+   "deactivated": false
+  },
+  {
+   "id": "0000000000000000000000cb",
+   "idMember": "00000000000000000000000d",
+   "memberType": "observer",
+   "deactivated": false
+  }
+ ],
+ "customFields": [
+  {
+   "id": "000000000000000000000051",
+   "idModel": "000000000000000000000001",
+   "modelType": "board",
+   "name": "Channel",
+   "type": "list",
+   "pos": 16384,
+   "display": {
+    "cardFront": true
+   },
+   "options": [
+    {
+     "id": "00000000000000000000005b",
+     "idCustomField": "000000000000000000000051",
+     "value": {
+      "text": "Instagram"
+     },
+     "color": "pink",
+     "pos": 16384
+    },
+    {
+     "id": "00000000000000000000005c",
+     "idCustomField": "000000000000000000000051",
+     "value": {
+      "text": "TikTok"
+     },
+     "color": "none",
+     "pos": 32768
+    }
+   ]
+  },
+  {
+   "id": "000000000000000000000052",
+   "idModel": "000000000000000000000001",
+   "modelType": "board",
+   "name": "Approved",
+   "type": "checkbox",
+   "pos": 32768,
+   "display": {
+    "cardFront": false
+   }
+  },
+  {
+   "id": "000000000000000000000053",
+   "idModel": "000000000000000000000001",
+   "modelType": "board",
+   "name": "Budget",
+   "type": "number",
+   "pos": 49152,
+   "display": {
+    "cardFront": true
+   }
+  },
+  {
+   "id": "000000000000000000000054",
+   "idModel": "000000000000000000000001",
+   "modelType": "board",
+   "name": "Shoot day",
+   "type": "date",
+   "pos": 65536,
+   "display": {
+    "cardFront": false
+   }
+  },
+  {
+   "id": "000000000000000000000055",
+   "idModel": "000000000000000000000001",
+   "modelType": "board",
+   "name": "Note",
+   "type": "text",
+   "pos": 81920,
+   "display": {
+    "cardFront": false
+   }
+  }
+ ],
+ "cards": [
+  {
+   "id": "000000000000000000000029",
+   "idBoard": "000000000000000000000001",
+   "idShort": 1,
+   "pos": 16384,
+   "closed": false,
+   "desc": "Five short posts.",
+   "due": "2026-12-20T12:00:00.000Z",
+   "start": "2026-12-10T12:00:00.000Z",
+   "dueComplete": false,
+   "dueReminder": 1440,
+   "idLabels": [
+    "00000000000000000000001f",
+    "000000000000000000000021"
+   ],
+   "idMembers": [
+    "00000000000000000000000b",
+    "00000000000000000000000c"
+   ],
+   "idMembersVoted": [
+    "00000000000000000000000c"
+   ],
+   "idChecklists": [
+    "000000000000000000000065"
+   ],
+   "attachments": [
+    {
+     "id": "000000000000000000000047",
+     "name": "brief cover.png",
+     "fileName": "brief cover.png",
+     "mimeType": "image/png",
+     "bytes": 68,
+     "isUpload": true,
+     "date": "2026-11-10T09:00:00.000Z",
+     "idMember": "00000000000000000000000b",
+     "url": "https://boards.example/1/cards/000000000000000000000029/attachments/000000000000000000000047/download/brief%20cover.png",
+     "previews": []
+    },
+    {
+     "id": "000000000000000000000048",
+     "name": "Reference board",
+     "url": "https://example.org/moodboard",
+     "isUpload": false,
+     "mimeType": "",
+     "bytes": null,
+     "date": "2026-11-11T09:00:00.000Z",
+     "idMember": "00000000000000000000000c"
+    }
+   ],
+   "customFieldItems": [
+    {
+     "id": "00000000000000000000012d",
+     "idCustomField": "000000000000000000000051",
+     "idModel": "000000000000000000000029",
+     "idValue": "00000000000000000000005b"
+    },
+    {
+     "id": "00000000000000000000012e",
+     "idCustomField": "000000000000000000000052",
+     "idModel": "000000000000000000000029",
+     "value": {
+      "checked": "true"
+     }
+    },
+    {
+     "id": "00000000000000000000012f",
+     "idCustomField": "000000000000000000000053",
+     "idModel": "000000000000000000000029",
+     "value": {
+      "number": "1500.5"
+     }
+    },
+    {
+     "id": "000000000000000000000130",
+     "idCustomField": "000000000000000000000054",
+     "idModel": "000000000000000000000029",
+     "value": {
+      "date": "2026-12-12T09:00:00.000Z"
+     }
+    },
+    {
+     "id": "000000000000000000000131",
+     "idCustomField": "000000000000000000000055",
+     "idModel": "000000000000000000000029",
+     "value": {
+      "text": "Ask for the studio"
+     }
+    }
+   ],
+   "cover": {
+    "idAttachment": "000000000000000000000047",
+    "color": null,
+    "size": "full",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": false,
+   "cardRole": null,
+   "url": "https://boards.example/c/x1/1-card",
+   "shortUrl": "https://boards.example/c/x1",
+   "idList": "000000000000000000000015",
+   "name": "Ramadan series"
+  },
+  {
+   "id": "00000000000000000000002a",
+   "idBoard": "000000000000000000000001",
+   "idShort": 2,
+   "pos": 32768,
+   "closed": false,
+   "desc": "",
+   "due": null,
+   "start": null,
+   "dueComplete": false,
+   "dueReminder": -1,
+   "idLabels": [],
+   "idMembers": [],
+   "idMembersVoted": [],
+   "idChecklists": [],
+   "attachments": [],
+   "customFieldItems": [],
+   "cover": {
+    "idAttachment": null,
+    "color": null,
+    "size": "normal",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": false,
+   "cardRole": "separator",
+   "url": "https://boards.example/c/x2/2-card",
+   "shortUrl": "https://boards.example/c/x2",
+   "idList": "000000000000000000000015",
+   "name": "---"
+  },
+  {
+   "id": "00000000000000000000002b",
+   "idBoard": "000000000000000000000001",
+   "idShort": 3,
+   "pos": 49152,
+   "closed": false,
+   "desc": "",
+   "due": null,
+   "start": null,
+   "dueComplete": false,
+   "dueReminder": -1,
+   "idLabels": [],
+   "idMembers": [],
+   "idMembersVoted": [],
+   "idChecklists": [],
+   "attachments": [],
+   "customFieldItems": [],
+   "cover": {
+    "idAttachment": null,
+    "color": null,
+    "size": "normal",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": false,
+   "cardRole": "link",
+   "url": "https://boards.example/c/x3/3-card",
+   "shortUrl": "https://boards.example/c/x3",
+   "idList": "000000000000000000000015",
+   "name": "https://example.org/trend-report"
+  },
+  {
+   "id": "00000000000000000000002c",
+   "idBoard": "000000000000000000000001",
+   "idShort": 4,
+   "pos": 65536,
+   "closed": false,
+   "desc": "",
+   "due": "2026-11-30T15:00:00.000Z",
+   "start": null,
+   "dueComplete": true,
+   "dueReminder": -1,
+   "idLabels": [
+    "000000000000000000000020",
+    "000000000000000000000022"
+   ],
+   "idMembers": [
+    "00000000000000000000000d"
+   ],
+   "idMembersVoted": [],
+   "idChecklists": [
+    "000000000000000000000066"
+   ],
+   "attachments": [
+    {
+     "id": "000000000000000000000049",
+     "name": "script.pdf",
+     "fileName": "script.pdf",
+     "mimeType": "application/pdf",
+     "bytes": 120,
+     "isUpload": true,
+     "date": "2026-11-10T09:00:00.000Z",
+     "idMember": "00000000000000000000000d",
+     "url": "https://boards.example/1/cards/00000000000000000000002c/attachments/000000000000000000000049/download/script.pdf",
+     "previews": []
+    },
+    {
+     "id": "00000000000000000000004a",
+     "name": "old upload.png",
+     "fileName": "old upload.png",
+     "mimeType": "image/png",
+     "bytes": 90,
+     "isUpload": true,
+     "date": "2026-11-10T09:00:00.000Z",
+     "idMember": "00000000000000000000000d",
+     "url": "https://files.elsewhere.example/old/old%20upload.png",
+     "previews": []
+    }
+   ],
+   "customFieldItems": [
+    {
+     "id": "000000000000000000000132",
+     "idCustomField": "000000000000000000000052",
+     "idModel": "00000000000000000000002c",
+     "value": {
+      "checked": "false"
+     }
+    },
+    {
+     "id": "000000000000000000000133",
+     "idCustomField": "000000000000000000000051",
+     "idModel": "00000000000000000000002c",
+     "idValue": "00000000000000000000005c"
+    }
+   ],
+   "cover": {
+    "idAttachment": null,
+    "color": "orange",
+    "size": "normal",
+    "brightness": "dark"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": false,
+   "cardRole": null,
+   "url": "https://boards.example/c/x4/4-card",
+   "shortUrl": "https://boards.example/c/x4",
+   "idList": "000000000000000000000016",
+   "name": "Launch video",
+   "coordinates": "30.0444,31.2357",
+   "address": "Cairo",
+   "locationName": "Studio",
+   "stickers": [
+    {
+     "id": "000000000000000000000259",
+     "image": "taco-cool",
+     "top": 10,
+     "left": 20,
+     "zIndex": 1,
+     "rotate": 0
+    }
+   ]
+  },
+  {
+   "id": "00000000000000000000002d",
+   "idBoard": "000000000000000000000001",
+   "idShort": 5,
+   "pos": 81920,
+   "closed": false,
+   "desc": "Draft in the doc.\n\nSecond line.",
+   "due": null,
+   "start": null,
+   "dueComplete": false,
+   "dueReminder": -1,
+   "idLabels": [
+    "000000000000000000000023"
+   ],
+   "idMembers": [],
+   "idMembersVoted": [],
+   "idChecklists": [],
+   "attachments": [],
+   "customFieldItems": [],
+   "cover": {
+    "idAttachment": null,
+    "color": null,
+    "size": "normal",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": true,
+   "cardRole": null,
+   "url": "https://boards.example/c/x5/5-card",
+   "shortUrl": "https://boards.example/c/x5",
+   "idList": "000000000000000000000017",
+   "name": "Carousel: five tips"
+  },
+  {
+   "id": "00000000000000000000002e",
+   "idBoard": "000000000000000000000001",
+   "idShort": 6,
+   "pos": 98304,
+   "closed": true,
+   "desc": "",
+   "due": null,
+   "start": null,
+   "dueComplete": false,
+   "dueReminder": -1,
+   "idLabels": [],
+   "idMembers": [],
+   "idMembersVoted": [],
+   "idChecklists": [],
+   "attachments": [],
+   "customFieldItems": [],
+   "cover": {
+    "idAttachment": null,
+    "color": null,
+    "size": "normal",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-15T08:30:00.000Z",
+   "isTemplate": false,
+   "cardRole": null,
+   "url": "https://boards.example/c/x6/6-card",
+   "shortUrl": "https://boards.example/c/x6",
+   "idList": "000000000000000000000017",
+   "name": "Archived teaser"
+  },
+  {
+   "id": "00000000000000000000002f",
+   "idBoard": "000000000000000000000001",
+   "idShort": 7,
+   "pos": 114688,
+   "closed": false,
+   "desc": "",
+   "due": null,
+   "start": null,
+   "dueComplete": false,
+   "dueReminder": -1,
+   "idLabels": [],
+   "idMembers": [
+    "00000000000000000000000e"
+   ],
+   "idMembersVoted": [],
+   "idChecklists": [],
+   "attachments": [],
+   "customFieldItems": [],
+   "cover": {
+    "idAttachment": null,
+    "color": null,
+    "size": "normal",
+    "brightness": "light"
+   },
+   "dateLastActivity": "2026-11-20T10:00:00.000Z",
+   "isTemplate": false,
+   "cardRole": null,
+   "url": "https://boards.example/c/x7/7-card",
+   "shortUrl": "https://boards.example/c/x7",
+   "idList": "000000000000000000000018",
+   "name": "Podcast idea"
+  }
+ ],
+ "checklists": [
+  {
+   "id": "000000000000000000000065",
+   "idBoard": "000000000000000000000001",
+   "idCard": "000000000000000000000029",
+   "name": "Posts",
+   "pos": 16384,
+   "checkItems": [
+    {
+     "id": "000000000000000000000079",
+     "idChecklist": "000000000000000000000065",
+     "name": "Write captions",
+     "state": "complete",
+     "pos": 16384,
+     "due": null,
+     "idMember": "00000000000000000000000c"
+    },
+    {
+     "id": "00000000000000000000007a",
+     "idChecklist": "000000000000000000000065",
+     "name": "Book the studio",
+     "state": "incomplete",
+     "pos": 32768,
+     "due": "2026-12-05T10:00:00.000Z",
+     "idMember": "00000000000000000000000b"
+    }
+   ]
+  },
+  {
+   "id": "000000000000000000000066",
+   "idBoard": "000000000000000000000001",
+   "idCard": "00000000000000000000002c",
+   "name": "Edit",
+   "pos": 16384,
+   "checkItems": [
+    {
+     "id": "00000000000000000000007b",
+     "idChecklist": "000000000000000000000066",
+     "name": "Cut the intro",
+     "state": "incomplete",
+     "pos": 16384,
+     "due": null,
+     "idMember": null
+    }
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "000000000000000000000191",
+   "idMemberCreator": "00000000000000000000000c",
+   "type": "commentCard",
+   "date": "2026-11-12T10:15:00.000Z",
+   "data": {
+    "text": "Draft is in the brief.",
+    "card": {
+     "id": "000000000000000000000029",
+     "name": "Ramadan series",
+     "idShort": 1
+    },
+    "list": {
+     "id": "000000000000000000000015",
+     "name": "Ideas"
+    },
+    "board": {
+     "id": "000000000000000000000001"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000c",
+    "fullName": "Karim Fawzy",
+    "username": "karimf"
+   }
+  },
+  {
+   "id": "000000000000000000000192",
+   "idMemberCreator": "00000000000000000000000b",
+   "type": "commentCard",
+   "date": "2026-11-13T11:00:00.000Z",
+   "data": {
+    "text": "@karimf looks good, ship it",
+    "card": {
+     "id": "000000000000000000000029",
+     "name": "Ramadan series",
+     "idShort": 1
+    },
+    "board": {
+     "id": "000000000000000000000001"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000b",
+    "fullName": "Nour Adel",
+    "username": "nouradel"
+   }
+  },
+  {
+   "id": "000000000000000000000193",
+   "idMemberCreator": "00000000000000000000000e",
+   "type": "commentCard",
+   "date": "2026-11-14T12:00:00.000Z",
+   "data": {
+    "text": "I left the team; notes are in the drive.",
+    "card": {
+     "id": "00000000000000000000002f",
+     "name": "Podcast idea",
+     "idShort": 7
+    },
+    "board": {
+     "id": "000000000000000000000001"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000e",
+    "fullName": "Hady Samir",
+    "username": "hadys"
+   }
+  },
+  {
+   "id": "000000000000000000000194",
+   "idMemberCreator": "00000000000000000000000d",
+   "type": "commentCard",
+   "date": "2026-11-16T09:45:00.000Z",
+   "data": {
+    "text": "Needs the logo at the end.",
+    "card": {
+     "id": "00000000000000000000002c",
+     "name": "Launch video",
+     "idShort": 4
+    },
+    "board": {
+     "id": "000000000000000000000001"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000d",
+    "fullName": "Salma Reda",
+    "username": "salmar"
+   }
+  },
+  {
+   "id": "000000000000000000000195",
+   "idMemberCreator": "00000000000000000000000b",
+   "type": "commentCard",
+   "date": "2026-11-17T09:45:00.000Z",
+   "data": {
+    "text": "Comment on a card that is gone.",
+    "card": {
+     "id": "0000000000000000000001f3",
+     "name": "Deleted card",
+     "idShort": 9
+    },
+    "board": {
+     "id": "000000000000000000000001"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000b",
+    "fullName": "Nour Adel",
+    "username": "nouradel"
+   }
+  },
+  {
+   "id": "000000000000000000000196",
+   "idMemberCreator": "00000000000000000000000b",
+   "type": "updateCard",
+   "date": "2026-11-18T09:00:00.000Z",
+   "data": {
+    "card": {
+     "id": "00000000000000000000002c"
+    },
+    "listBefore": {
+     "id": "000000000000000000000015"
+    },
+    "listAfter": {
+     "id": "000000000000000000000016"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000b",
+    "fullName": "Nour Adel",
+    "username": "nouradel"
+   }
+  },
+  {
+   "id": "000000000000000000000197",
+   "idMemberCreator": "00000000000000000000000c",
+   "type": "createCard",
+   "date": "2026-11-09T09:00:00.000Z",
+   "data": {
+    "card": {
+     "id": "000000000000000000000029"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000c",
+    "fullName": "Karim Fawzy",
+    "username": "karimf"
+   }
+  },
+  {
+   "id": "000000000000000000000198",
+   "idMemberCreator": "00000000000000000000000c",
+   "type": "createCard",
+   "date": "2026-11-09T09:01:00.000Z",
+   "data": {
+    "card": {
+     "id": "00000000000000000000002c"
+    }
+   },
+   "memberCreator": {
+    "id": "00000000000000000000000c",
+    "fullName": "Karim Fawzy",
+    "username": "karimf"
+   }
+  }
+ ],
+ "pluginData": [
+  {
+   "id": "0000000000000000000001f5",
+   "idPlugin": "0000000000000000000001f6",
+   "scope": "board",
+   "idModel": "000000000000000000000001",
+   "value": "{}"
+  }
+ ]
+}

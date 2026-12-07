@@ -19,7 +19,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * public board's address and is no Member of the Company, has no person and the Role `visitor`.
  * An Agent mentioned on a Plan card acts for the person who mentioned it (#1384): `agent` and `mention` name it and the
  * mention its Run answers.
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null}} Asker
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,importHosts?:string[]}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
@@ -44,7 +44,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
  * on each board it locked, the boards with a mirror of a card it changed (#1379), and the notifications it made, sent to
  * their people once it has committed (#1377).
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,mirrors:Set<string>,notes:Note[]}} Connection
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>,notes:Note[]}} Connection
  */
 
 /**
@@ -129,7 +129,9 @@ export function storeFrame(url) {
    }
    // A board this transaction locked takes its place in the board's line (takeTurn), in the order it was locked.
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,mirrors,notes});
+   // A board unlocked again by a rollback to a savepoint (undo, #1391) leaves the line, letting the next go.
+   const gaveBack=(/** @type {string} */ board)=>{ const turn=turns.get(board); if(!turn) return; turns.delete(board); turn.done=true; sendInTurn(board); };
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors,notes});
    committing=true;
    await client.query('commit');
    committed=true;

@@ -4,6 +4,9 @@ import { received } from './changes.js';
 import { role, visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area starts: last, once every other area is going, as its socket reads the board (../../areas.mjs pageAreas). */
+export const starts = { when: 'last' };
+
 // The board's live socket (#1369, #1701).
 const live = document.getElementById('live');
 // The person's Role in the Company, as the page was drawn for it (`role` is their role on this board).

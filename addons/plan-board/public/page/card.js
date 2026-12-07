@@ -1,6 +1,6 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
 import { boardId, listOf, write } from './board.js';
-import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
+import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
@@ -15,6 +15,10 @@ import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
+import { filterOn } from '../card-filter.mjs';
+
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
@@ -75,7 +79,18 @@ export function closeCard(push = true) {
   if (push) address(`b/${boardId}`);
   drawCard();
   const front = canvas.querySelector(`[data-card="${was}"]`);
-  (front ?? (held.windowKept?.isConnected ? held.windowKept : null))?.focus();
+  (front ?? keptAgain())?.focus();
+}
+/**
+ * Where the keyboard was when the card opened. The Table or the Calendar (#1387) drawn again meanwhile puts the same
+ * control back, found by its `data-key`; a card no longer shown there leaves the keyboard on the view's own button.
+ */
+function keptAgain() {
+  const kept = held.windowKept;
+  if (!kept || kept.isConnected) return kept;
+  const key = kept.closest?.('[data-key]')?.dataset.key;
+  return (key && canvas.querySelector(`[data-key="${CSS.escape(key)}"]`))
+    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.querySelector('#view-switch [aria-pressed="true"]') : null);
 }
 
 /**
@@ -143,8 +158,15 @@ function keepPositions(card, made) {
 }
 /** A card front drawn again in its place, as its card now is (its cover, badges and stickers). */
 export function redrawFront(card) {
+  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was; the
+  // open card stays still, so a press that leaves its title still lands on what was pressed.
+  if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
-  if (!was || held.dragging) return;
+  if (held.dragging) return;
+  // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
+  // each list's count and the banner follow (#1876). draw() keeps the focused card.
+  if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
+  if (!was) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
@@ -375,7 +397,7 @@ function setTemplate(card) {
   saveCard(card, '', 'PATCH', { template: card.template });
 }
 /** The person's vote on the card, given or taken back. */
-function vote(card) {
+export function vote(card) {
   const on = !card.voters.includes(myself);
   card.voters = on ? [...card.voters, myself] : card.voters.filter(one => one !== myself);
   draw();

@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { areaRoutes, areaStores } from '../addons/plan-board/areas.mjs';
+import { areaRoutes, areaStores, pageAreas, pageAreasModule, startMoments } from '../addons/plan-board/areas.mjs';
 import { assetsName } from '../addons/plan-board/assets.mjs';
+import { visitorPath } from '../addons/plan-board/contract.mjs';
 import { id } from '../addons/plan-board/routes/requests.mjs';
 
 // A Plan board feature is files of its own (#1821): its routes, its store, its words, its page module and its look are
@@ -61,7 +62,7 @@ test('a new area of the Plan board is added by its own files alone: its route an
   writeFileSync(join(copy,'store/demo-area.mjs'),"export const demoAreaStore=()=>({demoHello:async by=>({hello:by.person})});\n");
   writeFileSync(join(copy,'messages/demo-area.en.json'),JSON.stringify({demoAreaTitle:'A demo area'}));
   writeFileSync(join(copy,'messages/demo-area.ar.json'),JSON.stringify({demoAreaTitle:'مساحة تجريبية'}));
-  writeFileSync(join(copy,'public/page/demo-area.js'),'export const start=()=>{};\n');
+  writeFileSync(join(copy,'public/page/demo-area.js'),"export const starts = { when: 'board' };\nexport const start=()=>{};\n");
   writeFileSync(join(copy,'public/demo-area.css'),'.demo-area { color: inherit; }\n');
 
   const {boardStore}=await import(pathToFileURL(join(copy,'db.mjs')).href);
@@ -94,6 +95,9 @@ test('a new area of the Plan board is added by its own files alone: its route an
    assert.equal(script.status,200);
    assert.match(script.headers.get('content-type')??'',/javascript/);
    assert.equal(script.headers.get('cache-control'),'no-store','a file at its own address is asked for each time');
+   // Its page module is an area of a board's page, read and started with the board's own parts, before the board menu (#1829).
+   const areas=await (await ask('/page/areas.js')).text();
+   assert.ok(areas.includes("from './demo-area.js'")&&areas.indexOf("'./demo-area.js'")<areas.indexOf("'./board-menu.js'"),areas);
    const look=await ask(`/${assetsPath}/demo-area.css`);
    assert.equal(look.status,200);
    assert.match(look.headers.get('content-type')??'',/text\/css/);
@@ -103,4 +107,79 @@ test('a new area of the Plan board is added by its own files alone: its route an
    assert.equal((await ask(`/${assetsPath}/nothing.css`)).status,404);
   } finally { server.closeAllConnections(); server.close(); }
  } finally { rmSync(copy,{recursive:true,force:true}); }
+});
+
+const page=`${root}/public/page`;
+/** A page module's source. @param {string} name */
+const source=name=>readFileSync(`${page}/${name}.js`,'utf8');
+
+/** The areas page/areas.js imports, in its order. */
+const imported=()=>[...pageAreasModule().matchAll(/^import \* as area\d+ from '\.\/([a-z-]+)\.js';$/gm)].map(found=>found[1]);
+
+test('every page module with a start is an area of a board\'s page, which page/areas.js imports, and page/start.js names none of them (#1829)',()=>{
+ const starting=readdirSync(page).filter(file=>/^export (?:async )?(?:function start\(|const start = )/m.test(readFileSync(`${page}/${file}`,'utf8'))).map(file=>file.slice(0,-3));
+ assert.ok(starting.length>10,starting.join(' '));
+ const areas=pageAreas().map(area=>area.name);
+ for(const name of starting) assert.ok(areas.includes(name),`page/${name}.js has a start and says no \`starts\`, so a board's page never starts it`);
+ assert.deepEqual(imported(),areas,'page/areas.js imports every area, in the order they start');
+ assert.ok(!readdirSync(page).includes('areas.js'),'page/areas.js is written by the Add-on, and no file of public/page/ takes its name');
+ const start=source('start');
+ assert.deepEqual([...start.matchAll(/^import .*$/gm)].map(found=>found[0]),["import { areas } from './areas.js';"],'page/start.js imports no area by name');
+ for(const name of areas) assert.ok(!start.includes(`'./${name}.js'`),`page/start.js names ${name}`);
+ assert.match(start,/^for \(const area of areas\) area\.start\?\.\(\);$/m,'page/start.js starts every area page/areas.js reads');
+});
+
+test('the board\'s page areas start in the order its parts need (#1829)',()=>{
+ const order=imported(), at=(/** @type {string} */ name)=>{ const index=order.indexOf(name); assert.ok(index>=0,name); return index; };
+ // An area that adds its panel to the board menu when it starts does so before the menu is first drawn; the board's
+ // sharing buttons go among its tools before the menu's.
+ const panelsAtStart=order.filter(name=>/^[ \t]+morePanels\.push\(|^export const start = \(\) => morePanels\.push\(/m.test(source(name)));
+ assert.deepEqual([...panelsAtStart].sort(),['board-background','board-export','custom-fields','features']);
+ for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
+ assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
+ // Templates, collections and the calendar link add theirs while they are read, in that order; page/areas.js reads
+ // every area before page/start.js starts any.
+ const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
+ assert.deepEqual(panelsWhileRead,['templates','collections','calendar']);
+ // (Static imports, so the page's later scripts, page/split.js and app.js, still run after every area has started.)
+ assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
+ // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the
+ // head when its area starts; the filter's button first among the board's tools, put there after the menu's.
+ assert.ok(at('board-menu')<at('filter')&&at('filter')<at('templates'));
+ assert.ok(at('filter')<at('bulk'),'the filter starts before the selection, as it always has');
+ assert.equal(order.at(-1),'live','the live socket starts last');
+ assert.deepEqual(startMoments,['board','menu-panels','menu','after-menu','last']);
+});
+
+test('a page area that says a moment that is not one, starts after no area or a later one, in a circle, or last beside the live socket, stops the page from being drawn (#1829)',()=>{
+ mkdirSync('node_modules/.cache',{recursive:true});
+ const copy=mkdtempSync(resolve('node_modules/.cache/plan-board-page-areas-'));
+ try {
+  mkdirSync(join(copy,'public/page'),{recursive:true});
+  const areas=(/** @type {Record<string,string>} */ said)=>{
+   rmSync(join(copy,'public/page'),{recursive:true,force:true}); mkdirSync(join(copy,'public/page'));
+   for(const [name,starts] of Object.entries(said)) writeFileSync(join(copy,'public/page',`${name}.js`),`export const starts = ${starts};\nexport const start = () => {};\n`);
+   return ()=>pageAreas(copy).map(area=>area.name);
+  };
+  assert.deepEqual(areas({b:"{ when: 'board' }",a:"{ when: 'menu' }",c:"{ when: 'board', after: ['d'] }",d:"{ when: 'board' }"})(),['b','d','c','a']);
+  assert.throws(areas({a:"{ when: 'soon' }"}),/starts when 'soon'/);
+  assert.throws(areas({a:"{ when: 'board', after: ['z'] }"}),/after z, which is no area/);
+  assert.throws(areas({a:"{ when: 'board', after: ['b'] }",b:"{ when: 'last' }"}),/after b, which starts at a later moment/);
+  assert.throws(areas({a:"{ when: 'board', after: ['b'] }",b:"{ when: 'board', after: ['a'] }"}),/in a circle: a, b/);
+  assert.throws(areas({live:"{ when: 'last' }",zoo:"{ when: 'last' }"}),/page\/live\.js and page\/zoo\.js both start last/);
+ } finally { rmSync(copy,{recursive:true,force:true}); }
+});
+
+test('a visitor is passed the page\'s own files by the rule they are served by, and no API route but a board\'s read and its files (#1829)',async()=>{
+ const own=[...readdirSync(`${root}/public`).filter(name=>/^[a-z-]+\.(?:css|js|mjs)$/.test(name)).map(name=>`/${name}`),...readdirSync(page).map(name=>`/page/${name}`)];
+ assert.ok(own.length>40,`${own.length} files`);
+ for(const path of own) assert.ok(visitorPath.test(path),path);
+ const routes=(await areaRoutes()).flatMap(area=>area.value.map(route=>/** @type {string} */(pathOf(route[1]))));
+ assert.ok(routes.length>100,`${routes.length} routes`);
+ const passed=[...new Set(routes.filter(path=>visitorPath.test(path)))].sort();
+ assert.deepEqual(passed,[`/api/boards/${sample}`],'a visitor reaches a public board\'s read alone of the API\'s routes');
+ assert.ok(visitorPath.test(`/api/files/${sample}`),'and its files');
+ for(const path of ['/../app.css','/page/../app.mjs','/a/b.css','/page/a/b.js','/routes/boards.mjs','/store/frame.mjs','/migrations/0001.sql','/messages/board.en.json',
+  '/.css','/a.b.css','/app.css/x','/app.json','/page/start.mjs','/stickers/a/b.svg',`/api/boards/${sample}/members`,`/api/boards/${sample}/export.csv`,'/api/me','/api/photos'])
+  assert.ok(!visitorPath.test(path),path);
 });

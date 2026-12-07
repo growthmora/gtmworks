@@ -68,8 +68,8 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
  * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'me'} [script] the page's own module under page/, a board's (`start`) or a
- * person's own pages' (`me`, #1395) @param {{layout:unknown}|null} [split]
+ * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'} [script] the page's own module under page/, a board's (`start`),
+ * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
  */
 function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const t=wordsOf(at.language);
@@ -92,14 +92,41 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
   +`<p class="status" id="status" role="status" aria-live="polite"></p>`
   +`<p class="hint" id="shortcuts-hint">${escape(t('shortcutsHint'))}</p>`
   +`<div class="shortcuts" id="shortcuts" role="dialog" aria-modal="false" aria-labelledby="shortcuts-title" hidden>`
-  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl><dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
-  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
-  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
-  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
-  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
+  +`<h2 id="shortcuts-title">${escape(t('shortcutsTitle'))}</h2><dl>`
   +`<dt><kbd>Shift</kbd> + <kbd>${escape(t('shortcutClick'))}</kbd></dt><dd>${escape(t('shortcutSelect'))}</dd>`
+  +`<dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> <kbd>J</kbd> <kbd>K</kbd></dt><dd>${escape(t('shortcutArrows'))}</dd>`
+  +`<dt><kbd>←</kbd> <kbd>K</kbd> <kbd>→</kbd> <kbd>J</kbd></dt><dd>${escape(t('shortcutCardBacks'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>C</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCopy'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>X</kbd>, <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutCut'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteText'))}</dd>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>${escape(t('shortcutPasteLink'))}</dd>`
+  +`<dt><kbd>]</kbd></dt><dd>${escape(t('shortcutBoardMenu'))}</dd>`
+  +`<dt><kbd>B</kbd></dt><dd>${escape(t('shortcutBoards'))}</dd>`
+  +`<dt><kbd>C</kbd></dt><dd>${escape(t('shortcutArchive'))}</dd>`
+  +`<dt><kbd>D</kbd></dt><dd>${escape(t('shortcutDates'))}</dd>`
+  +`<dt><kbd>-</kbd></dt><dd>${escape(t('shortcutChecklist'))}</dd>`
+  +`<dt><kbd>E</kbd></dt><dd>${escape(t('shortcutQuickEdit'))}</dd>`
   +`<dt><kbd>Esc</kbd></dt><dd>${escape(t('shortcutEscape'))}</dd>`
-  +`<dt><kbd>Ctrl</kbd> <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd></dl>`
+  +`<dt><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutComment'))}</dd>`
+  +`<dt><kbd>Enter</kbd>, <kbd>Shift</kbd> + <kbd>Enter</kbd></dt><dd>${escape(t('shortcutOpen'))}</dd>`
+  +`<dt><kbd>L</kbd></dt><dd>${escape(t('shortcutLabels'))}</dd>`
+  +`<dt><kbd>1</kbd> … <kbd>9</kbd> <kbd>0</kbd></dt><dd>${escape(t('shortcutLabelNumber'))}</dd>`
+  +`<dt><kbd>;</kbd></dt><dd>${escape(t('shortcutLabelNames'))}</dd>`
+  +`<dt><kbd>M</kbd></dt><dd>${escape(t('shortcutMembers'))}</dd>`
+  +`<dt><kbd>N</kbd></dt><dd>${escape(t('shortcutNewCard'))}</dd>`
+  +`<dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>${escape(t('shortcutMoveBeside'))}</dd>`
+  +`<dt><kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>${escape(t('shortcutMoveTop'))}</dd>`
+  +`<dt><kbd>S</kbd></dt><dd>${escape(t('shortcutWatch'))}</dd>`
+  +`<dt><kbd>Space</kbd></dt><dd>${escape(t('shortcutSpace'))}</dd>`
+  +`<dt><kbd>T</kbd></dt><dd>${escape(t('shortcutTitle'))}</dd>`
+  +`<dt><kbd>V</kbd></dt><dd>${escape(t('shortcutVote'))}</dd>`
+  +`<dt><kbd>?</kbd></dt><dd>${escape(t('shortcutHelp'))}</dd>`
+  +`<dt><kbd>@</kbd></dt><dd>${escape(t('shortcutMention'))}</dd>`
+  +`<dt><kbd>Z</kbd></dt><dd>${escape(t('shortcutUndo'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>${escape(t('shortcutRedo'))}</dd>`
+  +`<dt><kbd>R</kbd></dt><dd>${escape(t('shortcutRepeat'))}</dd>`
+  +`<dt><kbd>Shift</kbd> + <kbd>Scroll</kbd></dt><dd>${escape(t('shortcutScroll'))}</dd>`
+  +`</dl>`
   +`<button type="button" id="shortcuts-close">${escape(t('close'))}</button></div></body></html>`;
 }
 /**
@@ -118,7 +145,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const makes=makesBoards(at.role);
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
  // A Company Administrator sees and removes the Company's Guests (#1371).
- const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
+ // and brings a board in from another product's export (#1398).
+ const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
@@ -301,6 +329,16 @@ export function invitationPage(at,token,invitation) {
   +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
 }
 
+/**
+ * Bringing a board in from another product's export, for a Company Administrator (#1398, spec #1365 stories 99 to 101):
+ * page/board-import.js reads the export, matches its people, imports it and draws its report.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at
+ */
+export function importPage(at) {
+ const t=wordsOf(at.language);
+ return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
+  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import');
+}
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
  * and Remove, which takes them off every board and ends their standing in the Company.

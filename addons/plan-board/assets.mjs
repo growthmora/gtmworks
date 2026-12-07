@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageAreasModule } from './areas.mjs';
 import { ownStickers } from './stickers.mjs';
 
 // The Add-on's own files, read once (#1821): every file of public/, its script, the modules beside it (a card link's QR
@@ -18,6 +19,10 @@ const files=Object.fromEntries([
  ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
+// And page/areas.js, which no file holds: a board's page areas imported in the order they start (areas.mjs, #1829). An
+// area that says its start wrongly leaves it missing, so a board's page does not start, and says why; the Add-on's
+// other pages, its API and its worker go on (tests/plan-board-areas.test.mjs fails such an area before it ships).
+try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())}; } catch(error) { console.error(error); }
 
 /**
  * Where a page links the files (#1887): under a name made from all of them, `assets/<16 hex>/`, so a browser keeps them

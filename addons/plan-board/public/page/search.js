@@ -38,8 +38,10 @@ const boardRow = board => el('li', { class: 'search-board', 'data-board': board.
   board.closed ? el('span', { class: 'badge search-closed', text: t('searchClosedBadge') }) : null);
 
 // ---------- the box at the top ----------
-let boxTurn = 0, typing = 0;
-function closeSuggestions() { suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
+let boxTurn = 0, typing = 0, dismissed = false, offeredFor = null;
+// Closed, an answer or a wait still pending does not open them again (#1878); closed by Escape, neither does the focus
+// coming back to the box, only typing does.
+function closeSuggestions(escaped = false) { clearTimeout(typing); boxTurn++; if (escaped) dismissed = true; suggestions.hidden = true; box.setAttribute('aria-expanded', 'false'); }
 async function suggest() {
   const q = box.value.trim(), turn = ++boxTurn;
   if (!q) { closeSuggestions(); suggestions.replaceChildren(); return; }
@@ -47,6 +49,7 @@ async function suggest() {
   try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(offered) })}`); }
   catch (error) { found = { error }; }
   if (turn !== boxTurn) return;
+  offeredFor = q;
   const all = el('a', { href: searchHref(q), class: 'search-all', text: t('searchAll') });
   suggestions.replaceChildren(...(found.error ? [el('p', { class: 'note', text: failure(found.error) })] : [
     found.cards.length ? el('section', {}, el('h2', { text: t('searchCardsHeading') }), el('ul', { class: 'search-cards' }, found.cards.map(cardRow))) : null,
@@ -59,13 +62,18 @@ async function suggest() {
 export function focusSearch() { box?.focus(); box?.select(); }
 
 if (box && suggestions) {
-  box.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(suggest, 200); });
-  box.addEventListener('focus', () => { if (box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); } });
+  box.addEventListener('input', () => { dismissed = false; clearTimeout(typing); typing = setTimeout(suggest, 200); });
+  // Back in the box, what it offered is shown again when it was offered for what the box holds; else it is looked up (#1888).
+  box.addEventListener('focus', () => {
+    if (dismissed || !box.value.trim()) return;
+    if (offeredFor === box.value.trim() && suggestions.childElementCount) { suggestions.hidden = false; box.setAttribute('aria-expanded', 'true'); }
+    else suggest();
+  });
   // The arrows walk the links offered; Escape closes them, back in the box.
   document.getElementById('search-box').addEventListener('keydown', event => {
     const links = [...suggestions.querySelectorAll('a')];
     const at = links.indexOf(document.activeElement);
-    if (event.key === 'Escape' && !suggestions.hidden) { event.preventDefault(); closeSuggestions(); box.focus(); }
+    if (event.key === 'Escape' && !suggestions.hidden) { event.preventDefault(); closeSuggestions(true); box.focus(); }
     else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !suggestions.hidden && links.length) {
       event.preventDefault();
       const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
@@ -112,8 +120,11 @@ if (searchPage) {
   });
   // The board filter offers the person's boards.
   const boardChoice = form.elements.board;
-  api('GET', 'boards').then(boards => {
-    boardChoice.append(...boards.filter(board => !board.template).map(board => el('option', { value: board.id, text: board.name })));
+  // Its closed boards too, so a search of closed boards keeps the board it was narrowed to (#1878).
+  Promise.all([api('GET', 'boards'), api('GET', 'boards?closed=1')]).then(([open, closed]) => {
+    const choice = board => el('option', { value: board.id, text: board.name });
+    boardChoice.append(...open.filter(board => !board.template).map(choice));
+    if (closed.length) boardChoice.append(el('optgroup', { label: t('searchClosedBadge') }, closed.filter(board => !board.template).map(choice)));
     boardChoice.value = asked.get('board') ?? '';
   }, () => {});
   // An operator of the help is added to the search, the caret after it to write its value.
@@ -122,20 +133,25 @@ if (searchPage) {
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
   });
-  let limit = shownAtOnce;
+  let limit = shownAtOnce, pageTurn = 0;
   const read = async () => {
+    const turn = ++pageTurn;
     if (!q.trim()) { said.textContent = t('searchEmpty'); return; }
     const filters = Object.fromEntries(fields.map(name => [name, name === 'descriptions' ? (asked.getAll(name).includes('0') ? '0' : '') : asked.get(name) ?? '']).filter(([, value]) => value));
     let found;
     try { found = await api('GET', `search?${new URLSearchParams({ q, limit: String(limit), ...filters })}`); }
-    catch (error) { results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
+    catch (error) { if (turn === pageTurn) results.replaceChildren(el('p', { class: 'error', role: 'alert', text: failure(error) })); return; }
+    // Only the latest answer is drawn: an older one, of fewer cards, may come after it (#1878).
+    if (turn !== pageTurn) return;
     said.textContent = [t('searchFound', String(found.cards.length), String(found.boards.length)),
       found.search.unknown.length ? t('searchUnknown', found.search.unknown.join(' ')) : ''].filter(Boolean).join(' ');
     if (!found.cards.length && !found.boards.length) { results.replaceChildren(el('p', { class: 'empty', id: 'search-nothing', text: t('searchNothing') })); return; }
     results.replaceChildren(...[
       found.cards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-cards-title' }, el('h2', { id: 'search-cards-title', text: t('searchCardsHeading') }),
         el('ul', { class: 'search-cards', id: 'search-cards' }, found.cards.map(cardRow)),
-        found.cards.length === limit ? el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit += shownAtOnce; read(); } }) : null) : null,
+        // An answer without `most` (an Add-on before #1888) pages on as before.
+        found.cards.length < limit ? null : limit >= (found.most ?? Infinity) ? el('p', { class: 'note', id: 'search-most', text: t('searchMost', String(found.most)) })
+          : el('button', { type: 'button', id: 'search-more', text: t('searchShowMore'), onclick: () => { limit = Math.min(limit + shownAtOnce, found.most ?? Infinity); read(); } })) : null,
       found.boards.length ? el('section', { class: 'search-section', 'aria-labelledby': 'search-boards-title' }, el('h2', { id: 'search-boards-title', text: t('searchBoardsHeading') }),
         el('ul', { class: 'search-boards', id: 'search-boards' }, found.boards.map(boardRow))) : null].filter(Boolean));
   };

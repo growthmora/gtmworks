@@ -5,6 +5,9 @@ import { drawBoardMenu } from './board-menu.js';
 import { held } from './state.js';
 import { roleWord, visibilityWord } from './activity-words.js';
 
+/** When this area starts among the board page's: its buttons go among the board's tools before the menu's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // Who is on the board, and who sees it (#1370, #1371, #1701): its visibility, Share, and asking to join it.
 export const tools = document.getElementById('board-tools');
 export const refusal = error => t(['lastAdmin', 'alreadyMember', 'noSuchPerson', 'viewerObserverOnly', 'adminOnly', 'boardClosed', 'notClosed', 'guestNotAdmin', 'personInCompany', 'emailInvalid'].includes(error?.reason) ? error.reason : 'saveFailed');

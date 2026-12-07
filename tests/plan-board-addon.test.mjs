@@ -721,6 +721,31 @@ test('a Plan card\'s image is a PNG, JPEG, GIF or WebP by its own bytes, whateve
   assert.equal(imageType(other),null,other.toString('latin1'));
 });
 
+test('a visitor of a public board is served every file its page links and every module those read, and nothing outside the page\'s own files (#1829)',async()=>{
+ const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
+ const html=await (await ask(`/b/${open.id}`,visitor)).text();
+ // What the page links (its stylesheets and scripts), and every module those import in turn (its areas through
+ // page/areas.js), by its path under the Add-on.
+ const waiting=[...html.matchAll(/<(?:link [^>]*href|script [^>]*src)="([^"]+)"/g)].map(found=>found[1]);
+ const served=new Set();
+ while(waiting.length) {
+  const path=new URL(/** @type {string} */(waiting.pop()),'http://plan-board/').pathname;
+  if(served.has(path)) continue;
+  served.add(path);
+  assert.ok(visitorPath.test(path),`the gate passes a visitor ${path}`);
+  const answer=await ask(path,visitor);
+  assert.equal(answer.status,200,path);
+  if(/\.m?js$/.test(path)) {
+   const code=await answer.text();
+   for(const found of code.matchAll(/(?:from |import\()\s*['"`](\.{1,2}\/[^'"`$]+)['"`]/g)) waiting.push(new URL(found[1],`http://plan-board${path}`).pathname);
+  } else await answer.arrayBuffer();
+ }
+ for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/board-menu.js','/page/live.js','/card-filter.mjs','/qr.mjs','/tokens.css','/fronts.css']) assert.ok(served.has(`/${assetsPath}${path}`),path);
+ // A path of the page's files' shape that is no file of public/ is the missing page; one of no such shape the gate refuses.
+ for(const path of ['/pages.mjs','/contract.mjs','/page/nothing.js','/nothing.css']) assert.equal((await ask(path,visitor)).status,404,path);
+ for(const path of ['/pages.mjs','/contract.mjs']) assert.equal((await ask(path,gate())).status,404,`${path}: the Add-on's server code is nobody's`);
+});
+
 test('a visitor opens a public board\'s Plan card at its own address, and gets the missing page for any other board\'s (#1644)',async()=>{
  const visitor=gate({'x-gtmworks-person':'','x-gtmworks-role':'visitor'});
  // The gate passes the card's address on for a visitor, as it does a board's page (contract.mjs).

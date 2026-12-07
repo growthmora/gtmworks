@@ -19,7 +19,10 @@ const agentNamed=agent=>`(select json_build_object('id',${agent},'name',a.name,'
  * written and last edited, and each emoji people reacted with, with who, in the order they were first put on. A comment an
  * Agent wrote (#1384) names the Agent beside the person it acted for, the mention its Run answered, and the files it handed.
  */
-const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",${personNamed('c.person_id')} as person,
+// A comment brought in with its board (#1398) from someone matched to a name only, or a Guest yet to arrive, names them by
+// that name, with no person.
+const commentColumns=`c.id,c.card_id as card,c.body,c.made_at as "madeAt",c.edited_at as "editedAt",
+ case when c.person_id is null then json_build_object('id',null,'name',c.author_name) else ${personNamed('c.person_id')} end as person,
  case when c.agent_id is null then null else ${agentNamed('c.agent_id')} end as agent,c.mention_id as mention,
  coalesce((select json_agg(${agentNamed('u.agent')} order by u.n) from unnest(c.agents) with ordinality u(agent,n)),'[]') as agents,
  coalesce((select json_agg(json_build_object('id',f.id,'name',f.name,'file',f.file,'type',f.type,'size',f.size) order by f.created_at,f.id)
@@ -100,6 +103,17 @@ const askAgents=async(db,by,card,comment,agents)=>{
 export const withdrawMentions=async(db,of,id)=>{
  await db.query(`update public.plan_board_mentions set withdrawn_at=now() where ${of}=$1 and ended_at is null and withdrawn_at is null`,[id]);
 };
+
+/** The person watching a Plan card or not, in the transaction given (undo and repeat, #1391). @param {Connection} db @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body */
+export async function watchOne(db,by,cardId,body) {
+ const card=await lockedCard(db,by,cardId,{may:'read'});
+ if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
+ const changed=body.watching
+  ?await db.query('insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning card_id',[by.company,card.board,card.id,by.person])
+  :await db.query('delete from plan_board.card_watchers where card_id=$1 and person_id=$2 returning card_id',[card.id,by.person]);
+ if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.watching?'card.watched':'card.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
+ return {id:card.id,watching:body.watching};
+}
 
 /** @param {StoreFrame} frame */
 export const commentsStore=({inCompany})=>({
@@ -188,13 +202,5 @@ export const commentsStore=({inCompany})=>({
    * The person watches a Plan card, or stops (#1376): anyone signed in who reads its board, for themselves alone. The
    * same as it is writes nothing. @param {Asker} by @param {string} cardId @param {{watching?:unknown}} body
    */
-  watchCard:(by,cardId,body)=>inCompany(by,async db=>{
-   const card=await lockedCard(db,by,cardId,{may:'read'});
-   if(typeof body.watching!=='boolean') throw new Refused(400,'watchingInvalid');
-   const changed=body.watching
-    ?await db.query('insert into plan_board.card_watchers(company_id,board_id,card_id,person_id) values ($1,$2,$3,$4) on conflict do nothing returning card_id',[by.company,card.board,card.id,by.person])
-    :await db.query('delete from plan_board.card_watchers where card_id=$1 and person_id=$2 returning card_id',[card.id,by.person]);
-   if(changed.length) await recordActivity(db,by,{...aboutCard(card),kind:body.watching?'card.watched':'card.unwatched',before:{watching:!body.watching},after:{watching:body.watching}});
-   return {id:card.id,watching:body.watching};
-  }),
+  watchCard:(by,cardId,body)=>inCompany(by,db=>watchOne(db,by,cardId,body)),
 });
