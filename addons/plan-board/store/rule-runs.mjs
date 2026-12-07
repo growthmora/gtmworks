@@ -7,7 +7,7 @@ import { attachmentOff, coverSet } from './attachments.mjs';
 import { copyOne } from './card-actions.mjs';
 import { changeOne, memberOff, memberOn } from './cards.mjs';
 import { checklistOff } from './checklists.mjs';
-import { commentOn, copyComments } from './comments.mjs';
+import { commentOne, copyComments } from './comments.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { sortList } from './lists.mjs';
 import { origin, step } from './positions.mjs';
@@ -79,13 +79,13 @@ async function actOn(db,by,cardId,action,agentNames,ruleBoard) {
   case 'sort': return sortList(db,by,card.list,sortAsked(action));
   case 'label': return labelOn(db,by,card.id,{label:action.label});
   case 'member': return memberOn(db,by,card.id,{person:action.person});
-  case 'comment': return commentOn(db,by,card.id,action.text);
+  case 'comment': return commentOne(db,by,card.id,{body:action.text});
   // The Agent is mentioned as the maker would mention it in a comment (#1384): their comment starts its Run, and an
   // Agent no longer picked for them is refused there.
   case 'mention': {
    const name=agentNames.get(/** @type {string} */(action.agent));
    if(!name) throw new Refused(400,'agentInvalid');
-   return commentOn(db,by,card.id,`[@${name.replace(/[[\]\n]/g,' ')}](agent:${action.agent}) ${action.text}`);
+   return commentOne(db,by,card.id,{body:`[@${name.replace(/[[\]\n]/g,' ')}](agent:${action.agent}) ${action.text}`});
   }
   default: throw new Refused(400,'actionInvalid');
  }

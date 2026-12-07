@@ -3,7 +3,7 @@
 **0 of 7 tasks pass.** Measured on 2026-12-04 on `main` at `c978a8eda98313837d6c5ec158a4bc519011c3ee`, before any
 ticket of spec #1460 is built. Of the 100 behaviours the 2026-12-03 inventory lists under "The Conversation itself",
 **97 are still missing on that build**: 78 wholly, 19 in part. 3 are there. This is the first of the spec's three
-measurements. The second is at the spec's acceptance, the third 30 days after the first production release that carries it.
+measurements. The second is at the spec's acceptance (`conversation-itself-acceptance.md`, #1510), the third 30 days after the first production release that carries it.
 
 ## How it was measured
 

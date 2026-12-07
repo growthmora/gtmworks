@@ -100,5 +100,6 @@
   "didBoardBackgroundRemoved": "{0} removed this board’s background",
   "didBoardTemplate": "{0} made this board a template",
   "didBoardUntemplated": "{0} made this board a board again, not a template",
-  "didBoardFromTemplate": "{0} made this board from a template"
+  "didBoardFromTemplate": "{0} made this board from a template",
+  "didCardEmailed": "{0} emailed {1} to {2}"
 }

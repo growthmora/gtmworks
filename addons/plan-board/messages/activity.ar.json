@@ -100,5 +100,6 @@
   "didBoardBackgroundRemoved": "{0} شال خلفية البورد ده",
   "didBoardTemplate": "{0} خلّى البورد ده قالب",
   "didBoardUntemplated": "{0} رجّع البورد ده بورد عادي مش قالب",
-  "didBoardFromTemplate": "{0} عمل البورد ده من قالب"
+  "didBoardFromTemplate": "{0} عمل البورد ده من قالب",
+  "didCardEmailed": "{0} بعت {1} بالإيميل لـ{2}"
 }
