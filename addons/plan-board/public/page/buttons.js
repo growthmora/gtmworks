@@ -3,7 +3,7 @@ import { boardId } from './board.js';
 import { closed, heads, showPanel } from './board-menu.js';
 import { held } from './state.js';
 import { choose, editorHeads, editRule, listOptions, mayChange, moreSections, moreTriggers, reasonSaid, reasons, redraw, ruleListeners, zone } from './automation.js';
-import { redraw as redrawCard } from './card.js';
+import { closeCard, redraw as redrawCard } from './card.js';
 import { iconPaths } from '../button-icons.mjs';
 
 /** When this area starts: its parts of the Automation panel are added once the panel is (../../areas.mjs pageAreas). */
@@ -29,11 +29,16 @@ function iconOf(name) {
   return svg;
 }
 
-/** The board's buttons that are on, read again whenever its rules change. */
+/** The board's buttons that are on, read again whenever its rules change: only the latest read is kept. */
+let reading = 0;
 async function readButtons() {
   if (visitor) return;
-  try { held.buttons = (await api('GET', `boards/${boardId}/rules`)).rules.filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped); }
-  catch { held.buttons = []; }
+  const mine = ++reading;
+  let buttons;
+  try { buttons = (await api('GET', `boards/${boardId}/rules`)).rules.filter(rule => rule.trigger.kind === 'button' && rule.enabled && !rule.stopped); }
+  catch { buttons = []; }
+  if (mine !== reading) return;
+  held.buttons = buttons;
   drawBoardButtons();
   if (held.opened) redrawCard();
 }
@@ -106,15 +111,18 @@ async function press(button, card = null) {
   drawBoardButtons();
   if (held.opened) redrawCard();
 }
-/** The automation log, from a press that could not run. */
-const toLog = () => { held.ruleDraft = null; showPanel('automation'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
+/** The automation log, from a press that could not run: the card closed first, so the panel behind it is not inert. */
+const toLog = () => { closeCard(); held.ruleDraft = null; showPanel('automation'); setTimeout(() => document.getElementById('rule-activity')?.scrollIntoView(), 300); };
 const pressedSaid = at => held.pressSaid && held.pressSaid.at === at && el('p', { class: 'button-said', role: 'status', 'data-failed': String(held.pressSaid.failed) },
   held.pressSaid.said, held.pressSaid.failed ? el('button', { type: 'button', class: 'link', id: `button-log-${at ?? 'board'}`, text: t('buttonGoToLog'), onclick: toLog }) : null);
-const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, dir: 'auto',
+const buttonOf = (button, onclick) => el('button', { type: 'button', class: 'automation-button', id: `button-${button.id}`, 'data-button': button.id, 'data-focus': `button-${button.id}`, dir: 'auto',
   disabled: Boolean(held.pressing), 'aria-busy': String(held.pressing === button.id), onclick }, iconOf(button.trigger.icon), el('span', { text: button.name }));
 
-/** A new card button, from the open card: the editor in the Automation panel. */
-const addButton = () => editRule({ name: '', trigger: moreTriggers.find(one => one.kind === 'cardButton').fresh(), actions: [{ do: 'complete', on: true }] });
+/** A new card button, from the open card: the card closed, so the editor in the Automation panel behind it takes the keyboard. */
+const addButton = () => {
+  closeCard();
+  editRule({ name: '', trigger: moreTriggers.find(one => one.kind === 'cardButton').fresh(), actions: [{ do: 'complete', on: true }] });
+};
 
 /** The open card's Automation, under its actions: its buttons, each pressed on this card, and Add button for an Admin. */
 export function drawCardButtons(card, live) {

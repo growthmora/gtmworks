@@ -144,6 +144,13 @@ test('through the gate, an Admin makes card and board buttons and reports; anyon
   expect((await listCards(admin.request,board,reports)).map(one=>one.name).slice(0,3)).toEqual([fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today),fill(en.reportNameOverdue,today)]);
   // The log is read for one rule alone too.
   expect((await call(admin.request,'GET',`boards/${board}/rules/log?rule=${sorter.body.id}`)).body.map((one:Run)=>one.rule)).toEqual([sorter.body.id]);
+  // A report's list moved to another board: the report is not told there, where others may read it; the run fails.
+  const away=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Leaving'})).body.id as string;
+  const leaving=await make({name:'Leaving report',trigger:{kind:'button',on:'board',icon:'chart',zone:'UTC'},actions:[{do:'report',what:'snapshot',list:away}]});
+  expect(leaving.status).toBe(201);
+  expect((await call(admin.request,'PATCH',`lists/${away}`,{board:elsewhere,position:1})).status).toBe(200);
+  expect((await call(admin.request,'POST',`rules/${leaving.body.id}/press`,{})).body).toEqual({outcome:'failed',why:'listGone',did:[]});
+  expect(await listCards(admin.request,elsewhere,away)).toEqual([]);
  } finally { for(const one of [admin,member,viewer]) await one.context.close(); }
 });
 
@@ -250,6 +257,10 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await admin.page.goto(`${frame}/c/${card}`);
    await inside(admin.page).locator('#card-button-add').click();
    await expect(inside(admin.page).locator('#rule-trigger')).toHaveValue('cardButton');
+   // The card closed, so the editor behind it is not inert: it takes the keyboard and its fields are filled in.
+   await expect(inside(admin.page).locator('.card-window')).toHaveCount(0);
+   await inside(admin.page).locator('#rule-name').fill('Mine');
+   await expect(inside(admin.page).locator('#rule-name')).toHaveValue('Mine');
   } finally {
    query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
    for(const one of [admin,member]) await one.context.close();

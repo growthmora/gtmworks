@@ -1,5 +1,5 @@
 import { roleOf } from '../public/card-role.mjs';
-import { wordsOf } from '../pages.mjs';
+import { Refused } from '../refused.mjs';
 import { reportOf } from '../reports.mjs';
 import { addOne, changeOne } from './cards.mjs';
 
@@ -8,13 +8,18 @@ import { addOne, changeOne } from './cards.mjs';
 // own card and description are, so each is an activity entry naming the rule.
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
+/** @typedef {import('./frame.mjs').Words} Words */
 
 /**
  * One report of a board, made as a card by the rule's maker `by`, in their language, on the clock of the rule's `zone`.
  * @param {Connection} db @param {Asker} by @param {string} board @param {{what?:string,list?:string}} action
- * @param {{zone:string,link:(card:string)=>string}} how the rule's zone, and the address of a card the report names
+ * @param {{zone:string,link:(card:string)=>string,words:Words}} how the rule's zone, the address of a card the report names,
+ * and the Add-on's words. The report is made only on the rule's own board: its list moved to another board since, the run
+ * fails with listGone, so a board's cards are never told on a board whose people may not read them.
  */
-export async function reportOn(db,by,board,action,{zone,link}) {
+export async function reportOn(db,by,board,action,{zone,link,words}) {
+ const [destination]=await db.query('select board_id as board from plan_board.lists where id=$1',[action.list]);
+ if(destination?.board!==board) throw new Refused(404,'listGone');
  const lists=await db.query('select id,name from plan_board.lists where board_id=$1 and archived_at is null order by position,id',[board]);
  // Each open card of the board's open lists as its front shows it: no template, mirror, separator or link card.
  const cards=(await db.query(`select c.id,c.number,c.name,c.list_id as list,c.due_at as due,c.complete,
@@ -25,8 +30,11 @@ export async function reportOn(db,by,board,action,{zone,link}) {
  const language=maker?.language==='ar'?'ar':'en';
  // "My cards" are the cards the maker was added to.
  const {name,description}=reportOf({report:{what:/** @type {string} */(action.what),...action.what==='mine'?{person:by.person}:{}},lists,cards,at:new Date(),zone,language,
-  words:wordsOf(language),link,personName:maker?.name??undefined});
- const made=await addOne(db,by,/** @type {string} */(action.list),{name,at:'top'});
+  words:words(language),link,personName:maker?.name??undefined});
+ // Still on the rule's board once that board is locked, or the run fails as above.
+ const made=await addOne(db,by,/** @type {string} */(action.list),{name,at:'top'},{onBoard:board}).catch(error=>{
+  throw error instanceof Refused&&error.reason==='changed'?new Refused(404,'listGone'):error;
+ });
  await changeOne(db,by,made.id,{description});
  return made;
 }

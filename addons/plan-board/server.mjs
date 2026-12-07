@@ -1,6 +1,7 @@
 import { isGateKey } from './contract.mjs';
 import { boardStore } from './db.mjs';
 import { planBoardServer, version } from './app.mjs';
+import { wordsOf } from './pages.mjs';
 import { pushOut } from './push-out.mjs';
 import { pushKeys } from './push.mjs';
 import { mailer, mailOut } from './mail-out.mjs';
@@ -16,7 +17,7 @@ const databaseUrl=process.env.PLAN_BOARD_DATABASE_URL??'';
 if(!/^postgres(ql)?:\/\//.test(databaseUrl)) { console.error('PLAN_BOARD_DATABASE_URL must be the Add-on role\'s connection to gtmworks\'s database.'); process.exit(1); }
 // The install's sending service (#1396, smtp.mjs): the Plan board sends email only once its owner set it.
 const mail=mailSettings();
-const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null});
+const store=boardStore(databaseUrl,{mail:mail?mailer(mail):null,words:wordsOf});
 const port=Number.parseInt(process.env.PORT??'',10)||8080;
 const host=process.env.HOST||'0.0.0.0';
 // The domain the install receives email at is the gate's to say, on each request (contract.mjs gateHeaders.receiving).

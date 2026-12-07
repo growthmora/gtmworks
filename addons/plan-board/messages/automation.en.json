@@ -259,5 +259,6 @@
   "ruleLogMore": "Load more",
   "ruleLogNoMore": "There are no more logs.",
   "ruleRunNow": "Run now",
-  "ruleRunQueued": "The scheduled automation has been queued to run."
+  "ruleRunQueued": "The scheduled automation has been queued to run.",
+  "ruleRunFailed": "The scheduled automation could not run. Check the activity log for more info."
 }

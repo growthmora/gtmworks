@@ -13,6 +13,9 @@ import { later } from './dates.mjs';
 /** How far ahead "due soon" looks: the next 7 days on the rule's zone's clock, as the reading describes it. */
 const soonDays=7;
 
+/** The most a card's description holds (store/cards.mjs): a report says no more, and how many cards it left out. */
+const mostSaid=16384;
+
 /** A report's card name's word, by its kind. */
 const nameWords=Object.freeze({snapshot:'reportNameSnapshot',dueSoon:'reportNameDueSoon',mine:'reportNameMine',overdue:'reportNameOverdue'});
 /** Text said as written in Markdown: none of its marks reads as a link, emphasis or a heading. @param {string} text */
@@ -43,5 +46,11 @@ export function reportOf({report,lists,cards,at,zone,language,words,link,personN
    : report.what==='mine'
     ? [words('reportMineSaid',plain(personName??'…')),open.filter(card=>!card.complete&&report.person&&card.members.includes(report.person)).sort(byDue).map(card=>`- ${line(card)}`)]
     : [words('reportOverdueSaid'),open.filter(card=>!card.complete&&card.due&&new Date(card.due).getTime()<now).sort(byDue).map(card=>`- ${line(card)}`)];
- return {name:words(nameWords[/** @type {keyof typeof nameWords} */(report.what)],day),description:[said,'',...lines.length?lines:[words('reportNothing')]].join('\n')};
+ const told=lines.length?lines:[words('reportNothing')];
+ // Too many cards for one description: the lines that fit, then how many more there are.
+ const size=(/** @type {string} */ text)=>[...text].length+1;
+ const more=(/** @type {number} */ left)=>left?[words('reportMore',count(left))]:[];
+ let kept=0, used=size(said)+size('');
+ while(kept<told.length&&used+size(told[kept])+(kept+1<told.length?size(more(told.length-kept-1)[0]):0)<=mostSaid+1) used+=size(told[kept++]);
+ return {name:words(nameWords[/** @type {keyof typeof nameWords} */(report.what)],day),description:[said,'',...told.slice(0,kept),...more(told.length-kept)].join('\n')};
 }

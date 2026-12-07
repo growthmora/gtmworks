@@ -129,17 +129,25 @@ export async function readRules() {
   try {
     const read = await api('GET', `boards/${boardId}/rules`);
     held.rules = read.rules; held.ruleAgents = read.agents;
-    held.ruleLog = await readLog();
+    const log = await readLog();
+    if (log) held.ruleLog = log;
     // The other boards a move or copy may name (those whose cards the person changes), and the lists of those named.
     held.ruleBoards = (await api('GET', 'boards')).filter(board => board.id !== boardId && !board.closed);
     for (const rule of held.rules) for (const action of rule.actions) if (action.board && action.board !== boardId) await boardLists(action.board);
   } catch { held.menuSaid = t('loadFailed'); }
   if (held.menuOpen && held.menuPanel === 'automation') drawBoardMenu();
 }
-/** A page of the log, newest first: of the rule picked, its warnings and errors alone when asked, older than `before`. */
+/** Which filter of the log is asked for: a page read for an earlier one, answered late, is not shown. */
+let logFilter = 0;
+/**
+ * A page of the log, newest first: of the rule picked, its warnings and errors alone when asked, older than `before`;
+ * nothing when the filter changed while it was read.
+ */
 async function readLog(before) {
+  const filter = logFilter;
   const asked = new URLSearchParams({ ...held.ruleLogOf ? { rule: held.ruleLogOf } : {}, ...held.ruleLogProblems ? { problems: 'true' } : {}, ...before ? { before: String(before) } : {} });
   const page = await api('GET', `boards/${boardId}/rules/log${asked.size ? `?${asked}` : ''}`);
+  if (filter !== logFilter) return null;
   held.ruleLogMore = page.length === logPage;
   return page;
 }
@@ -147,7 +155,7 @@ async function readLog(before) {
 const logPage = 50;
 async function loadMore() {
   const shown = held.ruleLog?.length ?? 0;
-  try { held.ruleLog = [...held.ruleLog ?? [], ...await readLog(held.ruleLog?.at(-1)?.id)]; } catch { held.menuSaid = t('loadFailed'); }
+  try { const more = await readLog(held.ruleLog?.at(-1)?.id); if (more) held.ruleLog = [...held.ruleLog ?? [], ...more]; } catch { held.menuSaid = t('loadFailed'); }
   redraw();
   document.querySelectorAll('#rule-activity .rule-log li')[shown]?.focus();
 }
@@ -424,7 +432,8 @@ async function turn(rule, enabled) {
 }
 /** A scheduled rule run at once by an Admin, as its schedule would. */
 async function runNow(rule) {
-  try { await api('POST', `rules/${rule.id}/press`, {}); held.menuSaid = t('ruleRunQueued'); }
+  // It runs as the press is answered: one that failed or stopped says so, and where to read why.
+  try { held.menuSaid = t((await api('POST', `rules/${rule.id}/press`, {})).outcome === 'done' ? 'ruleRunQueued' : 'ruleRunFailed'); }
   catch (error) { held.menuSaid = reasonSaid(error.reason); }
   await readRules();
   document.getElementById(`rule-run-${rule.id}`)?.focus();
@@ -481,15 +490,17 @@ function drawDirectory(body) {
   if (!mayChange()) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
   if (mayChange()) body.append(el('button', { type: 'button', class: 'primary', id: 'rule-new', text: t('ruleNew'), onclick: () => editRule() }));
   if (!held.rules) { body.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
-  // Each rule under the first section that has it: a report's, a button's, then by its trigger; each section in its group,
-  // drawn in the order of the side menu (`place`), and one with nothing in it saying so when it has its own empty words.
+  // Each rule under the first section that has it, in the order they were added: a report's, a button's, then by its
+  // trigger; each section in its group drawn in the order of the side menu (`place`), and one with nothing in it saying
+  // so when it has its own empty words.
   const sections = [...moreSections, { section: 'card', group: 'automations', title: 'rulesTitle', place: 1, has: rule => rule.trigger.kind === 'card' },
     { section: 'schedule', group: 'automations', title: 'rulesScheduled', place: 2, has: rule => rule.trigger.kind === 'schedule' },
-    { section: 'due', group: 'automations', title: 'rulesDue', place: 3, has: rule => rule.trigger.kind === 'due' }].sort((one, other) => one.place - other.place);
+    { section: 'due', group: 'automations', title: 'rulesDue', place: 3, has: rule => rule.trigger.kind === 'due' }];
+  const drawn = [...sections].sort((one, other) => one.place - other.place);
   for (const [group, title] of groups) {
     const box = el('section', { class: 'rule-group', 'data-group': group, 'aria-labelledby': `rules-group-${group}` }, el('h3', { id: `rules-group-${group}`, text: t(title) }));
     if (group === 'automations' && !held.rules.some(rule => sections.find(one => one.has(rule))?.group === group)) box.append(el('p', { class: 'empty', text: t('rulesNone') }));
-    for (const { section, title: heading, empty } of sections.filter(one => one.group === group)) {
+    for (const { section, title: heading, empty } of drawn.filter(one => one.group === group)) {
       const these = held.rules.filter(rule => sections.find(one => one.has(rule))?.section === section);
       if (these.length) box.append(el('section', { class: 'rule-section', 'data-section': section, 'aria-labelledby': `rules-${section}` },
         el('h4', { id: `rules-${section}`, text: t(heading) }), el('ul', { class: 'rules' }, these.map(ruleItem))));
@@ -510,10 +521,12 @@ function drawActivity() {
     el('h4', { id: 'rules-activity', text: t('ruleActivity') }), el('p', { class: 'note', text: t('ruleNoQuota') }),
     held.rules.length > 0 && choose('rule-log-of', t('ruleLogOf'), held.ruleLogOf ?? '', [['', t('ruleLogAll')], ...held.rules.map(rule => [rule.id, rule.name])], rule => {
       held.ruleLogOf = rule || null;
+      logFilter++;
       readRules().then(() => document.getElementById('rule-log-of')?.focus());
     }, () => {}),
     el('label', { class: 'rule-log-filter', for: 'rule-log-problems' }, el('input', { type: 'checkbox', id: 'rule-log-problems', checked: held.ruleLogProblems, onchange: event => {
       held.ruleLogProblems = event.target.checked;
+      logFilter++;
       readRules().then(() => document.getElementById('rule-log-problems')?.focus());
     } }), el('span', { text: t('ruleLogProblems') })),
     log.length > 0 && el('ul', { class: 'rule-log' }, log.map(run => el('li', { tabindex: '-1', 'data-outcome': run.outcome, 'data-severity': run.severity },

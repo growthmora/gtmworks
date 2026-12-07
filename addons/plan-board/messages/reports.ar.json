@@ -26,5 +26,6 @@
   "reportSnapshotAbout": "صورة أسبوعية للبورد.",
   "reportDueSoonAbout": "كل الكروت اللي ميعادها خلال الـ٧ أيام الجايين.",
   "reportMineAbout": "كل الكروت اللي اتضفت عليها.",
-  "reportOverdueAbout": "قايمة بالكروت اللي ميعادها فات."
+  "reportOverdueAbout": "قايمة بالكروت اللي ميعادها فات.",
+  "reportMore": "…و{0} كارت كمان."
 }

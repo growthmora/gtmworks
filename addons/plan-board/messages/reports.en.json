@@ -26,5 +26,6 @@
   "reportSnapshotAbout": "A weekly snapshot of the board.",
   "reportDueSoonAbout": "All cards that are due within the next 7 days.",
   "reportMineAbout": "All cards you were added to.",
-  "reportOverdueAbout": "List of overdue cards."
+  "reportOverdueAbout": "List of overdue cards.",
+  "reportMore": "…and {0} more cards."
 }

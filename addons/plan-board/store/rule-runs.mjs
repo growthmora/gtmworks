@@ -142,7 +142,7 @@ const whyOf=error=>{
  * What runs one rule (`runRule`, below), for the Add-on's clock and for a button's press (store/buttons.mjs).
  * @param {StoreFrame} frame
  */
-export const ruleRunner=({inCompany})=>{
+export const ruleRunner=({inCompany,words})=>{
  /**
   * One run of a rule, in a transaction of its own in its Company: its board locked first, as every change locks it, then
   * the rule. A rule turned off, stopped or deleted meanwhile does nothing; its maker gone, it stops. Otherwise its actions
@@ -154,12 +154,13 @@ export const ruleRunner=({inCompany})=>{
   * `still` says, under the rule's lock, whether what the pass read still sets this rule going as it now stands: a rule
   * changed, turned on again or run by another pass meanwhile does not act on it.
   * `pressed` names who pressed a button (#1393), written on its line of the log; `link` the address of a card a report
-  * names, or '' (reports.mjs). The run's outcome is answered: done, failed or stopped, with why and what it did; nothing
+  * names, or '' (reports.mjs); `onSince` the turn-on the gate let a press through under, so a press the gate let through
+  * before the Plan board was turned off runs nothing, even once it is on again (frame.mjs inCompany). The run's outcome is answered: done, failed or stopped, with why and what it did; nothing
   * when the rule did not run.
-  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
+  * @param {{card?:string|null,calendar?:boolean,stopOnly?:boolean,pressed?:string|null,onSince?:string|null,link?:(card:string)=>string,still?:(db:Connection,rule:Rule)=>Promise<boolean>|boolean,after:(db:Connection,rule:Rule)=>Promise<void>}} run
   * @returns {Promise<{outcome:'done'|'failed'|'stopped',why:string|null,did:string[]}|undefined>}
   */
- const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,pressed=null,link=()=>'',still=()=>true,after})=>inCompany({company},async db=>{
+ const runRule=(company,asked,{card=null,calendar=false,stopOnly=false,pressed=null,onSince=null,link=()=>'',still=()=>true,after})=>inCompany({company,onSince},async db=>{
   const [maker]=await db.query('select r.maker,r.actions,p.role from plan_board.rules r left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id where r.id=$1',[asked.id]);
   if(!maker) return;
   // Every board the rule may move or copy to locked first, in the order a person's move between boards locks them.
@@ -201,7 +202,7 @@ export const ruleRunner=({inCompany})=>{
     }
     const cards=list?(await db.query('select id from plan_board.cards where list_id=$1 and board_id=$2 and archived_at is null and not template and mirror_of is null order by position,id',[list,rule.board])).map(row=>row.id):[];
     for(const action of rule.actions) {
-     if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link}); did.push('report'); }
+     if(action.do==='report') { await reportOn(db,by,rule.board,action,{zone:rule.trigger.zone,link,words}); did.push('report'); }
      else if(action.do==='sort'&&list) { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
      else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board)));
     }
@@ -228,7 +229,18 @@ export const ruleRunner=({inCompany})=>{
 };
 
 /** The Company's address in gtmworks (its slug), or ''. @param {Connection} db @returns {Promise<string>} */
-export const slugOf=async db=>(await db.query('select slug from plan_board.company_address'))[0]?.slug??'';
+const slugOf=async db=>(await db.query('select slug from plan_board.company_address'))[0]?.slug??'';
+/**
+ * The address of a card of the Company a report names, read only when a report may be made (`reports`) and the install's
+ * address is known: read in a snapshot of its own, so an address that cannot be read makes the report's cards unlinked
+ * and stops no rule. @param {(by:{company:string},work:(db:Connection)=>Promise<string>,options:{snapshot:boolean})=>Promise<string>} inCompany
+ * @param {string} company @param {string} origin @param {boolean} reports
+ */
+export const linkIn=async(inCompany,company,origin,reports)=>{
+ if(!origin||!reports) return ()=>'';
+ const slug=await inCompany({company},slugOf,{snapshot:true}).catch(error=>{ console.error(`Reading the Company's address failed: ${error.message}`); return ''; });
+ return cardLink(origin,slug);
+};
 /** The address of a card in gtmworks's frame at the install's address, or '' when it is not known. @param {string} origin @param {string} slug */
 export const cardLink=(origin,slug)=>(/** @type {string} */ card)=>origin&&slug?`${origin}/c/${slug}/plan/c/${card}`:'';
 
@@ -244,7 +256,7 @@ export const ruleRunsStore=frame=>{
   * with none costs its pass this one read and nothing more (the local stack passes every second). @param {string} company
   * @returns {Promise<Array<Rule&{role:string|null,due:boolean}>>}
   */
- const rulesIn=company=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.seen,r.maker,r.changed_at::text as changed,r.next_at,p.role,
+ const rulesIn=company=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.actions,r.seen,r.maker,r.changed_at::text as changed,r.next_at,p.role,
   r.next_at is not null and r.next_at<=now() as due
   from plan_board.rules r join plan_board.boards b on b.id=r.board_id left join plan_board.people p on p.person_id=r.maker and p.company_id=r.company_id
   where r.enabled and r.stopped is null and b.closed_at is null order by r.made_at,r.id`),{snapshot:true});
@@ -262,7 +274,7 @@ export const ruleRunsStore=frame=>{
    for(const company of await companiesOn()) {
     const rules=await rulesIn(company).catch(()=>[]);
     if(!rules.length) continue;
-    const link=origin?cardLink(origin,await inCompany({company},slugOf,{snapshot:true})):()=>'';
+    const link=await linkIn(inCompany,company,origin,rules.some(rule=>rule.actions.some(action=>action.do==='report')));
     // A rule whose maker left the board or the Company stops on the pass after, not only when it would next run: read
     // without a lock, and stopped (with the lock) only when its maker is gone. A stopped rule runs nothing more.
     const stopped=new Set();

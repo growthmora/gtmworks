@@ -68,3 +68,17 @@ test('a report\'s card: the snapshot counts each list\'s cards, and due soon (th
  // A name with Markdown in it is said as written, not read as a link.
  assert.match(reportOf({...base,cards:[{...cards[1],name:'[x](javascript:y)'}],report:{what:'overdue'}}).description,/\[\\\[x\\\]\\\(javascript:y\\\)\]\(https/);
 });
+
+test('a report with more cards than a description holds says the first that fit and how many more there are, and is still made (#1393)',()=>{
+ const many=Array.from({length:2000},(_,index)=>({id:`m${index}`,number:index+1,name:`Card ${'x'.repeat(40)} ${index}`,list:'l1',due:'2026-12-01T09:00:00Z',complete:false,members:[]}));
+ const {description}=reportOf({...base,cards:many,report:{what:'overdue'}});
+ const lines=description.split('\n');
+ assert.ok([...description].length<=16384);
+ const shown=lines.filter(line=>line.startsWith('- ')).length;
+ assert.ok(shown>0&&shown<many.length);
+ assert.equal(lines.at(-1),`reportMore(${new Intl.NumberFormat('en').format(many.length-shown)})`);
+ // One more line would not have fitted.
+ assert.ok([...description].length+[...lines[2]].length+1>16384-[...lines.at(-1)].length);
+ // A report that fits says no more.
+ assert.doesNotMatch(reportOf({...base,report:{what:'overdue'}}).description,/reportMore/);
+});
