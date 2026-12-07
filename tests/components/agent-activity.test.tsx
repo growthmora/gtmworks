@@ -1,0 +1,57 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { render } from 'vitest-browser-react';
+import { SidebarLive } from '@/app/sidebar-live';
+import { AgentActivity } from '@/app/agent-activity';
+import { LanguageProvider } from '@/lib/i18n-client';
+import '@/app/shell.css';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/c/rs/conversations/cv-1', useSearchParams: () => new URLSearchParams() }));
+vi.mock('@/lib/link', () => ({ default: (props: ComponentProps<'a'>) => <a {...props}/> }));
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+// #1606: the details' "Working now" row follows the state the details' head follows (the sidebar's poll), so the two
+// never disagree once a Run ends or begins while the panel stays open.
+type Props = ComponentProps<typeof AgentActivity>;
+const details = (props: Omit<Props, 'agent'>, drawn: string) => render(<LanguageProvider language="en">
+ <SidebarLive person="p-1" company="co-1" agents={['lead']} states={{ lead: drawn as 'idle' }}>
+  <AgentActivity agent="lead" {...props}/>
+ </SidebarLive>
+</LanguageProvider>);
+const polls = (states: string[]) => { let n = 0; vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ agents: { lead: states[Math.min(n++, states.length - 1)] } }))); };
+const recent = <li className="panel-row"><span className="panel-row__text"><span className="panel-row__t">Omar added the agent</span></span></li>;
+
+test('the row drawn while a Run was open leaves when the Agent turns idle, and the rest of Activity stays', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ polls(['idle']);
+ const screen = await details({ state: 'working', run: { startedAt: '2026-12-05T11:12:00Z', mine: true }, recent }, 'working');
+ const row = screen.container.querySelector('.dp-now');
+ expect(row?.textContent).toContain('Working now');
+ expect(row?.querySelector('.dot--working')).not.toBeNull();
+ expect(row?.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-05T11:12:00Z');
+ expect(row?.textContent).not.toContain('teammate');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => screen.container.querySelector('.dp-now')).toBeNull();
+ expect(screen.container.textContent).toContain('Omar added the agent');
+});
+
+test('a teammate\'s Run says so; once it ended, a new Run shows the row again without the old start or owner', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ polls(['idle', 'working']);
+ const screen = await details({ state: 'working', run: { startedAt: '2026-12-05T11:12:00Z', mine: false } }, 'working');
+ expect(screen.container.querySelector('.dp-now')?.textContent).toContain('On a teammate’s request');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => screen.container.querySelector('.dp-now')).toBeNull();
+ // Nothing else in Activity: the empty line, as with no row at all.
+ expect(screen.container.textContent).toContain('Nothing done this week yet.');
+ await vi.advanceTimersByTimeAsync(5000);
+ await expect.poll(() => screen.container.querySelector('.dp-now')?.textContent).toBe('Working now');
+ expect(screen.container.querySelector('.dp-now time')).toBeNull();
+});
+
+test('an Agent waiting on the reader, or idle, shows no row even with a Run the server read', async () => {
+ polls(['waiting']);
+ const screen = await details({ state: 'waiting', run: { startedAt: '2026-12-05T11:12:00Z', mine: true } }, 'waiting');
+ expect(screen.container.querySelector('.dp-now')).toBeNull();
+ expect(screen.container.textContent).toContain('Nothing done this week yet.');
+});

@@ -1,0 +1,35 @@
+'use client';
+import { useState, type ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n-client';
+import { useAgentState } from '@/app/sidebar-live';
+import type { AgentFaceState } from '@/lib/agent-face-states';
+import { FeedWhen } from '@/app/c/[slug]/log/log-client';
+import { Empty } from '@/app/agent-details-tabs';
+
+// The open Run the server read when it drew the details: when it began, and whether it is of the reader's own
+// Conversation.
+export type OpenRun={startedAt:string,mine:boolean};
+
+// The details' "Latest activity" (design-reference: activityHTML): the "Working now" row (dp-now), then what the Agent
+// did this week (`recent`, drawn by the server). The row follows the state the details' head follows (app/sidebar-live
+// useAgentState, from `state`, the one the server drew), and shows only while it is working, so the two never disagree
+// once a Run ends or begins while the panel stays open (#1606). The server's Run gives the row its start and says
+// whether it is a teammate's; once the Agent has stopped working, a later Run's row says neither, which the server
+// did not read.
+export function AgentActivity({agent,state,run,recent}:{agent:string,state:AgentFaceState,run?:OpenRun,recent?:ReactNode}) {
+ const {t}=useI18n();
+ const working=useAgentState(agent,state)==='working';
+ const [ended,setEnded]=useState(false);
+ if(!working&&!ended) setEnded(true);
+ const read=ended?undefined:run;
+ if(!working&&!recent) return <Empty text={t('agentActivityEmpty')}/>;
+ return <ul className="panel-card">
+  {working&&<li className="panel-row dp-now"><span className="panel-row__text">
+   <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
+   {/* A Run of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
+   {read&&!read.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
+   {read&&<FeedWhen value={read.startedAt} className="panel-row__d"/>}
+  </span></li>}
+  {recent}
+ </ul>;
+}
