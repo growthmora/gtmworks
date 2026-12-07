@@ -5,6 +5,7 @@ import { ShellIcon } from '@/components/shell-icon';
 import { AgentFace } from '@/components/agent-face';
 import type { BoardCard } from './board';
 import type { BoardLine } from '@/app/board-read';
+import { menuPlace } from '@/lib/menu-place.mjs';
 import '@/app/new-card.css';
 
 // New card (spec #831, #836; design-reference-card: ncOpen, ncSave, ncAsgHTML, ncSyncAsg, popHTML 'nc-asg'): one small
@@ -47,6 +48,26 @@ export default function NewCard({company,line:filteredBy='',lines=[],onClose,onM
  // ...and the keyboard goes back to the title.
  const lineMenuGone=menuFor==='line'&&!lines.length;
  useEffect(()=>{ if(lineMenuGone) titleField.current?.focus(); },[lineMenuGone]);
+ // The open menu is placed as the reference places every Card popover (#1777, lib/menu-place.mjs): under its button when
+ // it fits in the viewport, else above it, else on the side with more room and no taller than it, so on a phone its last
+ // choice can be reached. Placed again when the window changes size or its choices arrive.
+ const choiceCount=(choices?.agents.length??0)+(choices?.people.length??0)+lines.length;
+ useLayoutEffect(()=>{
+  const list=menu.current; const button=opener.current; if(!open||!list||!button) return;
+  const place=()=>{
+   const parent=(list.offsetParent??list.parentElement) as HTMLElement|null; if(!parent) return;
+   Object.assign(list.style,{maxHeight:'',top:'',left:'',right:'auto',bottom:'auto'});
+   const tallest=Math.min(list.scrollHeight,Number.parseFloat(getComputedStyle(list).maxHeight)||Infinity);
+   const view=window.visualViewport;
+   const at=menuPlace(button.getBoundingClientRect(),{width:list.offsetWidth,height:tallest},{width:window.innerWidth,height:view?view.height+view.offsetTop:window.innerHeight},
+    opened==='line'&&!window.matchMedia('(max-width: 599px)').matches,getComputedStyle(list).direction==='rtl');
+   const from=parent.getBoundingClientRect();
+   Object.assign(list.style,{top:`${at.top-from.top-parent.clientTop}px`,left:`${at.left-from.left-parent.clientLeft}px`,maxHeight:`${at.height}px`});
+  };
+  place();
+  window.addEventListener('resize',place); window.visualViewport?.addEventListener('resize',place);
+  return ()=>{ window.removeEventListener('resize',place); window.visualViewport?.removeEventListener('resize',place); };
+ },[open,opened,opener,choiceCount]);
  useEffect(()=>{
   if(!open) return;
   menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
