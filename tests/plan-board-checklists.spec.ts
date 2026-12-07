@@ -503,8 +503,8 @@ test('checklist changes made while an earlier write is on its way are saved as t
  } finally { await context.close(); }
 });
 
-// #1887: the answer to an earlier change draws the open card again, and a browser ends a drag whose element is drawn
-// again, losing its drop (four CI runs of the English and Arabic tests above, at their first checklist drag).
+// #1887: a checklist dragged as soon as it was added, before its add was answered, was not moved, and no move was sent
+// (four CI runs of the English and Arabic tests above, at their first checklist drag).
 test('a checklist just added is dragged, and an item dragged into it, before the page has its answer, and each move is saved (#1887)',async({browser})=>{
  query(`update public.people set language='en' where id='${reviewer}'`);
  const {context,page}=await signedIn(browser,'reviewer@example.com');
