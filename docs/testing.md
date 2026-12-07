@@ -406,7 +406,7 @@ Each flaky-test issue was repeated with Playwright's own `--repeat-each=20`, the
 repeat that did not reproduce it, or left open when neither. The rows up to #1284 were repeated on `main` (from #79 on)
 and each was fixed or closed. The rows from #1730, #1737 on (#1887) were repeated on #1898's branch, by temporary
 commits to `ci.sh` that the pull request then reverted; four of them stay open. No test was moved, removed or loosened,
-and no retry was added.
+and no retry was added. The #1948 rows (#1597, #1239, #1560, #1907) were repeated the same way on #1957's branch.
 
 | Issue | Test | Root cause | Outcome |
 |---|---|---|---|
@@ -437,7 +437,7 @@ and no retry was added.
 | #1833 | `plan-board-notifications.spec.ts` a person reads their notifications | A push notification was not shown within 10 s (1 run). Not reproduced. | Left open (#1887). |
 | #1597, #1239 | `settings-apps.spec.ts` the apps and their states are the Engine's … then all off | Opening the Connect apps sheet reads the apps again (#201), and that list reads every app that is on as `checking` until its own test answers (#898). The browser replaced the tested list with it, so the sheet showed "Checking…" and the count "0 connected" until the new tests answered. The test's wait for no "Checking…" passed on the old list, before the new one landed, and then read the sheet in between (every one of #1597's 12 runs: `"0 connected"` and `"Checking…"` received, #1948). A person met the same each time they opened the sheet. | Fixed in the page (#1948): a plain read again keeps each tested app's last state, and the count, until its new test answers (`app/company-apps-read.ts`); after a change nothing is kept. `components/apps-sheet.test.tsx` "opening the sheet reads the apps again and keeps …" failed before the fix. |
 | #1560 | `components/settings-apps.test.tsx` every app card in the All tab shows its company's logo | The 86 logos were awaited by `expect.poll`'s default second while the whole component suite shared the runner; 85 had not loaded when it ended (#1948). | Fixed in the test (#1948): each logo's own `decode()` is awaited, which a missing or broken file refuses, so no fixed window judges them. |
-| #1907 | `plus-menu-items.spec.ts` an App waiting for its first sign-in is told beside the count, never inside it | The sidebar's count read "0 connected" for the whole 10 s: neither app's test answered in that time (1 run, no trace kept). Not the sheet's read again: this page read the apps once. | See #1948's pull request for its 20 repeats. |
+| #1907 | `plus-menu-items.spec.ts` an App waiting for its first sign-in is told beside the count, never inside it | The sidebar's count read "0 connected" for the whole 10 s: neither app's test answered in that time (1 run, no trace kept). Not the sheet's read again: this page read the apps once. | Left open (#1948): cause not found; its 20 repeats are in #1957. |
 
 ## Recording an unstable test (#1220)
 

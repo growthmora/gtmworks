@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { AppItem } from './settings-apps-client';
-import type { AppState } from '@/lib/app-catalogue.mjs';
+import { mergedState, type AppState } from '@/lib/app-catalogue.mjs';
 import { settingsReads } from '@/lib/settings-part-queue.mjs';
 
 // The Company's apps as the browser last read them from /api/company-apps (#201), so no page waits on the Engine. Kept
@@ -13,8 +13,10 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // drops every copy held for the one before. A read for anyone else, an answer still on its way for them, or a change
 // a callback of theirs reports late, is neither asked for nor kept.
 // `list` names the read that listed these apps (#898): an app's test answers only the list whose read started it.
-// `testing` holds the apps whose test that list still waits for, whether they read `checking` or a kept state (#1948).
-type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlySet<string>};
+// `testing` holds, for each app whose test that list still waits for, the app as the list read it (`checking`), whether
+// it shows that or a kept state (#1948). `changed`: an app was changed since this list was read, so no state of it is
+// kept by the next one.
+type Held={apps:AppItem[]|null,at:number,list:number,testing:ReadonlyMap<string,AppItem>,changed?:boolean};
 let lists=0;
 export type Reader={company:string,person:string,language:string};
 const held=new Map<string,Held>();
@@ -39,20 +41,26 @@ export function useSignedIn(person:string) {
 // A part drawn without the sheet's provider (only a component test does) reads as no one and holds its own copy.
 const current=({person}:Reader)=>!person||person===readingFor;
 
+// Each Agent of an app given the state and reason a test gave it, the others as they were; the app's own state follows.
+type AgentStates=Map<string,{state:AppState|null,reason?:string}>;
+const withAgentStates=(item:AppItem,states:AgentStates):AppItem=>{
+ const agents=item.agents.map(agent=>{ const given=states.get(agent.id); return given?{...agent,state:given.state as typeof agent.state,reason:given.reason}:agent; });
+ return {...item,agents,state:mergedState(agents)};
+};
 // A plain read again (a page drawn after the last read went stale, the sheet opening) keeps what the last tests said
-// (#1948): an app the new list reads `checking` shows the state its last test gave, and each Agent its own, until its new
-// test answers, so a connected app is never shown as checking again nor dropped from the count meanwhile. After a change
-// (`changed`) nothing is kept: the changed app's last state is no longer true.
-const kept=(last:AppItem[]|null|undefined,apps:AppItem[]|null)=>{
- const before=new Map((last??[]).filter(item=>item.state!=='checking'&&item.state!=='off').map(item=>[item.key,item]));
- return apps&&apps.map(item=>{
+// (#1948): each Agent the new list reads `checking` keeps the state its app's last test gave it, and the app the state
+// those make, until its new test answers, so a connected app is never shown as checking again nor dropped from the count
+// meanwhile. An Agent the last list did not have stays checking. After a change nothing is kept: the changed app's last
+// state is no longer true.
+const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
+ if(!apps||!last?.apps||last.changed) return apps;
+ const before=new Map(last.apps.filter(item=>!last.testing.has(item.key)).map(item=>[item.key,item]));
+ return apps.map(item=>{
   const old=item.state==='checking'?before.get(item.key):undefined;
-  if(!old) return item;
-  const agents=new Map(old.agents.map(agent=>[agent.id,agent]));
-  return {...item,state:old.state,agents:item.agents.map(agent=>{ const was=agents.get(agent.id); return agent.state==='checking'&&was&&was.state!=='checking'?{...agent,state:was.state,reason:was.reason}:agent; })};
+  return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking').map(agent=>[agent.id,agent]))):item;
  });
 };
-export async function readApps(reader:Reader,{changed=false}:{changed?:boolean}={}) {
+export async function readApps(reader:Reader) {
  if(!current(reader)) return;
  const asked=signIns;
  // The list is read untested, so it answers at once (#898); each app's test then waits in Settings' queue of four.
@@ -62,19 +70,19 @@ export async function readApps(reader:Reader,{changed=false}:{changed?:boolean}=
  const key=keyOf(reader);
  if(!apps&&held.get(key)?.apps) return;
  const list=++lists;
- const last=held.get(key)?.apps;
- const testing=new Set((apps??[]).filter(app=>app.state==='checking').map(app=>app.key));
- held.set(key,{apps:changed?apps:kept(last,apps),at:Date.now(),list,testing});
+ const testing=new Map((apps??[]).filter(app=>app.state==='checking').map(app=>[app.key,app]));
+ held.set(key,{apps:keepTestedStates(held.get(key),apps),at:Date.now(),list,testing});
  listeners.forEach(listener=>listener());
  // Each app that is on reads `checking` until its own test answers (#898, ADR 0030): the list is drawn at once, each
  // test is its own request, in Settings' queue of four, and no row waits for another to be drawn; the Engine still
  // answers one Company's tests one after another (#1363).
- for(const app of testing) void testApp(reader,key,app,asked,list);
+ for(const app of testing.keys()) void testApp(reader,key,app,asked,list);
 }
 
 type TestedAgent={id:string,state:AppState|null,reason?:string};
 type Tested={state:AppState,agents:TestedAgent[]};
-// A test that fails is asked again after a pause, longer each time, a few times, while its list still waits for it.
+// A test that fails is asked again after a pause, longer each time, a few times, while its list still waits for it. One
+// that never answers leaves the app as its list read it, checking, not a kept state no test confirmed.
 const testAgain=[3000,10000,30000];
 async function testApp(reader:Reader,key:string,app:string,asked:number,list:number,tries=0) {
  const answer=await settingsReads(()=>fetch(`/api/company-apps?company=${encodeURIComponent(reader.company)}&test=${encodeURIComponent(app)}`,{cache:'no-store'})
@@ -84,11 +92,12 @@ async function testApp(reader:Reader,key:string,app:string,asked:number,list:num
  // A newer read listed the apps again: its own tests answer it, and this one's answer is dropped.
  if(entry?.list!==list||!entry.testing.has(app)||!entry.apps?.some(item=>item.key===app)) return;
  const tested=answer&&typeof answer.state==='string'&&Array.isArray(answer.agents)?answer:null;
- if(!tested) { if(tries<5) setTimeout(()=>void testApp(reader,key,app,asked,list,tries+1),testAgain[Math.min(tries,testAgain.length-1)]); return; }
- const states=new Map(tested.agents.map(agent=>[agent.id,agent]));
+ if(!tested&&tries<5) { setTimeout(()=>void testApp(reader,key,app,asked,list,tries+1),testAgain[Math.min(tries,testAgain.length-1)]); return; }
+ const listed=entry.testing.get(app)!;
+ const testing=new Map(entry.testing); testing.delete(app);
  // The Engine's own short reason goes with the Agent it refused, and is dropped when that Agent no longer has one (#947, #1025).
- const testing=new Set(entry.testing); testing.delete(app);
- held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:{...item,state:tested.state,agents:item.agents.map(agent=>{ const fresh=states.get(agent.id); return fresh?{...agent,state:fresh.state,reason:fresh.reason}:agent; })})});
+ const answered=(item:AppItem)=>tested?{...withAgentStates(item,new Map(tested.agents.map(agent=>[agent.id,agent]))),state:tested.state}:listed;
+ held.set(key,{...entry,testing,apps:entry.apps.map(item=>item.key!==app?item:answered(item))});
  listeners.forEach(listener=>listener());
 }
 
@@ -98,7 +107,9 @@ export function retestApp(reader:Reader,app:string) {
  if(!current(reader)) return;
  const key=keyOf(reader); const entry=held.get(key);
  if(!entry?.apps?.some(item=>item.key===app)) return void readApps(reader);
- held.set(key,{...entry,testing:new Set([...entry.testing,app]),apps:entry.apps.map(item=>item.key!==app?item:{...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)})});
+ const checking=(item:AppItem):AppItem=>({...item,state:'checking',agents:item.agents.map(agent=>agent.state==='unchecked'?{...agent,state:'checking'}:agent)});
+ const listed=entry.apps.find(item=>item.key===app)!;
+ held.set(key,{...entry,testing:new Map([...entry.testing,[app,checking(listed)]]),apps:entry.apps.map(item=>item.key!==app?item:checking(item))});
  listeners.forEach(listener=>listener());
  void testApp(reader,key,app,signIns,entry.list);
 }
@@ -107,8 +118,8 @@ export function retestApp(reader:Reader,app:string) {
 // copy is held), and this one is read now.
 export function appsChanged(reader:Reader) {
  const prefix=companyOf(reader);
- for(const [key,entry] of held) if(key.startsWith(prefix)) entry.at=0;
- return readApps(reader,{changed:true});
+ for(const [key,entry] of held) if(key.startsWith(prefix)) { entry.at=0; entry.changed=true; }
+ return readApps(reader);
 }
 
 const subscribe=(listener:()=>void)=>{ listeners.add(listener); return ()=>{ listeners.delete(listener); }; };

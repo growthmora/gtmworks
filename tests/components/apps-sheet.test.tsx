@@ -11,6 +11,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import { useAppsSheet } from '@/app/apps-sheet-open';
 import { appsChanged } from '@/app/company-apps-read';
 import en from '@/lib/messages/apps.en.json';
+import ar from '@/lib/messages/apps.ar.json';
 import { apps } from '@/lib/app-catalogue.mjs';
 import '@/app/tokens.css';
 import '@/app/shell.css';
@@ -391,6 +392,10 @@ function testedEngine(test: (app: string) => Promise<Response>) {
  return seen;
 }
 const answer = (app: string) => Promise.resolve(new Response(JSON.stringify(tested(states[app])), { status: 200 }));
+// A test held unanswered; each is answered (503) after its test, so none keeps a place in Settings' shared queue of four.
+const unanswered: (() => void)[] = [];
+const hang = () => new Promise<Response>(resolve => unanswered.push(() => resolve(new Response('{}', { status: 503 }))));
+afterEach(() => { unanswered.splice(0).forEach(answer => answer()); });
 test('opening the sheet reads the apps again and keeps each tested app\'s state and the count until its new test answers', async () => {
  const seen = testedEngine(answer);
  const screen = await render(shell(true, 'c-retested'));
@@ -417,9 +422,45 @@ test('after an app is changed, each app that is on reads checking again until it
  const seen = testedEngine(answer);
  const screen = await render(shell(true, 'c-changed'));
  await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
- seen.test = () => new Promise(() => {});
+ seen.test = hang;
  await appsChanged({ company: 'c-changed', person: 'p-owner', language: 'en' });
  await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
+ expect(appsButton().textContent).toBe('Connect apps0 connected');
+});
+
+test('a change made in one language keeps no state in the copy read in another', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-changed-ar'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
+ await expect.poll(() => seen.tests.length).toBe(4);
+ await expect.poll(() => appsButton().querySelector('.sb-apps__n')?.textContent).toMatch(/^1 /);
+ seen.test = hang;
+ await screen.rerender(shell(true, 'c-changed-ar'));
+ await appsChanged({ company: 'c-changed-ar', person: 'p-owner', language: 'en' });
+ await screen.rerender(shell(true, 'c-changed-ar', 'ar'));
+ await expect.poll(() => seen.lists).toBe(4);
+ await screen.getByRole('button', { name: /^ربط التطبيقات/ }).click();
+ await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe((ar as Record<string, string>).stateChecking);
+});
+
+test('a test that never answers leaves its app checking, not the state the last test gave', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-unanswered'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ seen.test = () => Promise.resolve(new Response('{}', { status: 503 }));
+ // Each app's test is asked five times more, 3 s, 10 s and then 30 s apart, before it is given up: the browser's clock is
+ // moved on for them.
+ vi.useFakeTimers({ toFake: ['setTimeout'] });
+ try {
+  await screen.getByRole('button', { name: /^Connect apps/ }).click();
+  for (let step = 0; step < 200 && seen.tests.length < 4; step++) await vi.advanceTimersByTimeAsync(0);
+  expect(seen.tests).toHaveLength(4);
+  expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+  for (let step = 0; step < 200 && seen.tests.length < 14; step++) await vi.advanceTimersByTimeAsync(1000);
+ } finally { vi.useRealTimers(); }
+ expect(seen.tests).toHaveLength(14);
  await expect.poll(() => dialog().querySelector('[aria-labelledby="app-t-klaviyo"] .app__state')?.textContent).toBe(text.stateChecking);
  expect(appsButton().textContent).toBe('Connect apps0 connected');
 });
