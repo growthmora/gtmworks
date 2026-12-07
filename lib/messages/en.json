@@ -2436,5 +2436,6 @@
   "conversationRerunFailed": "The run again could not be confirmed: the agent engine could not be reached. Read the Conversation to see where it stands.",
   "conversationRerunBusy": "Not run again: the reply still running did not stop in time. Read the Conversation to see where it stands.",
   "conversationRerunMoved": "That message changed in another tab. The Conversation was read again.",
-  "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message."
+  "steerNotRunning": "This reply already ended, so there is nothing to steer. Send your words as a message.",
+  "conversationTasksDone": "Tasks completed"
 }

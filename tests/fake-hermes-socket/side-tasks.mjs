@@ -43,8 +43,5 @@ export function sideCalls(ctx) {
   [['subagent.list'],({ok,chatOf})=>{
    const chat=chatOf(); if(!chat) return true; return ok({subagents:state.listedSubagents,delegations:[]}),true;
   }],
-  [['process.list'],({ok,chatOf})=>{
-   const chat=chatOf(); if(!chat) return true; return ok({processes:state.processes}),true;
-  }],
  ];
 }

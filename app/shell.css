@@ -18,6 +18,7 @@
 @import './conversation/steps.css';
 @import './shell/widths.css';
 @import './conversation/message-actions.css';
+@import './conversation/shelf.css';
 @import './conversation/queue.css';
 @import './conversation/steer.css';
 
