@@ -60,6 +60,7 @@ new area named by the rule adds no row.
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
 | Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
+| The AI acts on a Plan card, done by the main Agent and offered as suggestions, and its tools (#1385) | `acts.mjs` | `acts.mjs` | `acts.js` (its look `../acts.css`) |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |

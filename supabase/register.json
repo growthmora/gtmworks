@@ -13,6 +13,10 @@
    "group": "people",
    "why": "Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4)."
   },
+  "plan_board_acts": {
+   "group": "people",
+   "why": "Which Member asked the Company's main Agent for which AI act on a Plan card (summarise, a checklist, a cover image, a card from an image), and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1385, ADR 0045 item 5)."
+  },
   "agent_looks": {
    "group": "people",
    "why": "An Agent's Look: its face's colours and features, which only gtmworks draws."
@@ -533,6 +537,10 @@
   "Plan board mentions": {
    "kind": "drives Runs",
    "does": "Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384)."
+  },
+  "Plan board acts": {
+   "kind": "drives Runs",
+   "does": "Starts the main Agent's Run for each AI act a Member asked on a Plan card, through the one way to the Engine, with a grant its tools carry for that board and that card or list, and closes it once the Engine says the Run ended, taking the grant back (#1385)."
   },
   "Agent key waits": {
    "kind": "pushes to the Engine",

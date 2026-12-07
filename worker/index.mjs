@@ -14,6 +14,7 @@ import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
 import { dropForgottenFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
+import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
 checkSettings();
 // The worker's elevated database client; every loop uses it.
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false}});
@@ -102,4 +103,7 @@ await Promise.all([
  loop('Plan board files',()=>dropForgottenFiles(db),5000),
  // An Agent a Member mentioned on a Plan card: its Run started with its tools' grant, and closed once the Engine says it
  // ended, taking the grant back (#1384, lib/plan-board-mentions.mjs).
- loop('Plan board mentions',()=>keepPlanBoardMentions(db),2000)]);
+ loop('Plan board mentions',()=>keepPlanBoardMentions(db),2000),
+ // An AI act a Member asked on a Plan card: the main Agent's Run started with its tools' grant, and closed once the
+ // Engine says it ended, taking the grant back (#1385, lib/plan-board-acts.mjs).
+ loop('Plan board acts',()=>keepPlanBoardActs(db),2000)]);
