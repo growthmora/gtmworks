@@ -23,12 +23,17 @@ being dropped.
 """
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # "." sorts after "-", so the Engine renders this section after every "gtmworks-…" one (#1884).
 SECTION = "gtmworks.auto-load"
 CRON = "cron"
+# The Engine joins two rendered sections with "\n\n", and counts it (plugins_dispatch.py render_system_prompt_sections).
+SEPARATOR = 2
 # A Routine's run is the session ``cron_<job id>_<YYYYmmdd>_<HHMMSS>`` when no owner execution names another
 # (cron/scheduler.py ``run_job``).
 CRON_SESSION = re.compile(r"^cron_(.+)_\d{8}_\d{6}$")
@@ -78,7 +83,7 @@ def _home(profile_name: str):
     try:
         from hermes_cli.profiles import get_profile_dir
         return Path(get_profile_dir(profile_name))
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 - a name the Engine cannot resolve reads the home the run is bound to
         return None
 
 
@@ -88,10 +93,10 @@ def room(before) -> int:
     from hermes_cli.plugins_dispatch import (MAX_SYSTEM_PROMPT_SECTION_CHARS, MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS,
                                              PLUGIN_SECTIONS_END, PLUGIN_SECTIONS_START,
                                              format_system_prompt_section)
-    used = len(PLUGIN_SECTIONS_START) + len(PLUGIN_SECTIONS_END) + 2
+    used = len(PLUGIN_SECTIONS_START) + len(PLUGIN_SECTIONS_END) + SEPARATOR
     for index, (section_id, text) in enumerate(before):
-        used += len(format_system_prompt_section(section_id, text.strip())) + (2 if index else 0)
-    framing = len(format_system_prompt_section(SECTION, "")) + (2 if before else 0)
+        used += len(format_system_prompt_section(section_id, text.strip())) + (SEPARATOR if index else 0)
+    framing = len(format_system_prompt_section(SECTION, "")) + (SEPARATOR if before else 0)
     return max(0, min(MAX_SYSTEM_PROMPT_SECTION_CHARS, MAX_SYSTEM_PROMPT_SECTIONS_TOTAL_CHARS - used - framing))
 
 
@@ -112,4 +117,7 @@ def render(info, before) -> str:
     if len(text) <= space:
         return text
     short = pointer(loaded)
-    return short if len(short) <= space else ""
+    if len(short) <= space:
+        return short
+    logger.warning("gtmworks: no room for the auto-loaded Skills in a Routine's run (%d characters left)", space)
+    return ""

@@ -393,8 +393,9 @@ try {
   assert.ok(job?.id,`a Routine is made on ${profile}`);
   // #1884: no workdir, so the run's terminal folder stays the Agent's own in the Work sandbox.
   assert.ok(!job.workdir,`the Routine on ${profile} has no workdir: ${job.workdir}`);
-  routines.set(profile,{...job,marker:routineMarker});
-  const sent=await runRoutine(profile,routines.get(profile));
+  const kept={...job,marker:routineMarker};
+  routines.set(profile,kept);
+  const sent=await runRoutine(profile,kept);
   assert.ok(rules.every(rule=>sent.text.includes(rule)),`both rules are in the Routine's prompt on ${profile}`);
   // #1355: a Routine's run is offered the board as the same Agent's Conversation is, from the managed `cron` list.
   const routineTools=sent.body.tools.map(tool=>tool?.function?.name);

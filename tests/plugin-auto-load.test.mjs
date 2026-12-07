@@ -94,7 +94,7 @@ def prompt(info):
 def session(platform, session_id):
     return {'platform': platform, 'session_id': session_id, 'profile_name': profile, 'model': 'm', 'provider': 'p', 'cwd': '/'}
 
-out = {'ids': sorted(sections), 'section': module.routine_skills.SECTION, 'rule': module.RULE, 'team': module.TEAM_RULE}
+out = {'ids': sorted(sections), 'section': module.auto_load.SECTION, 'rule': module.RULE, 'team': module.TEAM_RULE}
 out['routine'] = prompt(session('cron', 'cron_old_20261207_231708'))
 out['built'] = list(built)
 # The Run API, a board worker or Team chat turn, and a channel's chat: never the blocks a second time.
@@ -112,7 +112,7 @@ print(json.dumps(out))
 `;
 
 const run=profile=>{
- const folder=mkdtempSync(join(tmpdir(),'plugin-routine-skills-'));
+ const folder=mkdtempSync(join(tmpdir(),'plugin-auto-load-'));
  try {
   const done=spawnSync('python3',['-c',script,plugin,folder,profile],{encoding:'utf8'});
   assert.equal(done.status,0,done.stderr||done.stdout);
