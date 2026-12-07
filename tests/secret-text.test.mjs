@@ -23,11 +23,11 @@ test('the plugin\'s routine tool uses the same secret patterns', () => {
   const read = spawnSync('python3', ['-c', `import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location('routines', sys.argv[1]); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
 print(json.dumps([module.SECRET_CASE_SENSITIVE, module.SECRET_CASE_INSENSITIVE, [module.secret_like(t) for t in json.loads(sys.argv[2])]]))`,
-   'lib/engine/gtmworks-plugin/routines.py', JSON.stringify(['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'Password = hunter22', 'كلمه السر: abcd1234', 'Weekly marketing report'])], { encoding: 'utf8' });
+   'lib/engine/gtmworks-plugin/routines.py', JSON.stringify(['sk-ant-api03-abcdefghijklmnopqrstuvwxyz', 'Password = hunter22', 'كلمه السر: abcd1234', 'Facebook page password is Safwa#Page2027', 'Password reset: open Settings, then Security', 'Weekly marketing report'])], { encoding: 'utf8' });
   assert.equal(read.status, 0, read.stderr);
   const [sensitive, insensitive, found] = JSON.parse(read.stdout);
   assert.deepEqual([sensitive, insensitive], [caseSensitive, caseInsensitive]);
-  assert.deepEqual(found, [true, true, true, false]);
+  assert.deepEqual(found, [true, true, true, true, false, false]);
 });
 
 test('keys, tokens and passwords look like secrets; ordinary preferences do not', () => {
@@ -39,8 +39,15 @@ test('keys, tokens and passwords look like secrets; ordinary preferences do not'
    // Egyptian spellings of the Arabic words.
    'كلمه السر: abcd1234', 'الباسوورد: abcd1234', 'باسوورد = hunter22',
    // Quoted Arabic names, as in JSON, and quoted values.
-   '{"كلمة السر":"hunter22"}', 'كلمة المرور: "abc def"'])
+   '{"كلمة السر":"hunter22"}', 'كلمة المرور: "abc def"',
+   // #1926: a password written in a sentence, a few words after the word, after ":", "is" or «هو», when it has a digit
+   // or a sign.
+   'باسورد صفحة الفيسبوك: Safwa@2027!', 'Facebook page password is Safwa#Page2027', 'الباسورد بتاع إيميل الشركة هو Mail_Safwa_88',
+   'الرقم السري هو 123456', 'The pass is abc123', 'Passcode for the office: 4455_66'])
     assert.equal(secretLike(secret), true, secret);
-  for (const note of ['Answer in short points, in Egyptian Arabic.', 'رد في نقط قصيرة، واقترح اختيارين قبل ما تكتب.', 'I never share my password with agents.', 'Use the brand token colours.'])
+  for (const note of ['Answer in short points, in Egyptian Arabic.', 'رد في نقط قصيرة، واقترح اختيارين قبل ما تكتب.', 'I never share my password with agents.', 'Use the brand token colours.',
+   // #1926: a password word in a sentence with no password after it.
+   'Password reset: open Settings, then Security', 'لو نسيت الباسورد اضغط على نسيت كلمة السر', 'The password field must be 8 characters',
+   'Passport number is A1234567', 'Passwordless login is easy1234', 'Pass the report at 10:30', 'The password is secret.', 'The new password is 12345.'])
     assert.equal(secretLike(note), false, note);
 });

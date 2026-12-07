@@ -10772,7 +10772,7 @@ ALTER FUNCTION public.search_fold(text text) OWNER TO postgres;
 CREATE FUNCTION public.secret_like(t text) RETURNS boolean
     LANGUAGE sql IMMUTABLE
     SET search_path TO ''
-    AS $$
+    AS $_$
  select coalesce(t ~ any(array[
    'sk-[A-Za-z0-9_-]{20,}',
    '(gtmw_agt_|gtmw_run_|agt_)[A-Za-z0-9_-]{16,}',
@@ -10787,9 +10787,10 @@ CREATE FUNCTION public.secret_like(t text) RETURNS boolean
    '(password|passwd|pwd|passphrase|secret|api[ _-]?key|access[ _-]?key|access[ _-]?token|auth[ _-]?token|refresh[ _-]?token|client[ _-]?secret|private[ _-]?key|token)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
    '[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@',
    'bearer\s+[A-Za-z0-9._~+/-]{20,}',
-   '(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})'
+   '(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
+   '(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\n][^\n]{0,40})?(\s*[:=]|\s(is|\u0647\u0648|\u0647\u064a)\s)\s*(?=[^\s]{5,}[^\s.,])[^\s]*[0-9@#$%&*_!]'
   ]),false);
-$$;
+$_$;
 
 ALTER FUNCTION public.secret_like(t text) OWNER TO postgres;
 
