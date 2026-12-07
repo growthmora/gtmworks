@@ -1904,7 +1904,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     return send(response,405,{detail:'Method Not Allowed'});
    }
    // #1569: an Agent's profile given a new name to show, as the plugin's route does (gtmworks-plugin/names.py): the name
-   // trimmed, 1 to 64 characters, nothing like a secret, no other profile's; the profile's id kept.
+   // trimmed, 1 to 64 characters, nothing like a secret; the profile's id kept. Another Company's profile may show it.
    if(url.pathname==='/api/plugins/gtmworks/agent-names') {
     const named=url.searchParams.get('profile')||'default';
     if(!pluginLoaded(settings,named)) return send(response,404,{detail:'Plugin not found'});
@@ -1918,8 +1918,6 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(/sk-[A-Za-z0-9_-]{20,}|password\s*[:=]/i.test(name)) return send(response,422,{detail:{code:'secret'}});
     const held=settings.profiles.get(target);
     if(!held) return send(response,404,{detail:{code:'missing'}});
-    for(const [other,profile] of settings.profiles) if(other!==target&&(other.toLowerCase()===name.toLowerCase()||String(profile.display_name??'').trim().toLowerCase()===name.toLowerCase()))
-     return send(response,409,{detail:{code:'taken'}});
     const old=typeof held.display_name==='string'&&held.display_name.trim()?held.display_name.trim():null;
     if(old!==name) { held.display_name=name; settings.agentRenames.push({profile:target,name}); }
     return send(response,200,{ok:true,profile:target,old,name});

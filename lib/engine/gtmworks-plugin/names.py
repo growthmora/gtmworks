@@ -6,8 +6,9 @@ touches the id. The Engine's management listener has no route that writes it for
 through the plugin's route (dashboard/plugin_api.py, POST /agent-names), which calls Hermes's own function in the
 Engine's process, the way the make tool names the profile it makes (__init__.py make_agent).
 
-The name is checked as the make tool checks it: trimmed, 1 to NAME_LIMIT characters, never one that looks like a secret,
-and never one another profile already shows (compared without case). It leans on hermes_cli.profiles' list_profiles
+The name is checked as the make tool checks it: trimmed, 1 to NAME_LIMIT characters, never one that looks like a secret.
+Whether another Agent of the Company has it is gtmworks's database's to say (check_agent_name): an Engine may hold other
+Companies' profiles, whose names are no reason to refuse. It leans on hermes_cli.profiles' list_profiles
 and set_profile_display_name, which the plugin-tool probe checks on the pinned Engine."""
 from __future__ import annotations
 
@@ -27,10 +28,6 @@ class Invalid(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
-
-
-class Taken(Exception):
-    """Another profile already shows this name."""
 
 
 class Unknown(Exception):
@@ -63,16 +60,10 @@ def rename(target: str, name) -> dict:
         raise Invalid("profile", "Not an Agent's profile.")
     kept = clean(name)
     from hermes_cli import profiles
-    old, found, wanted = "", False, kept.casefold()
-    for profile in profiles.list_profiles():
-        shown = (getattr(profile, "display_name", "") or "").strip()
-        if str(getattr(profile, "name", "")) == target:
-            old, found = shown, True
-            continue
-        if shown.casefold() == wanted or str(getattr(profile, "name", "")).casefold() == wanted:
-            raise Taken(kept)
-    if not found:
+    held = next((profile for profile in profiles.list_profiles() if str(getattr(profile, "name", "")) == target), None)
+    if held is None:
         raise Unknown(target)
+    old = (getattr(held, "display_name", "") or "").strip()
     if old != kept:
         profiles.set_profile_display_name(target, kept)
     return {"profile": target, "old": old or None, "name": kept}

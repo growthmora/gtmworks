@@ -84,15 +84,13 @@ class AgentName(BaseModel):
 
 
 # An Agent renamed from its page in Settings (#1569): Hermes's own set_profile_display_name, the profile id kept. A refusal
-# says which in `detail.code`: empty, tooLong, secret or profile (422), taken (409), missing (404).
+# says which in `detail.code`: empty, tooLong, secret or profile (422), missing (404).
 @router.post("/agent-names")
 def agent_name(body: AgentName):
     try:
         return {"ok": True, **names.rename(body.target, body.name)}
     except names.Invalid as error:
         raise HTTPException(status_code=422, detail={"code": error.code, "message": str(error)}) from None
-    except names.Taken:
-        raise HTTPException(status_code=409, detail={"code": "taken"}) from None
     except names.Unknown:
         raise HTTPException(status_code=404, detail={"code": "missing"}) from None
 

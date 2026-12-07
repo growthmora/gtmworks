@@ -82,14 +82,13 @@ test('an empty, long, secret-like or taken name, a person below Manager and a sh
  } finally { await fake.close(); }
 });
 
-test('a name another profile of the Engine shows is refused by the plugin, and the database renames nothing', async () => {
+test('a name another Company\'s profile shows on a shared Engine is free: the database alone says what this Company has', async () => {
  const fake=await serving();
  try {
   profileOn(fake,`ag-${'e'.repeat(32)}`,{display_name:'Docs Desk'});
-  const {db,calls}=sessions(fake);
-  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'docs desk'}),{state:'taken',name:null});
-  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'FAQ Tuesday');
-  assert.ok(!calls.some(([name])=>name==='rename_agent'));
+  const {db}=sessions(fake);
+  assert.deepEqual(await changeAgentName(db,{company,agent:writer,name:'docs desk'}),{state:'written',name:'docs desk'});
+  assert.equal(fake.settings.profiles.get(writerProfile).display_name,'docs desk');
  } finally { await fake.close(); }
 });
 

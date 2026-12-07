@@ -44,8 +44,6 @@ def attempt(target, name):
         return {'ok': names.rename(target, name)}
     except names.Invalid as error:
         return {'invalid': error.code}
-    except names.Taken:
-        return {'taken': True}
     except names.Unknown:
         return {'missing': True}
 
@@ -57,8 +55,7 @@ said = {
     'empty': attempt(own, '   '),
     'long': attempt(own, 'x' * 65),
     'secret': attempt(own, 'sk-' + 'A' * 30),
-    'taken': attempt(own, 'writer'),
-    'taken_by_id': attempt(own, other),
+    'other_company': attempt(own, 'writer'),
     'missing': attempt('ag-' + 'd' * 32, 'Someone'),
     'not_a_profile': attempt('default', 'Someone'),
     'calls': calls,
@@ -78,20 +75,21 @@ test('a rename writes the Agent\'s name to show with Hermes\'s own function and 
  assert.deepEqual(said.calls_after_rename,[[own,'Docs Desk']],'one call, on the Agent\'s own profile, with the trimmed name');
  assert.deepEqual(said.again,{ok:{profile:own,old:'Docs Desk',name:'Docs Desk'}},'the name it has already is no second write');
  assert.deepEqual(said.main,{ok:{profile:main,old:null,name:'Lead'}},'the main Agent\'s profile, which showed no name, is named too');
- assert.deepEqual(said.calls,[[own,'Docs Desk'],[main,'Lead']]);
+ // A name another profile shows may be another Company's Agent's on a shared Engine: the database says whether this
+ // Company has it (check_agent_name), so the plugin writes it.
+ assert.deepEqual(said.other_company,{ok:{profile:own,old:'Docs Desk',name:'writer'}});
+ assert.deepEqual(said.calls,[[own,'Docs Desk'],[main,'Lead'],[own,'writer']]);
  assert.deepEqual(Object.keys(said.shown),[own,other,main],'no profile was added, removed or renamed by id');
 });
 
-test('an empty, too long, secret-like or taken name, or a profile that is not an Agent\'s, changes nothing', () => {
+test('an empty, too long or secret-like name, or a profile that is not an Agent\'s, changes nothing', () => {
  const said=run();
  assert.deepEqual(said.empty,{invalid:'empty'});
  assert.deepEqual(said.long,{invalid:'tooLong'});
  assert.deepEqual(said.secret,{invalid:'secret'});
- assert.deepEqual(said.taken,{taken:true},'another profile\'s name, compared without case');
- assert.deepEqual(said.taken_by_id,{taken:true},'another profile\'s id');
  assert.deepEqual(said.missing,{missing:true});
  assert.deepEqual(said.not_a_profile,{invalid:'profile'});
- assert.equal(said.calls.length,2,'only the two renames above wrote');
+ assert.equal(said.calls.length,3,'only the renames wrote');
 });
 
 test('the plugin\'s route answers each refusal with its code', () => {
@@ -99,6 +97,6 @@ test('the plugin\'s route answers each refusal with its code', () => {
  assert.match(api,/names = _beside\("names"\)/);
  assert.match(api,/@router\.post\("\/agent-names"\)\ndef agent_name\(body: AgentName\):\n    try:\n        return \{"ok": True, \*\*names\.rename\(body\.target, body\.name\)\}/);
  assert.match(api,/except names\.Invalid as error:\n        raise HTTPException\(status_code=422, detail=\{"code": error\.code/);
- assert.match(api,/except names\.Taken:\n        raise HTTPException\(status_code=409, detail=\{"code": "taken"\}\)/);
+ assert.doesNotMatch(api,/names\.Taken/);
  assert.match(api,/except names\.Unknown:\n        raise HTTPException\(status_code=404, detail=\{"code": "missing"\}\)/);
 });

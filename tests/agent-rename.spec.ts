@@ -9,13 +9,14 @@ import { hydrated } from './hydrated';
 // profile keeps its id and shows the new name (gtmworks's plugin, Hermes's own set_profile_display_name), gtmworks's own
 // list follows, so after a reload the page, the sidebar, the chat's title, the "+" menu and the "@" list all say the new
 // name, and the Activity log has one line naming the Manager, the old name and the new one. A name that is empty, too
-// long, like a secret or another Agent's is refused with a message and changes nothing. A Contributor reads Name as a
-// row, and the server refuses their rename.
+// long, like a secret or another Agent's is refused with a message and changes nothing. A Contributor and a Viewer read
+// Name as a row, and the server refuses their rename.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
 const contributor='20000000-0000-0000-0000-000000000003';
+const viewer='20000000-0000-0000-0000-000000000004';
 const agent=randomUUID();
 const other=randomUUID();
 const profile=`ag-${agent.replaceAll('-','')}`;
@@ -28,7 +29,7 @@ test.beforeAll(async({},testInfo)=>{
  // The Agent the main Agent made, as its make tool names the profile.
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{},display_name:'FAQ Tuesday'});
  query(`do $$ begin
-  update public.people set language='en' where id in ('${manager}','${contributor}');
+  update public.people set language='en' where id in ('${manager}','${contributor}','${viewer}');
   insert into public.agent_profiles(agent_id,company_id,tools_confirmed) values ('${agent}','${company}',true);
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
    ('${agent}','${company}','${randomUUID()}','FAQ Tuesday','Answers questions',false,'${profile}'),
@@ -36,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true)
    on conflict (company_id) do update set tools_confirmed=true,tools_pending=false;
   -- Both are shown the Agent, so the Contributor's refusal is their Role's, not an Agent they cannot see.
-  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${manager}','${other}');
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}'),('${company}','${contributor}','${agent}'),('${company}','${viewer}','${agent}'),('${company}','${manager}','${other}');
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
@@ -119,8 +120,8 @@ test('an empty, too long, secret-like or taken name is refused with its message,
  expect(rows(`select count(*)::int as n from public.company_log where agent_id='${agent}' and details->>'field'='name'`)[0].n).toBe(1);
 });
 
-test('a Contributor reads Name as a row, and the server refuses their rename',async({page})=>{
- await agentPage('reviewer@example.com',page);
+for(const [role,email] of [['Contributor','reviewer@example.com'],['Viewer','viewer@example.com']]) test(`a ${role} reads Name as a row, and the server refuses their rename`,async({page})=>{
+ await agentPage(email,page);
  const overlay=page.getByRole('dialog',{name:'Settings'});
  await expect(overlay.locator('#set-name-val')).toHaveText('Docs Desk · @docs desk');
  await expect(overlay.locator('#set-name')).toHaveCount(0);
