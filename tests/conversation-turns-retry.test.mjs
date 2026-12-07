@@ -298,3 +298,24 @@ test('a fire already reading the session when a Regenerate begins goes no furthe
  assert.equal(fake.settings.chat.submitted.filter(each=>each.text==='LIMIT 1\nREPLY limited, in flight').length,2);
  assert.deepEqual(rows(session),['user REPLY one, in flight','assistant one, in flight','user REPLY limited, in flight','assistant limited, in flight','user REPLY after the read, in flight','assistant after the read, in flight']);
 });
+
+test('a fire begun before a hold whose read then fails lets go of nothing: the retry sent since runs on (#1931, CodeRabbit)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY one, stale'});
+ await ended(conversation);
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY limited, stale'});
+ await ended(conversation,2);
+ const scheduled=scheduledRetry(conversation);
+ assert.ok(scheduled);
+ // The first fire's read is held, and refused right after the retry's next fire has sent its cut, before its Turn begins.
+ // Refused as the cut reaches the Engine, which answers the cut a little later: the refusal reaches the holder first.
+ let refuse=()=>{}; let reading=false;
+ fake.settings.chat.beforeHistory=(_ws,fail)=>{ reading=true; return new Promise(resolve=>{ refuse=()=>{ fail(-32603,'history refused'); resolve('answered'); }; }); };
+ await until(()=>reading,'the retry to read the session');
+ fake.settings.chat.beforeSubmit=()=>{ refuse(); return new Promise(resolve=>setTimeout(resolve,50)); };
+ assert.equal((await rerunTurn({conversation,row:userRowOf(session,'REPLY one, stale'),text:'REPLY regenerated',latest:true})).state,'missing');
+ await until(()=>endsOf(conversation,scheduled?.turn).length,'the retry to end');
+ assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
+ assert.deepEqual(rows(session),['user REPLY one, stale','assistant one, stale','user REPLY limited, stale','assistant limited, stale']);
+});

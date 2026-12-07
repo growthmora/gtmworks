@@ -57,6 +57,8 @@ export function sessionsOf(ctx) {
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
   // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
   refuseCut:/** @type {number|null} */(null),
+  // Awaited before the next prompt.submit is read: a test has the Engine answer it later (#1931).
+  beforeSubmit:/** @type {(()=>Promise<unknown>|void)|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
@@ -80,8 +82,9 @@ export function sessionsOf(ctx) {
   // Awaited before the next session.create is answered: a test holds the Engine making a session while a page reads.
   beforeCreate:/** @type {Promise<unknown>|null} */(null),
   // Called with the socket, and awaited, before the next session.history is answered: a test holds a read the holder is
-  // waiting on, or drops the socket under it.
-  beforeHistory:/** @type {((ws:any)=>Promise<unknown>|void)|null} */(null),
+  // waiting on, or drops the socket under it. It may refuse the read itself with the `fail` it is given, at once (#1931):
+  // it then resolves to 'answered'.
+  beforeHistory:/** @type {((ws:any,fail:(code:number,message:string)=>void)=>Promise<unknown>|void)|null} */(null),
   // Called with the live session right after the next session.history is answered: a test has the Engine end the held
   // turn stopped in the same tick, so the read's answer and the turn's end reach the holder together (#1739).
   afterHistory:/** @type {((chat:any)=>void)|null} */(null),
@@ -288,9 +291,9 @@ export function sessionCalls(ctx) {
    const chat=chatOf(); if(!chat) return true;
    return ok(usageOf(chat)),true;
   }],
-  [['session.history'],async({ws,ok,chatOf})=>{
+  [['session.history'],async({ws,ok,fail,chatOf})=>{
    const holding=state.beforeHistory; state.beforeHistory=null;
-   if(holding) await holding(ws);
+   if(holding&&await holding(ws,fail)==='answered') return true;
    const chat=chatOf(); if(!chat) return true;
    const messages=history(chat);
    ok({count:messages.length,messages}); state.historiesAnswered++;
