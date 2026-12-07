@@ -1027,7 +1027,8 @@ it can read, which is written on #1505 for Omar.
 Run on 2026-12-07, as Hermes Desktop completes what follows a command and runs `/steer`, `/queue`, `/undo` and `/retry`
 (`apps/desktop/src/app/chat/composer/hooks/use-slash-completions.ts`,
 `app/session/hooks/use-prompt-actions/slash-session-commands.ts`). `sh docs/engine-probes/conversation-socket/session-commands.sh`
-runs it on the throwaway Engine of the pinned image with the fake model:
+runs it on the throwaway Engine of the pinned image with the fake model. Its lines are numbered 20.x, as the probe
+prints them; code that cites them names this part's lines 20.x:
 
 ```
 engine nousresearch/hermes-agent:v0.23.0@sha256:adb7890916de63245523492be8f68f9d2095fecbec4e2a6dab7960381f0fc002

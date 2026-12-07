@@ -299,6 +299,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // #1509: the arguments asked for last (each change asks again, a moment after the last key, and only the latest answer
  // is drawn), and the "?" quick help closed while the "?" stays in the box.
  const argumentReads=useRef(0); const argumentTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ // The read of arguments on its way, by its number: Esc then drops it, as it closes the list it would open.
+ const argumentAsking=useRef<number|null>(null);
  useEffect(()=>()=>clearTimeout(argumentTimer.current),[]);
  const [helpShut,setHelpShut]=useState(false);
  // #1501: the references picked from "@", in the order picked, and the folder "@" read last with what it holds; a folder
@@ -619,9 +621,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const found=/^\/[\w][\w.-]*(?=\s)/.exec(typed); if(!found) return false;
   const name=found[0].toLowerCase();
   if(known&&!known.commands.some(entry=>entry.name.toLowerCase()===name)) return false;
-  const read=argumentReads.current;
+  const read=argumentReads.current; argumentAsking.current=read;
   argumentTimer.current=setTimeout(()=>{ void complete(typed).then(answer=>{
    const box=field.current;
+   if(argumentAsking.current===read) argumentAsking.current=null;
    if(read!==argumentReads.current||!box||box.value.slice(0,box.selectionStart??0)!==typed) return;
    if(!answer||!answer.items.length) { setList(current=>current?.after?null:current); return; }
    setPlusOpen(false);
@@ -644,15 +647,20 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   slashRead.current=false;
   put(next.value,next.caret);
  }
+ function closeList() {
+  argumentReads.current++; argumentAsking.current=null; clearTimeout(argumentTimer.current);
+  slashRead.current=false; setList(null);
+ }
  function typeKeys(event:KeyboardEvent<HTMLTextAreaElement>) {
   if(isUndo(event)||isRedo(event)) { event.preventDefault(); travel(isUndo(event)?'undo':'redo'); return; }
   if(list&&list.items.length) {
    if(event.key==='ArrowDown') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index+1)%current.items.length}); return; }
    if(event.key==='ArrowUp') { event.preventDefault(); setList(current=>current&&{...current,index:(current.index-1+current.items.length)%current.items.length}); return; }
    if(event.key==='Enter'||event.key==='Tab') { event.preventDefault(); pickEntry(list.index); return; }
-   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
+   if(event.key==='Escape') { event.preventDefault(); event.stopPropagation(); closeList(); return; }
   }
-  if(list&&event.key==='Escape') { event.preventDefault(); event.stopPropagation(); slashRead.current=false; setList(null); return; }
+  // Esc closes a list, or the one a read of arguments on its way would open, and nothing else (A42).
+  if(event.key==='Escape'&&(list||argumentAsking.current===argumentReads.current)) { event.preventDefault(); event.stopPropagation(); closeList(); return; }
   // Esc closes the quick help and keeps the "?" (#1509); with nothing open it leaves a queued message being edited, as
   // its Cancel does, or stops the running Turn, as Stop does (A42).
   if(event.key==='Escape'&&!event.nativeEvent.isComposing) {

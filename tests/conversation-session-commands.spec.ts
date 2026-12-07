@@ -77,6 +77,17 @@ const arguments_=async(page:Page,typed:string)=>{
  return (await (await answered).json()) as {items:{text:string}[]};
 };
 const options=(page:Page,name:string)=>after(page,name).getByRole('option');
+// A command the Role does not run offers nothing after it: once a later command's arguments are drawn, none of its were
+// (the box drops an answer to words no longer typed), and the server, asked directly, answers none.
+const notOffered=async(page:Page,typed:string)=>{
+ await box(page).fill(typed);
+ const read=await page.request.get(`/api/conversation-commands?${new URLSearchParams({company,conversation:new URL(page.url()).pathname.split('/').at(-1)!,text:typed})}`);
+ expect((await read.json()).items??[]).toEqual([]);
+ await expect(after(page,typed.trim())).toHaveCount(0);
+ await arguments_(page,'/skills ');
+ await expect(options(page,'/skills').first()).toBeVisible({timeout:20000});
+ await expect(after(page,typed.trim())).toHaveCount(0);
+};
 
 test('what follows a command completes only for the commands the person\'s Role holds',async({browser})=>{
  test.setTimeout(150000);
@@ -88,11 +99,10 @@ test('what follows a command completes only for the commands the person\'s Role 
  expect(skills.items.map(item=>item.text)).toEqual(['search','browse','inspect','audit']);
  await expect(options(contributorPage,'/skills')).toHaveText([/^search/,/^browse/,/^inspect/,/^audit/],{timeout:20000});
  await expect(after(contributorPage,'/skills')).toContainText('Pick one, or write your own and send.');
+ // /personality is a Manager's: the box does not ask, the server would answer nothing, and the Engine is asked nothing.
  const asked=(fake.settings.chat.completed as string[]).length;
- expect((await arguments_(contributorPage,'/personality ')).items).toEqual([]);
+ await notOffered(contributorPage,'/personality ');
  expect((fake.settings.chat.completed as string[]).slice(asked),'a command the Role does not run asks the Engine nothing').not.toContain('/personality ');
- await expect(after(contributorPage,'/personality')).toHaveCount(0);
- await expect(after(contributorPage,'/skills')).toHaveCount(0);
  // A Manager: /skills offers the Manager's own too, but not a locked one; the letters typed narrow it; /personality
  // offers the Engine's names, and one picked is written after the command.
  const managerPage=await (await browser.newContext()).newPage();
@@ -108,8 +118,7 @@ test('what follows a command completes only for the commands the person\'s Role 
  await options(managerPage,'/personality').filter({hasText:/^helpful/}).click();
  await expect(managerPage.getByLabel('Message',{exact:true})).toHaveValue('/personality helpful ');
  // A command no Role here may run completes for none.
- expect((await arguments_(managerPage,'/reasoning ')).items).toEqual([]);
- await expect(after(managerPage,'/reasoning')).toHaveCount(0);
+ await notOffered(managerPage,'/reasoning ');
 });
 
 test('"?" in an empty box opens the quick help with only what the person may run; Esc closes it and keeps the "?"',async({page})=>{

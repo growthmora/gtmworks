@@ -257,7 +257,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
       return null;
      }
      if(name==='/steer'&&!words) { note({kind:'needsWords'}); return null; }
-     // Into the running Turn as Steer sends it; with none running to steer, the words wait as the next message.
+     // Into the running Turn as Steer sends it; with none running to steer, the words wait as the next message (and
+     // with one running that takes no steer, a Turn waiting on the person's answer, they wait in the queue).
      if(name==='/steer'&&steer?.steer&&!steer.answer) {
       const failure=await steer.steer(words);
       if(failure) return failure;
@@ -267,7 +268,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      if(name==='/queue'&&!words) { note({kind:'queueCount',count:queue.entries.length}); return null; }
      if(name!=='/retry') {
       change(queue=>queueActs.add(queue,words));
-      note({kind:name==='/steer'?'steerNext':'queued',preview:previewOf(words)});
+      note({kind:name==='/steer'&&!queueing?.busy?'steerNext':'queued',preview:previewOf(words)});
       return null;
      }
     }

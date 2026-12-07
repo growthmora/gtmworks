@@ -31,7 +31,7 @@ function SaidWords({said,name,slug}:{said:CommandSaid,name:string,slug:string}) 
  case 'steerQueued': return <span className="turn-note__out" dir="auto">{t('commandSteerQueued',said.preview)}</span>;
  case 'steerNext': return <span className="turn-note__out" dir="auto">{t('commandSteerNext',said.preview)}</span>;
  case 'queued': return <span className="turn-note__out" dir="auto">{t('commandQueued',said.preview)}</span>;
- case 'queueCount': return <span className="turn-note__out">{t(...counted('commandQueuedNone',said.count,number(said.count)))}</span>;
+ case 'queueCount': return <span className="turn-note__out">{t(...counted('commandQueuedCount',said.count,number(said.count)))}</span>;
  case 'undid': return <span className="turn-note__out">{t(...counted('commandUndid',said.turns,number(said.turns)))}</span>;
  case 'busy': return <span className="turn-note__out">{t('commandBusy',name)}</span>;
  case 'nothing': return <span className="turn-note__out">{t(name==='/retry'?'commandRetryNothing':'commandUndoNothing')}</span>;
