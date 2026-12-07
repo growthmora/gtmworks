@@ -97,6 +97,9 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect(guestSaid.body.agents).toEqual([]);
   expect(mentionOf(guestSaid.body.id)).toBeUndefined();
 
+  // The Manager follows the card: told of each comment on it.
+  expect((await call(member.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
+
   // The Contributor mentions Nour: one mention, one Run, its comment under Nour's name with its file, for the Contributor.
   const asked=await call(admin.request,'POST',`cards/${card}/comments`,{body:`Can you look at this, [@Nour](agent:${nour})?`});
   expect(asked.status).toBe(201);
@@ -109,6 +112,15 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect({body:answered.body,person:answered.person.id,mention:answered.mention,files:answered.files.map((one:{name:string})=>one.name)})
    .toEqual({body:'Read “Launch post” in Ideas. My notes are attached.',person:people.reviewer,mention:mention.id,files:['notes.md']});
   expect(history.runs).toContainEqual(expect.objectContaining({id:mention.id,state:'completed',answered:true,agent:{id:nour,name:'Nour',colour:'slate'}}));
+  // Its notifications name Nour, for the Contributor (#1846): who follows the card is told she commented; the Contributor,
+  // who mentioned her, once that she answered, and nothing of their own comment.
+  const nourActor={id:nour,agent:true,name:'Nour',colour:'slate',for:'مراجع'};
+  const notesOf=async(request:APIRequestContext)=>(await call(request,'GET','notifications')).body.notifications as Array<{kind:string,actor:unknown,about:{comment?:string}}>;
+  const about=(notes:Array<{kind:string,actor:unknown,about:{comment?:string}}>,comment:string)=>notes.filter(note=>note.about.comment===comment).map(({kind,actor})=>({kind,actor}));
+  expect(about(await notesOf(member.request),answered.id)).toEqual([{kind:'commented',actor:nourActor}]);
+  expect(about(await notesOf(admin.request),answered.id)).toEqual([{kind:'agentAnswered',actor:nourActor}]);
+  expect(about(await notesOf(admin.request),asked.body.id)).toEqual([]);
+  expect(about(await notesOf(member.request),asked.body.id)).toEqual([{kind:'commented',actor:{id:people.reviewer,name:'مراجع'}}]);
   // Its file is read as the board's: by whoever reads the board.
   const file=await member.request.get(`${addon}/api/files/${answered.files[0].file}`);
   expect([file.status(),await file.text()]).toEqual([200,'# Launch post\n\nNotes.\n']);
@@ -135,6 +147,12 @@ test('through the gate and the tools\' route: the Agents picked for a Member are
   expect(await tool(request,'GET',`card?board=${other}`,grant)).toEqual({status:403,body:{error:'otherBoard'}});
   expect(await tool(request,'GET',`board?board=${other}`,grant)).toEqual({status:403,body:{error:'otherBoard'}});
   expect(await tool(request,'POST','comments',grant,{body:'elsewhere',card:otherCard})).toEqual({status:403,body:{error:'otherCard'}});
+  // A comment the Agent writes that mentions the Manager tells them Nour mentioned them (#1846), not that they were
+  // commented to as well; the Contributor is told once that Nour answered.
+  const mentioning=await tool(request,'POST','comments',grant,{body:`[@مدير](mention:${people.manager}) have a look`});
+  expect(mentioning.status).toBe(201);
+  expect(about(await notesOf(member.request),mentioning.body.id)).toEqual([{kind:'mentioned',actor:nourActor}]);
+  expect(about(await notesOf(admin.request),mentioning.body.id)).toEqual([{kind:'agentAnswered',actor:nourActor}]);
   // No route of the tools moves, changes, archives or joins a card, and the Add-on's own routes are the missing page to it.
   for(const [method,path] of [['POST',`cards/${card}/move`],['POST',`cards/${card}/archive`],['POST',`cards/${card}/members`],['GET',`cards/${card}`],['POST',`lists/${list}/cards`]]) {
    expect((await tool(request,method,path,grant,{})).status,`${method} ${path}`).toBe(404);
@@ -228,13 +246,15 @@ for(const language of ['en','ar'] as const) {
  test(`in the browser (${language}): @ offers the Agent beside the board's people, the card shows it working, then its comment under its face with its file, which opens the Run, or a plain line when it failed`,async({browser})=>{
   test.setTimeout(120000);
   const t=language==='ar'?ar:en, app=language==='ar'?appAr:appEn;
-  query(`update public.people set language='${language}' where id='${people.reviewer}'`);
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}')`);
   const author=await signedIn(browser,'reviewer@example.com');
+  const follower=await signedIn(browser,'manager@example.com');
   try {
    const board=(await call(author.request,'POST','boards',{name:`Agents ${language}`})).body.id as string;
    expect((await call(author.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
    const list=(await call(author.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
    const card=(await call(author.request,'POST',`lists/${list}/cards`,{name:'Launch post'})).body.id as string;
+   expect((await call(follower.request,'PUT',`cards/${card}/watch`,{watching:true})).status).toBe(200);
    await author.page.goto(`${frame}/c/${card}`);
    const page=inside(author.page);
    await expect(page.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
@@ -294,6 +314,23 @@ for(const language of ['en','ar'] as const) {
    const failed=again.locator('.history-item.run.ended');
    await expect(failed).toContainText(`Nour ${t.agentFailed}`,{timeout:45000});
    await expect(failed.getByRole('link',{name:t.openRun})).toBeVisible();
-  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); query(`update public.people set language='en' where id='${people.reviewer}'`); await author.context.close(); }
+
+   // The bell names Nour (#1846): to the Contributor, that she answered them; to who follows the card, that she
+   // commented, for the Contributor.
+   const bellOf=async(page:Page)=>{
+    await page.goto(frame);
+    const inner=inside(page);
+    await inner.locator('#bell').click();
+    return inner.getByRole('dialog',{name:t.notificationsTitle}).locator(`.bell-group[data-group="${card}"]`);
+   };
+   const mine=await bellOf(author.page);
+   await expect(mine.locator('.bell-note-text')).toHaveText([fill(t.noteAgentAnswered,'Nour','Launch post')]);
+   const theirs=await bellOf(follower.page);
+   await expect(theirs.locator('.bell-note-text',{hasText:'Nour'})).toHaveText([fill(t.noteCommented,fill(t.noteAgentFor,'Nour','مراجع'),'Launch post')]);
+  } finally {
+   fake.settings.planHold=false; fake.settings.planRelease?.();
+   query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+   await author.context.close(); await follower.context.close();
+  }
  });
 }
