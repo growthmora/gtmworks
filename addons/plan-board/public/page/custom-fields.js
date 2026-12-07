@@ -7,6 +7,9 @@ import { closed, drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { featureOn } from './features.js';
 import { held } from './state.js';
 
+/** When this area starts: its panel is in the board menu before the menu is first drawn, after Board features', where it is turned on (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels', after: ['features'] };
+
 // Custom Fields (#1386, spec #1365 story 48), while the board has them on (features.js): the board menu's panel, where its
 // Members and Admins make fields of five kinds, rename, order and delete them, choose which show on card fronts and give
 // a dropdown its options with their colours; the open card's section, where a value of each is set, changed and cleared;

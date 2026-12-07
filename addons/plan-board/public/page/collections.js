@@ -4,6 +4,9 @@ import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area is read: its panel is in the board menu as it is read, after the templates' (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['templates'] };
+
 // Board collections (#1383, spec #1365 story 23), from the board menu: the Company's collections, this board in each or
 // not, a Member who makes boards putting it in one, taking it out, or making a new one with it in. The boards page
 // filters by one, and makes, renames and deletes them (../../pages.mjs). A Guest sees none.

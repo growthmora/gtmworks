@@ -31,5 +31,5 @@
 .search-help dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--pb-space-xs) var(--pb-space-md); margin: var(--pb-space-sm) 0 0; align-items: center; }
 .search-help dd { margin: 0; font-size: var(--pb-fs-sm); }
 .search-op { padding: 2px var(--pb-space-sm); }
-@media (max-width: 600px) { .search-help dl { grid-template-columns: 1fr; } .search-help dd { margin-block-end: var(--pb-space-sm); } }
+@media (max-width: 600px) { .search-help dl { grid-template-columns: 1fr; } .search-help dd { margin-block-end: var(--pb-space-sm); } .search-op { min-height: 44px; } }
 @media print { .search-box { display: none; } }

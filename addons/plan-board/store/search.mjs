@@ -69,14 +69,15 @@ export const searchStore=({inCompany})=>({
    * The Plan cards and boards a search finds, of those the person reads (searchOf reads what was typed), narrowed by the
    * search page's filters (pageFiltersOf), at most `limit` cards and `mostBoards` boards: each card with its board, its
    * list, its labels, its dates and whether it is archived; each board with whether the person starred it, whether it
-   * is closed and when it was last updated. With the search as read, so the page says what it did not understand.
+   * is closed and when it was last updated. With the search as read, so the page says what it did not understand;
+   * and `most`, the most cards it ever gives, so the page stops offering more there (#1878).
    * @param {Asker} by @param {unknown} typed @param {{limit?:number,filters?:Record<string,unknown>}} [options]
    */
   search:(by,typed,{limit,filters={}}={})=>inCompany(by,async db=>{
    if(!by.person||by.role===visitor) throw notFound();
    const search=searchOf(typed);
    const page=pageFiltersOf(filters);
-   if(!search.terms.length) return {search,cards:[],boards:[]};
+   if(!search.terms.length) return {search,cards:[],boards:[],most:mostCards};
    /** @type {unknown[]} */
    const values=[by.company,by.person];
    const value=(/** @type {unknown} */ one)=>`$${values.push(one)}`;
@@ -132,6 +133,6 @@ export const searchStore=({inCompany})=>({
      where o.company_id=$1 and o.drawer_of is null and ${reads('o.id')} and ${where.join(' and ')}
      order by o.name,o.id limit ${at(mostBoards)}`,asked)).map(board=>({...board,updated:iso(board.updated)}));
    }
-   return {search,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),boards};
+   return {search,cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)})),boards,most:mostCards};
   },{snapshot:true}),
 });

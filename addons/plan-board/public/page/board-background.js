@@ -6,6 +6,9 @@ import { held } from './state.js';
 import { backgroundGradients, groundWords } from './activity-words.js';
 import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-menu.js';
 
+/** When this area starts: its panel is in the board menu before the menu is first drawn (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels' };
+
 // A board's background (#1382, spec #1365 story 19): drawn behind the board from its read, and changed from the board
 // menu's Background panel by its Members and Admins: a colour or a gradient, an image they upload, or a photo of the
 // install's photo library, which is offered only once the install owner set its key (the gate says so, data-photos).

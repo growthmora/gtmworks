@@ -11,6 +11,9 @@ import { drawActivity, readActivity } from './activity.js';
 import { held } from './state.js';
 import { labelText, settingWords, visibilityWord } from './activity-words.js';
 
+/** When this area starts: once every panel of the board menu is in it, the menu is first drawn (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu' };
+
 // The board menu (#1381, #1701): the board's title, star and switcher, the menu's panels (about, visibility, settings,
 // labels, archived items, copy, close, delete), and the closed banner. Its Background (board-background.js) and Print and
 // export (board-export.js) panels are areas of their own (#1382), added to morePanels like the others.

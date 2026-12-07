@@ -6,6 +6,9 @@ import { held } from './state.js';
 import { labelText } from './activity-words.js';
 import { workdays } from '../workdays.mjs';
 
+/** When this area starts: its panel is in the board menu before the menu is first drawn, after Custom Fields', as it always followed them (../../areas.mjs pageAreas). */
+export const starts = { when: 'menu-panels', after: ['custom-fields'] };
+
 // Automation (#1392, spec #1365 stories 29, 66, 78 and 81), from the board menu: the board's rules, each a trigger and the
 // actions it sets going, run by the Add-on on its own clock as the Admin who made it (store/rule-runs.mjs); and the
 // automation log, each time a rule ran. The board's Admins make, change, turn on and off and delete rules; everyone else
