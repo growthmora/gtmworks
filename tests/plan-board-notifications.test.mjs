@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { planBoardServer } from '../addons/plan-board/app.mjs';
 import { browserKeys, encrypted, publicHost, pushAddress, pushKeys, pushRequest, pushSend } from '../addons/plan-board/push.mjs';
-import { pushOut } from '../addons/plan-board/push-out.mjs';
+import { fittedMessage, pushOut } from '../addons/plan-board/push-out.mjs';
 import { noteQuote, noteSaid, noteSentences } from '../addons/plan-board/public/page/note-words.js';
 import { emailEventKinds, noteFilters, noteKinds } from '../addons/plan-board/store/notifications.mjs';
 import { frameReader } from '../addons/plan-board/frames.mjs';
@@ -136,8 +136,8 @@ test('a browser\'s push address is a push service\'s on the web alone, never thi
 test('each notification goes to every browser its person allowed, in the language they allowed it in; a browser its push service says is gone shows nothing more',async()=>{
  const install=pushKeys(randomBytes(32).toString('hex'));
  const english=aBrowser(), arabic=aBrowser(), gone=aBrowser();
- const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...english.keys,language:'en'},{endpoint:'https://push.example.com/ar',...arabic.keys,language:'ar'},
-  {endpoint:'https://push.example.com/gone',...gone.keys,language:'en'}]};
+ const browsers={'c1 p1':[{endpoint:'https://push.example.com/en',...english.keys,language:'en',made:'1700000000000001'},{endpoint:'https://push.example.com/ar',...arabic.keys,language:'ar',made:'1700000000000002'},
+  {endpoint:'https://push.example.com/gone',...gone.keys,language:'en',made:'1700000000000003'}]};
  let told=null; const removed=[]; const sent=[];
  const asked=[];
  const store={noticeAll:fn=>{ told=fn; return ()=>{ told=null; }; },browsersOf:async(company,person,board)=>{ asked.push(board); return browsers[`${company} ${person}`]??[]; },
@@ -149,17 +149,18 @@ test('each notification goes to every browser its person allowed, in the languag
  await new Promise(resolve=>setTimeout(resolve,50));
  assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
  const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
- assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',mark:install.mark('c1','p1','https://push.example.com/en')});
- assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/ar',mark:install.mark('c1','p1','https://push.example.com/ar')});
+ assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en',made:'1700000000000001',mark:install.mark('c1','p1','https://push.example.com/en','1700000000000001')});
+ assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/ar',made:'1700000000000002',mark:install.mark('c1','p1','https://push.example.com/ar','1700000000000002')});
  assert.ok(sent[0].init.signal instanceof AbortSignal);
  // Each names the person it is for, and carries the neutral line shown to anyone else signed in to the browser (#1799).
- // Its mark is the install's for that Company, person and address alone, and no other install's (#1799).
- const mark=install.mark('c1','p1','https://push.example.com/en');
- assert.ok(install.marked('c1','p1','https://push.example.com/en',mark));
- assert.ok(install.marked('C1','P1','https://push.example.com/en',mark));
- for(const [company,person,endpoint,given] of [['c2','p1','https://push.example.com/en',mark],['c1','p2','https://push.example.com/en',mark],['c1','p1','https://push.example.com/ar',mark],
-  ['c1','p1','https://push.example.com/en',pushKeys(randomBytes(32).toString('hex')).mark('c1','p1','https://push.example.com/en')],['c1','p1','https://push.example.com/en',mark.slice(1)],['c1','p1','https://push.example.com/en',undefined]]) {
-  assert.equal(install.marked(company,person,endpoint,given),false);
+ // Its mark is the install's for that Company, person, address and registration alone, and no other install's (#1799).
+ const at='https://push.example.com/en', made='1700000000000001';
+ const mark=install.mark('c1','p1',at,made);
+ assert.ok(install.marked('c1','p1',at,made,mark));
+ assert.ok(install.marked('C1','P1',at,made,mark));
+ for(const [company,person,endpoint,when,given] of [['c2','p1',at,made,mark],['c1','p2',at,made,mark],['c1','p1','https://push.example.com/ar',made,mark],['c1','p1',at,'1700000000000009',mark],
+  ['c1','p1',at,made,pushKeys(randomBytes(32).toString('hex')).mark('c1','p1',at,made)],['c1','p1',at,made,mark.slice(1)],['c1','p1',at,made,undefined]]) {
+  assert.equal(install.marked(company,person,endpoint,when,given),false);
  }
  // Only to the browsers of a person who still reads the notification's board (the store reads them by it), and a
  // browser gone is the one sent to, by its keys.
@@ -174,20 +175,39 @@ test('each notification goes to every browser its person allowed, in the languag
  assert.equal(told,null);
 });
 
+test('a push message always fits one push record: the text is cut first, then the board\'s name, then the subscription it names is left out (#1799)',()=>{
+ const size=text=>Buffer.byteLength(text);
+ const base={title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/x',made:'1',mark:'m'};
+ // A message that fits is sent as it is.
+ assert.equal(fittedMessage(base),JSON.stringify(base));
+ // A long push address: the Arabic text is cut, by whole characters, until the record holds it.
+ const long={...base,body:'ب'.repeat(500),endpoint:`https://push.example.com/${'a'.repeat(2000)}`,title:'ل'.repeat(500)};
+ const cut=JSON.parse(fittedMessage(long));
+ assert.ok(size(fittedMessage(long))<=3993);
+ assert.ok(cut.body.length<500&&/^ب*$/.test(cut.body));
+ assert.equal(cut.endpoint,long.endpoint);
+ // So long that nothing else is left to cut: sent without the subscription and its mark, so it is still shown.
+ const huge={...long,endpoint:`https://push.example.com/${'a'.repeat(3990)}`};
+ const kept=JSON.parse(fittedMessage(huge));
+ assert.ok(size(fittedMessage(huge))<=3993);
+ assert.equal(kept.endpoint,undefined); assert.equal(kept.mark,undefined); assert.equal(kept.made,undefined);
+ assert.equal(kept.for,'p1'); assert.equal(kept.neutral,ar.pushNeutral);
+});
+
 /**
  * The Plan board's service worker run as the browser runs it, with who the gate says is signed in to the browser (`me`:
  * the person's id, null for nobody, or an Error for a question that failed), the browser's own subscription, and whether
  * the Add-on says it forgot the row a DELETE names (`forgotten`: false once the row is another person's).
  */
-function aWorker(me,{forgotten=true}={}) {
+function aWorker(me,{forgotten=true,deleted=Promise.resolve()}={}) {
  const listeners={}, shown=[], opened=[], asked=[], dropped=[];
  const held={endpoint:'https://push.example.com/send/sent',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
  const answer=(status,body)=>({ok:status<300,status,headers:{get:name=>name.toLowerCase()==='content-type'?'application/json':null},json:async()=>body});
  const fetch=async(url,init={})=>{
-  asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined]);
+  asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined,init.signal instanceof AbortSignal]);
   if(me instanceof Error) throw me;
   if(String(url).endsWith('/api/me')) return me===null?answer(404,{}):answer(200,{person:me,company:'c1',role:'member',language:'en'});
-  if(init.method==='DELETE') { if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
+  if(init.method==='DELETE') { await deleted; if(forgotten) dropped.push('row'); return answer(200,{subscribed:false,forgotten}); }
   return answer(404,{});
  };
  const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ shown.push({title,options}); },
@@ -199,7 +219,7 @@ function aWorker(me,{forgotten=true}={}) {
  return {listeners,shown,opened,asked,dropped,push};
 }
 const sara='20000000-0000-0000-0000-000000000002', other='20000000-0000-0000-0000-000000000003';
-const pushed={title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,id:7,lang:'ar',for:sara,neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/sent',mark:'the-mark'};
+const pushed={title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,id:7,lang:'ar',for:sara,neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/sent',made:'1700000000000001',mark:'the-mark'};
 
 test('the service worker shows a pushed notification to the person it is for, signed in to the browser, and opens its Plan card under the Plan board\'s own address',async()=>{
  const worker=aWorker(sara);
@@ -207,7 +227,7 @@ test('the service worker shows a pushed notification to the person it is for, si
  // A path that is not a card's or a board's opens the Plan board itself.
  await worker.push({...pushed,path:'https://elsewhere.example/'});
  // Who is signed in is asked of the Add-on through the gate, with the browser's own cookies.
- assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/me','same-origin',undefined]);
+ assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/me','same-origin',undefined,true]);
  assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'ar',dir:'rtl',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
  assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
  assert.deepEqual(worker.dropped,[]);
@@ -219,7 +239,7 @@ test('the service worker shows a pushed notification to the person it is for, si
  assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
 });
 
-test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there drops the first person\'s subscription (#1799)',async()=>{
+test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there has the Add-on forget the first person\'s subscription (#1799)',async()=>{
  // The neutral line names no board, card or person, in both catalogues.
  for(const catalogue of [en,ar]) { assert.ok(catalogue.pushNeutral); assert.doesNotMatch(catalogue.pushNeutral,/\{\d\}/); }
  const neutral={title:ar.pushNeutral,options:{body:'',tag:'plan-board',lang:'ar',dir:'rtl',data:{url:'https://gtm.example/c/rs-learning/plan/'}}};
@@ -237,34 +257,39 @@ test('a push for a person who is not signed in to the browser shows only the neu
  const nameless=aWorker(sara);
  await nameless.push({...pushed,for:undefined});
  assert.deepEqual(nameless.shown,[neutral]);
- // Another person signed in: the neutral line; the Add-on forgets the first person's subscription, by the push's mark,
- // and only then does the browser stop it.
+ // Another person signed in: the neutral line; the Add-on forgets the first person's subscription, by the push's mark
+ // and when the browser was given to them. The browser's own subscription is left alone: with no row nothing is sent to
+ // it, and one the bell has given since to whoever is signed in now, even at the same address, stays theirs.
  const changed=aWorker(other);
  await changed.push(pushed);
  assert.deepEqual(changed.shown,[neutral]);
- assert.deepEqual(changed.dropped,['row','browser']);
- assert.deepEqual(changed.asked.at(-1),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent',person:sara,mark:'the-mark'}]);
- // The subscription at that address is the person's signed in now (the bell gave it to them, at the same address): the
- // Add-on keeps their row, and the browser keeps it too, so a late push for the first person stops nothing of theirs.
+ assert.deepEqual(changed.dropped,['row']);
+ assert.deepEqual(changed.asked.at(-1).slice(0,4),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent',person:sara,made:'1700000000000001',mark:'the-mark'}]);
+ // Both questions have a deadline, so a network that stalls never holds the push back for long.
+ assert.ok(changed.asked.every(one=>one[4]));
+ // The row is the person's signed in now (the bell gave the subscription to them, at the same address): it stays.
  const reassigned=aWorker(other,{forgotten:false});
  await reassigned.push(pushed);
  assert.deepEqual(reassigned.shown,[neutral]);
  assert.deepEqual(reassigned.dropped,[]);
- assert.equal(reassigned.asked.at(-1)[0],'DELETE');
- // A push that names no subscription or carries no mark (one sent before #1799) asks nothing and stops nothing.
- for(const missing of [{endpoint:undefined},{mark:undefined}]) {
+ // The neutral line is shown before the Add-on answers: a cleanup that stalls never holds it back.
+ let answerNow;
+ const slow=aWorker(other,{deleted:new Promise(resolve=>{ answerNow=resolve; })});
+ const pushing=slow.push(pushed);
+ await new Promise(resolve=>setTimeout(resolve,20));
+ assert.deepEqual(slow.shown,[neutral]);
+ assert.deepEqual(slow.dropped,[]);
+ answerNow();
+ await pushing;
+ assert.deepEqual(slow.dropped,['row']);
+ // A push that names no subscription, no registration or no mark (one sent before #1799) asks nothing.
+ for(const missing of [{endpoint:undefined},{made:undefined},{mark:undefined}]) {
   const old=aWorker(other);
   await old.push({...pushed,...missing});
   assert.deepEqual(old.shown,[neutral]);
   assert.deepEqual(old.dropped,[]);
   assert.ok(old.asked.every(([method])=>method==='GET'));
  }
- // The browser holds another subscription now (made since by whoever is signed in): it is kept, and only the row the
- // push was sent to, while still the first person's, is forgotten.
- const since=aWorker(other);
- await since.push({...pushed,endpoint:'https://push.example.com/send/older'});
- assert.deepEqual(since.dropped,['row']);
- assert.deepEqual(since.asked.at(-1)[3],{endpoint:'https://push.example.com/send/older',person:sara,mark:'the-mark'});
  // A push sent before #1799 carries no neutral line: the worker's own, in the push's language, which is the catalogues'.
  for(const [lang,catalogue] of [['en',en],['ar',ar]]) {
   const before=aWorker(null);

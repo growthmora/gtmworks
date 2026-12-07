@@ -322,12 +322,13 @@ export const notificationsStore=({inCompany,noticers})=>({
   }),
   /**
    * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: their own, or,
-   * naming the person (`person`) with the push's mark (`mark`), another person's of the Company whose push reached it
-   * after that person left it (its service worker, public/sw.js, #1799). Only a push to that person at that address
-   * carries its mark, so whoever sends it is the browser the push reached, not someone who knows the address alone. The
-   * row goes only while it is still that person's, so one the browser made since for whoever is signed in now stays:
-   * `forgotten` says whether it went, and only then does the worker stop the browser's own subscription.
-   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown,mark?:unknown}} body
+   * naming the person (`person`), when that browser was given to them (`made`) and the push's mark (`mark`), another
+   * person's of the Company whose push reached it after that person left it (its service worker, public/sw.js, #1799).
+   * Only a push to that person at that registration of the address carries its mark, so whoever sends it is the browser
+   * the push reached, not someone who knows the address alone. The row goes only while it is still that registration:
+   * one given since to whoever is signed in now, or to the same person again, stays. The browser's own subscription is
+   * left as it is: with no row, nothing is sent to it, and the bell gives it again to whoever turns notifications on.
+   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown,made?:unknown,mark?:unknown}} body
    */
   unsubscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
@@ -337,17 +338,18 @@ export const notificationsStore=({inCompany,noticers})=>({
     return {subscribed:false};
    }
    if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
-   if(!by.pushMarked?.(body.person,body.endpoint,body.mark)) throw new Refused(403,'pushMarkInvalid');
-   const gone=await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3 returning endpoint',[by.company,body.person.toLowerCase(),body.endpoint]);
+   if(typeof body.made!=='string'||!/^\d{1,18}$/.test(body.made)||!by.pushMarked?.(body.person,body.endpoint,body.made,body.mark)) throw new Refused(403,'pushMarkInvalid');
+   const gone=await db.query(`delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3
+    and (extract(epoch from made_at)*1000000)::bigint=$4::bigint returning endpoint`,[by.company,body.person.toLowerCase(),body.endpoint,body.made]);
    return {subscribed:false,forgotten:gone.length>0};
   }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the
    * notification is committed, while the person still reads its board (who no longer does is sent nothing of it).
    * @param {string} company @param {string} person @param {string} board
-   * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar'}>>}
+   * @returns {Promise<Array<{endpoint:string,p256dh:string,auth:string,language:'en'|'ar',made:string}>>} `made`: when the browser was given to the person, in microseconds (#1799)
    */
-  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language from plan_board.push_subscriptions s
+  browsersOf:(company,person,board)=>inCompany({company},db=>db.query(`select s.endpoint,s.p256dh,s.auth,s.language,(extract(epoch from s.made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions s
    where s.company_id=$1 and s.person_id=$2 and exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf('$3::uuid')})`,
    [company,person,board]),{snapshot:true}),
   /**

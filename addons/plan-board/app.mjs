@@ -136,7 +136,7 @@ export function planBoardServer({key,store}) {
    if(!matched||method!==(request.method==='HEAD'?'GET':request.method)) continue;
    if(method!=='GET'&&!viewerMay&&!agent&&!writes(by.role)) { request.resume(); json(response,403,{error:'readOnly'}); return true; }
    try {
-    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request),pushMarked:(person,endpoint,mark)=>push.marked(by.company,person,endpoint,mark)},matched.slice(1).map(one=>one.toLowerCase()),request);
+    const [status,answered,headers]=await route(/** @type {BoardStore} */(store),{...by,page:pageOf(request),pushMarked:(person,endpoint,made,mark)=>push.marked(by.company,person,endpoint,made,mark)},matched.slice(1).map(one=>one.toLowerCase()),request);
     for(const [name,value] of Object.entries(headers??{})) response.setHeader(name,value);
     let body=answered;
     // A card's export: its email address only once the install receives email, to someone who may change the card (a

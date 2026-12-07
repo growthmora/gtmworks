@@ -211,21 +211,34 @@ test('through the gate, each notification reaches the people it is about and no 
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
   // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person,
-  // its push address and the mark of a push to them there, which only a push carries (its service worker, #1799).
+  // its push address, when it was given to them and the mark of a push to them there, which only a push carries (its
+  // service worker, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
-  const company=String(laneRows(`select company_id from plan_board.push_subscriptions`)[0].company_id);
+  const given=()=>laneRows(`select company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`)[0] as {company_id:string,made:string};
+  const {company_id:company,made}=given();
   const {mark}=await pushKeys(planBoardKey);
   const shared='https://push.example.com/shared';
-  // Without the push's mark, or with a mark of a push to someone else or elsewhere, nothing goes: the address alone is no proof.
-  for(const wrong of [undefined,'',mark(company,people.multi,shared),mark(company,people.manager,'https://push.example.com/other'),(await pushKeys('ab'.repeat(32))).mark(company,people.manager,shared)]) {
-   expect(await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:wrong})).toEqual({status:403,body:{error:'pushMarkInvalid'}});
+  const asked=(person:string,when:string,given:unknown)=>call(viewer.request,'DELETE','push',{endpoint:shared,person,made:when,mark:given});
+  // Without the push's mark, or with a mark of a push to someone else, elsewhere or to another registration, nothing
+  // goes: the address alone is no proof.
+  for(const wrong of [undefined,'',mark(company,people.multi,shared,made),mark(company,people.manager,'https://push.example.com/other',made),
+   mark(company,people.manager,shared,'1'),(await pushKeys('ab'.repeat(32))).mark(company,people.manager,shared,made)]) {
+   expect(await asked(people.manager,made,wrong)).toEqual({status:403,body:{error:'pushMarkInvalid'}});
   }
-  // Named as the person whose it is: a row that is not theirs (any more) stays, and the answer says nothing went.
-  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.multi,mark:mark(company,people.multi,shared)})).body).toEqual({subscribed:false,forgotten:false});
+  expect(await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:mark(company,people.manager,shared,made)})).toEqual({status:403,body:{error:'pushMarkInvalid'}});
+  // Named as the person whose it is not (any more): the row stays, and the answer says nothing went.
+  expect((await asked(people.multi,made,mark(company,people.multi,shared,made))).body).toEqual({subscribed:false,forgotten:false});
   expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
   expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
-  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:'not a person',mark:''})).body).toEqual({error:'personInvalid'});
-  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:mark(company,people.manager,shared)})).body).toEqual({subscribed:false,forgotten:true});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:'not a person',made,mark:''})).body).toEqual({error:'personInvalid'});
+  // The same person gave the browser again since: a push sent before that forgets nothing.
+  expect((await call(member.request,'PUT','push',{endpoint:shared,keys})).body).toEqual({subscribed:true});
+  const again=given().made;
+  expect(again).not.toBe(made);
+  expect((await asked(people.manager,made,mark(company,people.manager,shared,made))).body).toEqual({subscribed:false,forgotten:false});
+  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+  // A push to that registration: the row goes.
+  expect((await asked(people.manager,again,mark(company,people.manager,shared,again))).body).toEqual({subscribed:false,forgotten:true});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
@@ -379,7 +392,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [row]=laneRows(`select endpoint,person_id,company_id from plan_board.push_subscriptions`);
+  const [row]=laneRows(`select endpoint,person_id,company_id,(extract(epoch from made_at)*1000000)::bigint::text as made from plan_board.push_subscriptions`);
   expect(row.person_id).toBe(people.manager);
 
   const cdp=await reader.context.newCDPSession(reader.page);
@@ -393,7 +406,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
   const deliver=(endpoint=row.endpoint)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
-    for:people.manager,neutral:en.pushNeutral,endpoint,mark:installKeys.mark(String(row.company_id),people.manager,String(endpoint))})});
+    for:people.manager,neutral:en.pushNeutral,endpoint,made:row.made,mark:installKeys.mark(String(row.company_id),people.manager,String(endpoint),String(row.made))})});
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;

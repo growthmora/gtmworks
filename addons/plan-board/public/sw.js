@@ -9,23 +9,22 @@ const api = path => new URL(`api/${path}`, self.registration.scope).href;
  * session, a visitor) or a question that failed (offline). */
 async function signedIn() {
   try {
-    const answer = await fetch(api('me'), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+    // A question that does not answer within a few seconds is one that failed: the push is shown all the same.
+    const answer = await fetch(api('me'), { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!answer.ok || !/json/.test(answer.headers.get('content-type') ?? '')) return null;
     const { person } = await answer.json();
     return typeof person === 'string' && person ? person : null;
   } catch { return null; }
 }
 
-/** The subscription a push for another person was sent to (`sent`, its endpoint, with the push's `mark`) ended (#1799):
- * the Add-on forgets its row while the row is still that person's (`person`), and only then does the browser stop it,
- * when it still holds it. A subscription the person signed in now has since made theirs, even at the same address (the
- * bell gives the browser's subscription to whoever allows it), is kept, in the Add-on and in the browser. */
-async function dropSubscription(sent, person, mark) {
-  if (typeof sent !== 'string' || !sent || typeof mark !== 'string') return;
-  const answer = await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sent, person, mark }) });
-  if (!answer.ok || !(await answer.json().catch(() => ({}))).forgotten) return;
-  const held = await self.registration.pushManager.getSubscription().catch(() => null);
-  if (held && held.endpoint === sent) await held.unsubscribe().catch(() => false);
+/** The subscription a push for another person was sent to (`sent`, its endpoint, given to them at `made`, with the push's
+ * `mark`) ended (#1799): the Add-on forgets its row while the row is still that registration of that person's
+ * (`person`). The browser's own subscription is left alone: with no row nothing is sent to it, and one the bell has
+ * given since to whoever is signed in now, even at the same address, stays theirs. */
+function dropSubscription(sent, person, made, mark) {
+  if (typeof sent !== 'string' || !sent || typeof made !== 'string' || typeof mark !== 'string') return Promise.resolve();
+  return fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: sent, person, made, mark }), signal: AbortSignal.timeout(30000) });
 }
 
 /** The neutral line in the push's language, for a push that carries none (one sent before #1799). */
@@ -52,10 +51,12 @@ self.addEventListener('push', event => {
         data: { url: new URL(path, frame()).href },
       });
     }
-    if (meant && person) await dropSubscription(message.endpoint, meant, message.mark).catch(() => {});
-    return self.registration.showNotification(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
+    // The neutral line is shown first; forgetting the first person's subscription never holds it back.
+    const cleared = meant && person ? dropSubscription(message.endpoint, meant, message.made, message.mark).catch(() => {}) : null;
+    await self.registration.showNotification(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
       body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
     });
+    await cleared;
   })());
 });
 
