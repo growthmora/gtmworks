@@ -25,7 +25,7 @@ export const steps = [
   // the install and the browser (spec #255 D2). Naming the reporters replaces Vitest's own choice, so the GitHub one that
   // marks failures on the pull request is named too when it runs there. CI's workflow brings the browser; elsewhere the
   // step installs it, after the discovery gate.
-  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions}', yields: true },
+  { name: 'components', command: '{ [ "${CI:-}" = true ] || npx playwright install chromium; } && npm run test:components -- --reporter=default ${GITHUB_ACTIONS:+--reporter=github-actions} && for i in $(seq 20); do echo "#1948 repeat $i"; npx vitest run tests/components/settings-apps.test.tsx --retry=0 || exit 1; done', yields: true },
 ];
 
 // A step still running this long after the run began is stopped and red, and its log lists what still ran under it
