@@ -42,7 +42,8 @@ export const areaStores=root=>areaExports('store','Store',/** @returns {value is
 /**
  * When an area starts, in order: the board's own parts (its cards, keys, comments, dragging, sharing); an area that adds
  * its panel to the board menu before the menu is first drawn; the board menu; what is put among the board's tools and
- * under its head once the menu is there; and last the live socket, which reads the board.
+ * under its head once the menu is there; and last the live socket alone, which reads the board once every other area is
+ * going, so no other area takes the last moment.
  */
 export const startMoments=Object.freeze(['board','menu-panels','menu','after-menu','last']);
 /** An area's declaration, on a line of its own. */
@@ -64,6 +65,8 @@ export function pageAreas(root=here) {
   return [{name,when,after}];
  });
  const moment=(/** @type {{when:string}} */ area)=>startMoments.indexOf(area.when);
+ const last=areas.filter(area=>area.when==='last');
+ if(last.length>1) throw new Error(`page/${last.map(area=>area.name).join('.js and page/')}.js both start last: the last moment is the live socket's alone`);
  for(const area of areas) for(const other of area.after) {
   const named=areas.find(one=>one.name===other);
   if(!named) throw new Error(`page/${area.name}.js starts after ${other}, which is no area of the page`);

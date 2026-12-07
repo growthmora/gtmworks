@@ -135,11 +135,12 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the
  // head when its area starts; the filter's button first among the board's tools, put there after the menu's.
  assert.ok(at('board-menu')<at('filter')&&at('filter')<at('templates'));
+ assert.ok(at('filter')<at('bulk'),'the filter starts before the selection, as it always has');
  assert.equal(order.at(-1),'live','the live socket starts last');
  assert.deepEqual(startMoments,['board','menu-panels','menu','after-menu','last']);
 });
 
-test('a page area that says a moment that is not one, starts after no area or a later one, or in a circle, stops the page from being drawn (#1829)',()=>{
+test('a page area that says a moment that is not one, starts after no area or a later one, in a circle, or last beside the live socket, stops the page from being drawn (#1829)',()=>{
  mkdirSync('node_modules/.cache',{recursive:true});
  const copy=mkdtempSync(resolve('node_modules/.cache/plan-board-page-areas-'));
  try {
@@ -154,6 +155,7 @@ test('a page area that says a moment that is not one, starts after no area or a 
   assert.throws(areas({a:"{ when: 'board', after: ['z'] }"}),/after z, which is no area/);
   assert.throws(areas({a:"{ when: 'board', after: ['b'] }",b:"{ when: 'last' }"}),/after b, which starts at a later moment/);
   assert.throws(areas({a:"{ when: 'board', after: ['b'] }",b:"{ when: 'board', after: ['a'] }"}),/in a circle: a, b/);
+  assert.throws(areas({live:"{ when: 'last' }",zoo:"{ when: 'last' }"}),/page\/live\.js and page\/zoo\.js both start last/);
  } finally { rmSync(copy,{recursive:true,force:true}); }
 });
 
