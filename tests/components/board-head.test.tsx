@@ -34,10 +34,12 @@ const cards = [
 beforeEach(() => {
  company = `10000000-0000-0000-0000-${String(++companies).padStart(12, '0')}`;
  vi.stubGlobal('WebSocket', Socket);
+ // The Calendar opens on this month, which holds "December ad copy".
+ vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T10:00:00Z') });
  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url === `/api/board?company=${company}` ? { cards, main: null, lines } : {}),
   { status: url === `/api/board?company=${company}` ? 200 : 404, headers: { 'Content-Type': 'application/json' } }));
 });
-afterEach(async () => { vi.unstubAllGlobals(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
+afterEach(async () => { vi.unstubAllGlobals(); vi.useRealTimers(); Object.assign(document.documentElement, { lang: 'en', dir: 'ltr' }); await page.viewport(1440, 900); });
 const frame = (language: Language, body: React.ReactNode) => {
  Object.assign(document.documentElement, { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' });
  return render(<LanguageProvider language={language}><LooksProvider looks={{ agents: {}, removed: {} }}><Frame sidebar={null}>
