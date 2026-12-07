@@ -1,0 +1,6 @@
+{
+ "issue": 1778,
+ "date": "2026-12-07",
+ "en": { "title": "A card's publishing date is a quiet button", "body": "In the card window, the publishing date shows as the day or a calendar symbol, and opens your browser's date picker when you press it." },
+ "ar": { "title": "موعد نشر الكارت بقى زرار هادي", "body": "في شباك الكارت، موعد النشر بيظهر كيوم أو علامة نتيجة، ولما تدوس عليه بيفتح لك اختيار التاريخ بتاع المتصفح." }
+}
