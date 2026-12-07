@@ -107,9 +107,11 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    const seen=before.get(message.id)??new Set(people.map(drawn=>drawn.id));
    // The Run the Engine stamped on the session's row of the message is the exact one this send started (#1101); words
    // stand for a send only where the row has no Run of its own, so an older message of the same words never stands in
-   // for a kept one (#1101).
+   // for a kept one (#1101). A Turn's send names the Engine's row of its message (#1511): that row is the send's own,
+   // even when the session held it before the send was drawn (a Try again whose first answer was lost).
    const words=people.find(drawn=>(!message.run||!drawn.run)&&sameSentWords(drawn.body,message.body)&&!seen.has(drawn.id)&&!used.has(drawn.id)&&(spent.get(drawn.id)??message.id)===message.id);
-   const found=(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
+   const own=message.row!==undefined?people.find(drawn=>drawn.row===message.row&&!used.has(drawn.id)):undefined;
+   const found=own??(message.run?people.find(drawn=>drawn.run===message.run):undefined)??words;
    // The message stays drawn even when its Run ended before the Engine stored it (#1101); an ended one only stops
    // counting as waiting where the Agent's working state is read.
    if(!found) return true;
