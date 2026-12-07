@@ -115,6 +115,8 @@ for(const language of ['en','ar'] as const) {
  const t=language==='ar'?catalogues.ar:catalogues.en;
  const gtmworks=language==='ar'?gtmworksAr:gtmworksEn;
  test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  // Every screen and every drag of the board in one journey: about a minute on a quiet machine.
+  test.setTimeout(150_000);
   query(`update public.people set language='${language}' where id='${people.manager}'`);
   query('delete from plan_board.push_subscriptions');
   query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
@@ -195,8 +197,10 @@ for(const language of ['en','ar'] as const) {
    // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
    await lists.nth(1).locator('.list-head').evaluate(head=>head.scrollIntoView({inline:'center',block:'nearest'}));
    const startSide=language==='ar'?'right':'left';
+   // Aimed at Ideas by its name: once carried before it, the carried list is the first.
+   const ideasList=lists.filter({has:inner.locator('.list-head',{hasText:'Ideas'})});
    await hand.carry(lists.nth(1).locator('.list-head'),async()=>{
-    const box=await lists.nth(0).boundingBox(); if(!box) return null;
+    const box=await ideasList.boundingBox(); if(!box) return null;
     const x=language==='ar'?box.x+box.width-30:box.x+30;
     return x>20&&x<phone.viewport.width-20?{x,y:box.y+20}:null;
    },startSide);
@@ -364,7 +368,7 @@ for(const language of ['en','ar'] as const) {
  });
 }
 
-test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, and a card held while a sticker moves is not picked up',async({browser})=>{
+test('on a phone one finger carries at a time: a sticker pressed by another leaves a carried card alone, a card held while a sticker moves is not picked up, a second finger on a sticker or a Table row moves nothing',async({browser})=>{
  query(`update public.people set language='en' where id='${people.manager}'`);
  const context:BrowserContext=await browser.newContext(phone);
  const page=await context.newPage();
@@ -424,5 +428,43 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await fingers('touchEnd',[]);
   await expect.poll(()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x).toBeLessThan(80);
   expect(order()).toEqual(['Two','One']);
+  const stickerAt=()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x as number;
+  await expect(inner.locator('body.dragging')).toHaveCount(0);
+
+  // Two fingers on one sticker: only the first moves it and lets it go. The second, moved the other way and lifted
+  // first, changes nothing, and the sticker is saved where the first lets go, further left.
+  const was=stickerAt();
+  const first=await middle(sticker,0);
+  await fingers('touchStart',[first]);
+  const left={...first,x:first.x-20};
+  await fingers('touchMove',[left]);
+  const second={...left,id:1};
+  await fingers('touchStart',[left,second]);
+  await fingers('touchMove',[left,{...second,x:second.x+60}]);
+  await fingers('touchMove',[left]);
+  await frames(5);
+  await fingers('touchEnd',[]);
+  await expect.poll(stickerAt).toBeLessThan(was);
+
+  // Two fingers on two rows' handles of the Table: the first to move carries its row, and the other, moved after it,
+  // carries nothing; lifted first, it leaves the first row's carry to be saved where it is let go.
+  const t=catalogues.en;
+  await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTable}).tap();
+  const rows=inner.locator('.board-table tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator('th')).toHaveText([/Two/,/One/]);
+  const top=await middle(rows.nth(0).locator('.row-handle'),0), bottom=await middle(rows.nth(1).locator('.row-handle'),1);
+  await fingers('touchStart',[top]);
+  await fingers('touchStart',[top,bottom]);
+  const lower={...top,y:bottom.y+30};
+  await fingers('touchMove',[{...top,y:top.y+10},bottom]);
+  await fingers('touchMove',[lower,bottom]);
+  // Moved below both rows, it would put One last if it carried.
+  await fingers('touchMove',[lower,{...bottom,y:bottom.y+80}]);
+  await fingers('touchMove',[lower]);
+  await frames(2);
+  await fingers('touchEnd',[]);
+  await expect.poll(order).toEqual(['One','Two']);
+  await expect(rows.locator('th')).toHaveText([/One/,/Two/]);
  } finally { await context.close(); }
 });

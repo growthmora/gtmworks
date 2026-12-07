@@ -87,17 +87,24 @@ function dragRow(event, card, row) {
   let moving = false;
   const follow = moved => {
     if (moved.pointerId !== event.pointerId || (!moving && Math.abs(moved.clientY - startY) < 4)) return;
-    moving = true;
-    held.dragging = true;
+    if (!moving) {
+      // Another finger's drag began after this press: it owns the drag, and this one carries nothing.
+      if (held.dragging) { stopFollowing(); return; }
+      moving = true;
+      held.dragging = true;
+    }
     row.classList.add('is-drag-src');
     const next = [...body.children].find(one => one !== row && one.getBoundingClientRect().top + one.offsetHeight / 2 > moved.clientY);
     if (next) body.insertBefore(row, next); else body.append(row);
   };
-  const end = ended => {
-    if (ended.pointerId !== event.pointerId) return;
+  const stopFollowing = () => {
     window.removeEventListener('pointermove', follow);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
+  };
+  const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
+    stopFollowing();
     if (!moving) return;
     held.dragging = false;
     // Others' changes held while it was dragged, once the move is on its way.

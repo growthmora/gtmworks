@@ -324,16 +324,20 @@ function moveSticker(event, card, sticker, front, image) {
   let moved = false, x = sticker.x, y = sticker.y;
   held.dragging = true;
   image.setPointerCapture?.(event.pointerId);
+  // Only the finger that pressed it moves it and lets it go: another on the same sticker changes nothing.
   const follow = move => {
-    if (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) < 3) return;
+    if (move.pointerId !== event.pointerId || (!moved && Math.hypot(move.clientX - startX, move.clientY - startY) < 3)) return;
     moved = true;
     x = Math.round(Math.min(100, Math.max(0, (move.clientX - box.left) / box.width * 100)) * 10) / 10;
     y = Math.round(Math.min(100, Math.max(0, (move.clientY - box.top) / box.height * 100)) * 10) / 10;
     image.style.left = `${x}%`;
     image.style.top = `${y}%`;
   };
-  const end = () => {
+  const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
     image.removeEventListener('pointermove', follow);
+    image.removeEventListener('pointerup', end);
+    image.removeEventListener('pointercancel', end);
     held.dragging = false;
     if (moved) {
       held.dragged = true;
@@ -344,8 +348,8 @@ function moveSticker(event, card, sticker, front, image) {
     queueMicrotask(idle);
   };
   image.addEventListener('pointermove', follow);
-  image.addEventListener('pointerup', end, { once: true });
-  image.addEventListener('pointercancel', end, { once: true });
+  image.addEventListener('pointerup', end);
+  image.addEventListener('pointercancel', end);
 }
 
 /** A card's checklist items, ticked and in all (#1374). */
