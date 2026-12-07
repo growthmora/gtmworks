@@ -141,14 +141,15 @@ export function turnsOf(ctx) {
   const standing=()=>{ const list=settings.profiles.get(chat.profile)?.config?.command_allowlist; return Array.isArray(list)?list:[]; };
   if(gate&&!chat.allowed.has(gate.pattern_key)&&!standing().includes(gate.pattern_key)) {
    const got=await ask(chat,'approval',{request_id:hex(16),command:gate.command,description:gate.description,pattern_key:gate.pattern_key,
-    pattern_keys:[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
+    pattern_keys:gate.pattern_keys??[gate.pattern_key],allow_session:true,allow_permanent:true,choices:['once','session','always','deny'],timeout_s:Math.round(state.approvalTimeout/1000)},{timeout:state.approvalTimeout});
    if(chat.interrupted) return {stopped:true};
    if(got.withdrawn) return {answer:{error:approvalWithdrawn}};
    if(got.timedOut) return {answer:{error:approvalTimedOut}};
    const choice=String(got.choice??'deny');
    if(!['once','session','always'].includes(choice)) return {answer:{error:approvalDenied}};
    if(choice==='session') chat.allowed.add(gate.pattern_key);
-   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),gate.pattern_key])]}; }
+   // A flagged command several rules matched keeps each of their keys (tools/approval.py _persist_choice, #1188).
+   if(choice==='always') { const home=settings.profiles.get(chat.profile); if(home) home.config={...home.config,command_allowlist:[...new Set([...standing(),...(gate.pattern_keys??[gate.pattern_key])])]}; }
   }
   return {answer:tool.run(args,{stored:chat.stored,live:chat.live})};
  }

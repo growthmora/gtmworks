@@ -282,7 +282,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);
  const answeredEarly=useRef(0);
- useEffect(()=>{ if(early>answeredEarly.current) { answeredEarly.current=early; run.follow(); } },[early,run.follow]); // eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{ if(early>answeredEarly.current) { answeredEarly.current=early; run.follow(false,false,store.earlyTurn()); } },[early,run.follow]); // eslint-disable-line react-hooks/exhaustive-deps
  // The messages sent that a read of the session now holds are drawn from it alone: one still queued behind a working Run,
  // which the session does not hold yet, stays drawn as sent.
  // A message that stood for one send is spent on it, kept as state set while drawing: it never stands for another send

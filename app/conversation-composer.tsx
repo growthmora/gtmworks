@@ -718,6 +718,9 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   // Said while a Turn runs, it waits in the queue for its own (#1500): the call knows its request once it is handed
   // over, and weighs the replies that land meanwhile then, so the reply to a message typed in the same words is not its own.
   const accepted=sent&&typeof sent==='object'?'accepted' in sent?sent.accepted:'queued' in sent?await sent.queued:null:null;
+  // One that left the queue before the Engine took it (removed, or deleted in another tab) was never sent: the call says
+  // so and listens again, so no reply, a typed one in the same words included, is said as its answer.
+  if(sent&&typeof sent==='object'&&'queued' in sent&&!accepted) return {failure:'conversationFailed',requests:[]};
   return {failure,requests:requestNamesOf(accepted)};
  }
  // The wake word pauses while the box dictates (#1506).

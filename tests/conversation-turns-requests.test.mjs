@@ -209,6 +209,27 @@ test('a Turn read by its name after it ended is told by its own end, and a read 
  assert.deepEqual(await lines({mine:'t-another'}),[{end:'none'}]);
 });
 
+// #1511: the Turn a page sent failed and another Turn opened since (another tab's send): the page that names its Turn is
+// still told that Turn's own end and cause, not the open one's.
+test('a Turn read by its name after it ended is told by its own end while another Turn is open',async()=>{
+ const conversation=randomUUID();
+ await openTurns(connection,{conversation,session:null});
+ fake.settings.chat.failWith=text=>text==='Plan the launch'?{code:'auth',error:noProviderError,text:noProviderCopy}:null;
+ let sent;
+ try {
+  sent=await sendTurn({conversation,text:'Plan the launch'});
+  await ended(conversation);
+ } finally { fake.settings.chat.failWith=null; }
+ const other=await sendTurn({conversation,text:'Next\nDELAY 30\nREPLY later'});
+ assert.notEqual(other.turn,sent.turn);
+ const seen=[]; for await(const line of turnLines(conversation,new AbortController().signal,[],{mine:sent.turn})) { seen.push(line); break; }
+ assert.equal(seen[0].end,'ended');
+ assert.equal(seen[0].run,sent.turn);
+ assert.equal(seen[0].cause,'noModel');
+ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
+ await ended(conversation);
+});
+
 // #1511: a dev server bundles the socket's module once per route, and a call one copy sent is refused through the socket
 // another copy holds. Its refusal is the class every copy checks, so a session the Engine no longer has (4007) is made
 // again instead of the send being told the Engine cannot be reached.

@@ -408,6 +408,24 @@ test('a voice Turn cut off with no reply to say leaves the conversation listenin
  } finally { fake.settings.chat.autoContinue=true; }
 });
 
+test('a voice Turn whose model call fails leaves the conversation listening again, and nothing is said',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ // The Engine ends the Turn on its model call's error (#1511: an ERROR line, tests/fake-hermes-socket/turns.mjs).
+ const said='Draft the caption\nERROR server_error The model service failed.';
+ fake.settings.transcriptionTranscript=said;
+ await startTalking(page);
+ await talk(page);
+ await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+ await quiet(page);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Draft the caption/,{timeout:20000});
+ await expect.poll(()=>turnsOf(said)).toBe(1);
+ await expect(panel(page).getByRole('status').first()).toHaveText('Listening',{timeout:30000});
+ await expect(page.getByRole('button',{name:'Try again'})).toBeVisible();
+ expect(await playing(page)).toBe(0);
+});
+
 test('with no level to hear the microphone by, the conversation ends at once and records nothing',async({page})=>{
  test.setTimeout(120000);
  voiceOf({silence_duration:0.5});
@@ -468,10 +486,11 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
   // The spoken request in the same words waits in the queue for its own Turn (#1500); once handed over, gtmworks's
   // server starts its Turn, and its answer to the page is held (#1511: the answer names the request the Turn was taken as).
+  let reached=()=>{}; const holding=new Promise<void>(go=>{ reached=go; });
   await page.route('**/api/conversations',async route=>{
    if(route.request().method()!=='POST') { await route.fallback(); return; }
    const response=await route.fetch();
-   await new Promise<void>(go=>{ answer=go; });
+   await new Promise<void>(go=>{ answer=go; reached(); });
    await route.fulfill({response});
   },{times:1});
   await startTalking(page);
@@ -479,6 +498,8 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
   await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Book the studio',{timeout:20000});
+  // The call's send has reached the server and its answer is held before anything is let go.
+  await holding;
   // The typed request's reply lands while the call's send has no answer: it is not said.
   release(session);
   await expect(replies).toHaveCount(1,{timeout:30000});
@@ -493,4 +514,37 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
   await expect(replies).toHaveCount(2);
  } finally { answer(); releaseAll(); }
+});
+
+
+test('the call\'s own reply that lands before its send is answered is said once the send names its request',async({page})=>{
+ test.setTimeout(180000);
+ voiceOf({silence_duration:0.5});
+ await openConversation(page);
+ const said='Book the van';
+ fake.settings.transcriptionTranscript=said;
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Book the van'});
+ let answer=()=>{};
+ let reached=()=>{}; const holding=new Promise<void>(go=>{ reached=go; });
+ // gtmworks's server starts the Turn, which runs to its end, while its answer to the page is held (#1511).
+ await page.route('**/api/conversations',async route=>{
+  if(route.request().method()!=='POST') { await route.fallback(); return; }
+  const response=await route.fetch();
+  await new Promise<void>(go=>{ answer=go; reached(); });
+  await route.fulfill({response});
+ },{times:1});
+ try {
+  await startTalking(page);
+  await talk(page);
+  await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
+  await quiet(page);
+  await holding;
+  await expect(replies).toHaveCount(1,{timeout:30000});
+  // Its send has not told which request it was taken as: the reply waits, not said.
+  await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
+  expect(await playing(page)).toBe(0);
+  answer();
+  await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
+  await expect(replies).toHaveCount(1);
+ } finally { answer(); }
 });

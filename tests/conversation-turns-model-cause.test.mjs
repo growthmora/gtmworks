@@ -89,3 +89,14 @@ test('a Turn walks the profile\'s accounts, then its fallback chain, and with no
   fake.settings.profiles.set(PROFILE,kept); fake.settings.defaultPool={}; fake.settings.outOfQuota=new Set();
  }
 });
+
+test('a usage-limit end replayed after a reconnect tells no reset, since when it was said is not kept',async()=>{
+ const {newChat,keep}=await import('../lib/engine/turns/chats.mjs');
+ const {failed}=await import('../lib/engine/turns/retry.mjs');
+ const conversation=randomUUID();
+ const chat=newChat(conversation,{},PROFILE,null); keep(conversation,chat);
+ chat.turn='t-replayed'; chat.replaying=true;
+ failed(chat,{text:'The AI model service\'s usage limit is reached; it resets in ~2h.'});
+ const end=turnEvents(conversation,0).find(event=>event.kind==='end');
+ assert.deepEqual([end.outcome,end.cause,end.resetsAt],['failed','access',undefined]);
+});

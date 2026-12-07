@@ -104,13 +104,13 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
    let end:string|null=null; let said=''; let thoughtSaid=''; let told:Unfinished|null=null;
    try {
     // The Turn this page sent is asked for by its name until a read answers.
-    const named=mineTurnRef.current;
-    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${named?`&turn=${encodeURIComponent(named)}`:''}`,{cache:'no-store',signal:stopped.signal});
+    // Kept until this read's end line comes: a read cut before it asks for the same Turn again.
+    const asked=mineTurnRef.current;
+    const response=await fetch(`/api/conversation-live?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}${asked?`&turn=${encodeURIComponent(asked)}`:''}`,{cache:'no-store',signal:stopped.signal});
     // Signed out, no longer allowed, or the Conversation or its Agent gone: no later read can answer, so the read ends.
     if(response.status===401||response.status===403||response.status===404) { await response.arrayBuffer().catch(()=>{}); end='none'; }
     else {
      if(!response.ok||!response.body) throw new Error('unread');
-     if(mineTurnRef.current===named) mineTurnRef.current=null;
      const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();
      let buffer='';
      for(;;) {
@@ -123,6 +123,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
+        if(asked&&mineTurnRef.current===asked) mineTurnRef.current=null;
         // A Turn a rate limit ended names the retry scheduled at its reset; a retry's own end (cancelled, or once it ran)
         // lets it go.
         const scheduled=(line as {retry?:{run:string,in:number}}).retry;

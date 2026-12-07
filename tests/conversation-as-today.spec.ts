@@ -77,7 +77,7 @@ test('on a new Company the main Agent opens the first Conversation with its own 
  await expect(turns(page).nth(1)).toHaveText(/We sell accounting courses/);
  await expect(turns(page).nth(2)).toHaveText(/Noted: accounting courses\./);
  await send(page,'And the budget?\nREPLY Noted: the budget.');
- await expect(page.locator('.msg').filter({hasText:'Noted: the budget.'})).toBeVisible({timeout:30000});
+ await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Noted: the budget.'})).toBeVisible({timeout:30000});
  // Once answered, Lead's chat is an empty chat again.
  await page.goto('/c/rs-learning/chat');
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat$/);

@@ -174,3 +174,24 @@ test('a Run that fails before its send is answered still ends its message, and t
  expect(turnOf('Hello'), 'the message sent is kept beside the older one of the same words').toHaveLength(2);
  expect(document.querySelector('[role="status"] .thinking, .thinking'), 'the Agent is not drawn working').toBeNull();
 });
+
+// #1511: the Turn a send started is asked for by its name until a read tells its end: a read whose body drops before any
+// line asks for it again, so a Turn that ends meanwhile is still told by its own end and cause.
+test('a live read cut before its end line asks for the sent Turn by its name again', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read answers, then its body drops; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(new ReadableStream({ start(controller) { controller.error(new Error('dropped')); } }))) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.filter(url => url.includes('&turn=t-sent')).length, JSON.stringify(reads)).toBeGreaterThan(1);
+});

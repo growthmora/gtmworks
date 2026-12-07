@@ -21,6 +21,8 @@ const id=(n:number)=>`6a000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 const [lead,ads,seo]=[1,2,3].map(id);
 const own=(agent:string)=>`ag-${agent.replaceAll('-','')}`;
 const entry='mcp:meta-ads/create_campaign';
+// Each run of the guarded tool, so a choice that lets it go is seen to have run it.
+const ran:string[]=[];
 const asking='Launch the June campaign';
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 const allowlist=(agent:string)=>fake.settings.profiles.get(own(agent))?.config?.command_allowlist??[];
@@ -33,7 +35,7 @@ test.beforeAll(async({browser},testInfo)=>{
  for(const name of [profile,own(ads),own(seo)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  // The app's tool on its untrusted server, as a Turn calls it (#1511): it asks the Engine's approval first under its
  // allowlist key, and the Engine asks no more in a profile whose command_allowlist holds that key.
- fake.settings.chat.tools.set('mcp_meta_ads_create_campaign',{approval:()=>({command:'meta-ads create_campaign',description:'Create a Meta ads campaign',pattern_key:entry}),run:()=>({created:true})});
+ fake.settings.chat.tools.set('mcp_meta_ads_create_campaign',{approval:()=>({command:'meta-ads create_campaign',description:'Create a Meta ads campaign',pattern_key:entry}),run:()=>{ ran.push('create_campaign'); return {created:true}; }});
  query(`update public.people set language='en' where id::text like '20000000-%'`);
  const page=await browser.newPage();
  try {
@@ -159,7 +161,9 @@ test('Revoke removes the row in both places, says the Agent will ask again, writ
  await launch(page,'Launched once.');
  await expect(page.locator('.reply-card--permission'),'once revoked, the same tool asks again').toBeVisible({timeout:20000});
  await shot(page,'6-asks-again');
+ const before=ran.length;
  await page.locator('.reply-card--permission').getByRole('button',{name:'Allow once',exact:true}).click();
  await expect(page.locator('.msg[data-author=agent]:not([data-kind])')).toContainText('Launched once.',{timeout:20000});
+ expect(ran.length-before,'Allow once ran the tool').toBe(1);
  expect(allowlist(ads)).toEqual([]);
 });

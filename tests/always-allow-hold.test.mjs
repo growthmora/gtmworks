@@ -138,3 +138,34 @@ test('a revoke started while an Always allow is being delivered waits for it, an
   assert.equal(shared.hold,null,'both holds ended');
  } finally { await fake.close(); }
 });
+
+test('an Always allow whose delivery may still land keeps its hold, so no revoke reads the list until it has run out',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['recursive delete']);
+  const shared=store(); const asking=await waiting(fake);
+  // The socket is cut after the Engine took the answer and before it said so: whether it landed is not known.
+  fake.settings.chat.dropOnAnswer=true;
+  assert.deepEqual(await press(shared,owner,asking,'always'),{error:'conversationEngineNotReached',status:502});
+  assert.equal(shared.hold?.by,owner,'the hold is left to run out by itself');
+  assert.deepEqual(shared.allowed,[]);
+ } finally { await fake.close(); }
+});
+
+test('an Always allow on a flagged command several rules matched records each key the Engine kept (#1188)',async()=>{
+ const fake=await engineServing(company);
+ try {
+  profileOn(fake,['mcp:notion/create_page']);
+  const shared=store();
+  fake.settings.chat.tools.set('clean_exports',{approval:()=>({command:'rm -rf /tmp/exports',description:'recursive delete',pattern_key:'recursive delete',pattern_keys:['recursive delete','delete in root path']}),run:()=>({cleaned:true})});
+  const conversation=randomUUID();
+  await openTurns({address:fake.address,managementAddress:fake.managementAddress,key:fake.settings.key,profile:adsProfile},{conversation,session:null});
+  const sent=await sendTurn({conversation,text:'CALL clean_exports {}\nREPLY cleaned'});
+  const {ask}=await asking(conversation,'permission');
+  const decided=await press(shared,owner,{conversation,run:sent.turn,permission:ask.id},'always');
+  assert.equal('state' in decided&&decided.state,'decided');
+  assert.deepEqual(shared.allowed,['recursive delete','delete in root path'],'the person\'s record names what the Engine kept');
+  assert.deepEqual(allowlist(fake),['mcp:notion/create_page','recursive delete','delete in root path']);
+  assert.equal(shared.hold,null);
+ } finally { await fake.close(); }
+});
