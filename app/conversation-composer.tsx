@@ -14,7 +14,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
-import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestOf, stopReading } from './read-aloud';
+import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestNamesOf, stopReading } from './read-aloud';
 import { markDictating, useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
@@ -136,7 +136,9 @@ export type ReferenceSource={read:(folder:string)=>Promise<ReferenceList|null>};
 // What a send answers: the failure's key, or that it went, with what the Engine took it as where the place knows (#1496);
 // or (#1490) a command the person's Role does not allow (`blocked`, the line that says who can run it, the message back in
 // the box with Send off until the command is taken out), or words the Engine gave for the box (`fill`).
-export type Sent=string|null|{accepted:Accepted|null}|{blocked:string,name:string}|{fill:string};
+// `queued` (#1500, #1511): the message waits in the queue above the box for its own Turn; it went, and what the Engine
+// took it as is known once the queue hands it over (null when it leaves the queue unsent, or another tab sent it).
+export type Sent=string|null|{accepted:Accepted|null}|{queued:Promise<Accepted|null>}|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 // `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
 export type Suggestion={kind:'agents'|'commands'|'used'|'skills'|'files'|'folders'|'links'|'images'|'tools',insert:string,agent?:CallableAgent,command?:Command,named?:boolean,entry?:SlashEntry&{skill:boolean},q?:string,reference?:Reference};
@@ -630,7 +632,10 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const sent=await send(text,key,[],'',[],[]);
   const failure=failureOf(sent);
   liveRefused.current=failure?{words,said:text,key}:null;
-  return {failure,request:sent&&typeof sent==='object'&&'accepted' in sent?requestOf(sent.accepted):null};
+  // Said while a Turn runs, it waits in the queue for its own (#1500): the call knows its request once it is handed
+  // over, and weighs the replies that land meanwhile then, so the reply to a message typed in the same words is not its own.
+  const accepted=sent&&typeof sent==='object'?'accepted' in sent?sent.accepted:'queued' in sent?await sent.queued:null:null;
+  return {failure,requests:requestNamesOf(accepted)};
  }
  // The wake word pauses while the box dictates (#1506).
  const recording=!!voice&&dictation.recording;

@@ -224,6 +224,10 @@ let conversing:{conversation:string,reply:(ended:Ended|null,settles?:string|null
  * Engine's socket (#1511) is named by its row on both sides: its send answers its Turn's name as `run` too, and the
  * person's message read back from the session carries only the row. */
 export const requestOf=(sent:{run?:string,row?:number}|null|undefined)=>sent?.row?`row:${sent.row}`:sent?.run?`run:${sent.run}`:null;
+/** Every name a send's request goes by: its row and its Run's stamp, where the Engine gave each (#1511). A Turn's reply
+ * names it by its row, and the question its Turn waits on by the Turn's name, so a live voice conversation knows both
+ * as its own. */
+export const requestNamesOf=(sent:{run?:string,row?:number}|null|undefined)=>[sent?.row?`row:${sent.row}`:null,sent?.run?`run:${sent.run}`:null].filter((name):name is string=>name!==null);
 /** A live voice conversation says while it is held in a Conversation, and `null` once it ends. */
 export function conversingIn(held:typeof conversing) { conversing=held; }
 /** "Read replies aloud" in the box's "+" menu, after Call an agent, Commands and Attach a file. */

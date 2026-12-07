@@ -455,18 +455,19 @@ test('a turn after a long quiet keeps its first word and little of the quiet bef
 test('a reply that lands before the call\'s own send is answered is weighed by its request once it is, even in the same words',async({page})=>{
  test.setTimeout(180000);
  voiceOf({silence_duration:0.5});
- await openConversation(page);
- const said='Book the studio';
- const replies=page.locator('.msg[data-author=agent]').filter({hasText:`Reply to: ${said}`});
+ const {session}=await openConversation(page);
+ // The same words typed and said, each Turn held until it is let go.
+ const said='Book the studio\nDELAY 60';
+ const replies=page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Book the studio'});
  fake.settings.transcriptionTranscript=said;
  let answer=()=>{};
  try {
-  // The same words typed before the call, answered before it starts.
   await page.getByRole('textbox',{name:'Message'}).fill(said);
   await page.getByRole('textbox',{name:'Message'}).press('Enter');
-  await expect(replies).toHaveCount(1,{timeout:30000});
-  // The spoken request in the same words: gtmworks's server takes it and starts its Turn, and its answer to the page is
-  // held (#1511: the answer names the request the Turn was taken as).
+  await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(1);
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  // The spoken request in the same words waits in the queue for its own Turn (#1500); once handed over, gtmworks's
+  // server starts its Turn, and its answer to the page is held (#1511: the answer names the request the Turn was taken as).
   await page.route('**/api/conversations',async route=>{
    if(route.request().method()!=='POST') { await route.fallback(); return; }
    const response=await route.fetch();
@@ -477,14 +478,19 @@ test('a reply that lands before the call\'s own send is answered is weighed by i
   await talk(page);
   await expect(panel(page).getByRole('button',{name:'Stop listening and send'})).toBeEnabled();
   await quiet(page);
+  await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('Book the studio',{timeout:20000});
+  // The typed request's reply lands while the call's send has no answer: it is not said.
+  release(session);
+  await expect(replies).toHaveCount(1,{timeout:30000});
   await expect.poll(()=>turnsOf(said),{timeout:20000}).toBe(2);
-  // Its reply lands while the call's send has no answer: it is not said yet.
-  await expect(replies).toHaveCount(2,{timeout:30000});
   await expect(panel(page).getByRole('status').first()).toHaveText('Thinking');
   expect(await playing(page)).toBe(0);
-  // Once the send names its request, the call's own reply is said.
+  // Once the send names its request, the held reply is weighed as another request's, and the call's own reply is said.
   answer();
+  await expect.poll(()=>runningOn(session),{timeout:20000}).toBe(true);
+  expect(await playing(page)).toBe(0);
+  release(session);
   await expect.poll(()=>playing(page),{timeout:30000}).toBe(1);
-  await expect(panel(page).locator('.lv__said').last()).toHaveText(`Reply to: ${said}`);
+  await expect(replies).toHaveCount(2);
  } finally { answer(); releaseAll(); }
 });

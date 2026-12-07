@@ -8,7 +8,7 @@ import { useSidebarRefresh } from '@/app/sidebar-live';
 import type { ConversationMessage } from '@/lib/conversations';
 import type { ConversationRecord } from '@/lib/conversation-frame';
 import { localeFor } from '@/lib/i18n.mjs';
-import type { Send } from '@/lib/sending';
+import type { Accepted, Send } from '@/lib/sending';
 import { counted } from '@/lib/i18n.mjs';
 import type { ThreadConversation } from '@/app/conversation/record';
 import type { LinkedChat } from '@/app/conversation/linked-chat-row';
@@ -133,6 +133,11 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  // The queued message in the box, and the words the box held before it, which come back once it is saved or left.
  const [editing,setEditing]=useState<{id:string,aside:string}|null>(null);
  const handing=useRef(false);
+ // What each message this page queued was taken as, told once the queue hands it over (`queued` in its send's answer): a
+ // live voice conversation knows its own request by it (#1511). One that leaves the queue another way is told null.
+ const handedOver=useRef(new Map<string,(accepted:Accepted|null)=>void>());
+ const handedTo=(id:string,accepted:Accepted|null)=>{ handedOver.current.get(id)?.(accepted); handedOver.current.delete(id); };
+ useEffect(()=>{ for(const id of [...handedOver.current.keys()]) if(!queue.entries.some(entry=>entry.id===id)) handedTo(id,null); },[queue]);
  // Each hand-off that settled, so the queue is looked at again after it: the Turn may have ended while it was on its way.
  const [handed,setHanded]=useState(0);
  // The next message is handed to the Engine as its own Turn: by one tab, reading the queue again in its turn, and only
@@ -158,7 +163,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
     const asked=entry.handing===true||entry.unsure===true;
     change(queue=>queueActs.handing(queue,id,true));
     const answered=await sendNow(entry.text,entry.key,[],[],[],true,asked);
-    if(typeof answered!=='string') { again=true; change(queue=>queueActs.remove(queue,id)); }
+    if(typeof answered!=='string') { again=true; handedTo(id,answered&&'accepted' in answered?answered.accepted:null); change(queue=>queueActs.remove(queue,id)); }
     else if(answered==='queueUnknown') { again=true; change(queue=>queueActs.doubt(queue,id)); }
     else if(answered==='queueBusy') change(queue=>queueActs.handing(queue,id,false));
     // No answer at all (`conversationFailed`): the Engine may have taken it. It stays first, asked again under its key
@@ -220,8 +225,9 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
    // While a Turn runs, or messages already wait, a message of words alone waits in the queue for its own Turn (#1500).
    // One with files or links, and a command, goes to the Engine as before.
    if(queueing&&(queueing.busy||queue.entries.length>0)&&typed&&!files.length&&!links.length&&!chats.length&&!isCommand(typed)) {
-    change(queue=>queueActs.add(queue,typed));
-    return null;
+    const id=crypto.randomUUID();
+    change(queue=>queueActs.add(queue,typed,id));
+    return {queued:new Promise<Accepted|null>(resolve=>handedOver.current.set(id,resolve))};
    }
    // A message that begins with "/" (not gtmworks's own /agent) is run as a command first, when it names one (#1490).
    if(!files.length&&!links.length&&!chats.length&&isCommand(typed)) {
