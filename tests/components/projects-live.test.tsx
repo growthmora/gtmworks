@@ -99,3 +99,23 @@ test('a tab in the background reads no projects until it shows', async () => {
  await expect.element(screen.getByText('Launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(1);
 });
+
+test('a mark that changes while the first read is on its way, served before the change, reads the projects again once it lands', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const answered = globalThis.fetch;
+ let land: () => void = () => {};
+ const held = new Promise<void>(resolve => { land = resolve; });
+ // The first read answers what the Engine held when it was asked, but only after a poll told of a later change.
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/projects') && reads.mock.calls.length === 0) { const first = await answered(url); await held; return first; }
+  return answered(url);
+ });
+ const screen = await sidebar();
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
+ state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2';
+ await polled(1, polls);
+ land();
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(2);
+});

@@ -53,27 +53,25 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  useEffect(()=>{
   // `listed` is what this read follows: only its change matters.
   let gone=false; void listed;
-  const now=()=>{ document.removeEventListener('visibilitychange',shown); void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); }); };
-  const shown=()=>{ if(document.visibilityState==='visible') now(); };
-  if(document.visibilityState==='visible') now(); else document.addEventListener('visibilitychange',shown);
+  const readNow=()=>{ document.removeEventListener('visibilitychange',shown); void readProjects(company).then(got=>{ if(got&&!gone) setRead(got); }); };
+  const shown=()=>{ if(document.visibilityState==='visible') readNow(); };
+  if(document.visibilityState==='visible') readNow(); else document.addEventListener('visibilitychange',shown);
   return ()=>{ gone=true; document.removeEventListener('visibilitychange',shown); };
  },[company,listed]);
  // And again when another Member changed an Agent's projects (#1692): the poll carries a mark of each Agent's projects as
- // the server last read them, and the read carries the mark of what it read. An Agent's mark the poll changed that is
- // not the drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act,
- // read at once, leaves the poll's older mark to catch up with no second read.
+ // the server last read them, and the read carries the mark of what it read. A mark the poll changed that is not the
+ // drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act, read at
+ // once, leaves the poll's older mark to catch up with no second read. Marks that come before the first read is drawn
+ // are compared once it is.
  const marks=useSidebarProjectMarks();
- const drawn=useRef(read);
- useLayoutEffect(()=>{ drawn.current=read; },[read]);
  const told=useRef(marks);
  useEffect(()=>{
-  const before=told.current; told.current=marks;
-  if(!marks||marks===before) return;
-  const agents=drawn.current?.on?drawn.current.agents:null;
-  if(!agents) return;
-  const changed=Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark);
-  if(changed) void refresh();
- },[marks,refresh]);
+  const before=told.current;
+  if(!marks||marks===before||!read) return;
+  told.current=marks;
+  const agents=read.on?read.agents:[];
+  if(Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) void refresh();
+ },[marks,read,refresh]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;
