@@ -1931,7 +1931,6 @@
   "conversationImportNotSession": "This file isn’t a Claude Code or Codex session: the agent engine found no conversation in it. Check the file, and that you chose the app it came from.",
   "conversationImportTooLarge": "This file is over 32 MB, more than the agent engine imports.",
   "conversationImportTaken": "Someone else already brought this session to this Agent, so it’s their conversation. Bring it to another Agent instead.",
-  "conversationImportOff": "Bringing a session from another app isn’t on for this company yet.",
   "conversationImportElsewhere": "You already brought this session to another Agent, and that conversation holds it. Open it there instead.",
   "conversationImportUnknown": "The agent engine didn’t answer in time, so it isn’t clear whether the session was imported. Try again: bringing the same file again is safe.",
   "conversationImportUnreachable": "The agent engine could not be reached, so nothing was imported. Ask the install owner to start it.",

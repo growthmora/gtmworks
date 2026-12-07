@@ -7,7 +7,8 @@ import { signIn } from './sign-in';
 // #1478 (spec #1460, A7, A8, A9): what a person wrote and did not send is kept in their own browser for each Conversation
 // and each Team chat, and is back when they switch chats, reload or open a second tab, with "Restored your unsent
 // message" and Undo; an attachment the browser no longer holds is named; sending clears it; another Member signing in on
-// the same browser profile finds none of it. Nothing of it reaches the database. No step waits a fixed time.
+// the same browser profile finds none of it. Nothing of it reaches the database. No step waits a fixed time. A
+// Conversation's message is a Turn on the Engine's chat socket (#1511), each read in what the Engine's Turns were sent.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -73,16 +74,16 @@ test('text written in a Conversation is back after switching to another and back
  // Nothing of it is stored on the server.
  expect(list(`select id from public.conversations where id='${first}' and to_jsonb(conversations)::text like '%Instagram posts%'`)).toEqual([]);
  // Sending clears the draft: the next open of the Conversation starts empty.
- const starts=fake.settings.counts().runStart??0;
+ const starts=fake.settings.chat.prompts.length;
  await box(page).press('Enter');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
+ await expect.poll(()=>fake.settings.chat.prompts.slice(starts)).toEqual(['Start with the three Instagram posts']);
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Start with the three Instagram posts'})).toBeVisible({timeout:20000});
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('');
  await expect(restoredLine(page)).toHaveCount(0);
 });
 
-test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Run',async({page})=>{
+test('a message the Engine took whose answer was lost, sent again from its restored draft, starts one Turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=conversationOnEngine();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
@@ -93,14 +94,14 @@ test('a message the Engine took whose answer was lost, sent again from its resto
   if(first||route.request().method()!=='POST') return route.fallback();
   const taken=await route.fetch(); first=await taken.json() as {run?:string}; await route.abort('failed');
  });
- // The Runs the Engine created; a replay under the same key adds none.
- const created=fake.settings.runs.length;
+ // The Turns the Engine was sent; a replay under the same key adds none.
+ const created=fake.settings.chat.prompts.length;
  await box(page).fill('Draft the Friday post');
  await box(page).press('Enter');
  await expect.poll(()=>first?.run).toBeTruthy();
  await expect(box(page)).toHaveValue('Draft the Friday post');
  // Back after a reload, the words are the unsent draft; sent again unchanged, they are the same message, and the server
- // answers with the Run it already started.
+ // answers with the Turn it already started.
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('Draft the Friday post');
  await expect(restoredLine(page)).toBeVisible();
@@ -109,7 +110,7 @@ test('a message the Engine took whose answer was lost, sent again from its resto
  expect((await (await again).json() as {run?:string}).run).toBe(first!.run);
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Draft the Friday post'})).toHaveCount(1,{timeout:20000});
  await expect(page.locator('.msg[data-author=person]').filter({hasText:'Draft the Friday post'})).toHaveCount(1);
- expect(fake.settings.runs.length).toBe(created+1);
+ expect(fake.settings.chat.prompts.slice(created)).toEqual(['Draft the Friday post']);
 });
 
 test('Undo empties the box; an image the browser no longer holds is named and the words stay',async({page})=>{
@@ -119,7 +120,8 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  await openConversation(page,conversation);
  await box(page).fill('The new can shot');
  await page.locator('input[type=file]').setInputFiles({name:'can-shot.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
- await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ // An existing Conversation's box takes any file, drawn as its tile (#1494, #1511).
+ await expect(page.locator('.composer .att').filter({hasText:'can-shot.png'})).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gtmworks:unsent'))).toContain('can-shot.png');
  // The image itself is in the browser's database, its write finished, before the page goes (CodeRabbit on #1575).
  await expect.poll(()=>page.evaluate(()=>new Promise<string[]>(done=>{
@@ -136,7 +138,7 @@ test('Undo empties the box; an image the browser no longer holds is named and th
  }))).toEqual(['can-shot.png']);
  // The image itself comes back with a reload.
  await page.reload(); await ready(page);
- await expect(page.locator('.file-chip').filter({hasText:'can-shot.png'})).toBeVisible();
+ await expect(page.locator('.composer .att').filter({hasText:'can-shot.png'})).toBeVisible();
  // The browser lets its stored files go: the words come back, and the image is named.
  await page.evaluate(()=>new Promise(done=>{ const gone=indexedDB.deleteDatabase('gtmworks-unsent'); gone.onsuccess=gone.onerror=gone.onblocked=()=>done(null); }));
  await page.reload(); await ready(page);
@@ -186,9 +188,9 @@ test('with browser storage blocked the Conversation still writes and sends, and 
  await page.reload(); await ready(page);
  await expect(box(page)).toHaveValue('');
  await expect(restoredLine(page)).toHaveCount(0);
- const starts=fake.settings.counts().runStart??0;
+ const starts=fake.settings.chat.prompts.length;
  await box(page).fill('Sent anyway'); await box(page).press('Enter');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
+ await expect.poll(()=>fake.settings.chat.prompts.slice(starts)).toEqual(['Sent anyway']);
  await expect(page.locator('.msg[data-author=agent]').filter({hasText:'Reply to: Sent anyway'})).toBeVisible({timeout:20000});
  expect(failures.filter(message=>/insecure|unsent/i.test(message))).toEqual([]);
  await context.close();

@@ -379,7 +379,7 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   expect(stored()).toContain(image.body.id);
   const served=await request.get(`${addon}/${image.body.address}`);
   expect(served.status()).toBe(200);
-  expect(served.headers()).toMatchObject({'content-type':'image/png','x-content-type-options':'nosniff','content-security-policy':"sandbox; default-src 'none'; img-src 'self'",
+  expect(served.headers()).toMatchObject({'content-type':'image/png','x-content-type-options':'nosniff','content-security-policy':"sandbox; default-src 'none'; img-src 'self', frame-ancestors 'self'",
    'content-disposition':"inline; filename*=UTF-8''cover.png"});
   expect(Buffer.from(await served.body()).equals(pixel)).toBe(true);
   // What every slash command writes, a mention, an emoji and the image, kept exactly as written: line ends as \n, the

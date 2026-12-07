@@ -29,25 +29,23 @@ beforeEach(()=>{
  for(const profile of [leadProfile,adsProfile]) for(const folder of ['launch','spring']) fake.settings.files.set(`${work(profile)}/${folder}`,[]);
 });
 
-/** The web server's own database: the Company's Agents with a profile (two on the lead's), and whether its Conversations
- * run on the Engine's socket. */
-function service({socket=true,flagFails=false}={}) {
+/** The web server's own database: the Company's Agents with a profile (two on the lead's), or a read of them that fails. */
+function service({agentsFail=false}={}) {
  return {
   rpc:(/** @type {string} */ name)=>{
    if(name!=='routine_agents') throw new Error(`unexpected ${name}`);
    const filters=/** @type {[string,unknown][]} */([]);
    /** @type {any} */ const builder={eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ filters.push([column,value]); return builder; },
-    range:async()=>({data:[{company_id:company,agent_id:lead,profile:leadProfile},{company_id:company,agent_id:twin,profile:leadProfile},
+    range:async()=>agentsFail?{data:null,error:{message:'agents read refused'}}:({data:[{company_id:company,agent_id:lead,profile:leadProfile},{company_id:company,agent_id:twin,profile:leadProfile},
      {company_id:company,agent_id:ads,profile:adsProfile}].filter(row=>filters.every(([column,value])=>/** @type {any} */(row)[column]===value)),error:null})};
    return builder;
   },
-  from:()=>{ /** @type {any} */ const at={select:()=>at,eq:()=>at,maybeSingle:async()=>flagFails?{data:null,error:{message:'companies read refused'}}:{data:{conversation_socket:socket},error:null}}; return at; },
  };
 }
 /** A Member's own session, who writes Conversations and sees the lead Agent. */
 function member() {
  /** @type {any} */ const chain={select:()=>chain,eq:()=>chain,order:()=>chain,
-  maybeSingle:async()=>({data:{conversation_socket:true},error:null}),then:(/** @type {any} */ done)=>done({data:[],error:null})};
+  maybeSingle:async()=>({data:null,error:null}),then:(/** @type {any} */ done)=>done({data:[],error:null})};
  return {from:()=>chain,rpc:async(/** @type {string} */ name)=>{
   if(name==='conversation_can_write') return {data:true,error:null};
   if(name==='company_app_agents') return {data:[{agent:lead,name:'Mira',profile:leadProfile}],error:null};
@@ -111,12 +109,6 @@ test('a project another Member makes, renames, colours, hides or deletes changes
  assert.equal(mark,first[lead]);
 });
 
-test('a Company whose Conversations are not on the Engine\'s socket asks the Engine nothing and holds no mark',async()=>{
- await refreshProjectMarks(company,{db:service({socket:false})});
- assert.equal(fake.settings.chat.projectsAsked.length,0);
- assert.deepEqual(heldProjectMarks(company,[lead,ads]),{});
-});
-
 test('the next read is 15 seconds after the last one began, however long that read took',async()=>{
  let clock=Date.now();
  const start=clock;
@@ -131,12 +123,12 @@ test('the next read is 15 seconds after the last one began, however long that re
  assert.equal(asked('projects.list'),4,'15 seconds after the last read began, not after it ended');
 });
 
-test('a read of the Company\'s socket flag that fails keeps every mark held',async()=>{
+test('a read of the Company\'s Agents that fails keeps every mark held',async()=>{
  let now=Date.now();
  await refreshProjectMarks(company,{db:service(),now:()=>now});
  const first=heldProjectMarks(company,[lead,ads],now);
  assert.equal(Object.keys(first).length,2);
  now+=15_000;
- await refreshProjectMarks(company,{db:service({flagFails:true}),now:()=>now});
+ await refreshProjectMarks(company,{db:service({agentsFail:true}),now:()=>now});
  assert.deepEqual(heldProjectMarks(company,[lead,ads],now),first);
 });

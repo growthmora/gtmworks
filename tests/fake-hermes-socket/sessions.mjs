@@ -39,10 +39,17 @@ export function sessionsOf(ctx) {
   // accounts ran out: the turn runs on them, the session.info after message.complete names them, and the session's next
   // turns stay on them while the chosen model cools down (conversation-socket.md, 10.2 to 10.5). Null: the chosen model.
   fallbackFor:/** @type {((profile:string)=>{provider:string,model:string}|null)|null} */(null),
+  // A person's Turn whose model call fails in a way the Engine does not retry (#1511), as an `ERROR <code> <words>` line of
+  // its text does, without the words in the message: (the turn's text, the live session) → the error surface's code, the
+  // Engine's error words and the text its message.complete says (the error's words when none), or null to run it.
+  failWith:/** @type {((text:string,chat:any)=>{code:string,error:string,text?:string}|null)|null} */(null),
   // How long an approval waits (approvals.timeout), and a question (clarify's timeout); a test shortens them.
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // A tool's connection card waits this long for its connection.respond (tools/connectors/operation.py: 600 s); a test
+  // shortens it. Each open card by its op_id, answered by connection.respond (tests/fake-hermes-socket/requests.mjs).
+  cardTimeout:600000,cards:/** @type {Map<string,{chat:any,settle:(answer:any)=>void}>} */(new Map()),
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer).
   dropOnAnswer:false,

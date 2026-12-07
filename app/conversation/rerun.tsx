@@ -41,7 +41,7 @@ export function drawnRerun(record:ConversationRecord,rerunning:Rerunning|null):C
  * it was and says why (`failed`); an edit keeps its words in the editor. Once the Engine took it, the messages this tab
  * sent and still draws on their own (`cut`) are let go: the cut took any after the message, and a read holds the rest.
  */
-export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:()=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
+export function useRerun({company,conversation,messages,follow,refresh,failed,cut}:{company:string,conversation:string,messages:ConversationMessage[]|undefined,follow:(turn?:string)=>void,refresh:()=>void,failed:(error:string)=>void,cut:()=>void}) {
  const [pressed,setRerunning]=useState<Rerunning|null>(null);
  const keys=useRef(new Map<string,string>());
  // Once a read of the session no longer holds that row the cut drawn here is the session's own: the Engine wrote the
@@ -66,7 +66,9 @@ export function useRerun({company,conversation,messages,follow,refresh,failed,cu
    const references=asked.body.slice(0,asked.body.length-leadingReferences(asked.body).words.length).trim();
    setRerunning({row:asked.row,body:references?`${references} ${words.trim()}`:words});
   }
-  cut(); follow(); refresh();
+  // The Turn the Engine started is followed by its name (#1511), so one that fails at once is told by its own end.
+  const turn=(answer as {run?:unknown}|null)?.run;
+  cut(); follow(typeof turn==='string'?turn:undefined); refresh();
   return true;
  };
  return {rerunning,retry:(asked=>run(asked)) satisfies Retry,rerun:{regenerate:asked=>void run(asked),edit:(asked,words)=>run(asked,words)} satisfies Rerun};

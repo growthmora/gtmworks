@@ -43,7 +43,7 @@ test('the glossary holds no Channel, and no term names a channel', () => {
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
  assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
  assert.doesNotMatch(glossary.replace(/marketing channels?/gi,''),/channel|قناة|قنوات/i,'a channel is named only as a marketing one');
- assert.match(entry('Run'),/a Card's work is a Run on that Card\./);
+ assert.match(entry('Run'),/a Card's work is a Run on that Card, and a Recurring task's is a Run too\./);
  assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
 });
 // Spec #926 (#929): the rule record and the approval of a lesson are gone. The glossary holds no Lesson, and the
@@ -438,7 +438,7 @@ test('the glossary says a Conversation is its Engine session, with one row in gt
  assert.match(entry('Conversation'),/gtmworks keeps one row for it/);
  assert.doesNotMatch(entry('Conversation'),/append-only record/);
  assert.match(entry('Step'),/the tool calls the session holds beside that reply/);
- assert.match(entry('Run'),/one Run on that Conversation's session/);
- assert.match(entry('Run'),/waits in the Engine's queue/);
+ // #1511: no private Conversation's message is a Run; every Company's is a Turn on the Engine's chat socket (ADR 0046).
+ assert.match(entry('Run'),/A message in a private Conversation is no Run: it is a Turn on the Engine's own chat socket, in every Company/);
  assert.doesNotMatch(entry('Run'),/short-lived credential/);
 });

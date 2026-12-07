@@ -18,6 +18,7 @@ import { companyKnowledgeHref } from '@/lib/settings-overlay.mjs';
 import { AgentBoardTasks } from '@/app/agent-board-tasks';
 import { AgentActivity } from '@/app/agent-activity';
 import { roleAtLeast } from '@/lib/member-roles.mjs';
+import { openTurnsOf } from '@/lib/open-turns.mjs';
 
 type Db=Awaited<ReturnType<typeof supabase>>;
 export type AgentDetailsView={status:AgentFaceState,tab:DetailsTab,tabs:Record<DetailsTab,ReactNode>};
@@ -27,20 +28,26 @@ const logShown=50;
 // The Agent's name and the reader's role may still be on their way: a page can start the details' reads beside its own
 // (the chat does) and they are awaited with the first of them.
 export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:roled,tab,conversation}:{company:string,agent:string,name:string|PromiseLike<string>,slug:string,me:string,role:string|PromiseLike<string>,tab?:string,conversation?:string}):Promise<AgentDetailsView> {
- // The Agent's state for the reader (#699), the sidebar's own read; the open Run above says only what it is doing.
+ // The Agent's state for the reader (#699), the sidebar's own read; the open Turn above says only what it is doing.
  const stateRead=agentFaceStates(db,company);
- const [{t,language},name,role,{data:logRows,count},{data:runs}]=await Promise.all([getI18n(),named,roled,
+ // The Turns this server holds open for the Agent on the Engine's socket (#1473, #1511), in anyone's Conversation; the
+ // rows read with the reader's session name only theirs, so a teammate's Turn says only that it is a teammate's.
+ const turns=openTurnsOf(company).filter(turn=>turn.agent===agent);
+ const open=turns.map(turn=>turn.conversation);
+ const [{t,language},name,role,{data:logRows,count},{data:mine}]=await Promise.all([getI18n(),named,roled,
   db.from('company_log').select(logColumns,{count:'exact'}).eq('company_id',company).or(agentLogFilter(agent)).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(logShown),
-  db.rpc('agent_open_run',{c:company,agent}),
+  open.length?db.from('conversations').select('id').eq('company_id',company).in('id',open):Promise.resolve({data:[]}),
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];
- const run=(runs as {started_at:string,my_conversation:string|null}[]|null)?.[0];
+ // The earliest of its open Turns gives the row its start (#1606).
+ const since=Math.min(...turns.map(turn=>turn.since??Infinity));
+ const run=open.length?{startedAt:Number.isFinite(since)?new Date(since).toISOString():undefined,mine:!!mine?.length}:undefined;
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company)]);
  const recent=latestActivity(rows,feedSince());
 
  // "Working now" follows the Agent's live state, as the head does (#1606, app/agent-activity.tsx).
- const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run&&{startedAt:run.started_at,mine:Boolean(run.my_conversation)}}
+ const activity=<AgentActivity agent={agent} state={faceOf(agent).state} run={run}
   recent={recent.length?recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
    <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>
    <FeedWhen value={row.created_at} className="panel-row__d"/>

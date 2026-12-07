@@ -30,7 +30,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.files.set(`${work}/tidewater/launch`,[]);
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.agent_profiles(agent_id,company_id) values ('${agent}','${company}');
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)

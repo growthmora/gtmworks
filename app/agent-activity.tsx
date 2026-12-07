@@ -6,9 +6,9 @@ import type { AgentFaceState } from '@/lib/agent-face-states';
 import { FeedWhen } from '@/app/c/[slug]/log/log-client';
 import { Empty } from '@/app/agent-details-tabs';
 
-// The open Run the server read when it drew the details: when it began, and whether it is of the reader's own
-// Conversation.
-export type OpenRun={startedAt:string,mine:boolean};
+// The open Turn the server held when it drew the details: when it began (none for a send the Engine has not begun), and
+// whether it is of the reader's own Conversation.
+export type OpenRun={startedAt?:string,mine:boolean};
 
 // The details' "Latest activity" (design-reference: activityHTML): the "Working now" row (dp-now), then what the Agent
 // did this week (`recent`, drawn by the server). The row follows the state the details' head follows (app/sidebar-live
@@ -22,7 +22,7 @@ export function AgentActivity({agent,state,run,recent}:{agent:string,state:Agent
  // The start of the server's Run when the Agent was seen to stop working: that Run is over. Only a change seen here
  // counts: a Run the server draws later (a new start) gives the row its start again, also while the live state still
  // holds the state from before that draw.
- const [was,setWas]=useState(working); const [ended,setEnded]=useState<string|null>(null);
+ const [was,setWas]=useState(working); const [ended,setEnded]=useState<string|null|undefined>(null);
  if(was!==working) { setWas(working); if(!working&&run) setEnded(run.startedAt); }
  const serverRun=run&&ended!==run.startedAt?run:undefined;
  if(!working&&!recent) return <Empty text={t('agentActivityEmpty')}/>;
@@ -31,7 +31,7 @@ export function AgentActivity({agent,state,run,recent}:{agent:string,state:Agent
    <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
    {/* A Run of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
    {serverRun&&!serverRun.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
-   {serverRun&&<FeedWhen value={serverRun.startedAt} className="panel-row__d"/>}
+   {serverRun?.startedAt&&<FeedWhen value={serverRun.startedAt} className="panel-row__d"/>}
   </span></li>}
   {recent}
  </ul>;
