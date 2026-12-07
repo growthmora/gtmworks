@@ -28,9 +28,11 @@ export function whenHeld(event, pick) {
   const stop = () => {
     clearTimeout(timer);
     window.removeEventListener('pointermove', moved);
-    window.removeEventListener('pointerup', stop);
-    window.removeEventListener('pointercancel', stop);
+    window.removeEventListener('pointerup', lifted);
+    window.removeEventListener('pointercancel', lifted);
   };
+  // Only this finger lifted ends its hold: another finger's lift leaves it held.
+  const lifted = up => { if (up.pointerId === event.pointerId) stop(); };
   const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) stop(); };
   const timer = setTimeout(() => {
     stop();
@@ -40,8 +42,8 @@ export function whenHeld(event, pick) {
     pick(true);
   }, holdFor);
   window.addEventListener('pointermove', moved);
-  window.addEventListener('pointerup', stop);
-  window.addEventListener('pointercancel', stop);
+  window.addEventListener('pointerup', lifted);
+  window.addEventListener('pointercancel', lifted);
 }
 
 /**

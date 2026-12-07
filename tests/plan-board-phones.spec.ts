@@ -389,13 +389,13 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await expect(sticker).toBeVisible();
   const cdp=await context.newCDPSession(page);
   type Point={x:number,y:number,id:number};
-  // Every finger on the screen at once: one missing from a move is lifted.
+  // Every finger on the screen at once: a move names each finger still down, and touchEnd lifts them all together.
   const fingers=(type:'touchStart'|'touchMove'|'touchEnd',points:Point[])=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
   const middle=async(element:Locator,id:number):Promise<Point>=>{ const box=(await element.boundingBox())!; return {x:box.x+box.width/2,y:box.y+box.height/2,id}; };
   const frames=async(count:number)=>{ for(let frame=0;frame<count;frame++) await nextFrame(page); };
 
-  // One finger holds One still and carries it; another presses Two's sticker, drags it and lifts. One is still carried,
-  // and let go below Two, it is saved there; the sticker has not moved.
+  // One finger holds One still and carries it; another presses Two's sticker and drags it. One is still carried, and
+  // let go below Two, it is saved there; the sticker has not moved.
   const one=await middle(cards.nth(0).locator('.card-name'),0);
   await fingers('touchStart',[one]);
   await expect(inner.locator('body.dragging')).toHaveCount(1);
@@ -431,8 +431,8 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   const stickerAt=()=>laneRows(`select x::float as x from plan_board.card_stickers where id='${star}'`)[0].x as number;
   await expect(inner.locator('body.dragging')).toHaveCount(0);
 
-  // Two fingers on one sticker: only the first moves it and lets it go. The second, moved the other way and lifted
-  // first, changes nothing, and the sticker is saved where the first lets go, further left.
+  // Two fingers on one sticker: only the first moves it. The second, moved the other way, changes nothing, and the
+  // sticker is saved where the first lets go, further left.
   const was=stickerAt();
   const first=await middle(sticker,0);
   await fingers('touchStart',[first]);
@@ -446,8 +446,21 @@ test('on a phone one finger carries at a time: a sticker pressed by another leav
   await fingers('touchEnd',[]);
   await expect.poll(stickerAt).toBeLessThan(was);
 
+  // Another finger lifted while One is still being held leaves the hold alone: One is picked up all the same, and let
+  // go where it was, it keeps its place. (The browser's debugging protocol lifts every finger at once, so the other
+  // finger's lift is the pointerup the browser sends for it, sent by the test.)
+  const holding=await middle(inner.locator('.card',{hasText:'One'}).locator('.card-name'),0);
+  await inner.locator('body').evaluate(body=>{ body.dataset.others=''; window.addEventListener('pointerdown',event=>{ if(!event.isPrimary) body.dataset.others=String(event.pointerId); },true); });
+  await fingers('touchStart',[holding]);
+  await fingers('touchStart',[holding,{x:holding.x,y:holding.y+200,id:1}]);
+  await inner.locator('body').evaluate(body=>{ window.dispatchEvent(new PointerEvent('pointerup',{pointerId:Number(body.dataset.others),pointerType:'touch',isPrimary:false})); });
+  await expect(inner.locator('body.dragging')).toHaveCount(1);
+  await fingers('touchEnd',[]);
+  await expect(inner.locator('body.dragging')).toHaveCount(0);
+  expect(order()).toEqual(['Two','One']);
+
   // Two fingers on two rows' handles of the Table: the first to move carries its row, and the other, moved after it,
-  // carries nothing; lifted first, it leaves the first row's carry to be saved where it is let go.
+  // carries nothing, so the first row is saved where it is let go.
   const t=catalogues.en;
   await inner.getByRole('group',{name:t.views}).getByRole('button',{name:t.viewTable}).tap();
   const rows=inner.locator('.board-table tbody tr');
