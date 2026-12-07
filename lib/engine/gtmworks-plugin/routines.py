@@ -43,7 +43,7 @@ SECRET_CASE_INSENSITIVE = [
     # #1926: a password written in a sentence: a password word (English or Arabic), then within about 40 characters on the
     # same line ":", "=", "is" or «هو»/«هي», then a first word of six or more characters (a final full stop or comma left
     # out) that holds a digit or one of @#$%&*_!. A password of letters only, written this way, still passes.
-    r"(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\n][^\n]{0,40})?(\s*[:=]|\s(is|\u0647\u0648|\u0647\u064a)\s)\s*(?=[^\s]{5,}[^\s.,])[^\s]*[0-9@#$%&*_!]",
+    r"(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\n][^\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,}[^\s.,])[^\s]*[0-9@#$%&*_!]",
 ]
 _SECRETS = ([re.compile(one) for one in SECRET_CASE_SENSITIVE]
             + [re.compile(one, re.IGNORECASE) for one in SECRET_CASE_INSENSITIVE])
