@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShellIcon } from '@/components/shell-icon';
 import { FileName } from '@/components/file-name';
 import { useI18n } from '@/lib/i18n-client';
+import { counted } from '@/lib/i18n.mjs';
 import { fileSize } from '@/lib/agent-details.mjs';
 import { csvRows } from '@/lib/file-preview.mjs';
 import { PreviewDialog } from '@/app/preview-dialog';
@@ -15,15 +16,16 @@ import './shell.css';
 // picture, text or Markdown as plain text in its own direction, a CSV's first rows as a table, or its icon and a
 // Download. The Engine reads the text and says whether more follows; the picture is drawn through the download route,
 // which serves inline only the raster types. A vector image or a page is never drawn. The foot says it is read-only and
-// carries Download, which is where the keyboard starts. It opens in the one preview dialog (app/preview-dialog), and
-// closing it hands the keyboard back to the file's row. A generated image or video is read by
-// its own Library root (#353, #1141), and the work folder by none.
+// carries Download, which is where the keyboard starts. A CSV read whole but longer than its first rows says how many of
+// how many rows it shows (#1604); one the Engine cut by size says how big the whole file is instead, its count unknown.
+// It opens in the one preview dialog (app/preview-dialog), and closing it hands the keyboard back to the file's row. A
+// generated image or video is read by its own Library root (#353, #1141), and the work folder by none.
 export type PreviewFile={name:string,folder:string,size:number|null,time:string|null,root?:'work'|'images'|'videos'};
 type Body={kind:'image'|'text'|'table'|'none',type:string,byteSize:number,truncated:boolean,text:string|null};
 type Read={state:'loading'}|{state:'failed',stopped?:boolean}|{state:'found',body:Body};
 
 export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{company:string,slug:string;agent:string;agentName:string;file:PreviewFile;onClosed:()=>void}) {
- const {t}=useI18n();
+ const {t,locale}=useI18n();
  const [read,setRead]=useState<Read>({state:'loading'});
  const downloadButton=useRef<HTMLAnchorElement>(null);
 
@@ -39,11 +41,14 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
 
  const download=`/c/${encodeURIComponent(slug)}/agent-files/${encodeURIComponent(agent)}?${new URLSearchParams({...(file.root&&file.root!=='work'?{root:file.root}:{}),...(file.folder?{folder:file.folder}:{}),name:file.name})}`;
  const body=read.state==='found'?read.body:null;
- let content=null;
+ let content=null; let more:string|null=null;
  if(read.state==='failed') content=<p className="pv-note">{t(read.stopped?'workSandboxNotRunning':'agentFilePreviewUnreadable')}</p>;
  else if(body?.kind==='image') content=<figure className="pv-fig"><img className="pv-img" src={download} alt={file.name}/></figure>;
  else if(body?.kind==='table'&&body.text!==null) {
-  const rows=csvRows(body.text);
+  const all=csvRows(body.text,Number.MAX_SAFE_INTEGER); const rows=all.slice(0,8);
+  const total=all.length>1?all.length-1:all.length, shown=rows.length>1?rows.length-1:rows.length;
+  const number=(value:number)=>new Intl.NumberFormat(locale).format(value);
+  if(!body.truncated&&total>shown) more=t(...counted('attachSheetRows',total,number(total),number(shown)));
   content=<div className="table-wrap"><table className="table">
    {rows.length>1?<thead><tr>{rows[0].map((cell,at)=><th key={at}>{cell}</th>)}</tr></thead>:null}
    <tbody>{(rows.length>1?rows.slice(1):rows).map((row,at)=><tr key={at}>{row.map((cell,column)=><td key={column}>{cell}</td>)}</tr>)}</tbody>
@@ -59,6 +64,6 @@ export function AgentFilePreview({company,slug,agent,agentName,file,onClosed}:{c
    <span className="modal__foot-t">{t('agentFilePreviewReadOnly',agentName)}</span>
    <a ref={downloadButton} className="btn btn--primary" href={download} download onClick={()=>toast(t('agentLibraryDownloading',file.name),{icon:'download'})}><ShellIcon name="download"/><span>{t('agentFilePreviewDownload')}</span></a>
   </footer>}>
-  {content}{body?.truncated?<p className="pv-more">{t('agentFilePreviewMore',fileSize(body.byteSize))}</p>:null}
+  {content}{body?.truncated?<p className="pv-more">{t('agentFilePreviewMore',fileSize(body.byteSize))}</p>:more?<p className="pv-more">{more}</p>:null}
  </PreviewDialog>;
 }
