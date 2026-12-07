@@ -16,11 +16,21 @@ export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCa
  * (#1371). The people a Plan card's members are picked from (#1372), and those an item's reminder may go to (#1663).
  * @param {string} board
  */
-// A person's Drawer (#1394) is read by its owner alone, a Company Administrator's own included.
-export const readsBoardOf=board=>`(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id and p.role not in ('viewer','guest'))
+// A person's Drawer (#1394) is read by its owner alone, a Company Administrator's own included. A function declaration, so
+// rows.mjs, which access.mjs imports, may build its columns from it as it loads.
+export function readsBoardOf(board) { return `(exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of=p.person_id and p.role not in ('viewer','guest'))
  or (not exists(select 1 from plan_board.boards b where b.id=${board} and b.drawer_of is not null)
  and (p.role='owner' or (p.role<>'guest' and exists(select 1 from plan_board.boards b where b.id=${board} and b.visibility<>'private'))
- or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`;
+ or exists(select 1 from plan_board.members m where m.board_id=${board} and m.person_id=p.person_id))))`; }
+/**
+ * Whether the card member `m` (a row of plan_board.card_members) reads the board of the Plan card `card` names, an alias
+ * of plan_board.cards other than `b`, `m` and `p`, in SQL (#1663, #1698). A person taken off a private board, or on a board
+ * made private, keeps their place on its cards, and every read of a card's members, and its reminder, names only those
+ * who read its board now: added back, they are on their cards again. @param {string} card
+ */
+export function memberReads(card) {
+ return `exists(select 1 from plan_board.people p where p.company_id=${card}.company_id and p.person_id=m.person_id and ${readsBoardOf(`${card}.board_id`)})`;
+}
 /** Whether a person of this standing makes boards (#1383): a Member of the Company who may write, never a Guest or a visitor. @param {Asker} by */
 export const makesBoards=by=>Boolean(by.person)&&![guest,visitor,'viewer'].includes(by.role);
 /** Whether the person `p` reads the board $2. */
