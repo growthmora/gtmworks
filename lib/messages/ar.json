@@ -284,6 +284,8 @@
   "conversationQueueFull": "ما اتبعتتش: فيه رسايل كتير مستنية الوكيل ده بالفعل. رسالتك لسه في المربع.",
   "conversationSendAgain": "جرّب تاني",
   "conversationFailed": "تعذّر إرسال الرسالة. حاول مرة أخرى.",
+  "conversationTooLong": "الرسالة الواحدة تاخد لحد 20,000 حرف. قصّرها، أو قسّمها على كذا رسالة.",
+  "conversationTooLongFile": "الرسالة الواحدة تاخد لحد 20,000 حرف. قصّرها، أو ارفقها كملف.",
   "attachRemove": "شيل {0}",
   "attachOpen": "افتح {0}",
   "attachPreview": "اعرض {0}",

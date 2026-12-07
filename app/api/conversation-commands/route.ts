@@ -6,6 +6,7 @@ import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routePermission } from '@/lib/route-permissions.mjs';
 import { conversationArguments, conversationCommands, runConversationCommand } from '@/lib/conversation-commands.mjs';
 import { isUuid } from '@/lib/uuid.mjs';
+import { messageJsonChars, messageTooLong } from '@/lib/message-length.mjs';
 
 // "/" in a private Conversation (#1490, ADR 0046 items 5 and 6). GET: the commands and Skills this person may run there,
 // already filtered by their Role (lib/conversation-commands.mjs); the page never gets the Engine's whole catalogue. POST:
@@ -41,7 +42,8 @@ export async function POST(request:NextRequest) {
   const db=await supabase(); const {data:{user}}=await db.auth.getUser();
   if(!user) return reply({error:'conversationNotAllowed'},401);
   if(!request.headers.get('content-type')?.startsWith('application/json')||crossSiteWrite(request.headers)) return reply({error:'conversationNotAllowed'},403);
-  const raw=await request.text(); if(raw.length>25000) return reply({error:'conversationFailed'},400);
+  // The words escaped at worst and 5,000 characters for the other fields (lib/message-length.mjs, #1585).
+  const raw=await request.text(); if(raw.length>messageJsonChars+5000) return reply({error:'conversationFailed'},400);
   const body=JSON.parse(raw) as {company?:unknown,conversation?:unknown,agent?:unknown,text?:unknown,sendKey?:unknown,intent?:unknown}|null;
   // `complete` (#1509): `text` is the message up to the caret, a command and the words after it.
   const completing=body?.intent==='complete';
@@ -55,7 +57,8 @@ export async function POST(request:NextRequest) {
    if(completed.state!=='listed') return reply({error:completed.error},completed.status);
    return reply({items:completed.items,from:completed.from});
   }
-  if(typeof body.text!=='string'||!body.text.trim()||body.text.length>20000) return reply({error:'conversationFailed'},400);
+  if(typeof body.text!=='string'||!body.text.trim()) return reply({error:'conversationFailed'},400);
+  if(messageTooLong(body.text)) return reply({error:'conversationTooLong'},400);
   const allowed=await routePermission(db,file,'POST',body.company,user.id);
   if(allowed==='failed') return reply({error:'conversationFailed'},503);
   if(allowed!=='allowed') return reply({error:'conversationNotAllowed'},403);

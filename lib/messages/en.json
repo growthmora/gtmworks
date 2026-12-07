@@ -284,6 +284,8 @@
   "conversationQueueFull": "Not sent: too many messages are already waiting for this agent. Your message is still in the box.",
   "conversationSendAgain": "Try again",
   "conversationFailed": "Could not send the message. Try again.",
+  "conversationTooLong": "A message can be up to 20,000 characters. Shorten it, or split it into more than one message.",
+  "conversationTooLongFile": "A message can be up to 20,000 characters. Shorten it, or attach it as a file.",
   "attachRemove": "Remove {0}",
   "attachOpen": "Open {0}",
   "attachPreview": "Preview {0}",

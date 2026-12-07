@@ -1,0 +1,1 @@
+| `components/message-length.test.tsx` | Words past 20,000 characters show the line with the limit under the Conversation's box, the Agent's empty chat and the Team chat, in English and Arabic; Send is off, Enter sends nothing and the words stay; a route's too-long refusal reads its own line (#1585). | 28 s | — | new |

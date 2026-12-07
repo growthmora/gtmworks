@@ -20,17 +20,20 @@ import { rerunConversation } from '@/lib/conversation-rerun';
 import { getI18n } from '@/lib/i18n-server';
 import { isRoleId, readyRoleAsk } from '@/lib/ready-roles';
 import { isUuid } from '@/lib/uuid.mjs';
+import { messageChars, messageJsonChars } from '@/lib/message-length.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const refusals:Record<string,[string,number]>={P0002:['conversationNotFound',404],'42501':['conversationNotAllowed',403]};
 const refuse=(error:string,status:number)=>reply({error},status);
-// A message sent as JSON: its words (up to the 24,000 characters it always had) and its links, each up to 2,000
-// characters with its quotes and comma (#1494).
-// and the Conversations it links, each an id with its quotes and comma (#1505).
-const jsonBodyChars=24000+maxLinks*(2000+400)+maxLinkedChats*40;
-// The most words one message, steer or typed answer carries.
-const mostWords=20000;
+// A message sent as JSON: its words escaped at worst (lib/message-length.mjs, so escaping never refuses words within the
+// limit, #1585) with 4,000 characters for its other fields, its links, each up to 2,000 characters with its quotes and
+// comma (#1494), and the Conversations it links, each an id with its quotes and comma (#1505). The words themselves are
+// measured once parsed.
+const jsonBodyChars=messageJsonChars+4000+maxLinks*(2000+400)+maxLinkedChats*40;
+// The most words one message, steer or typed answer carries; past it the answer is its own (`conversationTooLong`).
+const mostWords=messageChars;
+const tooLong=()=>refuse('conversationTooLong',400);
 const service=()=>createClient(supabaseConfig.url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
 const refuseFor=(code:string|undefined)=>refuse(...(refusals[code||'']||['conversationFailed',500]));
 const permissionChoices:readonly unknown[]=['once','session','always','deny'] satisfies PermissionChoice[];
@@ -62,7 +65,8 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(body.project!==undefined&&!(typeof body.project==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(body.project))) return refuse('conversationFailed',400);
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);
- if(typeof body.message!=='string'||body.message.length>mostWords) return refuse('conversationFailed',400);
+ if(typeof body.message!=='string') return refuse('conversationFailed',400);
+ if(body.message.length>mostWords) return tooLong();
  // Try again on a Conversation whose last message is the person's with no reply (#980): a Run on that message, whose
  // words and own id the server checks against the session, never a second message stored.
  const rerun=body.rerun===true||body.rerun==='true';
@@ -113,7 +117,8 @@ async function stop(db:Database,body:Record<string,unknown>) {
 // reads them after its current Step. A Run cannot be steered: a Company whose Turns are Runs has none running to steer.
 async function steer(db:Database,body:Record<string,unknown>) {
  const text=typeof body.text==='string'?body.text.trim():'';
- if(!isUuid(body.conversation)||!runId(body.run)||!text||text.length>mostWords) return refuse('conversationFailed',400);
+ if(!isUuid(body.conversation)||!runId(body.run)||!text) return refuse('conversationFailed',400);
+ if(text.length>mostWords) return tooLong();
  if(!await turnsOnSocket(db,body.company as string)) return refuse('steerNotRunning',409);
  return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text}));
 }
