@@ -1046,16 +1046,20 @@ const flying = () => [...document.querySelectorAll<HTMLElement>('.send-fly')];
 
 // The copy lives 420ms from the press, and the press can take longer than that to come back on a loaded runner (#1582):
 // it is watched for from before the press and read the moment it is added, never looked for after the press returns.
-const flightLook = ['position', 'left', 'top', 'width', 'height', 'pointerEvents', 'animationName', 'animationDuration', 'animationTimingFunction', 'animationFillMode'] as const;
+const flightStyle = ['position', 'left', 'top', 'width', 'height', 'pointerEvents', 'animationName', 'animationDuration', 'animationTimingFunction', 'animationFillMode'] as const;
+type FlightStyle = Record<typeof flightStyle[number], string>;
+// Every copy added to the page from now on, read the moment it is added: when, its style then, and whether it held the focus.
 const watchFlights = () => {
- const seen: { fly: HTMLElement, at: number, style: Record<typeof flightLook[number], string>, focused: boolean }[] = [];
- const watch = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
-  if (!(node instanceof HTMLElement && node.matches('.send-fly'))) return;
-  const computed = getComputedStyle(node);
-  seen.push({ fly: node, at: performance.now(), style: Object.fromEntries(flightLook.map(name => [name, computed[name]])) as Record<typeof flightLook[number], string>, focused: node.contains(document.activeElement) });
+ const seen: { fly: HTMLElement, at: number, style: FlightStyle, focused: boolean }[] = [];
+ const observer = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+  if (!(node instanceof HTMLElement)) return;
+  for (const fly of node.matches('.send-fly') ? [node] : [...node.querySelectorAll<HTMLElement>('.send-fly')]) {
+   const computed = getComputedStyle(fly);
+   seen.push({ fly, at: performance.now(), style: Object.fromEntries(flightStyle.map(name => [name, computed[name]])) as FlightStyle, focused: fly.contains(document.activeElement) });
+  }
  })));
- watch.observe(document.body, { subtree: true, childList: true });
- onTestFinished(() => watch.disconnect());
+ observer.observe(document.body, { subtree: true, childList: true });
+ onTestFinished(() => observer.disconnect());
  return seen;
 };
 
@@ -1072,6 +1076,7 @@ test.each([['sent', null], ['refused', 'conversationFailed']] as const)('a %s me
  expect([style.position, style.left, style.top, style.width, style.height, style.pointerEvents]).toEqual(['fixed', `${at.left}px`, `${at.top}px`, `${at.width}px`, `${at.height}px`, 'none']);
  expect([style.animationName, style.animationDuration, style.animationTimingFunction, style.animationFillMode]).toEqual(['gw-send-fly', '0.38s', 'cubic-bezier(0.4, 0, 1, 1)', 'forwards']);
  expect(focused).toBe(false);
+ expect(fly.contains(document.activeElement)).toBe(false);
  await pause(Math.max(0, added + 500 - performance.now()));
  expect(flying()).toEqual([]);
 });
@@ -1079,16 +1084,13 @@ test.each([['sent', null], ['refused', 'conversationFailed']] as const)('a %s me
 test('with reduced motion no copy of the arrow is ever added', async () => {
  await reducedMotion(true);
  onTestFinished(async () => { await reducedMotion(false); });
- const added: string[] = [];
- const watch = new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => { if (node instanceof Element && (node.matches('.send-fly') || node.querySelector('.send-fly'))) added.push(node.outerHTML); })));
- watch.observe(document.body, { subtree: true, childList: true });
- onTestFinished(() => watch.disconnect());
+ const seen = watchFlights();
  const send = vi.fn<Send>(async () => null);
  const screen = await gwBox({ send });
  await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'hello{Enter}');
  await expect.poll(() => send.mock.calls.length).toBe(1);
  await pause(500);
- expect(added).toEqual([]);
+ expect(seen.map(({ fly }) => fly.outerHTML)).toEqual([]);
 });
 
 test('the button\'s new icon pops in once when it turns between send and stop, not on the first draw or on typing', async () => {
