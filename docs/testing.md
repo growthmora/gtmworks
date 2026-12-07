@@ -402,8 +402,11 @@ the parts are timed from run 43642299138.
 
 ## Flaky tests (#83)
 
-Each open flaky-test issue was repeated with Playwright's own `--repeat-each=20` on `main` after #79, then fixed at its
-cause or closed with the repeat that did not reproduce it. No test was moved, removed or loosened, and no retry was added.
+Each flaky-test issue was repeated with Playwright's own `--repeat-each=20`, then fixed at its cause, closed with the
+repeat that did not reproduce it, or left open when neither. The rows up to #1284 were repeated on `main` (from #79 on)
+and each was fixed or closed. The rows from #1730, #1737 on (#1887) were repeated on #1898's branch, by temporary
+commits to `ci.sh` that the pull request then reverted; four of them stay open. No test was moved, removed or loosened,
+and no retry was added.
 
 | Issue | Test | Root cause | Outcome |
 |---|---|---|---|
