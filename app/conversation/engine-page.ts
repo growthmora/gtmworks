@@ -54,6 +54,9 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  const [moreFailed,setMoreFailed]=useState(false);
  const [usage,setUsage]=useState<ConversationRecord['usage']>(null);
  const pageRef=useRef<EnginePage|null>(page); const modeRef=useRef(mode); const olderRef=useRef(false); const lastAsk=useRef(0);
+ // A cut (#1509) starts a new generation of reads: a read asked before it may still hold the rows /undo took, so its answer
+ // is dropped. A cut whose read failed stays owed, and the next read that lands is read as that cut.
+ const generation=useRef(0); const owedCut=useRef(false);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
  const read=async(offset:number):Promise<EngineRead>=>{
@@ -77,11 +80,17 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // no longer allowed, the Conversation or its session gone).
  // `cut` (#1509; the hook's `cut()`): the session lost rows to /undo, so an empty read is its whole history now, not a page that adds
  // nothing: what was drawn goes.
- const refresh=async(cut=false):Promise<Refreshed>=>{
+ const refresh=async(cutNow=false):Promise<Refreshed>=>{
+  if(cutNow) { generation.current+=1; owedCut.current=true; }
+  const asked=generation.current;
   const held=rememberedPage(storage);
   if(held&&!pageRef.current) { pageRef.current=held; setPage(held); setMode('engine'); }
   void readUsage(); besides?.();
   const readNow=await read(0);
+  // A cut asked after this read began: its answer may hold the rows the cut took, and the cut's own read draws the page.
+  if(asked!==generation.current) return 'again';
+  const cut=owedCut.current;
+  if(readNow.state==='none'||readNow.state==='found') owedCut.current=false;
   // The Engine no longer holds the Agent's profile (#1058): it is not made again, and the page says it is missing. No
   // later read can answer, so the read ends.
   if(readNow.state==='agentMissing') { setMode('missing'); return 'stop'; }
@@ -109,15 +118,17 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
     // is no longer the session's, as one a retry at a rate limit's reset cut to send it again (#1493); so is a reply
     // after it, as one a regenerate or an edit cut (#1504).
     const from=overlaps?current!.messages.findIndex(message=>fresh.has(message.id)):-1;
-    const cut=(message:EnginePage['messages'][number],at:number)=>from>=0&&at>from&&(message.author==='person'||message.author==='agent'&&!isAsked(message));
+    const gone=(message:EnginePage['messages'][number],at:number)=>from>=0&&at>from&&(message.author==='person'||message.author==='agent'&&!isAsked(message));
     // A cut took rows out of the session, so the older pages' cursor, which counts the session's rows from its newest end,
     // no longer points where they end: the newest page alone is drawn, and the older ones are read again from it.
-    const wasCut=overlaps&&current!.messages.some((message,at)=>message.author==='person'&&!fresh.has(message.id)&&cut(message,at));
-    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!cut(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
+    const wasCut=overlaps&&current!.messages.some((message,at)=>message.author==='person'&&!fresh.has(message.id)&&gone(message,at));
+    const kept=overlaps?current!.messages.filter((message,at)=>!fresh.has(message.id)&&!gone(message,at)&&(isAsked(message)||!(message.author==='agent'&&message.turn&&freshTurns.has(message.turn)))):[];
     const older=overlaps&&current!.nextOffset>readNow.nextOffset;
-    const next=overlaps&&!wasCut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
+    // After /undo the newest page is the whole of what is drawn: what the cut took is gone even when that page draws
+    // nothing and older rows remain, which a later scroll reads from its cursor.
+    const next=overlaps&&!wasCut&&!cut?{messages:[...kept,...readNow.messages],nextOffset:Math.max(readNow.nextOffset,current!.nextOffset),hasMore:older?current!.hasMore:readNow.hasMore}:{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore};
     pageRef.current=next; setPage(next); setMode('engine'); setFailed(false); setMoreFailed(false);
-    if(readNow.messages.length) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
+    if(readNow.messages.length||cut) rememberPage(storage,{messages:readNow.messages,nextOffset:readNow.nextOffset,hasMore:readNow.hasMore});
    } else if(modeRef.current==='engine'&&pageRef.current&&!cut) setFailed(false);
    else { const empty={messages:[],nextOffset:0,hasMore:false}; pageRef.current=empty; setPage(empty); setMode('engine'); setFailed(false); if(cut) rememberPage(storage,empty); }
    return 'read';
@@ -150,8 +161,11 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   try {
    // A page can hold only tool calls, tool results or hidden messages: read on until a page has something to draw, or
    // the history ends, so the messages before it are never lost. Twenty pages at a time; a later scroll goes on.
+   const asked=generation.current;
    for(let step=0;step<20;step++) {
     const readNow=await read(current.nextOffset);
+    // An older page read before a cut counts rows the cut took: it is dropped, and the cut's own page is kept.
+    if(asked!==generation.current) return false;
     if(readNow.state!=='found'||!pageRef.current) { setMoreFailed(true); return false; }
     setMoreFailed(false);
     const seen=new Set(pageRef.current.messages.map(message=>message.id));
