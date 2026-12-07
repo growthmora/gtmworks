@@ -3,7 +3,7 @@
 -- which act where, and the Run that answers it, are about people: who asked, for whom the Agent acts (ADR 0039 home 3),
 -- as a mention's are (20270619013840_plan_board_agent_mentions.sql). What the Agent does in its Run is the Engine's, and
 -- nothing of it is kept here: its session holds it, and what it suggests is offered on the Plan board until the person
--- adds it or not (addons/plan-board/migrations/0023_agent_acts.sql).
+-- adds it or not (addons/plan-board/migrations/0024_agent_acts.sql).
 
 -- One act a person asked of the main Agent on a Plan card, or in a list for a card made from an image (#1385): the
 -- Add-on writes it, and gtmworks's worker starts the main Agent's Run for it through its one way to the Engine

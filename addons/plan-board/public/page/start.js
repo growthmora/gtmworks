@@ -14,6 +14,7 @@ import { start as customFields } from './custom-fields.js';
 import { start as live } from './live.js';
 import { start as bulk } from './bulk.js';
 import { start as acts } from './acts.js';
+import { start as shortcuts } from './shortcuts.js';
 import { start as filter } from './filter.js';
 import { start as views } from './views.js';
 
@@ -43,6 +44,8 @@ import { start as views } from './views.js';
 // order the page has always set them going; the live socket last, which reads the board once it says hello.
 card();
 cardKeys();
+// The board's other keyboard shortcuts, after the card keys, which take theirs first (#1391).
+shortcuts();
 comments();
 drag();
 sharing();

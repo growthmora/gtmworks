@@ -1,0 +1,6 @@
+{
+ "issue": 1391,
+ "date": "2026-12-06",
+ "en": { "title": "Plan board keyboard shortcuts, with undo, redo and repeat", "body": "On a Plan board, keys now archive, date, label, join, watch, vote for, retitle and move a card, add one after it, copy, cut and paste cards and links, find a board by its name and open the board menu. Z undoes your last change to a card since you opened the board (a few, such as removing a file, are never undone), Shift+Z makes it again, and R repeats what you gave a card, such as a label or a date, on another; press ? to see them all." },
+ "ar": { "title": "اختصارات الكيبورد في بورد الخطة، ومعاها الرجوع والإعادة والتكرار", "body": "في بورد الخطة بقت فيه زراير على الكيبورد بتأرشف الشغلانة وتحط مواعيدها وليبلزها وتنضم لها وتتابعها وتصوّت لها وتغيّر عنوانها وتنقلها، وتضيف شغلانة بعدها، وتنسخ وتقص وتلزق الشغلانات واللينكات، وتدوّر على بورد باسمه، وتفتح قايمة البورد. وZ بترجّع آخر تغيير عملته في شغلانة من ساعة ما فتحت البورد (فيه حاجات قليلة زي شيل ملف مابترجعش)، وShift+Z بتعمله تاني، وR بتكرر اللي إديته لشغلانة، زي ليبل أو ميعاد، على شغلانة تانية؛ دوس ? عشان تشوفهم كلهم." }
+}
