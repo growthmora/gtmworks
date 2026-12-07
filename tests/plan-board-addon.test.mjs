@@ -180,6 +180,17 @@ test('a board\'s socket opens for a board of the person\'s Company alone, says h
  assert.equal(watching.size,0);
 });
 
+/** Whether the Add-on sent a close frame among the bytes read. @param {Buffer} bytes */
+function closeSent(bytes) {
+ for(let at=0;at+2<=bytes.length;) {
+  let length=bytes[at+1]&0x7f, head=2;
+  if(length===126) { if(at+4>bytes.length) break; length=bytes.readUInt16BE(at+2); head=4; }
+  if((bytes[at]&0x0f)===8) return true;
+  at+=head+length;
+ }
+ return false;
+}
+
 /** The text frames a board's socket sends until it closes, the store handed `changes` once it said hello. */
 function watched(headers,board,changes) {
  return new Promise((resolve,reject)=>{
@@ -188,7 +199,8 @@ function watched(headers,board,changes) {
    let got=early, handed=false;
    const read=()=>{ if(!handed&&textFrames(got).length>=1) { handed=true; for(const change of changes) watching.get(board)?.change(change); } };
    socket.on('data',data=>{ got=Buffer.concat([got,data]); read(); });
-   socket.on('close',()=>resolve(textFrames(got)));
+   // `closed`: the Add-on itself sent a close frame, rather than the socket ending here after a second.
+   socket.on('close',()=>resolve(Object.assign(textFrames(got),{closed:closeSent(got)})));
    setTimeout(()=>socket.end(),1000);
    read();
   });
@@ -217,6 +229,45 @@ test('a board\'s socket opens for a person who reads the board alone, sends a bo
  }
  await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(watching.size,0);
+});
+
+test('a board\'s socket watches before it reads the board: a demotion committed while it reads closes it after its hello, before it sends an Admin\'s change under the old role; one committed otherwise is sent as it comes (#1770)',{timeout:10000},async()=>{
+ const entry=(id,kind)=>({entry:{id,kind,at:'2026-12-07T00:00:00.000Z',list:null,card:null,before:null,after:null,person:{id:person,name:'أدمن'},board:plan.id},page:null});
+ const kinds=frames=>frames.map(frame=>frame.entry?.kind??frame.kind);
+ const read=store.board;
+ // The store hands the board's watchers `during` while the socket's board read is in flight: committed after the read
+ // took the person's role (Admin) and before it answered.
+ const readWhile=during=>{ store.board=async(by,id)=>{ const board=await read(by,id); assert.ok(watching.has(id),'the board is watched while it is read'); for(const change of during) watching.get(id).change(change); return board; }; };
+ try {
+  for(const kind of ['member.role','member.removed']) {
+   readWhile([entry(1,kind)]);
+   const frames=await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(2,'link.made'),entry(3,'join.asked')]);
+   assert.deepEqual(kinds(frames),['hello'],kind);
+   assert.equal(frames.closed,true,`${kind}: the Add-on closes the socket, so the page opens another`);
+  }
+  // A change in that window that narrows nothing is sent after the hello, filtered by the role read, then every later one.
+  readWhile([entry(4,'link.made'),entry(5,'card.created')]);
+  const viewer=await watched(gate(),plan.id,[entry(6,'card.renamed')]);
+  assert.deepEqual(kinds(viewer),['hello','card.created','card.renamed']);
+  assert.equal(viewer.closed,false,'nothing narrowed: the socket stays open');
+  readWhile([entry(4,'link.made'),entry(5,'card.created')]);
+  assert.deepEqual(kinds(await watched(gate({'x-gtmworks-role':'owner'}),plan.id,[entry(6,'join.asked')])),['hello','link.made','card.created','join.asked']);
+ } finally { store.board=read; }
+ await new Promise(resolve=>setTimeout(resolve,100));
+ assert.equal(watching.size,0);
+ // A page that goes while its board is still read is watched no more from then, not once the read ends.
+ let answer=()=>{};
+ store.board=async(by,id)=>{ await new Promise(resolve=>{ answer=resolve; }); return read(by,id); };
+ try {
+  const asked=request({host:'127.0.0.1',port,path:`/live?board=${plan.id}`,headers:{connection:'Upgrade',upgrade:'websocket','sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64'),...gate()}});
+  asked.on('error',()=>{});
+  asked.end();
+  for(let wait=0;!watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
+  assert.ok(watching.has(plan.id),'watched while it is read');
+  asked.destroy();
+  for(let wait=0;watching.has(plan.id)&&wait<50;wait++) await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(watching.size,0,'unwatched once the page went, its read still waiting');
+ } finally { answer(); store.board=read; }
 });
 
 test('a Viewer\'s write to the board or a Plan card is refused before the board is asked, and a board\'s page carries the board its script draws (#1368, #1372, #1373, #1374, #1376, #1379)',async()=>{
@@ -634,6 +685,35 @@ test('a Guest, passed by the gate with the standing guest, lands on their boards
   const after=await (await at('/guests?removed=Sara%20%3CGuest%3E',owner)).text();
   assert.match(after,/<p class="said" role="status">Sara &#60;Guest&#62; is no longer a Guest of the Company\.<\/p>/);
   assert.match(after,/The Company has no Guests\./);
+ } finally { own.closeAllConnections(); own.close(); }
+});
+
+test('a Guest\'s request for a file of the page runs neither arrival, at its own address or under the assets name; a page or the API runs both, first (#1772)',async()=>{
+ const asked=[];
+ const arrivingStore={...store,
+  arrived:async by=>{ asked.push(['arrived',by.role]); return []; },
+  importedArrived:async by=>{ asked.push(['importedArrived',by.role]); },
+ };
+ const own=planBoardServer({key,store:arrivingStore});
+ const ownPort=port+1500;
+ await new Promise(resolve=>own.listen(ownPort,'127.0.0.1',resolve));
+ const at=(path,headers)=>fetch(`http://127.0.0.1:${ownPort}${path}`,{headers,redirect:'manual'});
+ try {
+  const guest=gate({'x-gtmworks-role':'guest'});
+  for(const path of ['/app.js','/page/start.js','/page/areas.js','/page/lists.js','/markdown.js','/tokens.css','/app.css','/qr.mjs','/sw.js']) {
+   for(const address of [path,`/${assetsPath}${path}`]) {
+    const served=await at(address,guest);
+    assert.equal(served.status,200,address);
+    await served.arrayBuffer();
+   }
+  }
+  assert.deepEqual(asked,[],'no file of the page runs an arrival');
+  // The boards' page and the API still run both, the Guest's arrival first: a Guest's first board request settles their boards.
+  for(const path of ['/','/api/me']) {
+   asked.length=0;
+   await (await at(path,guest)).arrayBuffer();
+   assert.deepEqual(asked.slice(0,2),[['arrived','guest'],['importedArrived','guest']],path);
+  }
  } finally { own.closeAllConnections(); own.close(); }
 });
 

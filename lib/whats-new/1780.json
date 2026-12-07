@@ -1,0 +1,6 @@
+{
+ "issue": 1780,
+ "date": "2026-12-07",
+ "en": { "title": "The board starts right under its toolbar", "body": "The Marketing board, its Calendar and its List no longer repeat their name and a subtitle above the tools: Board, Calendar and List open one row of tools, and on a phone the filters, Archived and Select several cards sit in one Filter menu, so the first Card shows near the top." },
+ "ar": { "title": "اللوحة بتبدأ على طول تحت شريط الأدوات", "body": "لوحة التسويق والتقويم والقائمة بتوعها مابقتش تكرر اسمها وجملة تحته فوق الأدوات: اللوحة والتقويم والقائمة بقوا أول سطر الأدوات، وعلى الموبايل الفلاتر والمؤرشف واختيار كذا بطاقة بقوا في قايمة فلتر واحدة، فأول بطاقة بتبان قريب من فوق." }
+}
