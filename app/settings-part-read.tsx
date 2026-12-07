@@ -9,7 +9,8 @@ import { settingsReads } from '@/lib/settings-part-queue.mjs';
 // that show the same part share one read. `kept` says the data is a good read, the last one, while a new read runs or
 // after it failed: a good read is kept in this browser's memory for a minute, never in storage, and a part whose read
 // fails shows it and is read again after a pause, longer each time, while it is open. `asked` is the drawing the data
-// was read for: while a newer drawing's read is on its way the last read stays shown, still saying the older one (#1924).
+// was read for (0 when not known: one kept from before this visit): while a newer drawing's read is on its way the last
+// read stays shown, still saying the older one (#1924).
 export type PartRead<T>={data:T|undefined,readAt:number,asked:number,state:'reading'|'read'|'failed',kept:boolean};
 type Answer={data:unknown,readAt:number};
 const kept=new Map<string,{data:unknown,readAt:number,at:number}>();

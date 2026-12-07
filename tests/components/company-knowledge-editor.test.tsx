@@ -16,8 +16,9 @@ afterEach(() => { save.mockReset(); refresh.mockReset(); });
 
 const company = '10000000-0000-0000-0000-000000000001';
 const changed = 'Someone changed this page while you were editing. Your words are still here, and the page as it is now is below: check it, then save again.';
-const editor = (body: string, readAt: number, fresh = true) => <LanguageProvider language="en">
- <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
+// `asked`: the drawing of the page the read answers (a save's refresh draws the page again with a newer one).
+const editor = (body: string, readAt: number, fresh = true, asked = 1) => <LanguageProvider language="en">
+ <KnowledgeEditor company={company} part="decisions" title="Decisions" body={body} fresh={fresh} readAt={readAt} asked={asked}><p className="know-body">{body||'Nothing yet'}</p></KnowledgeEditor>
 </LanguageProvider>;
 
 test('a save refused as changed keeps the words, says so, shows the page read again, and the next save is made over it', async () => {
@@ -46,7 +47,7 @@ test('a save refused as changed keeps the words, says so, shows the page read ag
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Decision 1: Riyadh first.', 'Decision 1: Riyadh first.\nDecision 2: Cairo next.');
  // The editor closes once the page is read again after the save (#1924).
- await screen.rerender(editor('Decision 1: Riyadh first.\nDecision 2: Cairo next.', 3));
+ await screen.rerender(editor('Decision 1: Riyadh first.\nDecision 2: Cairo next.', 3, true, 2));
  await expect.element(screen.getByRole('button', { name: 'Edit' })).toBeVisible();
 });
 
@@ -121,8 +122,8 @@ test('after a save the editor waits for the read made after it, so Edit opens on
  await screen.getByRole('button', { name: 'Save' }).click();
  await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
  // The refresh has not landed, then it has and the new read is on its way: the old read is still held, not fresh.
- for (const fresh of [true, false]) {
-  await screen.rerender(editor('Line 1', 1, fresh));
+ for (const [fresh, asked] of [[true, 1], [false, 2]] as const) {
+  await screen.rerender(editor('Line 1', 1, fresh, asked));
   await expect.element(field).toHaveValue('Line 1\nLine 2');
   await expect.element(field).toHaveAttribute('readonly');
   await expect.element(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -130,7 +131,7 @@ test('after a save the editor waits for the read made after it, so Edit opens on
   expect(document.querySelector('.know-body')).toBeNull();
  }
  // The read made after the save lands: the editor closes on the new text, and Edit opens on it.
- await screen.rerender(editor('Line 1\nLine 2', 2));
+ await screen.rerender(editor('Line 1\nLine 2', 2, true, 2));
  await expect.element(screen.getByText('Line 1 Line 2')).toBeVisible();
  await screen.getByRole('button', { name: 'Edit' }).click();
  await expect.element(field).toHaveValue('Line 1\nLine 2');
@@ -140,4 +141,29 @@ test('after a save the editor waits for the read made after it, so Edit opens on
  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
  expect(save).toHaveBeenLastCalledWith(company, 'decisions', 'Line 1\nLine 2', 'Line 1\nLine 2\nLine 3');
  expect(screen.getByRole('alert').query()).toBeNull();
+});
+
+test('a read asked before the save that lands after it does not close the editor, nor does Cancel or Escape while it saves', async () => {
+ // The page's read had failed and is tried again; the editor stays open on the words (#1359).
+ const screen = await render(editor('Line 1', 1));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ const field = screen.getByRole('textbox', { name: 'Edit “Decisions”' });
+ await field.fill('Line 1\nLine 2');
+ await screen.rerender(editor('Line 1', 1, false));
+ let answer: (outcome: string) => void = () => {};
+ save.mockReturnValueOnce(new Promise<string>(resolve => { answer = resolve; }));
+ await screen.getByRole('button', { name: 'Save' }).click();
+ await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+ await expect.element(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+ await userEvent.keyboard('{Escape}');
+ await expect.element(field).toHaveValue('Line 1\nLine 2');
+ answer('companyKnowledgeSaved');
+ await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+ // The read tried again was asked before the save: it lands with the text from before, for the same drawing.
+ await screen.rerender(editor('Line 1', 2));
+ await expect.element(field).toHaveValue('Line 1\nLine 2');
+ expect(screen.getByRole('button', { name: 'Edit' }).query()).toBeNull();
+ await screen.rerender(editor('Line 1\nLine 2', 3, true, 2));
+ await screen.getByRole('button', { name: 'Edit' }).click();
+ await expect.element(field).toHaveValue('Line 1\nLine 2');
 });
