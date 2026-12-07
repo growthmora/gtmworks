@@ -71,7 +71,8 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   // Answered in words, the card shows the words as written, with no letter.
   await expect(answered.last().locator('.opt.is-chosen.opt--typed .opt__t')).toHaveText('Only the reel, this week');
   await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`January planned ${stamp}.`})).toBeVisible({timeout:30000});
-  expect(answers()).toEqual([['Reel','Story'],'Only the reel, this week']);
+  // On a several-pick question the words go as written in the one array the Engine decodes for multi_select (#1677).
+  expect(answers()).toEqual([['Reel','Story'],['Only the reel, this week']]);
  } finally {
   query(`delete from public.hermes_agents where id='${agent}'`);
   await fake.close();
