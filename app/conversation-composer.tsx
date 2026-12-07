@@ -383,7 +383,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // (read again each time it opens). Closed, it stays closed while the "?" stays; any other words let it open again.
  const helping=!!slash&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
  const [helpText,setHelpText]=useState(text);
- if(helpText!==text) { setHelpText(text); if(text!=='?'&&text!=='؟') setHelpShut(false); }
+ if(helpText!==text) { setHelpText(text); setHelpShut(false); }
  useEffect(()=>{
   if(!helping||!slash) return;
   let current=true;
