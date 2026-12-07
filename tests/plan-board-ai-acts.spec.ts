@@ -291,6 +291,20 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
    expect((await waiting).status,name).toBe(200);
    fake.settings.planHold=false; fake.settings.planRelease!();
   }
+  // Adding a completed act locks its board first, as a move does before the Run's row and the act's: while the board is
+  // held, Add waits without holding the act's row, so a move under way never waits on it in turn.
+  const finished=(await call(admin.request,'POST',`lists/${there}/cards`,{name:'Added while moving'})).body.id as string;
+  const done=(await call(admin.request,'POST',`cards/${finished}/acts`,{act:'summary'})).body.id as string;
+  await ended(done).toBe('completed');
+  const boardHeld=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
+   `begin; select 1 from plan_board.boards where id='${elsewhere}' for update; select pg_sleep(3); commit;`]);
+  const released=new Promise(done=>boardHeld.on('exit',done));
+  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+  const adding=call(admin.request,'POST',`acts/${done}/add`);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where wait_event_type='Lock' and query like '%plan_board.boards%'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+  expect(()=>query(`begin; select 1 from plan_board.agent_acts where id='${done}' for update nowait; rollback;`),'Add holds no act row while it waits for the board').not.toThrow();
+  expect(await released).toBe(0);
+  expect((await adding).status).toBe(200);
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 

@@ -234,7 +234,13 @@ export const actsStore=({inCompany})=>({
    */
   addAct:(by,id)=>inCompany(by,async db=>{
    asksAgent(by);
+   // The act's board locked first, as a move locks it before the Run's row and the act's own: adding and moving wait on
+   // each other in one order, never each on the other. An act whose card moved meanwhile is read again by the page.
+   const [on]=await db.query('select board_id as board from plan_board.agent_acts where id=$1 and company_id=$2 and person_id=$3',[idOf(id),by.company,by.person]);
+   if(!on) throw notFound();
+   await readBoard(db,by,on.board,{lock:true});
    const act=await ownAct(db,by,id);
+   if(act.board!==on.board) throw new Refused(409,'changed');
    if(!act.offered||(!act.suggestion&&!act.suggestion_file)) throw new Refused(409,'nothingSuggested');
    const asked=act.suggestion??{};
    let card;
