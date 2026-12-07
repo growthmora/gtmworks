@@ -100,7 +100,7 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  await box(page).fill('/goal Write three posts\nverify: three posts saved\nconstraints: no prices');
  await box(page).press('Escape');
  await box(page).press('Enter');
- await replied(page,'fake reply');
+ await replied(page,'Reply to: Write three posts');
  const goal=shelf(page).locator('[data-shelf-goal]');
  await expect(goal).toContainText('Write three posts',{timeout:20000});
  await expect(goal).toContainText('Turn 0 of 20');

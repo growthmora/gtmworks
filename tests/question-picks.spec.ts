@@ -8,17 +8,18 @@ import { laneHermes } from './lane-hermes';
 // "Which of them do we make now?", four choices, multi_select). The card draws every choice; the person picks two of the
 // four and sends them, which reaches Hermes as the one JSON array it decodes for multi_select, and the card then shows both
 // picks, each with its check. A second such question is answered in words, which reach Hermes as written. The Conversation
-// is its Agent's Engine session (#883): the card is the live Run's, and nothing of it is kept in gtmworks.
+// is its Agent's Engine session (#883) and each message a Turn on the Engine's chat socket (#1511): the message's own lines
+// are what the fake model does (tests/fake-hermes-socket.mjs: CALL, REPLY), the card is the Turn's, and nothing of it is
+// kept in gtmworks: the answers are read on the Engine's session.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rs='10000000-0000-0000-0000-000000000001', omar='20000000-0000-0000-0000-000000000001';
 const formats=['Reel','Carousel','Story','Post'];
 
 test('a several-pick question draws its choices: two of four picked are sent as one answer and shown with their checks, and typed words answer the next',async({page})=>{
+ test.setTimeout(120000);
  const stamp=Date.now(), conversation=randomUUID(), agent=randomUUID();
  const fake=await laneHermes();
  try {
-  fake.settings.questions=input=>input.includes(stamp.toString())?[{question:`Which of them do we make now ${stamp}?`,choices:formats,multi_select:true}]:[];
-  fake.settings.reply=(input:string,answers:(string|null)[]=[])=>`Reply to: ${input}${answers.length?` (${answers.join(', ')})`:''}`;
   // The Agent on its own confirmed profile, which the lane's Engine serves, and the Conversation on its Engine session (#883).
   const profile=`ag-${agent.replaceAll('-','')}`, session=`gtmworks-${conversation}`;
   fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
@@ -31,16 +32,21 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${rs}','${omar}','${agent}','Ads ${stamp}','${session}')`);
   fake.settings.sessions.set(session,{profile,messages:[]});
   await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
-  const ask=async(message:string)=>{
-   await page.getByLabel('Message',{exact:true}).fill(message);
+  // A message whose Turn asks the several-pick question with clarify, then replies with `reply`.
+  const asking=(reply:string)=>`CALL clarify ${JSON.stringify({question:`Which of them do we make now ${stamp}?`,choices:formats,multi_select:true})}\nREPLY ${reply}`;
+  const ask=async(message:string,reply:string)=>{
+   await page.getByLabel('Message',{exact:true}).fill(`${message}\n${asking(reply)}`);
    await page.getByRole('button',{name:'Send',exact:true}).click();
-   // Sending waits for the engine to accept the run, so it is given longer than a page change.
+   // Sending waits for the engine to take the Turn, so it is given longer than a page change.
    await expect(page.locator('.msg[data-author=person]').filter({hasText:message})).toBeVisible({timeout:30000});
   };
+  // What each clarify call was answered with, as the Engine's session keeps the tool's answer.
+  const answers=()=>(fake.settings.sessions.get(String(JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id))?.messages??[])
+   .filter((row:{role:string,tool_name?:string})=>row.role==='tool'&&row.tool_name==='clarify').map((row:{content:string})=>JSON.parse(row.content).responses[0].user_response);
 
-  await ask(`Plan the December posts ${stamp}`);
+  await ask(`Plan the December posts ${stamp}`,`December planned ${stamp}.`);
   const card=page.getByRole('group',{name:`Which of them do we make now ${stamp}?`,exact:true});
-  await expect(card).toBeVisible();
+  await expect(card).toBeVisible({timeout:20000});
   await expect(card).toContainText('Pick one or more, then send, or write your answer in the message');
   await expect(card.locator('.qcard__opts .opt .opt__t')).toHaveText(formats);
   const send=card.getByRole('button',{name:'Send picks',exact:true});
@@ -52,20 +58,20 @@ test('a several-pick question draws its choices: two of four picked are sent as 
   const answered=page.getByRole('group',{name:`Which of them do we make now ${stamp}?: Answered`,exact:true});
   await expect(answered.locator('.opt.is-chosen .opt__t')).toHaveText(['Reel','Story']);
   await expect(answered.locator('.opt.is-chosen .opt__check')).toHaveCount(2);
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Plan the December posts ${stamp} (["Reel","Story"])`})).toBeVisible({timeout:30000});
-  expect(fake.settings.answers.map(answer=>[answer.status,answer.body.answer])).toEqual([[200,JSON.stringify(['Reel','Story'])]]);
-  // gtmworks keeps nothing of a Conversation's question (#883): the settled card is the live one's, so no reload is read here.
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`December planned ${stamp}.`})).toBeVisible({timeout:30000});
+  // The two picks reached the Engine as the one JSON array it decodes for multi_select.
+  expect(answers()).toEqual([['Reel','Story']]);
 
   // Typed words answer the next several-pick question as written.
-  await ask(`Plan the January posts ${stamp}`);
-  await expect(page.getByRole('group',{name:`Which of them do we make now ${stamp}?`,exact:true})).toBeVisible();
-  // The words answer the Run's question: they are shown on its settled card, not as a message of the person's.
+  await ask(`Plan the January posts ${stamp}`,`January planned ${stamp}.`);
+  await expect(page.getByRole('group',{name:`Which of them do we make now ${stamp}?`,exact:true})).toBeVisible({timeout:20000});
+  // The words answer the Turn's question: they are shown on its settled card, not as a message of the person's.
   await page.getByLabel('Message',{exact:true}).fill('Only the reel, this week');
   await page.getByRole('button',{name:'Send',exact:true}).click();
   // Answered in words, the card shows the words as written, with no letter.
   await expect(answered.last().locator('.opt.is-chosen.opt--typed .opt__t')).toHaveText('Only the reel, this week');
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Plan the January posts ${stamp} (Only the reel, this week)`})).toBeVisible({timeout:30000});
-  expect(fake.settings.answers.map(answer=>answer.body.answer)).toEqual([JSON.stringify(['Reel','Story']),'Only the reel, this week']);
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`January planned ${stamp}.`})).toBeVisible({timeout:30000});
+  expect(answers()).toEqual([['Reel','Story'],'Only the reel, this week']);
  } finally {
   query(`delete from public.hermes_agents where id='${agent}'`);
   await fake.close();

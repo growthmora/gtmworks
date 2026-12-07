@@ -100,7 +100,7 @@ test('dictation fills the composer and sends as a typed message does',async({pag
  await expect(field(page)).toHaveValue('Draft the launch note');
  await field(page).press('Enter');
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/Draft the launch note/,{timeout:3000});
- // A Turn of the Conversation's own session: the fake model answers words with no `REPLY` line with its own.
- await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/fake reply/,{timeout:30000});
+ // A Turn of the Conversation's own session: the fake Engine answers words with no `REPLY` line with its own.
+ await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Draft the launch note/,{timeout:30000});
  expect(([...fake.settings.chat.live.values()] as {stored:string}[]).some(chat=>chat.stored===session)).toBe(true);
 });

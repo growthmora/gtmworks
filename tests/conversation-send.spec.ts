@@ -4,13 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
-import { startSessionRun } from '../lib/engine/runs.mjs';
 
-// #876: a sent message becomes one Run on the Conversation's own Engine session, and its reply arrives live. The send is
-// checked on the server, a new Conversation's row is written first on a session id gtmworks chose, the Member's own note
-// goes as the Run's instructions, and gtmworks's web server relays the Run's event stream to the person's browser: the
-// reply as it is written and each Step as it starts and ends. Nothing of the message, the reply or a Step is stored in
-// gtmworks's database. The fake Engine plays a Run on a chosen session as the pinned release does (tests/fake-hermes.mjs).
+// #876: a sent message becomes one Turn on the Conversation's own Engine session (a Run until #1511), and its reply
+// arrives live. The send is checked on the server, and gtmworks's web server holds the Turn on the Engine's chat socket
+// and relays its events to the person's browser: the reply as it is written and each Step as it starts and ends. Nothing
+// of the message, the reply or a Step is stored in gtmworks's database. The fake Engine plays a Turn as the pinned
+// release does (tests/fake-hermes-socket.mjs): a message's `DELAY` line holds it until the test lets it go.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
 const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
@@ -38,20 +37,18 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${hidden}','${company}','${randomUUID()}','Hidden','Ads',false,'${profile}');
-  insert into public.member_notes(company_id,person_id,note) values ('${company}','${omar}','Omar likes short tables.'),('${company}','${manager}','The Manager writes in Arabic.')
-   on conflict do nothing;
  end $$;`);
 });
 test.afterAll(async()=>{ await stopFake(); });
-test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.runsAtOnce=0; fake.settings.sessionQueueLimit=32;
- fake.settings.ending='completed'; fake.settings.failure=undefined;
- for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
-});
+type LiveChat={live:string,stored:string,running:boolean};
+const liveChats=()=>(stopped?[]:[...fake.settings.chat.live.values()]) as LiveChat[];
+test.afterEach(()=>{ for(const chat of liveChats()) fake.settings.chat.release(chat.live); });
 
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
+// The Turns the Engine was sent these exact words for.
+const turnsOf=(text:string)=>fake.settings.chat.prompts.filter((prompt:string)=>prompt===text).length;
 
-test('in an open Conversation each message is drawn the moment it is sent, and each reply arrives live, one after the other',async({page})=>{
+test('in an open Conversation a message is drawn the moment it is sent, its reply arrives live, and one sent meanwhile follows it',async({page})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
@@ -59,30 +56,26 @@ test('in an open Conversation each message is drawn the moment it is sent, and e
  const before=counted();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
- fake.settings.liveHold=true;
- const starts=fake.settings.counts().runStart??0;
- await send(page,'And the budget?');
+ await send(page,'And the budget?\nDELAY 60');
  await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the budget\?/,{timeout:3000});
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
- const first=fake.settings.runs.at(-1)!.id;
- // A second message while the first Run works is drawn at once too, and its own Run is followed once the first ends.
+ // Its Turn runs on the Conversation's own session, held until it is let go.
+ await expect.poll(()=>liveChats().some(chat=>chat.stored===session&&chat.running),{timeout:20000}).toBe(true);
+ // A second message while the first Turn works waits in the queue above the box (#1500) and is its own Turn once the
+ // first ends.
  await send(page,'And the dates?');
- await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the dates\?/,{timeout:3000});
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+2);
- const second=fake.settings.runs.at(-1)!.id;
- fake.settings.release(first);
+ await expect(page.getByRole('region',{name:'Queued messages'})).toContainText('And the dates?');
+ expect(turnsOf('And the dates?')).toBe(0);
+ fake.settings.chat.release(liveChats().find(chat=>chat.stored===session)!.live);
  await expect(page.locator('.msg[data-author=agent]').nth(1)).toHaveText(/Reply to: And the budget\?/,{timeout:30000});
- // The second Run waits its turn in the Engine's queue; its message stays drawn while the session does not hold it yet.
- await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
- await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the dates\?/);
- fake.settings.release(second);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
  await expect(page.locator('.msg[data-author=person]')).toHaveCount(3);
+ await expect(page.locator('.msg[data-author=person]').last()).toHaveText(/And the dates\?/);
+ expect(turnsOf('And the dates?')).toBe(1);
  expect(counted()).toEqual(before);
 });
 
-// #877: a message sent while the Agent works waits its turn in the Engine's own queue, and one the Engine cannot take is
-// never lost: it stays in the box with why it was not sent and Try again.
+// #877: a message the Engine cannot take is never lost: it stays in the box with why it was not sent and Try again. One
+// sent while the Agent works waits in the queue above the box since #1500 (conversation-queue.spec.ts).
 const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
@@ -95,101 +88,7 @@ const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  await expect(page.locator('[data-usage]')).toBeVisible({timeout:20000});
  return {conversation,session};
 };
-// Another Conversation's Run, held working, so the Engine's cap of Runs at once is reached.
-const blocker=async()=>{
- const run=await startSessionRun({address:fake.address,profile,key:fake.settings.key,session:`gtmworks-${randomUUID()}`,input:'Elsewhere',idempotencyKey:randomUUID()});
- if(typeof run!=='string') throw new Error('no blocking Run');
- return run;
-};
-const runsOf=(input:string)=>fake.settings.runs.filter(run=>run.input===input).length;
 const person=(page:Page)=>page.locator('.msg[data-author=person]');
-const waiting='It’ll read this after the current reply';
-
-test('two messages sent while the Agent works run in order, and each shows waiting until its turn',async({page})=>{
- test.setTimeout(180000);
- await openConversation(page);
- fake.settings.liveHold=true;
- const starts=fake.settings.counts().runStart??0;
- await send(page,'First');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
- await send(page,'Second');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+2);
- await send(page,'Third');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+3);
- const [first,second,third]=fake.settings.runs.slice(-3).map(run=>run.id);
- await expect(person(page).filter({hasText:'First'})).not.toContainText(waiting);
- await expect(person(page).filter({hasText:'Second'})).toContainText(waiting,{timeout:10000});
- await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
- fake.settings.release(first);
- // The transcript's own reply, once the read holds it: the live turn is drawn at the end while the words are written,
- // and reading the order before it lands would compare the queued message with a turn not yet in its place (#1101).
- await expect(page.locator('.turns .msg[data-author=agent]:not([data-live])').first()).toHaveText(/Reply to: First/,{timeout:30000});
- // The queued message stays after the reply it waits behind, never before it (#1101).
- const order=await page.locator('.turns .msg:not([data-live])').evaluateAll(nodes=>nodes.map(node=>node.textContent??''));
- expect(order.findIndex(text=>text.includes('Reply to: First'))).toBeLessThan(order.findIndex(text=>text.includes('Second')));
- await expect(person(page).filter({hasText:'Second'})).not.toContainText(waiting,{timeout:20000});
- await expect(person(page).filter({hasText:'Third'})).toContainText(waiting);
- fake.settings.release(second);
- await expect(page.locator('.msg[data-author=agent]').nth(1)).toHaveText(/Reply to: Second/,{timeout:30000});
- await expect(person(page).filter({hasText:'Third'})).not.toContainText(waiting,{timeout:20000});
- fake.settings.release(third);
- await expect(page.locator('.msg[data-author=agent]').nth(2)).toHaveText(/Reply to: Third/,{timeout:30000});
- await expect(person(page)).toHaveCount(3);
- await expect(page.getByText(waiting)).toHaveCount(0);
-});
-
-test('a send the Engine answers "retry" for is tried again, and goes through once the Engine takes it',async({page})=>{
- test.setTimeout(180000);
- await openConversation(page);
- fake.settings.liveHold=true; fake.settings.runsAtOnce=1;
- const other=await blocker();
- await send(page,'Are you there?');
- await expect(person(page).last()).toHaveText(/Are you there\?/,{timeout:3000});
- await page.waitForTimeout(2500);
- expect(runsOf('Are you there?'),'no Run while the Engine has no room').toBe(0);
- fake.settings.release(other); fake.settings.liveHold=false;
- await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Are you there\?/,{timeout:30000});
- expect(runsOf('Are you there?')).toBe(1);
- await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
- await expect(page.locator('.composer-error')).toHaveCount(0);
-});
-
-test('a send the Engine answers "retry" for past the short time stays in the box, not sent, and Try again sends it once',async({page})=>{
- test.setTimeout(180000);
- await openConversation(page);
- fake.settings.liveHold=true; fake.settings.runsAtOnce=1;
- const other=await blocker();
- await send(page,'Hold on');
- const line=page.locator('.composer-error');
- await expect(line).toHaveText(/Not sent: the agent engine is already working on as many replies as it takes/,{timeout:30000});
- await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Hold on');
- await expect(person(page),'nothing is drawn as sent').toHaveCount(0);
- expect(runsOf('Hold on')).toBe(0);
- fake.settings.release(other); fake.settings.liveHold=false;
- await line.getByRole('button',{name:'Try again'}).click();
- await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Hold on/,{timeout:30000});
- await expect(person(page)).toHaveCount(1);
- expect(runsOf('Hold on'),'sent once').toBe(1);
- await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
-});
-
-test('the Engine\'s own queue limit, once reached, leaves the message not sent and says why',async({page})=>{
- test.setTimeout(180000);
- await openConversation(page);
- fake.settings.liveHold=true; fake.settings.sessionQueueLimit=1;
- const starts=fake.settings.counts().runStart??0;
- await send(page,'Queue one');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
- await send(page,'Queue two');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+2);
- await send(page,'Queue three');
- const line=page.locator('.composer-error');
- await expect(line).toHaveText(/Not sent: too many messages are already waiting for this agent/,{timeout:20000});
- await expect(line.getByRole('button',{name:'Try again'})).toBeVisible();
- await expect(page.getByLabel('Message',{exact:true})).toHaveValue('Queue three');
- await expect(person(page)).toHaveCount(2);
- expect(runsOf('Queue three')).toBe(0);
-});
 
 test('a double press sends one message',async({page})=>{
  test.setTimeout(180000);
@@ -199,10 +98,10 @@ test('a double press sends one message',async({page})=>{
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Only once/,{timeout:30000});
  await page.waitForTimeout(1500);
  await expect(person(page)).toHaveCount(1);
- expect(runsOf('Only once')).toBe(1);
+ expect(turnsOf('Only once')).toBe(1);
 });
 
-test('a Conversation whose last message is the person\'s, with no Run open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
+test('a Conversation whose last message is the person\'s, with no Turn open, says no reply, and Try again runs it again, holding the words once',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the week',timestamp:3}]);
  const line=page.locator('[data-outcome=no-reply]');
@@ -210,11 +109,11 @@ test('a Conversation whose last message is the person\'s, with no Run open, says
  await line.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the week/,{timeout:30000});
  await expect(line).toHaveCount(0);
- expect(runsOf('Plan the week')).toBe(1);
- // The words are the Conversation's already: the Run's own copy of them is hidden, and the box is empty.
+ expect(turnsOf('Plan the week')).toBe(1);
+ // The words are the Conversation's already: they are drawn once, and the box is empty.
  await expect(person(page).filter({hasText:'Plan the week'})).toHaveCount(1);
  await expect(page.getByLabel('Message',{exact:true})).toHaveValue('');
- // The same after a reload: this tab keeps the Run its press made, so the Engine's second row stays hidden.
+ // The same after a reload.
  await page.reload();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the week/,{timeout:20000});
  await expect(person(page).filter({hasText:'Plan the week'})).toHaveCount(1);
@@ -235,40 +134,28 @@ test('Try again reads past a page of tool calls with no reply, and answers the m
  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
  await line.getByRole('button',{name:'Try again'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Plan the quarter/,{timeout:30000});
- expect(runsOf('Plan the quarter')).toBe(1);
+ expect(turnsOf('Plan the quarter')).toBe(1);
  await expect(person(page).filter({hasText:'Plan the quarter'})).toHaveCount(1);
 });
 
-test('a double press on Try again starts one Run',async({page})=>{
+test('a double press on Try again starts one Turn',async({page})=>{
  test.setTimeout(180000);
  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Ship the brief',timestamp:3}]);
  const line=page.locator('[data-outcome=no-reply]');
  await expect(line).toHaveText(/No reply/,{timeout:20000});
- // Two presses before the page can draw the first: both are sent, and the same send key makes the Engine replay one Run.
+ // Two presses before the page can draw the first: both are sent, and the same send key answers the one Turn it started
+ // (lib/conversation-start.mjs).
  await line.getByRole('button',{name:'Try again'}).evaluate(button=>{ const press=button as HTMLElement; press.click(); press.click(); });
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Ship the brief/,{timeout:30000});
- expect(runsOf('Ship the brief'),'one message, one Run, however fast the second press').toBe(1);
+ expect(turnsOf('Ship the brief'),'one message, one Turn, however fast the second press').toBe(1);
  await expect(person(page).filter({hasText:'Ship the brief'})).toHaveCount(1);
 });
 
-test('a retry that failed starts a new Run on the next press',async({page})=>{
- test.setTimeout(180000);
- await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Send the report',timestamp:3}]);
- fake.settings.ending='failed'; fake.settings.failure='The provider said no.';
- const line=page.locator('[data-outcome=no-reply]');
- await expect(line).toHaveText(/No reply/,{timeout:20000});
- await line.getByRole('button',{name:'Try again'}).click();
- await expect(page.locator('[data-outcome=unfinished]')).toHaveText(/This reply didn’t finish\./,{timeout:30000});
- // The failed retry's own row is the message the next press answers, so its set key is not the one the first press used.
- await page.locator('[data-outcome=unfinished]').getByRole('button',{name:'Try again'}).click();
- await expect.poll(()=>runsOf('Send the report'),{timeout:30000}).toBe(2);
-});
-
-test('a Viewer, another Member\'s Conversation and an Agent the sender may not talk to are refused on the server, and no Run starts',async({browser})=>{
+test('a Viewer, another Member\'s Conversation and an Agent the sender may not talk to are refused on the server, and no Turn starts',async({browser})=>{
  test.setTimeout(180000);
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
- const starts=fake.settings.counts().runStart??0;
+ const sentBefore=fake.settings.chat.prompts.length;
  const post=(page:Page,body:object)=>page.request.post('/api/conversations',{headers:{'Content-Type':'application/json',Origin:new URL(page.url()).origin},data:{company,sendKey:randomUUID(),message:'Hello',...body}});
  const as=async(email:string)=>{ const context=await browser.newContext(); const page=await context.newPage(); await signIn(page,email,'/c/rs-learning/home'); return {page,context}; };
  const viewer=await as('viewer@example.com');
@@ -280,7 +167,7 @@ test('a Viewer, another Member\'s Conversation and an Agent the sender may not t
  expect((await post(member.page,{conversation:fresh,agent:hidden})).status(),'an Agent they may not talk to').toBe(404);
  expect(list(`select count(*)::int as n from public.conversations where id='${fresh}'`)[0].n).toBe(0);
  await member.context.close();
- expect(fake.settings.counts().runStart??0,'no Run started').toBe(starts);
+ expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
 });
 
 // Last: it stops the fake Engine.

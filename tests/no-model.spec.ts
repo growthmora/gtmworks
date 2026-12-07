@@ -90,27 +90,27 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  const kept=page.locator('.turn--user').filter({hasText:'Keep this plan for later'});
  await expect(kept).toBeVisible();
  fake.settings.managedFail=null;
- // A send after the kept message is drawn at once while its Run works, and the kept one stays beside it.
- fake.settings.ending='completed'; fake.settings.failure=undefined; fake.settings.liveHold=true;
- const before=fake.settings.runs.length;
- await page.getByLabel('Message',{exact:true}).fill('And the dates?');
+ // A send after the kept message is drawn at once while its Turn works, held by its `DELAY` line until it is let go
+ // (#1511), and the kept one stays beside it.
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
+ await page.getByLabel('Message',{exact:true}).fill('And the dates?\nDELAY 60');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('.turn--user').filter({hasText:'And the dates?'})).toBeVisible();
  await expect(kept).toBeVisible();
- await expect.poll(()=>fake.settings.runs.length).toBe(before+1);
- fake.settings.release(fake.settings.runs.at(-1)!.id);
+ await expect.poll(()=>fake.settings.chat.held.size,{timeout:20000}).toBeGreaterThan(0);
+ for(const live of [...fake.settings.chat.held.keys()]) fake.settings.chat.release(live);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the dates\?/,{timeout:30000});
  await page.reload();
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  await expect(page.locator('[data-live]')).toHaveCount(0);
  // A send after the reload gets an id above the kept one, so letting its stored row go keeps the kept message.
- fake.settings.liveHold=false; fake.settings.ending='completed'; fake.settings.failure=undefined;
+ fake.settings.ending='completed'; fake.settings.failure=undefined;
  await page.getByLabel('Message',{exact:true}).fill('And the owner?');
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the owner\?/,{timeout:30000});
  await expect(page.locator('.turn--user').filter({hasText:'Keep this plan for later'})).toBeVisible();
  // The cases after this one fail Runs again for a cause of their own.
- fake.settings.liveHold=false; fake.settings.ending='failed';
+ fake.settings.ending='failed';
 });
 
 // #1101: a kept message is not released by an older message of the same words: only the Run the Engine stamped on a row

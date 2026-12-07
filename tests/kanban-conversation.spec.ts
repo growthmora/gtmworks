@@ -119,7 +119,7 @@ test('when the Card is done, the Engine tells the session that made it, and the 
  await expect(page.locator('.msg[data-author=agent]:not([data-live])').last()).toContainText('Reply to: What came of the March plan?',{timeout:30000});
  // The next Turn ran on that same session, which the notifier's message, with the Card's summary, reached before it.
  const live=[...fake.settings.chat.live.values()].filter(chat=>chat.stored===stored);
- expect(live.map(chat=>chat.profile)).toEqual([profile]);
+ expect(live.find(chat=>chat.prompt==='What came of the March plan?')?.profile).toBe(profile);
  const said=(fake.settings.sessions.get(stored)?.messages??[]).filter(row=>row.role==='user').map(row=>String(row.content));
  const told=said.findIndex(content=>content.startsWith('[kanban]')&&content.includes('Result: Three ads for March, EGP 9,000 in all.'));
  expect(told).toBeGreaterThanOrEqual(0);

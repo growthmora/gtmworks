@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 // #166: an Agent's "Standing permissions" through the whole app. RS Learning: Lead, the main Agent, on the Company's
 // profile; Ads and SEO each on a profile of their own in the lane's fake Engine, whose app tool on an untrusted server
 // asks before it runs, keeps an Always allow in that profile's command_allowlist and asks no more while it is there, as
-// the pinned release does. The Owner allows Ads's tool always in its chat; the row shows in Ads's settings and at the end
+// the pinned release does; the chat's message is a Turn on the Engine's socket (#1511). The Owner allows Ads's tool always in its chat; the row shows in Ads's settings and at the end
 // of its Activity tab with who allowed it and when, and on SEO nowhere; Revoke removes it in both places, says so, logs
 // one row and the next call asks again. A Contributor and a Viewer read the rows with no Revoke and the route refuses
 // them, a Manager is offered it, and a Manager the Agent is hidden from gets nothing.
@@ -31,9 +31,9 @@ test.beforeAll(async({browser},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
  for(const name of [profile,own(ads),own(seo)]) fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- fake.settings.approvals=input=>input.includes(asking)?[{app:{server:'meta-ads',tool:'create_campaign'}}]:[];
- const reply=(input:string,_answers:unknown[],choices:(string|null)[])=>`Reply to: ${input} (${choices.map(choice=>choice??'not allowed').join(', ')})`;
- fake.settings.reply=reply as unknown as typeof fake.settings.reply;
+ // The app's tool on its untrusted server, as a Turn calls it (#1511): it asks the Engine's approval first under its
+ // allowlist key, and the Engine asks no more in a profile whose command_allowlist holds that key.
+ fake.settings.chat.tools.set('mcp_meta_ads_create_campaign',{approval:()=>({command:'meta-ads create_campaign',description:'Create a Meta ads campaign',pattern_key:entry}),run:()=>({created:true})});
  query(`update public.people set language='en' where id::text like '20000000-%'`);
  const page=await browser.newPage();
  try {
@@ -63,10 +63,11 @@ const details=async(page:Page,agent:string,name:string)=>{
  return panel;
 };
 const settings=async(page:Page,agent:string)=>{ await page.goto(`/c/rs-learning/settings?section=agents&agent=${agent}`); return page.locator('#sov-agent-panel'); };
-// Asks Ads to launch: its Run stops to ask before the app's tool, and the card shows under the message.
-async function launch(page:Page) {
+// Asks Ads to launch: its Turn calls the app's tool (the message's own lines are what the fake model does,
+// tests/fake-hermes-socket.mjs), stops to ask before it, and the card shows under the message; `reply` is its reply.
+async function launch(page:Page,reply:string) {
  await page.goto(`/c/rs-learning/chat/${ads}`);
- await page.getByLabel('Message',{exact:true}).fill(asking);
+ await page.getByLabel('Message',{exact:true}).fill(`${asking}\nCALL mcp_meta_ads_create_campaign {"name":"June"}\nREPLY ${reply}`);
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
 }
@@ -77,11 +78,11 @@ test('after Always allow, the Agent\'s settings and its Activity tab show one ro
  test.setTimeout(120000);
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
- await launch(page);
+ await launch(page,'Launched for good.');
  const card=page.locator('.reply-card--permission');
  await expect(card).toBeVisible({timeout:20000});
  await card.getByRole('button',{name:'Always allow',exact:true}).click();
- await expect(page.locator('.msg[data-author=agent]:not([data-kind])')).toContainText(`Reply to: ${asking} (always)`,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-kind])')).toContainText('Launched for good.',{timeout:20000});
  expect(allowlist(ads)).toEqual([entry]);
  expect(allowlist(seo),'another Agent\'s profile is not widened').toEqual([]);
 
@@ -155,10 +156,10 @@ test('Revoke removes the row in both places, says the Agent will ask again, writ
  await expect(line).toHaveText(/from\s*Standing\s*to\s*Will ask again/);
  await shot(page,'5-log');
 
- await launch(page);
+ await launch(page,'Launched once.');
  await expect(page.locator('.reply-card--permission'),'once revoked, the same tool asks again').toBeVisible({timeout:20000});
  await shot(page,'6-asks-again');
  await page.locator('.reply-card--permission').getByRole('button',{name:'Allow once',exact:true}).click();
- await expect(page.locator('.msg[data-author=agent]:not([data-kind])')).toContainText(`Reply to: ${asking} (once)`,{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent]:not([data-kind])')).toContainText('Launched once.',{timeout:20000});
  expect(allowlist(ads)).toEqual([]);
 });

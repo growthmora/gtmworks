@@ -92,7 +92,7 @@ test('the Owner\'s answer is met with the first Agent to make and the Make it ch
  await expect(asked.getByRole('button',{name:'Make it'})).toBeVisible({timeout:30000});
  // The answer went to the Engine as the Conversation's Turn, on Lead's own profile (#1511).
  expect(fake.settings.chat.prompts.filter(prompt=>prompt.startsWith('We sell'))).toHaveLength(1);
- expect([...fake.settings.chat.live.values()].map(chat=>chat.profile)).toEqual([profilesOf(id).co]);
+ expect([...fake.settings.chat.live.values()].filter(chat=>String(chat.prompt).startsWith('We sell')).map(chat=>chat.profile)).toEqual([profilesOf(id).co]);
  await asked.getByRole('button',{name:'Make it'}).click();
  await expect(page.locator('.msg[data-author=agent]').last()).toContainText('Course Writer is on the team now.',{timeout:30000});
  // Answered, Lead's chat is an empty chat again: a second Conversation starts there, and nothing is opened again.

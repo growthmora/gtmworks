@@ -5,9 +5,11 @@ import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
 // #880: files move through a Conversation on the Engine with no copy kept in gtmworks. A person's images go to the Agent
-// in the Run's input and come back from the session; a file the Agent's reply names by a MEDIA line (ADR 0028) is read
-// from the Agent's own work folder in the Company's work sandbox through the Engine's file routes each time it is opened.
-// The fake Engine keeps a Run's images in its session as the pinned release does (tests/fake-hermes.mjs).
+// staged for its Turn on the Engine's socket (#1511) and come back from the session; a file the Agent's reply names by a
+// MEDIA line (ADR 0028) is read from the Agent's own work folder in the Company's work sandbox through the Engine's file
+// routes each time it is opened. The fake Engine keeps a Turn's images in its session as `@image:` lines after the words,
+// as the pinned release does (tests/fake-hermes-socket/attachments.mjs); a session a Run wrote before #1511 keeps them
+// as its `[Image attached at: …]` lines, which are still read.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -41,6 +43,10 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake?.close(); });
 
+// The images the newest Turn was handed, by their paths on the Engine's disk, and the bytes the Engine keeps for one.
+const turnImages=()=>fake.settings.chat.turnImages.at(-1) as string[]|undefined;
+const bytesOf=(path:string)=>Buffer.from(fake.settings.fileBytes.get(path)!.body as Uint8Array);
+
 const openConversation=async(page:Page,messages:object[]=[])=>{
  const conversation=randomUUID(); const session=`gtmworks-${randomUUID()}`;
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${lead}','Lead','${session}')`);
@@ -52,30 +58,29 @@ const openConversation=async(page:Page,messages:object[]=[])=>{
 const named=[{role:'user',content:'Make the plan',timestamp:1},
  {role:'assistant',content:`Here is the plan and its cover.\nMEDIA:/work/${profile}/report.pdf\nMEDIA:/work/${profile}/cover.png\nMEDIA:/opt/data/secrets.txt`,finish_reason:'stop',timestamp:2}];
 
-test('an image a person attaches reaches the Agent\'s Run and is drawn in the Conversation after a reload, kept nowhere in gtmworks',async({page})=>{
+test('an image a person attaches reaches the Agent\'s Turn and is drawn in the Conversation after a reload, kept nowhere in gtmworks',async({page})=>{
  test.setTimeout(180000);
- const {conversation}=await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]);
+ const {conversation,session}=await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2}]);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Hi Omar\./,{timeout:20000});
  const before=kept();
- const starts=fake.settings.counts().runStart??0;
+ const sentBefore=fake.settings.chat.prompts.length;
  await page.locator('.composer input[type=file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:png});
  const box=page.getByLabel('Message',{exact:true});
  await box.fill('Our logo'); await box.press('Enter');
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
- // The Agent's Run holds the image as the part the Engine reads, the person's own bytes.
- const run=fake.settings.runs.at(-1)!;
- const parts=(run.input as {content:{type:string,text?:string,image_url?:{url:string}}[]}[]).at(-1)!.content;
- expect(parts.map(part=>part.type)).toEqual(['text','image_url']);
- expect(parts[0].text).toBe('Our logo');
- expect(parts[1].image_url?.url).toBe(`data:image/png;base64,${png.toString('base64')}`);
+ await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual(['Our logo']);
+ // The Agent's Turn is handed the image the Engine staged for it, the person's own bytes.
+ const images=turnImages()!;
+ expect(images).toHaveLength(1);
+ expect(bytesOf(images[0])).toEqual(png);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Our logo/,{timeout:30000});
  await page.reload();
  const sent=page.locator('.msg[data-author=person]').last();
  await expect(sent.locator('.bubble--user')).toHaveText('Our logo',{timeout:20000});
- // #1316: the Engine keeps the message as text naming the file it committed; the person reads their words, never that.
- expect(String(fake.settings.sessions.get(fake.settings.runs.at(-1)!.sessionId!)?.messages.find(message=>message.role==='user'&&String(message.content).startsWith('Our logo'))?.content))
-  .toMatch(/^Our logo\n\n\[Image attached at: \/opt\/data\/profiles\/co-\w+\/cache\/documents\/native-inputs\/[0-9a-f]{64}\/api_[0-9a-f]{32}\.png\]\n\[screenshot\]$/);
- expect(await sent.innerHTML()).not.toMatch(/Image attached|screenshot|native-inputs|\/opt\/data/);
+ // #1316: the Engine keeps the message as text naming the file it staged (an `@image:` line, #1511); the person reads
+ // their words, never that.
+ expect(String(fake.settings.sessions.get(session)?.messages.find((message:{role:string,content:unknown})=>message.role==='user'&&String(message.content).startsWith('Our logo'))?.content))
+  .toMatch(/^Our logo\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
+ expect(await sent.innerHTML()).not.toMatch(/@image|upload_|\/opt\/data/);
  // Drawn from the file the Engine committed, through gtmworks's own address.
  const image=sent.locator('.msg-files .file-thumb img');
  await expect(image).toHaveCount(1);
@@ -93,15 +98,17 @@ test('an image a person attaches reaches the Agent\'s Run and is drawn in the Co
 test('Try again on an image message with no reply sends its words as they were and its images again, read back from the session',async({page})=>{
  test.setTimeout(180000);
  const url=`data:image/png;base64,${png.toString('base64')}`;
- // The person's words end with a new line of their own; the Run that carried them left no reply.
+ // The person's words end with a new line of their own; the Run that carried them, before #1511, left no reply.
  await openConversation(page,[{role:'user',content:fake.settings.storedInput(profile,[{type:'text',text:'Look at this\n'},{type:'image_url',image_url:{url}}]),timestamp:1}]);
  const sent=page.locator('.msg[data-author=person]');
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1,{timeout:20000});
- const starts=fake.settings.counts().runStart??0;
+ const sentBefore=fake.settings.chat.prompts.length;
  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
- await expect.poll(()=>fake.settings.counts().runStart??0).toBe(starts+1);
- const parts=(fake.settings.runs.at(-1)!.input as {content:{type:string,text?:string,image_url?:{url:string}}[]}[]).at(-1)!.content;
- expect(parts).toEqual([{type:'text',text:'Look at this\n'},{type:'image_url',image_url:{url}}]);
+ // One Turn on the words as they were, handed the image again, its own bytes (#1511).
+ await expect.poll(()=>fake.settings.chat.prompts.slice(sentBefore)).toEqual(['Look at this\n']);
+ const images=turnImages()!;
+ expect(images).toHaveLength(1);
+ expect(bytesOf(images[0])).toEqual(png);
  await expect(page.locator('.msg[data-author=agent]')).toHaveText(/Reply to: Look at this/,{timeout:30000});
  // Try again answers the message already drawn (#980): the Conversation holds it once, with its image.
  await expect(sent).toHaveCount(1);
@@ -132,7 +139,7 @@ test('a message of images alone shows each image and none of the Engine\'s own w
 test('the limits on a person\'s images are as today: a kind the Agent cannot read and too many are refused before anything is sent',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await openConversation(page);
- const starts=fake.settings.counts().runStart??0;
+ const sentBefore=fake.settings.chat.prompts.length;
  const composer=page.locator('.composer');
  await composer.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
  await expect(composer.getByRole('alert')).toHaveText(/can’t read that kind of file/);
@@ -142,7 +149,7 @@ test('the limits on a person\'s images are as today: a kind the Agent cannot rea
  const vector=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:{company,conversation,sendKey:randomUUID(),message:'Look',files:{name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')}}});
  expect(vector.status()).toBe(400);
  expect(await vector.json()).toEqual({error:'attachTypeRefused'});
- expect(fake.settings.counts().runStart??0,'no Run started').toBe(starts);
+ expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
 });
 
 test('a file the Agent named is listed under its reply and downloads, read from its work folder in the work sandbox',async({page})=>{
