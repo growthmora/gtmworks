@@ -136,19 +136,26 @@ test('a message of images alone shows each image and none of the Engine\'s own w
  try { expect((await page.request.get(href)).status()).toBe(404); } finally { fake.settings.files.set(folder,files!); }
 });
 
-test('the limits on a person\'s images are as today: a kind the Agent cannot read and too many are refused before anything is sent',async({page})=>{
+test('the limits on a person\'s files on a Turn: any kind goes, more than five are left out and named, and the route refuses too many before anything is sent',async({page})=>{
  test.setTimeout(120000);
  const {conversation}=await openConversation(page);
  const sentBefore=fake.settings.chat.prompts.length;
  const composer=page.locator('.composer');
+ // A Turn on the Engine's socket takes any kind of file (#1494): a text file is attached, with no line refusing it.
  await composer.locator('input[type=file]').setInputFiles({name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('notes')});
- await expect(composer.getByRole('alert')).toHaveText(/can’t read that kind of file/);
+ await expect(composer.locator('.att .att__n')).toHaveText(['notes.txt']);
+ await expect(composer.getByRole('alert')).toHaveCount(0);
+ // Six more files: four fit beside it, and the two past five are left out and named in one line.
  await composer.locator('input[type=file]').setInputFiles(Array.from({length:6},(_,n)=>({name:`p${n}.png`,mimeType:'image/png',buffer:png})));
- await expect(composer.getByRole('alert')).toHaveText(/up to 5 images/);
- // The route refuses a kind the Agent cannot read again, with nothing sent.
- const vector=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:{company,conversation,sendKey:randomUUID(),message:'Look',files:{name:'logo.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg/>')}}});
- expect(vector.status()).toBe(400);
- expect(await vector.json()).toEqual({error:'attachTypeRefused'});
+ await expect(composer.locator('.att .att__n')).toHaveText(['notes.txt','p0.png','p1.png','p2.png','p3.png']);
+ await expect(composer.getByRole('alert')).toHaveText('A message carries up to 5 files. Not added: p4.png and p5.png.');
+ // The route refuses more files than a message carries again, with nothing sent.
+ const form=new FormData();
+ for(const [name,value] of Object.entries({company,conversation,sendKey:randomUUID(),message:'Look'})) form.append(name,value);
+ for(let n=0;n<6;n++) form.append('files',new File([new Uint8Array(png)],`p${n}.png`,{type:'image/png'}));
+ const many=await page.request.post('/api/conversations',{headers:{Origin:new URL(page.url()).origin},multipart:form});
+ expect(many.status()).toBe(400);
+ expect(await many.json()).toEqual({error:'attachFilesCountRefused'});
  expect(fake.settings.chat.prompts.length,'no Turn started').toBe(sentBefore);
 });
 

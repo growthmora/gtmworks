@@ -9,6 +9,8 @@ import type { ConversationRecord } from '@/lib/conversation-frame';
 import '@/app/tokens.css';
 import '@/app/shell.css';
 import '@/app/globals.css';
+// The line under the transcript (#646); the box's own status line, which says a linked chat (#1505), is another.
+const liveLine=()=>document.querySelector('.convo-status[role="status"]');
 
 // #756: a sent message is drawn in the transcript the moment its person presses Send, with its text and its files, before
 // the send is answered, and the line under the transcript reads "Thinking" from then; a refused send takes the message
@@ -75,7 +77,7 @@ test.each([
  expect(sent.classList.contains('is-sending')).toBe(true);
  expect(sent.querySelector('.file-chip')?.textContent).toBe('brief.png');
  expect(userTurns().at(-1), 'after everything already said').toBe(sent);
- await expect.element(screen.getByRole('status')).toHaveTextContent(thinking);
+ await expect.poll(()=>liveLine()?.textContent).toContain(thinking);
  expect(document.querySelector('.thinking'), 'not the "is working on a reply" line').toBeNull();
  // The box let the message go; the composer has no chip left.
  await expect.element(box).toHaveValue('');
@@ -92,8 +94,8 @@ test('a refused send takes the drawn message out, puts its words and file back i
  await expect.element(screen.getByRole('alert')).toHaveTextContent('Could not send the message. Try again.');
  expect(turnOf('Plan the December campaign')).toHaveLength(0);
  await expect.element(box).toHaveValue('Plan the December campaign');
- expect(document.querySelector('.composer__files .file-chip')?.textContent).toBe('brief.png');
- expect(document.querySelector('[role="status"]'), 'nothing works').toBeNull();
+ expect(document.querySelector('.att-row [data-tile^="f:"]')?.textContent).toContain('brief.png');
+ expect(liveLine(), 'nothing works').toBeNull();
 });
 
 test('the message the session holds takes the drawn one\'s place once read: one bubble, in the same place, no second rise', async () => {
