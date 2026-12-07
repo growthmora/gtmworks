@@ -36,8 +36,8 @@ test('the install\'s plugin is offered on the main Agent\'s profile with its own
   fake.settings.bundledPlugin=true;
   fake.settings.bundledPluginDescription=await descriptionOf();
   assert.ok((await offered(fake,main)).includes('gtmworks'),'the main Agent is offered the plugin\'s toolset');
-  // Another Agent is offered the plugin's toolset with the three Plan card tools alone (#1384), none of the main Agent's.
-  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment'],'another Agent is offered the Plan card tools alone');
+  // Another Agent is offered the plugin's toolset with the four Plan card tools alone (#1384, #1385), none of the main Agent's.
+  assert.deepEqual(await toolsOf(fake,own),['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest'],'another Agent is offered the Plan card tools alone');
   assert.ok((await toolsOf(fake,main)).includes('gtmworks_make_agent'),'the main Agent is offered its own tools beside them');
   const connection={...install(fake),profile:main};
   assert.deepEqual(await readOfferedPlugin(connection),{state:'found',offered:true,current:true});

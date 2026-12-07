@@ -1,4 +1,5 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
+import { drawCardActs } from './acts.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
@@ -15,6 +16,10 @@ import { drawCardFields } from './custom-fields.js';
 import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
+import { filterOn } from '../card-filter.mjs';
+
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
 
 // The open card (#1372, #1379, #1701): opened over its board at its own address, drawn whole, and saved as it changes:
 // its title, its members, its dates, its place, its archive, its template and votes, and the person's colour-blind mode.
@@ -158,7 +163,11 @@ export function redrawFront(card) {
   // open card stays still, so a press that leaves its title still lands on what was pressed.
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
-  if (!was || held.dragging) return;
+  if (held.dragging) return;
+  // With the filter on, a change can take a card out of it or into it: the board is drawn again, so which cards show,
+  // each list's count and the banner follow (#1876). draw() keeps the focused card.
+  if (filterOn(held.filter)) { draw(undefined, { keepCard: true }); return; }
+  if (!was) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
   const front = drawFront(card);
   if (canChange) front.addEventListener('pointerdown', event => startDrag(event, front, 'card'));
@@ -294,7 +303,7 @@ export function drawCard() {
   const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
     coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawCardFields(card, live), drawDescription(card, live), drawChecklists(card),
-    drawAttachments(card), actions, cardMenu, held.popover && drawPopover(card, list), historyBox,
+    drawAttachments(card), actions, cardMenu, drawCardActs(card, live), held.popover && drawPopover(card, list), historyBox,
     held.viewing && drawViewer(card), held.droppingOver && live ? el('div', { class: 'drop-here', text: t('dropFiles') }) : null);
   if (live) {
     // Files dragged onto the open card are attached to it, and so is a file pasted while it is open (#1375); one its
@@ -389,7 +398,7 @@ function setTemplate(card) {
   saveCard(card, '', 'PATCH', { template: card.template });
 }
 /** The person's vote on the card, given or taken back. */
-function vote(card) {
+export function vote(card) {
   const on = !card.voters.includes(myself);
   card.voters = on ? [...card.voters, myself] : card.voters.filter(one => one !== myself);
   draw();

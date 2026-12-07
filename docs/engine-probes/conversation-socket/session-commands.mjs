@@ -68,7 +68,7 @@ await main(async()=>{
  const made=await socket.must('session.create',{profile:PROFILE});
  const live=made.session_id;
 
- say('--- 20. a command\'s arguments, and the typed session commands');
+ say('--- 21. a command\'s arguments, and the typed session commands');
  // 1. Arguments: complete.slash with the words after a command, as the box asks while they are typed.
  const complete=async(id,text)=>{
   const got=await socket.call('complete.slash',{session_id:live,text});
@@ -76,13 +76,13 @@ await main(async()=>{
   answer(id,`complete.slash {text: "${text}"} answers`,errorOf(got)??`${items.length} items, replace_from ${got.result?.replace_from}; ${items.slice(0,8).map(item=>`${item.text} (${item.kind}${item.meta?`, "${short(item.meta,40)}"`:''})`).join(', ')}`);
   return items;
  };
- await complete('20.1','/personality ');
- await complete('20.2','/skills ');
- await complete('20.3','/skills ap');
- await complete('20.4','/reasoning ');
- await complete('20.5','/resume ');
- await complete('20.6','/goal ');
- await complete('20.7','/undo ');
+ await complete('21.1','/personality ');
+ await complete('21.2','/skills ');
+ await complete('21.3','/skills ap');
+ await complete('21.4','/reasoning ');
+ await complete('21.5','/resume ');
+ await complete('21.6','/goal ');
+ await complete('21.7','/undo ');
  // Every built-in of the catalogue, each asked for what follows it: the commands whose arguments the Engine completes.
  const catalog=await socket.must('commands.catalog',{session_id:live});
  const builtIns=(catalog.categories??[]).filter(category=>!['Plugin commands','User commands'].includes(category.name)).flatMap(category=>category.pairs.map(pair=>pair[0]));
@@ -91,8 +91,8 @@ await main(async()=>{
   const got=await socket.call('complete.slash',{session_id:live,text:`${name} `});
   if((got.result?.items??[]).length) completing.push(`${name} (${got.result.items.length})`);
  }
- answer('20.8','the built-ins whose arguments complete',`${completing.length} of ${builtIns.length}: ${completing.join(', ')}`);
- await complete('20.9','/launch ');
+ answer('21.8','the built-ins whose arguments complete',`${completing.length} of ${builtIns.length}: ${completing.join(', ')}`);
+ await complete('21.9','/launch ');
 
  // 2. The four typed commands, with slash.exec, as the Desktop's legacy path and the TUI run them.
  const exec=async(id,command)=>{
@@ -101,40 +101,40 @@ await main(async()=>{
   answer(id,`slash.exec {command: "${plain(command)}"} answers`,errorOf(got)??(result.type?`type ${result.type}; ${Object.keys(result).join(', ')}; message "${short(result.message,100)}"${result.notice?`; notice "${short(result.notice,160)}"`:''}`:`output "${short(result.output,200)}"`));
   return got;
  };
- await exec('20.10','/undo');
- await exec('20.11','/retry');
- await exec('20.12','/steer');
- await exec('20.13','/queue');
- await exec('20.14','/steer turn left now');
+ await exec('21.10','/undo');
+ await exec('21.11','/retry');
+ await exec('21.12','/steer');
+ await exec('21.13','/queue');
+ await exec('21.14','/steer turn left now');
  await turn(socket,live,`${mark()}\nREPLY first answer`);
  await turn(socket,live,`${mark()} second ask\nREPLY second answer`);
- answer('20.15','the session holds',await history(socket,live));
+ answer('21.15','the session holds',await history(socket,live));
  // While a Turn runs: it holds a tool call, so a steer has a Step to land after.
  const from=socket.events.length;
  await socket.must('prompt.submit',{session_id:live,text:`${mark()} third ask\nDELAY 4\nCALL skills_list {}\nREPLY third answer`});
  await socket.event('message.start',live,{from});
  await sleep(1000);
- await exec('20.16','/steer turn left now');
- await exec('20.17','/queue after this one');
- await exec('20.18','/undo');
- await exec('20.19','/retry');
+ await exec('21.16','/steer turn left now');
+ await exec('21.17','/queue after this one');
+ await exec('21.18','/undo');
+ await exec('21.19','/retry');
  const ended=await socket.event('message.complete',live,{from});
- answer('20.20','the running Turn ends',`"${short(ended.text,80)}", status ${ended.status??'none'}`);
+ answer('21.20','the running Turn ends',`"${short(ended.text,80)}", status ${ended.status??'none'}`);
  await sleep(1500);
- answer('20.21','the session holds',await history(socket,live));
+ answer('21.21','the session holds',await history(socket,live));
  const retried=socket.events.length;
- const retry=await exec('20.22','/retry');
- answer('20.23','the session holds after /retry, before its message is sent',await history(socket,live));
+ const retry=await exec('21.22','/retry');
+ answer('21.23','the session holds after /retry, before its message is sent',await history(socket,live));
  // What /retry sent of its own is read before its message is sent, so the next Turn's events are not counted as its.
  const ofItsOwn=socket.events.slice(retried).filter(each=>each.session_id===live).map(each=>each.type).filter((type,at,all)=>all.indexOf(type)===at).join(', ')||'none';
  if(retry.result?.message) await turn(socket,live,retry.result.message);
- answer('20.24','after its message is sent as the next Turn',await history(socket,live));
- answer('20.25','events /retry sent of its own',ofItsOwn);
- await exec('20.26','/undo');
- answer('20.27','the session holds after /undo',await history(socket,live));
- await exec('20.28','/undo 9');
- answer('20.29','the session holds after /undo 9',await history(socket,live));
- await exec('20.30','/undo two');
- await exec('20.31','/steer idle words');
+ answer('21.24','after its message is sent as the next Turn',await history(socket,live));
+ answer('21.25','events /retry sent of its own',ofItsOwn);
+ await exec('21.26','/undo');
+ answer('21.27','the session holds after /undo',await history(socket,live));
+ await exec('21.28','/undo 9');
+ answer('21.29','the session holds after /undo 9',await history(socket,live));
+ await exec('21.30','/undo two');
+ await exec('21.31','/steer idle words');
  await socket.close();
 });

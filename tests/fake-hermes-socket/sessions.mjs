@@ -113,6 +113,10 @@ export function sessionsOf(ctx) {
   // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
   btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
   listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
+  // The shelf (#1508, tests/fake-hermes-socket/shelf.mjs): each stored session's goal and to-do list, and the process a test
+  // ends (`endProcess`).
+  goals:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
+  endProcess:/** @type {(command:string,code:number,reason?:string)=>boolean} */(()=>false),
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
@@ -255,7 +259,9 @@ export function sessionCalls(ctx) {
    }
    chat.socket=ws;
    const messages=history(chat);
+   const todos=state.todos.get(stored);
    return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+    ...(todos?{todo_state:todos}:{}),
     ...(continued?{auto_continue:continued}:{})}),true;
   }],
   // Read in code, not run by the probe: the live sessions of this Engine process (session.active_list,

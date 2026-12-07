@@ -1,0 +1,87 @@
+/* The shelf above the box (#1508; design-reference-conversation/3-steer-queue-shelf.html, "the shelf", and its
+   PROPOSALS 5): the Agent's work, one surface above the queue with the pane fill and a hairline ring, a two-line row for
+   the goal, the to-do list and each background process, each opening in place, and, hidden, a small pill. Its small
+   controls are drawn here, inside the shelf, as the reference draws them. */
+.gw .shelf {
+  position: relative; background: var(--gw-bg-pane); border-radius: var(--gw-r-lg); box-shadow: var(--gw-ring-hairline);
+  font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw :is(.shelf, .shelf-pill) button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.gw .shelf .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .shelf .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none; }
+.gw .shelf .sbtn { height: 30px; }
+.gw .shelf .sbtn .gw-icon { width: 14px; height: 14px; }
+.gw .shelf .sbtn--danger { color: var(--gw-danger-text); }
+.gw .shelf .tag {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1; white-space: nowrap;
+}
+.gw .shelf .tag--wait { background: var(--gw-wait-bg); color: var(--gw-wait-text); }
+.gw .shelf .tag--ink { color: var(--gw-text-1); }
+.gw .shelf .sdot { position: relative; display: inline-block; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--gw-idle-dot); }
+.gw .shelf .sdot--run { background: var(--gw-accent); animation: gw-breathe 1.4s ease-in-out infinite; }
+@media (hover: hover) { .gw .shelf .link-btn:hover { background: var(--gw-bg-hover); color: var(--gw-text-1); } }
+
+.gw .shelf__head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding-block: 4px 2px; padding-inline: 12px 6px; }
+.gw .shelf__t { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
+.gw .shelf__rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.gw .srow { display: flex; align-items: center; gap: 4px; padding-inline: 4px 8px; border-top: 0.5px solid var(--gw-border-3); }
+.gw .srow__open {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 48px; padding-block: 6px; padding-inline: 8px 6px;
+  border-radius: var(--gw-r-md); text-align: start;
+}
+.gw div.srow__open { cursor: default; }
+@media (hover: hover) { .gw button.srow__open:hover { background: var(--gw-bg-hover); } }
+.gw .srow__ic { color: var(--gw-text-2); }
+.gw .srow__txt { flex: 1 1 0; min-width: 0; display: grid; gap: 1px; }
+.gw .srow__t { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-1); }
+.gw .srow__m { display: flex; align-items: center; gap: 6px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); font-variant-numeric: tabular-nums; }
+.gw .srow__m--fail { color: var(--gw-danger-text); }
+.gw .srow__m--wait { color: var(--gw-wait-text); }
+.gw .srow__end { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.gw .sprog { display: block; width: 56px; height: 4px; flex: none; overflow: hidden; border-radius: var(--gw-r-full); background: var(--gw-bg-active); }
+.gw .sprog__fill { display: block; height: 100%; background: var(--gw-text-1); transform: scaleX(var(--p, 0)); transform-origin: 0 50%; transition: transform var(--gw-dur-slow) var(--gw-ease-out); }
+[dir="rtl"] .gw .sprog__fill { transform-origin: 100% 50%; }
+.gw .sbody { display: grid; gap: 8px; padding-block: 0 12px; padding-inline: 38px 12px; border-top: 0; animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
+.gw .sbody__t { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); overflow-wrap: anywhere; }
+.gw .sbody__m, .gw .sbody__h { margin: 0; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+.gw .sbody__h { margin-top: 4px; }
+.gw .sline { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-2); }
+.gw .sline--wait { color: var(--gw-wait-text); }
+.gw .sline--fail { color: var(--gw-danger-text); }
+.gw .schecks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.gw .schecks li { display: flex; align-items: flex-start; gap: 8px; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); }
+.gw .schecks li > .gw-icon { margin-top: 2px; color: var(--gw-text-3); }
+.gw .schecks .is-done, .gw .schecks .is-dropped { color: var(--gw-text-3); }
+.gw .schecks .is-dropped > span { text-decoration: line-through; }
+.gw .schecks .is-now { font-weight: var(--gw-fw-semibold); }
+.gw .schecks .is-now > .gw-icon { color: var(--gw-text-1); }
+.gw .schecks__k { color: var(--gw-text-3); }
+.gw .sacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.gw .sconfirm { display: grid; gap: 10px; margin-top: 4px; padding: 12px; border-radius: var(--gw-r-md); background: var(--gw-bg-subtle); box-shadow: var(--gw-ring-hairline); }
+.gw .sconfirm p { margin: 0; font-size: var(--gw-fs-sm); line-height: 1.5; color: var(--gw-text-1); }
+.gw .sconfirm .sacts { margin: 0; }
+.gw .scode {
+  display: block; margin: 0; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: var(--gw-r-sm); background: var(--gw-bg-tertiary);
+  font-family: var(--gw-font-mono); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-1);
+  white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; text-align: left; unicode-bidi: plaintext;
+}
+.gw .shelf-pill {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding-inline: 10px 12px;
+  border-radius: var(--gw-r-full); background: var(--gw-bg-pane); box-shadow: var(--gw-ring-hairline);
+  font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .shelf-pill .gw-icon { width: 14px; height: 14px; }
+@media (hover: hover) { .gw .shelf-pill:hover { background: var(--gw-bg-elevated-hover); color: var(--gw-text-1); } }
+@media (max-width: 767px) {
+  .gw .srow { padding-inline: 4px; }
+  .gw .srow__open { min-height: 52px; }
+  .gw .sbody { padding-inline: 38px 8px; }
+  .gw .shelf .link-btn, .gw .shelf-pill { position: relative; }
+  .gw .shelf .link-btn::before, .gw .shelf-pill::before { content: ""; position: absolute; inset: -8px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw :is(.shelf, .shelf-pill, .sbody) { animation: none; }
+  .gw .shelf .sdot--run { animation: none; }
+  .gw .sprog__fill { transition: none; }
+}

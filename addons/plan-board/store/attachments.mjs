@@ -49,10 +49,10 @@ const lockedAttachment=async(db,by,id)=>{
 };
 /**
  * A card's cover set as asked (null takes it off), and an activity entry with the cover before and after; the same
- * cover writes nothing. @param {Connection} db @param {Asker} by @param {any} card the card as read locked
+ * cover writes nothing. An AI act's cover the person adds (#1385, store/acts.mjs) is set by it too. @param {Connection} db @param {Asker} by @param {any} card the card as read locked
  * @param {{attachment:string|null,colour:string|null,size:string}|null} cover
  */
-const coverSet=async(db,by,card,cover)=>{
+export const coverSet=async(db,by,card,cover)=>{
  const before=card.cover_attachment||card.cover_colour?{attachment:card.cover_attachment,colour:card.cover_colour,size:card.cover_size}:null;
  const after=cover&&(cover.attachment||cover.colour)?cover:null;
  if(JSON.stringify(before)===JSON.stringify(after)) return;

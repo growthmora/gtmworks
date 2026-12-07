@@ -1,0 +1,23 @@
+/* The AI acts on a Plan card (#1385): the open card's AI panel (Summarise and the person's own acts, working or offered
+   with Add and Dismiss), the acts asked from Add checklist and Cover, a card made from an image from a list's composer,
+   and that card's suggestion under its list. */
+.card-acts { margin-block: var(--pb-space-md); }
+.card-acts h3 { margin: 0 0 var(--pb-space-xs); font-size: var(--pb-fs-sm); color: var(--pb-text-2); }
+.card-acts .row, .act .row { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); }
+.acts { list-style: none; margin: var(--pb-space-sm) 0 0; padding: 0; display: grid; gap: var(--pb-space-sm); }
+.act { padding: var(--pb-space-sm); border: 1px solid var(--pb-hairline); border-radius: var(--pb-radius-md); background: var(--pb-pane); text-align: start; overflow-wrap: anywhere; }
+.act.suggested { border-color: var(--pb-border-1); }
+.act-line { margin: 0 0 var(--pb-space-xs); color: var(--pb-text-2); font-size: var(--pb-fs-sm); }
+.act-title { margin: 0 0 var(--pb-space-xs); font-weight: var(--pb-fw-semibold); font-size: var(--pb-fs-sm); }
+.act-body { margin-block-end: var(--pb-space-sm); }
+.act-name { margin: 0 0 var(--pb-space-xs); font-weight: var(--pb-fw-medium); }
+.act-text { margin: 0; white-space: pre-wrap; }
+.act-items { margin: 0; padding-inline-start: var(--pb-space-lg); }
+.act-image { display: block; max-width: 100%; max-height: 240px; border-radius: var(--pb-radius-md); }
+.act-spinner { display: inline-block; width: 10px; height: 10px; margin-inline-end: var(--pb-space-xs); border-radius: var(--pb-radius-full); background: var(--pb-text-3); animation: act-pulse 1.2s ease-in-out infinite; }
+@keyframes act-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .act-spinner { animation: none; } }
+.list-acts { margin: var(--pb-space-xs) var(--pb-space-sm); }
+.popover-act { margin-block-start: var(--pb-space-sm); padding-block-start: var(--pb-space-sm); border-block-start: 1px solid var(--pb-hairline); }
+.composer .from-image { display: block; margin-block: var(--pb-space-xs) var(--pb-space-sm); border: 0; background: none; padding: var(--pb-space-xs) 0; color: var(--pb-text-2); font-size: var(--pb-fs-sm); text-align: start; cursor: pointer; }
+.composer .from-image:hover { color: var(--pb-text-1); text-decoration: underline; }

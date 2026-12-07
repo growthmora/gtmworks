@@ -52,7 +52,7 @@ export function pythonJson(value) {
 // The Engine's file tools write only under its safe root (line 16.6's probe was refused elsewhere).
 export const safeRoot='/work';
 
-// What follows a command, as the Engine completes it (#1509, lines 20.1 to 20.8): a profile's personalities (with the
+// What follows a command, as the Engine completes it (#1509, lines 21.1 to 21.8): a profile's personalities (with the
 // first words of each), a command's subcommands (hermes_cli/commands.py `subcommands`), and nothing for most commands.
 export const commandArguments={
  personality:[['none','clear personality overlay'],['helpful','You are a helpful, friendly AI assistant…'],['concise','You are a concise assistant. Keep respon…'],['technical','You are a technical expert. Provide deta…'],['creative','You are a creative assistant. Think outs…']],

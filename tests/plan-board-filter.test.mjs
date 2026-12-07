@@ -83,3 +83,9 @@ test('the filter goes to the address and back; what is not understood is left ou
  assert.equal(filterValue({...noFilter(),exact:true}),'');
  assert.deepEqual(filterOf('due:tomorrow,member:someone,label:,colour:red,keyword:%E0%A4%A,:x,match:any,member:me,member:me'),{...noFilter(),members:['me']});
 });
+
+test('a long keyword is cut at 200 characters, never in the middle of one (#1878)',()=>{
+ const keyword=filterOf(`keyword:${encodeURIComponent('a'+'😀'.repeat(300))}`).keyword;
+ assert.equal([...keyword].length,200);
+ assert.ok(keyword.isWellFormed());
+});

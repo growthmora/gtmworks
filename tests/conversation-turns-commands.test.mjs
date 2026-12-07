@@ -71,7 +71,7 @@ test('the words after a command complete as the Engine completes them, before an
  assert.deepEqual(await completeCommand(connection,{conversation,text:'/goal '}),{state:'read',items:[],from:6});
 });
 
-// #1509: /undo as the Engine runs it (20.10, 20.18, 20.26 to 20.30): refused while a Turn runs, with its code; else the
+// #1509: /undo as the Engine runs it (21.10, 21.18, 21.26 to 21.30): refused while a Turn runs, with its code; else the
 // session's last turns taken back, the message put back in the box, and the Engine's notice of what it took.
 test('/undo takes back the last turns, puts the message back, and is refused with its code while a Turn runs',async()=>{
  const conversation=randomUUID();
