@@ -1,0 +1,6 @@
+{
+ "issue": 1605,
+ "date": "2026-12-07",
+ "en": { "title": "An Arabic CSV previews right to left", "body": "A CSV in your agent's Files now reads in its own language's direction, so an Arabic table starts at the right with its first column, whatever language the interface is in." },
+ "ar": { "title": "ملف CSV العربي بيتعرض من اليمين للشمال", "body": "ملف الـ CSV في ملفات وكيلك بقى بيتقري في اتجاه لغته، فالجدول العربي بيبدأ من اليمين بأول عمود فيه، مهما كانت لغة الواجهة." }
+}
