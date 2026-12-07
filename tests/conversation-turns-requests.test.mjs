@@ -208,3 +208,15 @@ test('a Turn read by its name after it ended is told by its own end, and a read 
  assert.deepEqual(await lines({}),[{end:'none'}]);
  assert.deepEqual(await lines({mine:'t-another'}),[{end:'none'}]);
 });
+
+// #1511: a dev server bundles the socket's module once per route, and a call one copy sent is refused through the socket
+// another copy holds. Its refusal is the class every copy checks, so a session the Engine no longer has (4007) is made
+// again instead of the send being told the Engine cannot be reached.
+test('a refusal from one copy of the socket module is the Refused every copy checks',async()=>{
+ const first=await import('../lib/engine/turns/socket.mjs');
+ const second=await import('../lib/engine/turns/socket.mjs?copy=1511');
+ assert.notEqual(first,second,'two copies of the module');
+ assert.ok(new second.Refused(4007,'session not found') instanceof first.Refused);
+ assert.ok(new second.NotSent('x') instanceof first.NotSent);
+ assert.ok(new second.TimedOut('x') instanceof first.TimedOut);
+});

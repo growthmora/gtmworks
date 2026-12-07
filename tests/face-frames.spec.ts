@@ -27,14 +27,17 @@ test('sixteen moving faces of 56px, two working, keep 50 frames a second on a CP
  const working=agents.slice(1,3).map(agent=>({agent,conversation:randomUUID()}));
  query(`do $$ begin
   update public.hermes_agents set is_default=false where company_id='${company}' and is_default;
+  -- The Company's own profile on the Engine: an Agent is reached through it (company_app_agents).
+  insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','co-'||replace('${company}','-',''),true) on conflict do nothing;
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values
-   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'frames-'+index}')`).join(',\n   ')};
+   ${agents.map((agent,index)=>`('${agent.id}','${company}','${agent.connection}','${agent.name}','Marketing',${index===0},'${index===0?'co-'+company.replaceAll('-',''):'ag-'+agent.id.replaceAll('-','')}')`).join(',\n   ')};
   ${working.map(({agent,conversation})=>`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
    ('${conversation}','${company}','${omar}','${agent.id}','${agent.name}',null);`).join('\n  ')}
  end $$;`);
  // The two work: each Conversation's Turn is held at its first model call (`DELAY`) until the file ends.
  fake=await laneHermes();
- for(const index of [1,2]) fake.settings.profiles.set(`frames-${index}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
+ // Each is its own profile on the Engine, named as an Agent's own (`agent_engine_profile`), so a send reaches it.
+ for(const {agent} of working) fake.settings.profiles.set(`ag-${agent.id.replaceAll('-','')}`,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  await page.setViewportSize({width:1440,height:1500});
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  for(const {conversation} of working) {
