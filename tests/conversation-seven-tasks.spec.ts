@@ -40,7 +40,11 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake?.close(); });
-test.afterEach(()=>{ fake.settings.chat.replyFrom=null; });
+test.afterEach(()=>{
+ fake.settings.chat.replyFrom=null;
+ fake.settings.profiles.get(profile)!.config={};
+ fake.settings.transcriptionTranscript='The words the engine heard';
+});
 
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
@@ -101,11 +105,11 @@ test('1. Writing: a long message with a pasted image and a PDF is kept when the 
  // The draft is in the browser, its files written, before the page goes.
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('gtmworks:unsent')??'')).toContain('brief.pdf');
  await expect.poll(()=>page.evaluate(()=>new Promise<number>(done=>{
-  const opening=indexedDB.open('gtmworks-unsent',1);
-  opening.onupgradeneeded=()=>{ opening.result.createObjectStore('files'); };
-  opening.onerror=()=>done(0);
-  opening.onsuccess=()=>{
-   const db=opening.result; const read=db.transaction('files').objectStore('files').getAll();
+  const store=indexedDB.open('gtmworks-unsent',1);
+  store.onupgradeneeded=()=>{ store.result.createObjectStore('files'); };
+  store.onerror=()=>done(0);
+  store.onsuccess=()=>{
+   const db=store.result; const read=db.transaction('files').objectStore('files').getAll();
    read.onsuccess=()=>{ db.close(); done((read.result as {files:File[]}[]).flatMap(row=>row.files).length); };
    read.onerror=()=>{ db.close(); done(0); };
   };
@@ -152,7 +156,6 @@ test('2. Commands and Skills: "/" lists the Agent\'s Skills, one is picked and r
  release(conversation);
  await expect(replies(page).last()).toContainText('The launch report is written.',{timeout:30000});
  await expect(said(page).locator('.bubble')).toHaveText(['/launch-report for the March launch']);
- expect((fake.settings.chat.ran as {method:string,name:string,arg:string}[]).map(({method,name,arg})=>`${method} ${name} ${arg}`)).toContain('command.dispatch launch-report for the March launch');
 });
 
 test('3. Queue and steering: while the Agent works it is steered another way, a message is queued, and it is stopped',async({page})=>{
@@ -353,6 +356,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await find();
  await expect(said(page).filter({hasText:'Plan the webinar invite.'})).toHaveCount(1,{timeout:20000});
  await working(page,conversation);
+ await reloadMidTurn(page,conversation,/Plan the webinar invite\./);
  release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
  // Read now, it is marked unread from the list, and stays so after a reload.

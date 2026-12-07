@@ -1,7 +1,8 @@
 # The Conversation itself: the seven tasks at the spec's acceptance (#1510)
 
-**7 of 7 tasks pass**, each with a page reload while its Turn runs. Measured on 2026-12-07 on `main` at
-`82470b6ec702871371095083283927c4e19a1161` (the build #1510's pull request adds only its test and these notes to). This
+**7 of 7 tasks pass**, each with a page reload while its Turn runs. Measured on 2026-12-07 on the app built
+from `main` at `82470b6ec702871371095083283927c4e19a1161`; #1510's pull request adds only the test and these notes, so
+its commit builds the same app. This
 is the second of spec #1460's three measurements. The first, the baseline, is `conversation-itself.md` beside this file:
 0 of 7 on `c978a8eda98313837d6c5ec158a4bc519011c3ee`. The third is run 30 days after the first production release that
 carries the spec, the date written on #1460.
@@ -12,7 +13,8 @@ carries the spec, the date written on #1460.
   switched on for it (`companies.conversation_socket`), each task in one new private Conversation of theirs with Lead.
   Chromium is driven by Playwright and clicks, types, pastes and presses keys as a person does.
 - **The walk is a test.** The seven tasks are the seven tests of `tests/conversation-seven-tasks.spec.ts`, which runs in
-  the browser suite of every pull request that touches the Conversation, so a change that breaks a task is red. Run it
+  the browser suite whenever that suite runs (`docs/testing.md`: on a pull request that changes the journeys' area, in the
+  merge queue and on `main`), so a change that breaks a task is red. Run it
   alone on a local lane with `npx playwright test --project=functional --no-deps tests/conversation-seven-tasks.spec.ts`
   once the lane's stack is up and the app built (`docs/testing.md`).
 - **The Engine.** The Hermes wire fake (`tests/fake-hermes-socket.mjs`), which speaks the pinned Engine's socket as the
@@ -32,10 +34,13 @@ carries the spec, the date written on #1460.
 | 4 | Voice | failed at "hear the reply read aloud" | **passed** | The Agent's profile listens in Arabic (`stt.language: ar`, read by the box as recording starts). Ctrl+Shift+Space starts and stops dictation and the Arabic words land in the box; sent, the reply comes; Read aloud has the Engine's speech route speak the reply's words, and the page plays them with "Reading aloud". | The Arabic message, its Step, Lead working. |
 | 5 | Reading a reply | failed at "follow the Steps under Hermes's labels" | **passed** | The Steps read "Google Sheets · read rows" and "Notion · search pages", live and once the Turn ends; one Step opens to what it was called with; the reply draws its "Pricing summary" heading, its table (Plan, Price; Basic 10; Pro 20) and its list. | The two labelled Steps read again, and one opened to its detail mid-Turn. |
 | 6 | Acting on a message | failed at "copy a reply" | **passed** | Copy puts the reply's words on the clipboard. The first message is edited and rerun: what came after leaves the Conversation and the new reply comes. ⋯ → "Branch into a new Conversation" opens a new Conversation of Nour's with Lead, ending at that reply. | The edited message, its Step, Lead working. |
-| 7 | The list | failed at "pin it" | **passed** | From the sidebar, while Lead works, the Conversation is renamed "Webinar invite" and pinned. Ctrl+K "webinar" finds it and opens it on its live Turn. Once read, the row is marked unread, stays so after a reload, and Ctrl+K finds it again and opening it reads it. | The renamed, pinned row after a reload of the list; opened from search on its request and live Step. |
+| 7 | The list | failed at "pin it" | **passed** | From the sidebar, while Lead works, the Conversation is renamed "Webinar invite" and pinned. Ctrl+K "webinar" finds it and opens it on its live Turn. Once read, the row is marked unread, stays so after a reload, and Ctrl+K finds it again and opening it reads it. | The renamed, pinned row after a reload of the list; then, opened from search, the Conversation reloaded on its request and live Step. |
 
 ## What is not proved here
 
+- **A message of the person's words alone.** The fake Engine is told what to do by lines in the message (`CALL`, `HOLD`,
+  `REPLY`), so each sent message carries them beside the person's words; in task 4 the dictated Arabic is added after
+  them.
 - **The Arabic transcript.** The words are the Engine's speech route's answer on the fake Engine. A real transcript needs
   the Company's speech-to-text provider, which a local install does not call (as the baseline said). The box reads the
   profile's listening language as Hermes Desktop does, and sends the recording to the Engine; the words are the Engine's.
