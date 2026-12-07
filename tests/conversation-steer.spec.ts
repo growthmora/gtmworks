@@ -254,12 +254,15 @@ test('a request left unanswered until the Engine stops waiting shows as not allo
  test.setTimeout(120000);
  cleaning();
  fake.settings.chat.approvalTimeout=3000; fake.settings.chat.clarifyTimeout=3000;
- await opened(page);
- await send(page,'Please clean up\nCALL clean {}\nREPLY Not cleaned.');
+ // The Turn is held after its Step, so the card is read before the reply ends the Turn: a Permission request is the live
+ // Turn's card, which the session does not keep (#1511).
+ const conversation=await opened(page);
+ await send(page,'Please clean up\nCALL clean {}\nHOLD\nREPLY Not cleaned.');
  const card=permission(page);
  await expect(card.getByRole('button',{name:'Allow once'})).toBeVisible({timeout:20000});
  await expect(card).toContainText('Not allowed',{timeout:20000});
  await expect(card.getByRole('button')).toHaveCount(0);
+ release(conversation);
  await expect(reply(page)).toHaveText(/Not cleaned\./,{timeout:30000});
  await send(page,`Pick a city\n${clarify('Which city?',['Cairo','Giza'])}\nREPLY No city.`);
  const asked=page.getByRole('group',{name:'Which city?'});
