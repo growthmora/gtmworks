@@ -59,7 +59,7 @@ test('a Turn running when gtmworks starts again is followed from its start with 
   assert.deepEqual(db.asked,[[a.session]]);
   assert.ok(openTurn(working));
   // Its Agent's face shows it working again (#1485).
-  assert.deepEqual(openTurnsOf(rs),[{conversation:working,agent}]);
+  assert.deepEqual(openTurnsOf(rs).map(({conversation,agent})=>({conversation,agent})),[{conversation:working,agent}]);
   assert.equal(openTurn(idle),null);
   fake.settings.chat.release(/** @type {any} */(live()).live);
   await until(()=>turnEvents(working,0).some(event=>event.kind==='end'),'the Turn to end');

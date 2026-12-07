@@ -274,12 +274,14 @@ export function turnsOf(ctx) {
     if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer,replyTo(steer)).reply; break; }
    }
   }
+  if(plan.partial&&plan.holdAfter&&!chat.interrupted) for(const word of plan.partial.match(/\S+\s*/g)??[]) emit(chat,'message.delta',{text:word});
   if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
   chat.unhold=null;
   state.held.delete(chat.live);
   if(state.replyFrom&&reply===plan.reply) reply=state.replyFrom(reply,answers);
   if(chat.interrupted) {
-   push(chat,stepped?{role:'assistant',content:'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
+   const cut=plan.partial&&plan.holdAfter?plan.partial:'';
+   push(chat,cut||stepped?{role:'assistant',content:cut||'Operation interrupted: waiting for model response (0.4s elapsed).',display_metadata:{interrupted:true}}:{role:'assistant',content:failedTurnText,display_kind:'failed_turn'});
    emit(chat,'message.complete',{text:'',usage:usageOf(chat),status:'interrupted'});
   } else {
    for(const word of reply.match(/\S+\s*/g)??[reply]) emit(chat,'message.delta',{text:word});

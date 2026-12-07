@@ -79,6 +79,48 @@ const cleaned=(conversation:string)=>(fake.settings.sessions.get(storedOf(conver
  .filter(row=>row.role==='tool'&&row.tool_name==='clean').map(row=>row.content.includes('cleaned'));
 const permission=(page:Page)=>page.getByRole('group',{name:'Approval request: recursive delete'});
 
+test('Stop ends the open Turn, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
+ test.setTimeout(150000);
+ const before=counted();
+ const conversation=await opened(page);
+ // Two Steps, then the reply's first words, then the Turn held until it is stopped.
+ await send(page,['Write the long plan','CALL web_search {"query":"last week"}','CALL read_file {"path":"plan.md"}','PARTIAL One two three four','HOLD'].join('\n'));
+ const writing=page.locator('li[data-live] [data-writing]');
+ await expect(writing).toHaveText(/^One two/,{timeout:20000});
+ await page.getByRole('button',{name:'Stop Ads'}).click();
+ const stoppedLine=page.locator('[data-outcome=stopped]');
+ await expect(stoppedLine).toContainText('Stopped. Ads stopped mid-reply',{timeout:20000});
+ // As any reply that did not finish (#879), it offers to send the message again.
+ await expect(stoppedLine.getByRole('button',{name:'Try again'})).toBeVisible();
+ await expect.poll(()=>runningOn(conversation,'Write the long plan')).toBe(false);
+ // #1330: the turn is drawn from the Engine's session as a finished one is, its words above the one stop note.
+ const stopped=page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')});
+ await expect(stopped).toHaveCount(1,{timeout:20000});
+ await expect(page.locator('[data-outcome=stopped]')).toHaveCount(1);
+ const turnHolds=async(turn:typeof stopped)=>{
+  await expect(turn.locator('.sender')).toContainText('Ads');
+  await expect(turn.locator('.steps__toggle')).toHaveText(/^Used 2 tools/);
+  await expect(turn.locator('.bubble--agent')).toHaveText(/^One two/);
+  await expect(turn.locator('[data-outcome=stopped]')).toContainText('Stopped. Ads stopped mid-reply');
+ };
+ await turnHolds(stopped);
+ await stopped.locator('.steps__toggle').click();
+ await expect(stopped.locator('.step')).toHaveCount(2);
+ // The next message is a new Turn; the stopped turn stays with its note, which no longer offers to send it again.
+ await send(page,'Short one');
+ await expect(reply(page)).toHaveText(/Reply to: Short one/,{timeout:30000});
+ await turnHolds(stopped);
+ await expect(stopped.getByRole('button',{name:'Try again'})).toHaveCount(0);
+ // Read again, and in a second tab: it is the Engine's session, and gtmworks wrote nothing of it.
+ await page.reload();
+ await turnHolds(page.locator('.msg[data-author=agent]').filter({has:page.locator('[data-outcome=stopped]')}));
+ const other=await context.newPage();
+ await other.goto(`/c/rs-learning/conversations/${conversation}`);
+ await turnHolds(other.locator('.msg[data-author=agent]').filter({has:other.locator('[data-outcome=stopped]')}));
+ await other.close();
+ expect(counted(),'nothing of it was written to the database').toEqual(before);
+});
+
 test('Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn',async({page})=>{
  test.setTimeout(120000);
  const conversation=await opened(page);

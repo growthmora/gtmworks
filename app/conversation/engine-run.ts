@@ -123,7 +123,9 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
        if(isRetry(line)) { setRetry({run:line.retry.run,at:Date.now()+line.retry.in}); setWorking(false); }
        else if('end' in line) {
         end=line.end; const named=(line as {run?:unknown}).run; endRun=typeof named==='string'?named:null;
-        if(asked&&mineTurnRef.current===asked) mineTurnRef.current=null;
+        // Only the asked Turn's own end, or a read that found none open, lets its name go: the end of a Turn it was queued
+        // behind leaves the next read asking for it, so its own end, failure cause and all, still reaches the page.
+        if(asked&&mineTurnRef.current===asked&&(endRun===asked||end==='none')) mineTurnRef.current=null;
         // A Turn a rate limit ended names the retry scheduled at its reset; a retry's own end (cancelled, or once it ran)
         // lets it go.
         const scheduled=(line as {retry?:{run:string,in:number}}).retry;

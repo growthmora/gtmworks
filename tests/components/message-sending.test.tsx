@@ -196,6 +196,27 @@ test('a live read cut before its end line asks for the sent Turn by its name aga
  expect(reads.filter(url => url.includes('&turn=t-sent')).length, JSON.stringify(reads)).toBeGreaterThan(1);
 });
 
+// #1511: a Turn queued behind another is still asked for by its name once the other Turn's end is read, so its own end
+// (a failure before any model call included) reaches the page.
+test('the end of a Turn the sent one waited behind leaves the next read asking for the sent Turn by its name', async () => {
+ const reads: string[] = [];
+ vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+  if (String(url).startsWith('/api/conversation-live?')) {
+   reads.push(String(url));
+   // The first read tells the end of the Turn the sent one waited behind; the ones after wait.
+   return reads.length === 1 ? Promise.resolve(new Response(`${JSON.stringify({ end: 'ended', run: 't-before' })}\n`)) : never();
+  }
+  if (init?.method === 'POST') return Promise.resolve(Response.json({ run: 't-sent' }));
+  if (String(url).includes('&intent=usage')) return Promise.resolve(Response.json({}));
+  return session([before, hello])();
+ });
+ const screen = await conversation(talk([before, hello]));
+ await screen.getByRole('textbox', { name: 'Message', exact: true }).fill('Plan the week');
+ await screen.getByRole('button', { name: 'Send', exact: true }).click();
+ await expect.poll(() => reads.length, { timeout: 10000 }).toBeGreaterThan(1);
+ expect(reads.at(-1), JSON.stringify(reads)).toContain('&turn=t-sent');
+});
+
 // #1896: the box takes a message while the transcript is still on its way (#172), and the transcript's first read of the
 // session can begin before the Engine made it, so it holds nothing of that message. The message is drawn as sent all the
 // same once the transcript arrives, while its Turn runs; a refused one is never drawn, and its words are in the box.
