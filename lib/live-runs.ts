@@ -15,18 +15,22 @@ type Phase='thinking'|'working'|'done';
 const doneMs=1600;
 
 const runs=new Map<string,Phase>();
-const ends=new Map<string,number>();
+const ends=new Map<string,()=>void>();
 const typing=new Map<string,Set<string>>();
 const listeners=new Set<()=>void>();
 const enders=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{listeners.add(listener);return ()=>{listeners.delete(listener);};};
 const told=()=>listeners.forEach(listener=>listener());
 
+// Done lasts doneMs from the frame that shows it, not from the moment it is told: the render that draws it (often with
+// the Run's reply) can take tens of milliseconds on a busy page, and would otherwise come out of the face's moment.
 function setPhase(agent:string,phase:Phase|undefined) {
- window.clearTimeout(ends.get(agent)); ends.delete(agent);
+ ends.get(agent)?.(); ends.delete(agent);
  if(phase) runs.set(agent,phase); else runs.delete(agent);
- if(phase==='done') ends.set(agent,window.setTimeout(()=>setPhase(agent,undefined),doneMs));
  told();
+ if(phase!=='done') return;
+ let timer=0; const frame=window.requestAnimationFrame(()=>{ timer=window.setTimeout(()=>setPhase(agent,undefined),doneMs); });
+ ends.set(agent,()=>{ window.cancelAnimationFrame(frame); window.clearTimeout(timer); });
 }
 
 function report(agent:string,run:WatchedRun) {
