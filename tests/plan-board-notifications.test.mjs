@@ -134,9 +134,10 @@ test('each notification goes to every browser its person allowed, in the languag
  await new Promise(resolve=>setTimeout(resolve,50));
  assert.deepEqual(sent.map(one=>one.url),['https://push.example.com/en','https://push.example.com/ar','https://push.example.com/gone']);
  const read=(index,browser)=>JSON.parse(decrypted(sent[index].init.body,browser.ecdh,browser.auth));
- assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en'});
- assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar'});
+ assert.deepEqual(read(0,english),{title:'Content plan',body:'Sara mentioned you on Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'en',for:'p1',neutral:en.pushNeutral,endpoint:'https://push.example.com/en'});
+ assert.deepEqual(read(1,arabic),{title:'Content plan',body:'Sara عملك منشن في Brief',path:`c/${card.id}`,tag:`card-${card.id}`,id:1,lang:'ar',for:'p1',neutral:ar.pushNeutral,endpoint:'https://push.example.com/ar'});
  assert.ok(sent[0].init.signal instanceof AbortSignal);
+ // Each names the person it is for, and carries the neutral line shown to anyone else signed in to the browser (#1799).
  // Only to the browsers of a person who still reads the notification's board (the store reads them by it), and a
  // browser gone is the one sent to, by its keys.
  assert.deepEqual(asked,[board.id,board.id]);
@@ -145,25 +146,83 @@ test('each notification goes to every browser its person allowed, in the languag
  assert.equal(told,null);
 });
 
-test('the service worker shows a pushed notification with its title and text, and opens its Plan card under the Plan board\'s own address',async()=>{
- const listeners={};
- const shown=[];
- const opened=[];
- const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ shown.push({title,options}); }},
+/**
+ * The Plan board's service worker run as the browser runs it, with who the gate says is signed in to the browser (`me`:
+ * the person's id, null for nobody, or an Error for a question that failed) and the browser's own subscription.
+ */
+function aWorker(me) {
+ const listeners={}, shown=[], opened=[], asked=[], dropped=[];
+ const held={endpoint:'https://push.example.com/send/held',unsubscribe:async()=>{ dropped.push('browser'); return true; }};
+ const answer=(status,body)=>({ok:status<300,status,headers:{get:name=>name.toLowerCase()==='content-type'?'application/json':null},json:async()=>body});
+ const fetch=async(url,init={})=>{
+  asked.push([init.method??'GET',String(url),init.credentials,init.body?JSON.parse(init.body):undefined]);
+  if(me instanceof Error) throw me;
+  if(String(url).endsWith('/api/me')) return me===null?answer(404,{}):answer(200,{person:me,company:'c1',role:'member',language:'en'});
+  if(init.method==='DELETE') { dropped.push('row'); return answer(200,{subscribed:false}); }
+  return answer(404,{});
+ };
+ const self={registration:{scope:'https://gtm.example/c/rs-learning/plan/addon/',showNotification:async(title,options)=>{ shown.push({title,options}); },
+  pushManager:{getSubscription:async()=>held}},
   clients:{matchAll:async()=>[],openWindow:async url=>{ opened.push(url); }},addEventListener:(name,fn)=>{ listeners[name]=fn; }};
- new Function('self',readFileSync('addons/plan-board/public/sw.js','utf8'))(self);
- const waits=[];
- listeners.push({data:{json:()=>({title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,lang:'ar'})},waitUntil:promise=>waits.push(promise)});
+ new Function('self','fetch',readFileSync('addons/plan-board/public/sw.js','utf8'))(self,fetch);
+ /** A push brought, and everything it waits for. */
+ const push=async data=>{ const waits=[]; listeners.push({data:data===undefined?null:{json:()=>data},waitUntil:promise=>waits.push(promise)}); await Promise.all(waits); };
+ return {listeners,shown,opened,asked,dropped,push};
+}
+const sara='20000000-0000-0000-0000-000000000002', other='20000000-0000-0000-0000-000000000003';
+const pushed={title:'Content plan',body:'Sara نقل Brief لـDone',path:`c/${card.id}`,tag:`card-${card.id}`,id:7,lang:'ar',for:sara,neutral:ar.pushNeutral,endpoint:'https://push.example.com/send/sent'};
+
+test('the service worker shows a pushed notification to the person it is for, signed in to the browser, and opens its Plan card under the Plan board\'s own address',async()=>{
+ const worker=aWorker(sara);
+ await worker.push(pushed);
  // A path that is not a card's or a board's opens the Plan board itself.
- listeners.push({data:{json:()=>({title:'x',body:'y',path:'https://elsewhere.example/'})},waitUntil:promise=>waits.push(promise)});
- await Promise.all(waits);
- assert.deepEqual(shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'ar',dir:'rtl',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
- assert.equal(shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ await worker.push({...pushed,path:'https://elsewhere.example/'});
+ // Who is signed in is asked of the Add-on through the gate, with the browser's own cookies.
+ assert.deepEqual(worker.asked[0],['GET','https://gtm.example/c/rs-learning/plan/addon/api/me','same-origin',undefined]);
+ assert.deepEqual(worker.shown[0],{title:'Content plan',options:{body:'Sara نقل Brief لـDone',tag:`card-${card.id}`,lang:'ar',dir:'rtl',data:{url:`https://gtm.example/c/rs-learning/plan/c/${card.id}`}}});
+ assert.equal(worker.shown[1].options.data.url,'https://gtm.example/c/rs-learning/plan/');
+ assert.deepEqual(worker.dropped,[]);
  let closed=false;
- listeners.notificationclick({notification:{close:()=>{ closed=true; },data:shown[0].options.data},waitUntil:promise=>waits.push(promise)});
+ const waits=[];
+ worker.listeners.notificationclick({notification:{close:()=>{ closed=true; },data:worker.shown[0].options.data},waitUntil:promise=>waits.push(promise)});
  await Promise.all(waits);
  assert.ok(closed);
- assert.deepEqual(opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+ assert.deepEqual(worker.opened,[`https://gtm.example/c/rs-learning/plan/c/${card.id}`]);
+});
+
+test('a push for a person who is not signed in to the browser shows only the neutral line; another person signed in there drops the first person\'s subscription (#1799)',async()=>{
+ // The neutral line names no board, card or person, in both catalogues.
+ for(const catalogue of [en,ar]) { assert.ok(catalogue.pushNeutral); assert.doesNotMatch(catalogue.pushNeutral,/\{\d\}/); }
+ const neutral={title:ar.pushNeutral,options:{body:'',tag:'plan-board',lang:'ar',dir:'rtl',data:{url:'https://gtm.example/c/rs-learning/plan/'}}};
+ // Nobody signed in (the session ended): the neutral line, and the subscription is kept for when they sign back in.
+ const ended=aWorker(null);
+ await ended.push(pushed);
+ assert.deepEqual(ended.shown,[neutral]);
+ assert.deepEqual(ended.dropped,[]);
+ // The question failed (offline): the neutral line.
+ const offline=aWorker(new TypeError('Failed to fetch'));
+ await offline.push(pushed);
+ assert.deepEqual(offline.shown,[neutral]);
+ assert.deepEqual(offline.dropped,[]);
+ // A push that names nobody is shown to nobody's eyes alone.
+ const nameless=aWorker(sara);
+ await nameless.push({...pushed,for:undefined});
+ assert.deepEqual(nameless.shown,[neutral]);
+ // Another person signed in: the neutral line; the browser stops, and the Add-on forgets the first person's subscription.
+ const changed=aWorker(other);
+ await changed.push(pushed);
+ assert.deepEqual(changed.shown,[neutral]);
+ assert.deepEqual(changed.dropped,['browser','row']);
+ assert.deepEqual(changed.asked.at(-1),['DELETE','https://gtm.example/c/rs-learning/plan/addon/api/push','same-origin',{endpoint:'https://push.example.com/send/sent'}]);
+ // The subscription the push was sent to is the one forgotten; a push that does not name it, the browser's own.
+ const unnamed=aWorker(other);
+ await unnamed.push({...pushed,endpoint:undefined});
+ assert.deepEqual(unnamed.asked.at(-1)[3],{endpoint:'https://push.example.com/send/held'});
+ // A push that cannot be read is still shown: a push must always show something.
+ const unread=aWorker(sara);
+ await unread.push(undefined);
+ assert.equal(unread.shown.length,1);
+ assert.equal(unread.shown[0].options.body,'');
 });
 
 // ---------- the bell's socket, through the gate ----------

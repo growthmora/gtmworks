@@ -3,17 +3,54 @@
 // address in gtmworks's frame, when they click it. It is served at the Add-on's root, so its scope is the Plan board.
 // The frame's address is the Add-on's without its last part (/c/<slug>/plan/addon/ is shown at /c/<slug>/plan/).
 const frame = () => self.registration.scope.replace(/addon\/$/, '');
+const api = path => new URL(`api/${path}`, self.registration.scope).href;
 
+/** Who the gate says is signed in to this browser, asked with its own cookies: their id, or null for nobody (an ended
+ * session, a visitor) or a question that failed (offline). */
+async function signedIn() {
+  try {
+    const answer = await fetch(api('me'), { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+    if (!answer.ok || !/json/.test(answer.headers.get('content-type') ?? '')) return null;
+    const { person } = await answer.json();
+    return typeof person === 'string' && person ? person : null;
+  } catch { return null; }
+}
+
+/** This browser's subscription stopped, and the Add-on told to forget the one the push was sent to (`sent`): it was
+ * another person's (#1799). */
+async function dropSubscription(sent) {
+  const held = await self.registration.pushManager.getSubscription().catch(() => null);
+  const endpoint = typeof sent === 'string' && sent ? sent : held?.endpoint;
+  if (held) await held.unsubscribe().catch(() => false);
+  if (endpoint) await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint }) });
+}
+
+// A push is shown as it was written only to the person it is for, while they are the one signed in to the browser
+// (#1799). Anyone else, or no one, sees the neutral line, with no board, card or person in it, and a click opens the Plan
+// board, where the gate asks for sign-in as usual. Another person signed in here ends the first one's subscription; a
+// session that ended keeps it, so the person is told again once they sign back in.
 self.addEventListener('push', event => {
   let message = {};
   try { message = event.data ? event.data.json() : {}; } catch { message = {}; }
-  // Only an address under the Plan board: a card's or a board's.
-  const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}$/i.test(message.path) ? message.path : '';
-  event.waitUntil(self.registration.showNotification(String(message.title ?? ''), {
-    body: String(message.body ?? ''), tag: typeof message.tag === 'string' ? message.tag : undefined,
-    lang: message.lang === 'ar' ? 'ar' : 'en', dir: message.lang === 'ar' ? 'rtl' : 'ltr',
-    data: { url: new URL(path, frame()).href },
-  }));
+  if (!message || typeof message !== 'object') message = {};
+  const lang = message.lang === 'ar' ? 'ar' : 'en';
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  event.waitUntil((async () => {
+    const meant = typeof message.for === 'string' && message.for ? message.for : null;
+    const person = meant ? await signedIn() : null;
+    if (meant && person === meant) {
+      // Only an address under the Plan board: a card's or a board's.
+      const path = typeof message.path === 'string' && /^[bc]\/[0-9a-f-]{36}$/i.test(message.path) ? message.path : '';
+      return self.registration.showNotification(String(message.title ?? ''), {
+        body: String(message.body ?? ''), tag: typeof message.tag === 'string' ? message.tag : undefined, lang, dir,
+        data: { url: new URL(path, frame()).href },
+      });
+    }
+    if (meant && person) await dropSubscription(message.endpoint).catch(() => {});
+    return self.registration.showNotification(typeof message.neutral === 'string' ? message.neutral : '', {
+      body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', event => {

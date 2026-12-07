@@ -309,11 +309,16 @@ export const notificationsStore=({inCompany,noticers})=>({
    [by.company,by.person,endpoint,keys.p256dh,keys.auth,by.language==='ar'?'ar':'en']);
    return {subscribed:true};
   }),
-  /** A browser of the person's that no longer shows their notifications. @param {Asker} by @param {{endpoint?:unknown}} body */
+  /**
+   * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: theirs, or another
+   * person's of the Company whose push reached it after that person left it (its service worker, public/sw.js, #1799).
+   * Only the browser holds its push address, so whoever sends it is that browser.
+   * @param {Asker} by @param {{endpoint?:unknown}} body
+   */
   unsubscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
-   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
+   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and endpoint=$2',[by.company,body.endpoint]);
    return {subscribed:false};
   }),
   /**

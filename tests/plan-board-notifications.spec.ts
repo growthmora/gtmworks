@@ -203,6 +203,11 @@ test('through the gate, each notification reaches the people it is about and no 
   expect(laneRows(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`)).toEqual([{person_id:people.viewer,language:'en'}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
+  // A browser another person of the Company allowed is forgotten when the person signed in to it now says it no longer
+  // shows notifications: only that browser holds its push address (its service worker, after a push, #1799).
+  expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared'})).body).toEqual({subscribed:false});
+  expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
 
@@ -317,7 +322,7 @@ for(const language of ['en','ar'] as const) {
    const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
    const said=fill(t.noteCommented,'مراجع','Brief');
    await cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
-    data:JSON.stringify({title:`Plan ${language}`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:language})});
+    data:JSON.stringify({title:`Plan ${language}`,body:said,path:`c/${brief}`,tag:`card-${brief}`,lang:language,for:people.manager,neutral:t.pushNeutral})});
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
    await expect.poll(()=>addonFrame.evaluate(async()=>(await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications()).map(one=>[one.title,one.body,one.tag,one.dir])),{timeout:10000}).
     toEqual([[`Plan ${language}`,said,`card-${brief}`,language==='ar'?'rtl':'ltr']]);
@@ -342,3 +347,59 @@ for(const language of ['en','ar'] as const) {
   } finally { for(const one of [author,reader]) await one.context.close(); }
  });
 }
+
+test('a push reaches a browser\'s desktop as it was written only while its person is signed in there; otherwise the neutral line, and another person signed in there ends it (#1799)',async({browser})=>{
+ query(`update public.people set language='en' where id in ('${people.reviewer}','${people.manager}')`);
+ query('delete from plan_board.notifications; delete from plan_board.push_subscriptions');
+ const reader=await signedIn(browser,'manager@example.com');
+ await reader.context.grantPermissions(['notifications'],{origin:new URL(reader.page.url()).origin});
+ await reader.context.addInitScript(pushService);
+ try {
+  await reader.page.goto(frame);
+  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
+  const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
+  await panel.getByRole('button',{name:en.desktopOn}).click();
+  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  const [row]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
+  expect(row.person_id).toBe(people.manager);
+
+  const cdp=await reader.context.newCDPSession(reader.page);
+  const registrations:Array<{registrationId:string,scopeURL:string,isDeleted:boolean}>=[];
+  cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations:updated})=>registrations.push(...updated));
+  await cdp.send('ServiceWorker.enable');
+  await expect.poll(()=>registrations.filter(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`)).length,{timeout:10000}).toBeGreaterThan(0);
+  const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
+  const card='71000000-0000-4000-8000-000000000001';
+  // The push as the Add-on writes it for the Member's browser (push-out.mjs).
+  const deliver=()=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
+   data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
+    for:people.manager,neutral:en.pushNeutral,endpoint:row.endpoint})});
+  /** The notifications the browser shows now, each closed once read. */
+  const shown=()=>{
+   const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
+   return addonFrame.evaluate(async()=>{
+    const all=await (await navigator.serviceWorker.getRegistration(new URL('sw.js',document.baseURI).href))!.getNotifications();
+    for(const one of all) one.close();
+    return all.map(one=>[one.title,one.body,one.tag]);
+   });
+  };
+  const seen=async()=>{ let got:string[][]=[]; await expect.poll(async()=>(got=await shown()).length,{timeout:10000}).toBeGreaterThan(0); return got; };
+
+  // The same person signed in: the board's name and the sentence, as before.
+  await deliver();
+  expect(await seen()).toEqual([['Launch plan','Sara mentioned you on Brief',`card-${card}`]]);
+
+  // Their session ended (its cookies gone): the neutral line alone, and the browser stays theirs for when they are back.
+  await reader.context.clearCookies();
+  await deliver();
+  expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
+  expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
+
+  // Another person signs in to the same browser: the neutral line, and the first person's subscription is gone.
+  await signIn(reader.page,'reviewer@example.com',frame);
+  await expect(inside(reader.page).getByRole('button',{name:en.notifications,exact:true})).toBeVisible();
+  await deliver();
+  expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
+  await expect.poll(()=>laneRows('select count(*)::int as n from plan_board.push_subscriptions'),{timeout:10000}).toEqual([{n:0}]);
+ } finally { await reader.context.close(); }
+});
