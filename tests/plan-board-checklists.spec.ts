@@ -224,6 +224,60 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
  } finally { await Promise.all([context.close(),viewer.context.close()]); }
 });
 
+test('a card holds at most 500 checklists and a checklist 200 items: one more, new, copied or moved in, is refused with its reason and changes nothing (#1664)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Checklist limits'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const full=(await call(request,'POST',`lists/${list}/cards`,{name:'Full'})).body.id as string;
+  const other=(await call(request,'POST',`lists/${list}/cards`,{name:'Other'})).body.id as string;
+  // The card's first 499 checklists, and a checklist's first 199 items, written straight to the table.
+  query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by)
+   select c.company_id,c.board_id,c.id,'Checklist '||n,${origin}+n*${step},'${reviewer}' from plan_board.cards c,generate_series(1,499) n where c.id='${full}'`);
+  const long=(await call(request,'POST',`cards/${other}/checklists`,{name:'Long'})).body.made.id as string;
+  query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by)
+   select k.company_id,k.board_id,k.id,'Item '||n,${origin}+n*${step},'${reviewer}' from plan_board.checklists k,generate_series(1,199) n where k.id='${long}'`);
+  const since=(await activity(request,board))[0].id;
+
+  // The 500th checklist and the 200th item are added.
+  expect((await call(request,'POST',`cards/${full}/checklists`,{name:'Five hundredth'})).status).toBe(201);
+  const last=await call(request,'POST',`checklists/${long}/items`,{name:'Two hundredth'});
+  expect(last.status).toBe(201);
+  const short=(await call(request,'POST',`cards/${other}/checklists`,{name:'Short'})).body.made.id as string;
+  const loose=(await call(request,'POST',`checklists/${short}/items`,{name:'Loose'})).body.made.id as string;
+  const before=await cardsOf(request,board);
+  const entries=(await activity(request,board)).filter(entry=>entry.id>since).length;
+
+  // One more: a new checklist, empty or copied; a new item, at the end or at a place; an item moved in from another.
+  for(const [method,path,body,reason] of [
+   ['POST',`cards/${full}/checklists`,{name:'One more'},'tooManyChecklists'],
+   ['POST',`cards/${full}/checklists`,{name:'One more',copyFrom:short},'tooManyChecklists'],
+   ['POST',`checklists/${long}/items`,{name:'One more'},'checklistFull'],
+   ['POST',`checklists/${long}/items`,{name:'One more',position:origin/2},'checklistFull'],
+   ['PATCH',`items/${loose}`,{checklist:long,position:origin/2},'checklistFull'],
+  ] as const) expect(await call(request,method,path,body),`${method} ${path} ${JSON.stringify(body)}`).toEqual({status:400,body:{error:reason}});
+  // Each refused, nothing changed: the cards as they were, and no activity entry.
+  expect(await cardsOf(request,board)).toEqual(before);
+  expect((await activity(request,board)).filter(entry=>entry.id>since).length).toBe(entries);
+  const [fullCard,otherCard]=before;
+  expect(fullCard.checklists.length).toBe(500);
+  expect(otherCard.checklists.map(one=>[one.name,one.items.length])).toEqual([['Long',200],['Short',1]]);
+  // A full checklist's own items still move within it, and it is copied whole onto a card with room.
+  expect((await call(request,'PATCH',`items/${last.body.made.id}`,{position:origin/2})).status).toBe(200);
+  const copied=await call(request,'POST',`cards/${other}/checklists`,{name:'Copy',copyFrom:long});
+  expect(copied.status).toBe(201);
+  expect(copied.body.made.items.length).toBe(200);
+  // Its words, in both catalogues.
+  for(const reason of ['tooManyChecklists','checklistFull']) {
+   expect(en[reason],reason).toMatch(/\d+/);
+   expect(ar[reason],reason).toMatch(/\d+/);
+  }
+  expect([en.tooManyChecklists,ar.tooManyChecklists].every(said=>said.includes('500'))).toBe(true);
+  expect([en.checklistFull,ar.checklistFull].every(said=>said.includes('200'))).toBe(true);
+ } finally { await context.close(); }
+});
+
 // ---------- in the browser ----------
 const inside=(page:Page)=>page.frameLocator('iframe');
 

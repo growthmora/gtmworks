@@ -10,6 +10,19 @@ import { aboutCard, cardRead, dateOf, iso, nameOf, sameDate } from './rows.mjs';
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
+// As many as the reference product holds (#1664): a card's checklists, and a checklist's items. Each path that adds one
+// refuses past them; a card's or a board's copy keeps a source already within them.
+export const mostChecklists=500, mostItems=200;
+/**
+ * Refused when a card already holds `mostChecklists` checklists, or a checklist `mostItems` items: what one more would
+ * pass. Its board is locked, so no other write adds one meanwhile. @param {Connection} db @param {'checklists'|'items'} kind @param {string} owner
+ */
+export async function roomFor(db,kind,owner) {
+ const {table,owner:column}=ordered[kind];
+ const [{count}]=await db.query(`select count(*)::int as count from ${table} where ${column}=$1`,[owner]);
+ if(kind==='checklists'&&count>=mostChecklists) throw new Refused(400,'tooManyChecklists');
+ if(kind==='items'&&count>=mostItems) throw new Refused(400,'checklistFull');
+}
 /** A checklist's or an item's position, from a body or after the last of its kind there. @param {Connection} db @param {'checklists'|'items'} kind @param {string} owner @param {unknown} asked */
 async function endOf(db,kind,owner,asked) {
  if(asked!==undefined) return positionOf(asked);
@@ -81,6 +94,7 @@ export const checklistsStore=({inCompany})=>({
      where k.id=$1 and k.board_id=$2 and c.archived_at is null and l.archived_at is null`,[body.copyFrom.toLowerCase(),card.board]);
     if(!source) throw new Refused(400,'checklistInvalid');
    }
+   await roomFor(db,'checklists',card.id);
    const position=await endOf(db,'checklists',card.id,undefined);
    const [made]=await db.query(`insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [by.company,card.board,card.id,name,position,by.person]);
@@ -134,6 +148,7 @@ export const checklistsStore=({inCompany})=>({
   addItem:(by,checklistId,body)=>inCompany(by,async db=>{
    const {card,checklist}=await lockedChecklist(db,by,checklistId);
    const name=nameOf(body.name,16384);
+   await roomFor(db,'items',checklist.id);
    const position=await endOf(db,'items',checklist.id,body.position);
    const [made]=await db.query(`insert into plan_board.checklist_items(company_id,board_id,checklist_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
     [by.company,card.board,checklist.id,name,position,by.person]);
@@ -174,6 +189,7 @@ export const checklistsStore=({inCompany})=>({
     // To another checklist of the same card alone.
     const [there]=target?await db.query('select id from plan_board.checklists where id=$1 and card_id=$2',[target,card.id]):[];
     if(!there) throw new Refused(400,'checklistInvalid');
+    if(target!==item.checklist) await roomFor(db,'items',target);
     if(target!==item.checklist||position!==item.position) {
      await db.query('update plan_board.checklist_items set checklist_id=$2,position=$3 where id=$1',[item.id,target,position]);
      const change=await recordActivity(db,by,{...about,kind:'item.moved',before:{item:item.id,checklist:item.checklist,position:item.position},after:{item:item.id,checklist:target,position}});

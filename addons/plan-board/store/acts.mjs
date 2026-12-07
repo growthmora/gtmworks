@@ -6,6 +6,7 @@ import { recordActivity } from './activity.mjs';
 import { cardForAgent } from './agent.mjs';
 import { coverSet } from './attachments.mjs';
 import { addOne, changeOne } from './cards.mjs';
+import { roomFor } from './checklists.mjs';
 import { commentBody, commentRead } from './comments.mjs';
 import { listDropped, takeFile } from './copies.mjs';
 import { origin, step } from './positions.mjs';
@@ -257,6 +258,8 @@ export const actsStore=({inCompany})=>({
    if(act.act==='checklist') {
     card=await lockedCard(db,by,act.card);
     if(card.mirror_of) throw new Refused(400,'mirrorCard');
+    // Its items are 30 at most, within a checklist's 200; the card's checklists are held to theirs (#1664).
+    await roomFor(db,'checklists',card.id);
     const [{last}]=await db.query('select max(position) as last from plan_board.checklists where card_id=$1',[card.id]);
     const position=last===null?origin:last+step;
     const [made]=await db.query('insert into plan_board.checklists(company_id,board_id,card_id,name,position,created_by) values ($1,$2,$3,$4,$5,$6) returning id',
