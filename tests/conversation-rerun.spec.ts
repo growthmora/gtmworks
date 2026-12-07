@@ -48,6 +48,20 @@ const sessionUser=async(conversation:string)=>{
  return (fake.settings.sessions.get(stored)?.messages??[]).filter((row:{role:string})=>row.role==='user') as {content:string,row_id:number}[];
 };
 const sessionSaid=async(conversation:string)=>(await sessionUser(conversation)).map(row=>row.content);
+// TEMPORARY diagnostics (#1943): what the Engine, the row and the page held when the first read came back empty.
+const diagnose=async(page:Page,conversation:string,where:string)=>{
+ if((await sessionUser(conversation)).length) return;
+ const at=Date.now();
+ const row=(await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0];
+ const chat=fake.settings.chat as any;
+ const sessions=[...fake.settings.sessions.entries()].slice(-4).map(([id,s]:[string,any])=>({id,roles:s.messages.map((m:any)=>`${m.role}:${String(m.content).slice(0,40)}`)}));
+ const live=[...chat.live.values()].slice(-3).map((c:any)=>({live:c.live,stored:c.stored,running:c.running,gone:c.gone,queue:c.queue.length,images:c.images}));
+ const rows=await page.locator('.msg').evaluateAll(els=>els.map(el=>`${el.getAttribute('data-author')}/${el.getAttribute('data-kind')}/${el.className}: ${(el.textContent||'').slice(0,80)}`));
+ console.log(`DIAG1943 ${where} row=${JSON.stringify(row)} submitted=${JSON.stringify(chat.submitted.slice(-3))} live=${JSON.stringify(live)} sessions=${JSON.stringify(sessions)} page=${JSON.stringify(rows)}`);
+ for(let i=0;i<100&&!(await sessionUser(conversation)).length;i++) await new Promise(r=>setTimeout(r,100));
+ const row2=(await list(`select hermes_session_id from public.conversations where id='${conversation}'`))[0];
+ console.log(`DIAG1943 ${where} after ${Date.now()-at}ms user rows=${(await sessionUser(conversation)).length} row=${JSON.stringify(row2)}`);
+};
 async function threeTurns(page:Page,conversation:string) {
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
@@ -162,6 +176,7 @@ test('a message with an image runs again with its image',async({page})=>{
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await send(page,'REPLY Seen the image.');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ await diagnose(page,conversation,'157');
  const image=/\n@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/;
  const [first]=await sessionUser(conversation);
  expect(first.content).toMatch(image);
@@ -190,6 +205,7 @@ test('a message of only an image is run again, not refused as empty',async({page
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await page.getByLabel('Message',{exact:true}).press('Enter');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
+ await diagnose(page,conversation,'185');
  const [first]=await sessionUser(conversation);
  expect(first.content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  await replies(page).nth(0).hover();
