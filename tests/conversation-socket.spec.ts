@@ -131,6 +131,26 @@ test('a tab that opens while the first message\'s session is being made reads no
  for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/The plan is ready\./,{timeout:20000});
 });
 
+// #1699: a tab open on a new Conversation before its first message holds no session for it. The sidebar's poll names the
+// Turn another tab's send started, and the tab follows it: the person's message, the Agent working, then the reply.
+test('a tab open on a new Conversation before its first message follows the Turn another tab starts, with no reload',async({page,context})=>{
+ test.setTimeout(120000);
+ const conversation=fresh();
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
+ const other=await context.newPage(); await open(other,conversation);
+ await expect(other.locator('.msg')).toHaveCount(0);
+ await send(page,'DELAY 30\nREPLY followed in the other tab');
+ await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect(other.locator('.msg[data-author=person]')).toHaveText(/followed in the other tab/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toBeVisible({timeout:20000});
+ await expect(other.locator('.msg[data-author=agent]:not([data-live])')).toHaveCount(0);
+ fake.settings.chat.release(liveOf(storedOf(conversation))!.live);
+ for(const tab of [page,other]) await expect(tab.locator('.msg[data-author=agent]')).toHaveText(/followed in the other tab/,{timeout:20000});
+ await expect(other.locator('li[data-live]')).toHaveCount(0);
+ await expect(other.locator('.msg[data-author=person]')).toHaveCount(1);
+});
+
 test('a Turn that ends before the page\'s live read opens draws its reply once, with no Agent left working',async({page})=>{
  const conversation=fresh();
  // The session's read the page opens with answers only once the Turn ended, and the live read is held back until that
