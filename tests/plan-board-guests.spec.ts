@@ -463,8 +463,8 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   const other=(await call(admin.request,'POST','boards',{name:'Not the guest plan',visibility:'private'})).body.id as string;
   const list=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Briefs'})).body.id as string;
   const otherList=(await call(admin.request,'POST',`boards/${other}/lists`,{name:'Hidden'})).body.id as string;
-  const ours=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Card on the guest board'})).body.id as string;
-  const theirs=(await call(admin.request,'POST',`lists/${otherList}/cards`,{name:'Card on another board'})).body.id as string;
+  const guestCard=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'Card on the guest board'})).body.id as string;
+  const leftCard=(await call(admin.request,'POST',`lists/${otherList}/cards`,{name:'Card on another board'})).body.id as string;
   const email='pages.guest@example.com';
   const secret=secretOf((await call(admin.request,'POST',`boards/${board}/guests`,{email,role:'member'})).body.link);
   const {context,answer}=await claimed(browser,secret,'Page Guest',email);
@@ -473,9 +473,9 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   const guestId=guestStanding(email)!.id;
   // Their first request lands them on the board they were invited to.
   expect((await call(context.request,'POST',`boards/${board}/lists`,{name:'Guest list'})).status).toBe(201);
-  expect((await call(admin.request,'POST',`cards/${ours}/members`,{person:guestId})).status).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${guestCard}/members`,{person:guestId})).status).toBe(200);
   expect((await call(admin.request,'POST',`boards/${other}/members`,{person:guestId,role:'member'})).status).toBe(201);
-  expect((await call(admin.request,'POST',`cards/${theirs}/members`,{person:guestId})).status).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${leftCard}/members`,{person:guestId})).status).toBe(200);
   expect((await call(context.request,'POST',`boards/${other}/lists`,{name:'Guest list elsewhere'})).status).toBe(201);
   expect((await call(admin.request,'DELETE',`boards/${other}/members/${guestId}`)).status).toBe(200);
   expect(laneRows(`select count(*)::int as n from plan_board.card_members where person_id='${guestId}'`)[0].n).toBe(2);
@@ -483,7 +483,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
 
   // Their own pages open through the frame; any other address that is not theirs is the missing page, as before.
   for(const path of ['cards','activity','settings']) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(200);
-  for(const path of ['guests','import','cards/more','settings/x',`b/${other}`,`c/${theirs}`]) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(404);
+  for(const path of ['guests','import','cards/more','settings/x',`b/${other}`,`c/${leftCard}`]) expect((await context.request.get(`${frame}/${path}`)).status(),path).toBe(404);
 
   const page=await context.newPage();
   const inside=page.frameLocator('iframe');
@@ -491,7 +491,7 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await page.goto(`${frame}/cards`);
   await expect(inside.getByRole('heading',{name:en.myCards})).toBeVisible();
   await expect(inside.locator('#my-cards [data-card]')).toHaveCount(1);
-  await expect(inside.locator(`#my-cards [data-card="${ours}"]`)).toBeVisible();
+  await expect(inside.locator(`#my-cards [data-card="${guestCard}"]`)).toBeVisible();
   await expect(inside.getByText('Card on another board')).toHaveCount(0);
   await expect(inside.locator('#filter-board option')).toHaveText([en.allBoards,'Guest pages plan']);
   await page.screenshot({path:test.info().outputPath('plan-board-guest-cards.png')});
@@ -503,7 +503,8 @@ test('a Guest opens Your cards, Your activity and Settings through the frame, ea
   await expect(inside.locator('#my-activity').getByText('Not the guest plan')).toHaveCount(0);
   await expect(inside.locator('#my-activity').getByText('Guest list elsewhere')).toHaveCount(0);
   await page.screenshot({path:test.info().outputPath('plan-board-guest-activity.png')});
-  // Settings: their own, saved for them and kept on a reload.
+  // Settings: their own, not the Admin's, who turned colour-blind mode on for themself; saved for them and kept on a reload.
+  expect((await call(admin.request,'PUT','me/settings',{colourBlind:true})).status).toBe(200);
   await page.goto(`${frame}/settings`);
   await expect(inside.getByRole('heading',{name:en.settingsTab})).toBeVisible();
   const box=inside.getByRole('checkbox',{name:en.colourBlind});
