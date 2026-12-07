@@ -89,6 +89,8 @@ export function sessionsOf(ctx) {
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
+  // Every projects.* call the socket answered, in order (#1692).
+  projectsAsked:/** @type {{method:string,profile:string}[]} */([]),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.

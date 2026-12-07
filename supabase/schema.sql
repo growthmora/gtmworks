@@ -8412,7 +8412,8 @@ CREATE FUNCTION public.plan_board_files_to_drop() RETURNS TABLE(company_id uuid,
     SET search_path TO ''
     AS $$
  update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
- from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '10 minutes'
+ from (select w.company_id,w.file from public.plan_board_file_drops w where (not w.upload or w.asked_at<now()-interval '10 minutes')
+  and not exists(select 1 from public.plan_board_file_writes x where x.company_id=w.company_id and (x.file=w.file or x.source=w.file))
   order by w.asked_at limit 500 for update skip locked) next
  where d.company_id=next.company_id and d.file=next.file
  returning d.company_id,d.file;
@@ -13873,6 +13874,26 @@ CREATE TABLE public.plan_board_file_drops (
 ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
 
 --
+-- Name: plan_board_file_writes; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_file_writes (
+    company_id uuid NOT NULL,
+    file uuid NOT NULL,
+    source uuid,
+    type text,
+    bytes bytea,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT plan_board_file_writes_bytes_check CHECK (((octet_length(bytes) >= 1) AND (octet_length(bytes) <= 10485760))),
+    CONSTRAINT plan_board_file_writes_check CHECK (((source IS NULL) <> (bytes IS NULL))),
+    CONSTRAINT plan_board_file_writes_check1 CHECK (((bytes IS NULL) = (type IS NULL))),
+    CONSTRAINT plan_board_file_writes_check2 CHECK ((source IS DISTINCT FROM file)),
+    CONSTRAINT plan_board_file_writes_type_check CHECK (((char_length(type) >= 1) AND (char_length(type) <= 191)))
+);
+
+ALTER TABLE public.plan_board_file_writes OWNER TO postgres;
+
+--
 -- Name: plan_board_mentions; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -15013,6 +15034,13 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_pkey PRIMARY KEY (company_id, file);
 
 --
+-- Name: plan_board_file_writes plan_board_file_writes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_writes
+    ADD CONSTRAINT plan_board_file_writes_pkey PRIMARY KEY (company_id, file);
+
+--
 -- Name: plan_board_mentions plan_board_mentions_comment_id_agent_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15492,6 +15520,18 @@ CREATE INDEX plan_board_acts_person ON public.plan_board_acts USING btree (perso
 --
 
 CREATE INDEX plan_board_file_drops_asked ON public.plan_board_file_drops USING btree (asked_at);
+
+--
+-- Name: plan_board_file_writes_asked; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_writes_asked ON public.plan_board_file_writes USING btree (asked_at);
+
+--
+-- Name: plan_board_file_writes_source; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_writes_source ON public.plan_board_file_writes USING btree (company_id, source) WHERE (source IS NOT NULL);
 
 --
 -- Name: plan_board_mentions_card; Type: INDEX; Schema: public; Owner: postgres
@@ -17025,6 +17065,13 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: plan_board_file_writes plan_board_file_writes_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_writes
+    ADD CONSTRAINT plan_board_file_writes_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: plan_board_mentions plan_board_mentions_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18114,6 +18161,18 @@ ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY plan_board_file_drops_plan_board ON public.plan_board_file_drops TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
+
+--
+-- Name: plan_board_file_writes; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_file_writes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: plan_board_file_writes plan_board_file_writes_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_file_writes_plan_board ON public.plan_board_file_writes TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: plan_board_mentions; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -22648,6 +22707,19 @@ GRANT UPDATE(withdrawn_at) ON TABLE public.plan_board_acts TO plan_board;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO plan_board;
+
+--
+-- Name: TABLE plan_board_file_writes; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,DELETE ON TABLE public.plan_board_file_writes TO service_role;
+GRANT SELECT,INSERT ON TABLE public.plan_board_file_writes TO plan_board;
+
+--
+-- Name: COLUMN plan_board_file_writes.asked_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(asked_at) ON TABLE public.plan_board_file_writes TO plan_board;
 
 --
 -- Name: TABLE plan_board_mentions; Type: ACL; Schema: public; Owner: postgres
