@@ -1,6 +1,6 @@
 import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
+import { boardFor, boardOf, makesBoards, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -108,11 +108,12 @@ export const boardMenuStore=({inCompany})=>({
    * A copy of a board the person reads (#1381), by the name and visibility given, its maker its first Admin: its
    * description and settings, its open lists in order with what is set on each, and, unless `cards` is false, each one's
    * open Plan cards. Archived items stay behind. Each list and card made is an activity entry of the copy, naming what it
-   * was copied from. @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
+   * was copied from. Only a person who makes boards copies one (#1768): a Guest or a Company Viewer is refused before the
+   * board is read, as a board made from a template is. @param {Asker} by @param {string} boardId @param {{name?:unknown,visibility?:unknown,cards?:unknown}} body
    * @returns {Promise<Board>}
    */
   copyBoard:(by,boardId,body)=>inCompany(by,async db=>{
-   if(!by.person) throw notFound();
+   if(!makesBoards(by)) { if(!by.person) throw notFound(); throw new Refused(403,'readOnly'); }
    // Locked, so a change made to the board meanwhile is copied whole or not at all.
    const source=await readBoard(db,by,boardId,{lock:true});
    const name=boardNameOf(body.name);
