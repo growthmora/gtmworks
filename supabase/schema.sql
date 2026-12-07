@@ -22676,6 +22676,12 @@ GRANT SELECT,DELETE ON TABLE public.plan_board_file_writes TO service_role;
 GRANT SELECT,INSERT ON TABLE public.plan_board_file_writes TO plan_board;
 
 --
+-- Name: COLUMN plan_board_file_writes.asked_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(asked_at) ON TABLE public.plan_board_file_writes TO plan_board;
+
+--
 -- Name: TABLE plan_board_mentions; Type: ACL; Schema: public; Owner: postgres
 --
 

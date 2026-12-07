@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(23);
 -- #1375: the list of Plan board files no row names (public.plan_board_file_drops). The worker takes a deleted row's
 -- file at once and an upload no row took after ten minutes; the gate's check after a write finds an upload the worker
 -- took meanwhile and lists it again, untaken; the Add-on's role reaches the list only in the Company it acts for.
@@ -55,6 +55,10 @@ reset role;
 select throws_ok($$insert into public.plan_board_file_writes(company_id,file,source,type,bytes) values ('10000000-0000-0000-0000-000000000001',gen_random_uuid(),gen_random_uuid(),'image/png','\x01')$$,
  '23514',null,'a file waits as a copy or as bytes, not both');
 delete from public.plan_board_file_drops;
+-- Another Company's rows stay, for the Add-on's role not to read them.
+insert into public.plan_board_file_drops(company_id,file) values ('10000000-0000-0000-0000-000000000001','0b0a0000-0000-4000-8000-000000000031');
+insert into public.plan_board_file_writes(company_id,file,source) values
+ ('10000000-0000-0000-0000-000000000001','0b0a0000-0000-4000-8000-000000000032','0b0a0000-0000-4000-8000-000000000031');
 
 -- The runner acts as the Add-on's role for this transaction alone (rolled back below).
 grant plan_board to current_user;
@@ -63,6 +67,7 @@ set local role plan_board;
 set local search_path=public,extensions;
 select set_config('plan_board.company','10000000-0000-0000-0000-000000000003',true);
 select is((select count(*)::int from public.plan_board_file_drops),0,'the Add-on''s role reads nothing of another Company''s list');
+select is((select count(*)::int from public.plan_board_file_writes),0,'nor of its files waiting to be written');
 select lives_ok($$insert into public.plan_board_file_drops(company_id,file) values ('10000000-0000-0000-0000-000000000003','0b0a0000-0000-4000-8000-00000000000a')$$,
  'it lists a file of the Company it acts for');
 select throws_ok($$insert into public.plan_board_file_drops(company_id,file) values ('10000000-0000-0000-0000-000000000001','0b0a0000-0000-4000-8000-00000000000b')$$,
@@ -73,6 +78,8 @@ select lives_ok($$insert into public.plan_board_file_writes(company_id,file,sour
 select throws_ok($$insert into public.plan_board_file_writes(company_id,file,source) values ('10000000-0000-0000-0000-000000000001','0b0a0000-0000-4000-8000-00000000000d','0b0a0000-0000-4000-8000-00000000000a')$$,
  '42501',null,'and of no other');
 select throws_ok($$delete from public.plan_board_file_writes$$,'42501',null,'it takes nothing off what waits to be written');
+select is((select source from public.plan_board_file_writes where file='0b0a0000-0000-4000-8000-00000000000c' for share),'0b0a0000-0000-4000-8000-00000000000a'::uuid,
+ 'it holds a row waiting while it copies the file the row names, so the worker cannot take it off before the copy commits');
 reset role;
 
 set local role authenticated;

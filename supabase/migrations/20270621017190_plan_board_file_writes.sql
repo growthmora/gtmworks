@@ -27,6 +27,8 @@ alter table public.plan_board_file_writes enable row level security;
 revoke all on public.plan_board_file_writes from public,anon,authenticated,service_role,plan_board;
 grant select,delete on public.plan_board_file_writes to service_role;
 grant select,insert on public.plan_board_file_writes to plan_board;
+-- Only so a copy can hold the row of the file it is made from while it commits (addons/plan-board/store/copies.mjs).
+grant update(asked_at) on public.plan_board_file_writes to plan_board;
 create policy plan_board_file_writes_plan_board on public.plan_board_file_writes for all to plan_board
  using (company_id=nullif(current_setting('plan_board.company',true),'')::uuid)
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);

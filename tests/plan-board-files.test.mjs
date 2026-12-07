@@ -358,14 +358,17 @@ function fakeFiles(/** @type {any[]} */ writes,/** @type {any[]} */ drops=[]) {
  const query=(/** @type {string} */ name,/** @type {string} */ columns,remove=false)=>{
   /** @type {[string,unknown][]} */
   const wheres=[];
+  /** @type {[number,number]|null} */
+  let slice=null;
   const matching=()=>tables[name].filter(row=>wheres.every(([column,value])=>row[column]===value));
   const pick=(/** @type {any} */ row)=>Object.fromEntries(columns.split(',').map(column=>[column,row[column]]));
   const done=()=>{
    if(remove) { for(const row of matching()) tables[name].splice(tables[name].indexOf(row),1); return {error:null}; }
-   return {data:matching().map(pick),error:null};
+   const rows=matching().map(pick);
+   return {data:slice?rows.slice(...slice):rows,error:null};
   };
   const builder={eq:(/** @type {string} */ column,/** @type {unknown} */ value)=>{ wheres.push([column,value]); return builder; },
-   order:()=>builder,limit:()=>builder,
+   order:()=>builder,limit:(/** @type {number} */ count)=>{ slice=[0,count]; return builder; },range:(/** @type {number} */ from,/** @type {number} */ to)=>{ slice=[from,to+1]; return builder; },
    maybeSingle:async()=>{ const [row]=matching(); return {data:row?pick(row):null,error:null}; },
    then:(/** @type {any} */ resolve,/** @type {any} */ reject)=>Promise.resolve().then(done).then(resolve,reject)};
   return builder;
@@ -444,4 +447,22 @@ test('a copy whose source still waits with its bytes is made once the source is 
  assert.equal(await writeWaitingFiles(fakeFiles(writes),{storage,fetching}),1);
  assert.deepEqual(JSON.parse(String(calls[1].init.body)),{bucketId:'plan-board',sourceKey:`${company}/${three}`,destinationKey:`${company}/${two}`});
  assert.deepEqual(writes,[]);
+});
+
+test('a waiting image whose row was deleted is still written while a copy of it waits, so the copy is made from it (#1719)', async () => {
+ // `three` was carried with its bytes; its card was deleted after `two` was copied from it.
+ const writes=[{company_id:company,file:three,source:null,type:'image/png',bytes:`\\x${pixel.toString('hex')}`},{company_id:company,file:two,source:three,type:null,bytes:null}];
+ const {calls,fetching}=fakeStorage();
+ assert.equal(await writeWaitingFiles(fakeFiles(writes,[{company_id:company,file:three}]),{storage,fetching}),2);
+ assert.deepEqual(calls.map(call=>call.url),[`http://storage.test/storage/v1/object/plan-board/${company}/${three}`,'http://storage.test/storage/v1/object/copy']);
+ assert.deepEqual(writes,[]);
+});
+
+test('a pass goes past waiting files whose writes keep failing, trying each once, so none holds up the files after it (#1719)', async () => {
+ const failing=Array.from({length:150},(_,at)=>({company_id:company,file:`0b0a0000-0000-4000-8000-${String(at+1000).padStart(12,'0')}`,source:one,type:null,bytes:null}));
+ const writes=[...failing,{company_id:company,file:two,source:three,type:null,bytes:null}];
+ const {calls,fetching}=fakeStorage((_url,init)=>JSON.parse(String(init.body)).destinationKey.endsWith(two)?new Response('{}'):new Response('down',{status:503}));
+ await assert.rejects(writeWaitingFiles(fakeFiles(writes),{storage,fetching}),/failed/);
+ assert.equal(calls.length,151);
+ assert.deepEqual(writes.map(row=>row.file),failing.map(row=>row.file));
 });
