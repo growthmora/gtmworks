@@ -18,6 +18,8 @@ export const featureOn = feature => Boolean(held.board?.features?.[feature]);
 /** A feature turned on or off by one of the board's Admins: drawn at once, put back when the store refuses it. */
 async function turn(feature, on) {
   const before = held.board.features[feature], aging = held.board.settings.cardAging;
+  // A style chosen in Settings while this write is on its way is newer than its answer (board-menu.js counts them).
+  const styles = held.agingChoices ?? 0;
   held.board.features[feature] = on;
   if (feature === 'cardAging') held.board.settings.cardAging = on ? 'fade' : 'off';
   held.menuSaid = '';
@@ -26,7 +28,7 @@ async function turn(feature, on) {
   if (!made) { held.board.features[feature] = before; held.board.settings.cardAging = aging; held.menuSaid = t('saveFailed'); }
   else {
     // Card aging comes back in the style the store kept for it, which may be another Admin's since this page read it.
-    if (made.cardAging) held.board.settings.cardAging = made.cardAging;
+    if (made.cardAging && (held.agingChoices ?? 0) === styles) held.board.settings.cardAging = made.cardAging;
     held.menuSaid = t(on ? 'featureTurnedOn' : 'featureTurnedOff', featureWord(feature));
   }
   drawHead(); draw(); drawBoardMenu();

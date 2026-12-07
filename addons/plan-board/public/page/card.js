@@ -44,7 +44,10 @@ export const foundOf = id => {
   return card && listOf(card.list) ? { card, list: listOf(card.list), archived: true } : null;
 };
 const address = (path, replace = false) => {
-  history[replace ? 'replaceState' : 'pushState']({ planBoard: true }, '', new URL(path, document.baseURI));
+  // The board's filter (#1390) is the address's query: it holds as a card opens and closes.
+  const to = new URL(path, document.baseURI);
+  to.search = location.search;
+  history[replace ? 'replaceState' : 'pushState']({ planBoard: true }, '', to);
   dispatchEvent(new Event('planboard:address'));
 };
 
@@ -92,7 +95,16 @@ export const datesOf = card => card ? [card.start, card.due, card.repeat, card.r
 const forms = new Set(['move', 'copy', 'fromTemplate', 'mirror', 'checklist', 'item-due']);
 export const redraw = () => {
   if (held.popover === 'dates' ? held.datesShown !== datesOf(cardOf(held.opened)?.card) : !forms.has(held.popover) && !held.editing) drawCard();
+  else showFeatures();
 };
+/**
+ * A feature turned off or on while the open card is not drawn again (#1386): the form or editor open in it keeps the
+ * person's choices, and what the feature offers (each part marked `data-feature`, drawn whether it is on or not) is
+ * hidden or shown at once.
+ */
+function showFeatures() {
+  cardWindow.querySelectorAll('.card-window [data-feature]').forEach(part => { part.hidden = !held.board.features?.[part.dataset.feature]; });
+}
 /**
  * @param path the path after the card's (from '' or '/'), or another path of the API, or a function giving it when the
  * write's turn comes
@@ -225,8 +237,9 @@ export function drawCard() {
 
   // Votes (#1379): who voted, when the board has Voting on or the card has votes.
   const voted = card.voters.includes(myself);
-  // Offered nowhere while the board has Voting off (#1386).
-  const votes = held.board.features?.voting && el('section', { class: 'card-field', 'aria-labelledby': 'card-votes' }, el('h3', { id: 'card-votes', text: t('votes') }),
+  // Offered nowhere while the board has Voting off (#1386): drawn hidden, so it comes back when Voting does.
+  const voting = !held.board.features?.voting;
+  const votes = el('section', { class: 'card-field', 'aria-labelledby': 'card-votes', 'data-feature': 'voting', hidden: voting }, el('h3', { id: 'card-votes', text: t('votes') }),
     el('p', { class: 'vote-count', text: votesSaid(card.voters.length) }),
     el('ul', { class: 'faces' }, card.voters.map(id => { const person = personOf(id); return el('li', {}, el('span', { class: 'face', title: person.name, 'aria-label': person.name, role: 'img' }, initials(person.name))); })));
   // Watching the card is the person's own, so anyone signed in who reads the board watches it (#1376).
@@ -241,7 +254,7 @@ export function drawCard() {
     el('button', { type: 'button', 'data-focus': 'cover-action', 'aria-haspopup': 'dialog', text: t('cover'), onclick: () => openPopover('cover') }),
     el('button', { type: 'button', 'data-focus': 'checklist-action', 'aria-haspopup': 'dialog', text: t('checklist'), onclick: () => openPopover('checklist') }),
     el('button', { type: 'button', 'data-focus': 'stickers-action', 'aria-haspopup': 'dialog', text: t('stickers'), onclick: () => { readMyStickers(); openPopover('stickers'); } }),
-    held.board.features?.voting && el('button', { type: 'button', 'data-focus': 'vote', 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }), watch)
+    el('button', { type: 'button', 'data-focus': 'vote', 'data-feature': 'voting', hidden: voting, 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }), watch)
     : watch && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('cardActions') }, watch);
   const watchingMark = card.watching ? el('p', { class: 'watching-note' }, el('span', { class: 'mark watching-mark', 'aria-hidden': 'true', text: '◉' }), t('watchingCard')) : null;
   // The card's actions menu (#1379, story 53): move, copy, mirror, make template, merge, share and archive; an archived
