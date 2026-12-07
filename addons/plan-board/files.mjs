@@ -1,10 +1,8 @@
-// The files people put on a Plan card: the images of its description (#1373), kept in the Add-on's schema, and its
-// attachments, cover and uploaded stickers (#1375), kept in the install's storage (contract.mjs). How large one may be,
-// what an image is, read from its own bytes, and what the viewer opens. Read by the Add-on's server (app.mjs) and its
-// store (db.mjs).
+// The files people put on a Plan card: the images of its description (#1373), its attachments, cover and uploaded
+// stickers (#1375), all kept in the install's storage (contract.mjs, #1719), each at most `largestFile` there. What an image
+// is, read from its own bytes, and what the viewer opens. Read by the Add-on's server (app.mjs), its store (db.mjs) and gtmworks's
+// gate, which reads an upload's type from its bytes (lib/plan-board-files.mjs).
 
-/** The largest file a person puts on a Plan card: 10 MiB, whichever kind it is. */
-export { largestFile } from './contract.mjs';
 /**
  * An image's type, read from its own first bytes (#1373): PNG, JPEG, GIF or WebP, whatever its sender called it; null
  * for anything else (an SVG among them, which could carry a script). @param {Buffer} bytes

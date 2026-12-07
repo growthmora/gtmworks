@@ -4,7 +4,8 @@ import { recordActivity } from './activity.mjs';
 import { listColumns } from './rows.mjs';
 
 // A Plan card's parts as they are copied, moved or mirrored with it (#1375, #1379, #1380, #1701): its files, its labels
-// on the board it goes to, its checklists, and the storage files the install deletes once nothing names them.
+// on the board it goes to, its checklists, the storage files the install deletes once nothing names them, and the copies
+// it writes there (#1719).
 /** @typedef {import('./frame.mjs').Asker} Asker */
 /** @typedef {import('./frame.mjs').Connection} Connection */
 /** A file the gate stored for the request: its id, size and type (contract.mjs, fileHeaders). @typedef {{id:string,size:number,type:string}} Stored */
@@ -26,8 +27,21 @@ export async function listDropped(db,company,files) {
  if(files.length) await db.query(`insert into public.plan_board_file_drops(company_id,file) select $1,unnest($2::uuid[]) on conflict do nothing`,[company,files]);
 }
 /**
- * A copied card's files (#1373): each of its source's copied as its own, and its description naming the copies, so it
- * keeps its images whatever becomes of its source. @param {Connection} db @param {string} from @param {string} to @param {string} person
+ * A file of the Company copied in the install's storage under a new id (#1719): its own file, whatever becomes of the
+ * one it is copied from. The copy is written by gtmworks's worker (public.plan_board_file_writes,
+ * lib/plan-board-files.mjs writeWaitingFiles), which deletes neither file before it is; a source not written yet itself
+ * is copied from where it waits, its own source or its bytes. Until then the Add-on answers the copy from there.
+ * @param {Connection} db @param {string} company @param {string} source the file copied @param {string} file the copy's id
+ */
+export async function copyStored(db,company,source,file) {
+ await db.query(`insert into public.plan_board_file_writes(company_id,file,source,type,bytes)
+  select $1,$3,case when w.bytes is null then coalesce(w.source,$2::uuid) end,w.type,w.bytes
+  from (select 1) one left join public.plan_board_file_writes w on w.company_id=$1 and w.file=$2`,[company,source,file]);
+}
+/**
+ * A copied card's files (#1373): each of its source's copied as its own, its image copied in the storage (#1719), and its
+ * description naming the copies, so it keeps its images whatever becomes of its source.
+ * @param {Connection} db @param {string} from @param {string} to @param {string} person
  */
 export async function copyFiles(db,from,to,person) {
  const sources=await db.query('select id from plan_board.files where card_id=$1 order by added_at,id',[from]);
@@ -35,8 +49,10 @@ export async function copyFiles(db,from,to,person) {
  /** @type {Map<string,string>} */
  const copied=new Map();
  for(const {id} of sources) {
-  const [copy]=await db.query(`insert into plan_board.files(company_id,board_id,card_id,name,type,size,bytes,added_by,added_at)
-   select f.company_id,c.board_id,c.id,f.name,f.type,f.size,f.bytes,$3,f.added_at from plan_board.files f, plan_board.cards c where f.id=$1 and c.id=$2 returning id`,[id,to,person]);
+  const [copy]=await db.query(`insert into plan_board.files(company_id,board_id,card_id,name,type,size,added_by,added_at)
+   select f.company_id,c.board_id,c.id,f.name,f.type,f.size,$3,f.added_at from plan_board.files f, plan_board.cards c where f.id=$1 and c.id=$2
+   returning id,company_id as company`,[id,to,person]);
+  await copyStored(db,copy.company,id,copy.id);
   copied.set(id,copy.id);
  }
  const [{description}]=await db.query('select description from plan_board.cards where id=$1',[to]);

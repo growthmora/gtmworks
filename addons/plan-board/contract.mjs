@@ -136,8 +136,8 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  */
 export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|api/boards/${id}/dashboard|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
-// The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
-// the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
+// The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers, uploaded stickers and the
+// images of a card's description (#1719), kept in the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
 // store and read of a file; the Add-on keeps who may read each and tells the gate, by these headers, what to do.
 //
 // - A page sends a file as the body of a POST, its name in `uploadHeader` (URI-encoded) and its type as the request's
@@ -149,14 +149,16 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 //   folder in the answer's place, with the type and disposition the Add-on wrote.
 // - A row that names a file, deleted, lists its file on public.plan_board_file_drops in the same transaction, and
 //   gtmworks's worker deletes it from the Company's folder.
+// - A row copied with its file (a card's description images, #1719) names a copy of it under a new id, written to
+//   public.plan_board_file_writes in the same transaction; gtmworks's worker makes the copy in the Company's folder.
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
 /**
- * The paths a file is sent to: a card's attachments, a person's own stickers, a board's background, and the image a
- * Plan card is made from in a list (#1385). The gate stores a file sent anywhere else for no one, so it refuses it
- * before keeping anything.
+ * The paths a file is sent to: a card's attachments, an image of its description (#1719), a person's own stickers, a
+ * board's background, and the image a Plan card is made from in a list (#1385). The gate stores a file sent anywhere
+ * else for no one, so it refuses it before keeping anything.
  */
-export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/(?:attachments|files)|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',

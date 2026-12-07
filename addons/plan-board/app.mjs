@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders } from './assets.mjs';
-import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
+import { cameThroughGate, cameWithMail, emailInPath, fileHeaders, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
@@ -330,14 +330,16 @@ export function planBoardServer({key,store}) {
    }
   }
   // A Plan card's file (#1373), shown in its description: for anyone who reads its board, a visitor a public board's. Only
-  // an image the store read from its own bytes is ever served, and as nothing but that image.
+  // an image the gate read from its own bytes is ever kept, and it is answered as nothing but that image: sent by the gate
+  // from storage in this answer's place (#1719), or while one carried from before is not written there yet, its bytes.
   const filed=reading&&/^\/files\/([^/]+)$/.exec(path);
   if(filed&&store.file) {
    const file=await store.file(by,filed[1]);
    if(!file) return missing(response);
-   return response.writeHead(200,{'Content-Type':file.type,'Content-Length':file.bytes.length,'Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff',
-    'Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`})
-    .end(request.method==='HEAD'?undefined:file.bytes);
+   if('send' in file) return response.writeHead(200,fileAnswer(file,file.send,false)).end();
+   const answered=fileAnswer(file,'',false);
+   delete answered[fileHeaders.send];
+   return response.writeHead(200,{...answered,'Content-Length':file.bytes.length}).end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
   const found=reading?fileAt(path):null;
