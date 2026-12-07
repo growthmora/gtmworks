@@ -62,16 +62,27 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
  // the server last read them, and the read carries the mark of what it read. A mark the poll changed that is not the
  // drawn one reads them again, once; a poll whose marks did not change reads nothing, and a person's own act, read at
  // once, leaves the poll's older mark to catch up with no second read. Marks that come before the first read is drawn
- // are compared once it is.
+ // are compared once it is. A read for a changed mark that fails leaves it pending and is tried again, 5 seconds later
+ // and twice as long after each failure, up to a minute: the poll brings the same marks and asks nothing again.
  const marks=useSidebarProjectMarks();
  const told=useRef(marks);
+ const [again,setAgain]=useState(0);
+ const failures=useRef(0); const retry=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ useEffect(()=>()=>clearTimeout(retry.current),[]);
  useEffect(()=>{
+  void again;
   const before=told.current;
   if(!marks||marks===before||!read) return;
   told.current=marks;
   const agents=read.on?read.agents:[];
-  if(Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) void refresh();
- },[marks,read,refresh]);
+  if(!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
+  void readProjects(company).then(got=>{
+   if(got) { failures.current=0; setRead(got); return; }
+   if(told.current===marks) told.current=before;
+   clearTimeout(retry.current);
+   retry.current=setTimeout(()=>setAgain(count=>count+1),Math.min(5000*2**failures.current++,60000));
+  });
+ },[marks,read,company,again]);
  const act=useCallback(async(body:Record<string,unknown>)=>{
   const answer=await fetch('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({company,...body})}).catch(()=>null);
   const data=await answer?.json().catch(()=>null) as Record<string,unknown>|null;

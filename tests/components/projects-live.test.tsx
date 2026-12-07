@@ -119,3 +119,29 @@ test('a mark that changes while the first read is on its way, served before the 
  await expect.element(screen.getByText('Spring launch')).toBeVisible();
  expect(reads).toHaveBeenCalledTimes(2);
 });
+
+test('a read for a changed mark that fails is tried again, sooner first, until it lands', async () => {
+ vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+ const { state, reads, polls } = engine({ name: 'Launch', mark: 'm1' });
+ const answered = globalThis.fetch;
+ let failing = 0;
+ vi.stubGlobal('fetch', async (url: string) => {
+  if (url.startsWith('/api/projects') && failing > 0) { failing--; reads(); return new Response('{"error":"projectUnavailable"}', { status: 503 }); }
+  return answered(url);
+ });
+ const screen = await sidebar();
+ await expect.element(screen.getByText('Launch')).toBeVisible();
+ await polled(1, polls);
+ // Another Member renames it, and the first two reads for it fail; the polls keep bringing the same new mark.
+ state.name = 'Spring launch'; state.mark = 'm2'; state.polled = 'm2'; failing = 2;
+ await polled(1, polls);
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+ await vi.advanceTimersByTimeAsync(5000);
+ await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+ await vi.advanceTimersByTimeAsync(10000);
+ await expect.element(screen.getByText('Spring launch')).toBeVisible();
+ expect(reads).toHaveBeenCalledTimes(4);
+ // Drawn, nothing more is read.
+ await polled(2, polls);
+ expect(reads).toHaveBeenCalledTimes(4);
+});
