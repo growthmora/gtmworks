@@ -92,6 +92,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | Steer | `conversation-turns-steer.test.mjs` |
 | The live steps: labels, a Step's detail, thinking | `conversation-turns-steps.test.mjs` |
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
+| A connection card answered with Continue | `conversation-turns-connection-card.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
 | A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
