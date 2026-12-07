@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -13,8 +13,6 @@ import { signIn } from './sign-in';
 // A Turn of the fake Engine holds on `DELAY` until the test releases it, and a rate limit's retry on `LIMIT` until its
 // reset, so no step here waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -38,7 +36,9 @@ test.afterAll(async()=>{ await fake.close(); });
 
 type LiveChat={stored:string,live:string,running:boolean,queue:unknown[]};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
+// Read without blocking the worker: the fake Engine answers from this process, and a blocking read while the page's send
+// or its transcript's first read waits on it starves them (#1404, #1896).
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
 const fresh=()=>{
  const conversation=randomUUID();
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${omar}','${agent}','Ads',null)`);
@@ -57,9 +57,9 @@ const holding=async(page:Page,conversation:string)=>{
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'DELAY 60\nREPLY first answer');
- await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
- return storedOf(conversation);
+ return await storedOf(conversation);
 };
 const release=(stored:string)=>fake.settings.chat.release(liveOf(stored).live);
 
@@ -197,7 +197,7 @@ test('a message sent while a reply waits for its rate limit\'s reset is held, th
  await expect(panel(page).locator('.qrow')).toContainText('Held');
  // The retry was not let go for it: the reply that waited comes first, then the held message's.
  await expect(replies(page)).toHaveText([/after the reset/,/held message/],{timeout:40000});
- expect(sentToEngine(storedOf(conversation)).filter(words=>words==='REPLY held message')).toHaveLength(1);
+ expect(sentToEngine(await storedOf(conversation)).filter(words=>words==='REPLY held message')).toHaveLength(1);
 });
 
 test('a message with a file goes to the Engine\'s own queue, and after a reload still waits behind the reply in progress until its Turn runs',async({page})=>{
@@ -228,9 +228,9 @@ test('"Steer with this" takes a queued message out of the line and sends it into
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(box(page)).toBeVisible({timeout:20000});
  await send(page,'Write the ad copy.\nDELAY 60\nCALL skills_list {}\nREPLY never seen');
- await expect.poll(()=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
+ await expect.poll(async()=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } },{timeout:20000}).toBe(true);
  await expect(page.getByRole('button',{name:'Stop Ads'})).toBeVisible({timeout:20000});
- const stored=storedOf(conversation);
+ const stored=await storedOf(conversation);
  await send(page,'Make it shorter.\nREPLY Shorter copy, as asked.');
  await send(page,'REPLY later answer');
  await expect(panel(page).locator('.queue__head')).toContainText('2 queued');
