@@ -107,7 +107,7 @@ test('A person filters their Conversations by status and archived, and orders th
   delete from public.conversations where company_id='${company}' and person_id='${owner}';
  end $$;`);
  query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
-  ${chats.map((chat,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}')`).join(',')}`);
+  ${chats.map((_,index)=>`('${id(index+1)}','${company}','${owner}','${lead}','Lead','session-${id(index+1)}')`).join(',')}`);
  // Lead works on the first: its Turn is held at its first model call (`DELAY`) until the fake is closed. In the second
  // it waits on the person's approval of a tool call.
  type LiveChat={stored:string,running:boolean,pending:Map<string,unknown>};

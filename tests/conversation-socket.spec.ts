@@ -584,7 +584,7 @@ test('thinking the Engine did not keep shows live, and no empty block is left af
 
 test('while a Turn runs its Agent\'s face works for everyone who sees it, and the list reads it Running, then Waiting on you while it asks',async({page,browser})=>{
  test.setTimeout(120000);
- // As tests/agent-details.spec.ts and tests/all-conversations.spec.ts prove for a Run the row holds.
+ // tests/agent-details.spec.ts and tests/all-conversations.spec.ts read the same open Turn on their own pages (#1511).
  const conversation=fresh();
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});

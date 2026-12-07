@@ -2,7 +2,7 @@
 
 ## Cases
 
-| `conversation-steer.spec.ts` "Stop ends the open Run, and the stopped turn keeps its steps, its words and its note in the Conversation" | stays | Changed (#1330); was "Stop ends the open Run and the reply shows as stopped" (#878), whose stopped line went after the next send. Now the stopped turn stays: its name, "Used 2 tools", its words and one stop note, after the next send, a reload and in a second tab, with nothing written to the database. |
+| `conversation-steer.spec.ts` "Stop ends the open Run, and the stopped turn keeps its steps, its words and its note in the Conversation" | removed | #1511: no Run is open; Stop on a Turn is conversation-socket.spec.ts "Stop ends the Turn with the Engine's own stop, and Try again sends its words once more, drawn once" |
 | `conversation-steer.spec.ts` "Try again on a turn that was stopped sends its message again, and the reply comes under the stopped turn" | stays | New (#1330): a Run stopped during its steps; Try again on the stopped turn starts one Run with the person's words, its reply lands under the turn, which keeps its note, and the words are drawn once. |
 | `conversation-steer.spec.ts` "a turn stopped while its question waits keeps the question, closed, and says it stopped before replying" | stays | New (#1330): a Run stopped while its question waits: after a reload, the turn's note says it stopped before replying and the question is drawn closed, once (#1328: no turn of its own too). |
 | `conversation-steer.spec.ts` "the Agent's question appears as its card, a pick or typed words reach that Run, and the Agent goes on" | stays | New (#878): a lettered pick and a typed answer to a question with no choices, the reply written with each answer, and no Run started for the typed one. |
