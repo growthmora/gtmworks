@@ -140,7 +140,13 @@ case "${1:-check}" in
   bash scripts/local-db.sh
   wait "$build_pid" || { cat playwright-report/build.log >&2; echo 'the browser suite build failed' >&2; exit 1; }
   # The measured budgets run on their own (`ci.sh budgets`), on a GitHub-hosted runner.
-  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" "$@"
+  # TEMPORARY (#1903): shards 1 and 2 repeat the two checklist-move tests 20 times with no retry. Reverted before merge.
+  case ${shard%%/*} in
+   1) files=('tests/plan-board-checklists.spec.ts:508'); repeat=(--repeat-each=20 --retries=0);;
+   2) files=('tests/plan-board-checklists.spec.ts:566'); repeat=(--repeat-each=20 --retries=0);;
+   *) repeat=();;
+  esac
+  GTMWORKS_WEB_PREBUILT=true GTMWORKS_TEST_LANES=$lanes GTMWORKS_HOSTED_ELSEWHERE=true npm run test:e2e -- "${files[@]}" ${repeat[@]+"${repeat[@]}"} "$@"
   ;;
  chat-open)
   # The chat's open time (project `alone`, #346) with a machine to itself, on the pull request too (#421): one lane's
