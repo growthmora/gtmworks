@@ -13,7 +13,10 @@ export async function signIn(page:Page,email:string,path:string,password=seededP
   const outcome=async()=>!new URL(page.url()).pathname.startsWith('/sign-in')?'signed in':await page.getByText('Wrong email or password.').isVisible()?'wrong':await page.getByText('Too many sign-in attempts. Try again later.').isVisible()?'limited':'waiting';
   await expect.poll(outcome,{timeout:15000}).not.toBe('waiting');
   const result=await outcome();
-  if(result==='signed in') return;
+  // Sign-in opens the next page as a new document (app/sign-in/form.tsx), whose address is in place before the page has
+  // arrived (#1952): a read made then finds no page yet, and a link pressed then is not yet the app's, so it loads a
+  // whole new document. The page is used once it has loaded, its scripts run with it.
+  if(result==='signed in') { await page.waitForLoadState('load'); return; }
   if(result==='wrong') throw new Error(`Sign-in refused for ${email}: wrong email or password`);
   if(attempt>=20) throw new Error(`Sign-in for ${email} still rate limited after ${attempt} attempts`);
   await page.waitForTimeout(3000); await page.reload();
