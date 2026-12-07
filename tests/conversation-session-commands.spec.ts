@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -12,8 +12,6 @@ import { signIn } from './sign-in';
 // (docs/engine-probes/conversation-socket.md, part 14). No step waits a fixed time: a Turn is held at its DELAY until the
 // test releases it, and an answer read is waited for by its response.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const manager='20000000-0000-0000-0000-000000000002';
@@ -38,18 +36,20 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await fake.close(); });
 
-const fresh=(person:string)=>{
+const fresh=(person:string,session:string|null=null)=>{
  const conversation=randomUUID();
- query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',null)`);
+ query(`insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values ('${conversation}','${company}','${person}','${agent}','Ads',${session?`'${session}'`:'null'})`);
  return conversation;
 };
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored)!;
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
-const running=(conversation:string)=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } };
-const release=(conversation:string)=>fake.settings.chat.release(liveOf(storedOf(conversation)).live);
+// The polls read the database without blocking this worker, which also serves the fake Engine (#1930, #1229): a
+// synchronous query only writes a test's rows before its page reads from the fake.
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+const running=async(conversation:string)=>{ try { return liveOf(await storedOf(conversation))?.running===true; } catch { return false; } };
+const release=async(conversation:string)=>fake.settings.chat.release(liveOf(await storedOf(conversation)).live);
 // The person's words the Engine's session holds, in its order.
-const sentToEngine=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
+const sentToEngine=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation))?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
 const box=(page:Page)=>page.getByLabel('Message',{exact:true});
 const send=async(page:Page,text:string)=>{ await box(page).fill(text); await box(page).press('Enter'); };
 const commands=(page:Page)=>page.getByRole('listbox',{name:'Commands and Skills'});
@@ -181,7 +181,7 @@ test('Esc with a list open closes the list and the Turn goes on; Esc in the chat
  await box(page).press('Escape');
  await expect(commands(page)).toHaveCount(0);
  await expect(box(page)).toHaveValue('/');
- expect(running(conversation),'Esc on the list leaves the Turn running').toBe(true);
+ expect(await running(conversation),'Esc on the list leaves the Turn running').toBe(true);
  await expect(stopButton(page)).toBeVisible();
  // In the box with no list open, Esc stops the Turn, as Stop does.
  await box(page).fill('');
@@ -235,19 +235,19 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('/undo waits for the reply to end. Stop it first, then run /undo again.',{timeout:20000});
  // The Turn ends; the queued message is the next Turn, held in its turn.
- release(conversation);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Copy written.'})).toHaveCount(1,{timeout:20000});
- await expect.poll(()=>sentToEngine(conversation).some(words=>words.startsWith('Now the headline.')),{timeout:20000}).toBe(true);
+ await expect.poll(async()=>(await sentToEngine(conversation)).some(words=>words.startsWith('Now the headline.')),{timeout:20000}).toBe(true);
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
- release(conversation);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
  // /retry runs the last message again, as Regenerate does: the Engine holds no second copy of it.
- const asked=sentToEngine(conversation);
+ const asked=await sentToEngine(conversation);
  await run(page,'/retry');
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
- expect(sentToEngine(conversation)).toEqual(asked);
- release(conversation);
+ expect(await sentToEngine(conversation)).toEqual(asked);
+ await release(conversation);
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(1,{timeout:20000});
  await expect.poll(()=>running(conversation),{timeout:20000}).toBe(false);
  // /undo takes the last message and its reply back: the message is in the box, the thread no longer shows them.
@@ -255,7 +255,79 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
  await expect(box(page)).toHaveValue('Now the headline.\nDELAY 60\nREPLY Headline written.');
  await expect(replies(page).filter({hasText:'Headline written.'})).toHaveCount(0,{timeout:20000});
- expect(sentToEngine(conversation).some(words=>words.startsWith('Now the headline.'))).toBe(false);
+ expect((await sentToEngine(conversation)).some(words=>words.startsWith('Now the headline.'))).toBe(false);
+});
+
+// #1930: 150 turns on a session, the person scrolled back a page, so the older pages' cursor (100) is past the newest
+// page's; the newest page's read and the older pages' reads go through `onRead`, by their offset.
+const scrolledBack=async(page:Page,onRead:(offset:string)=>Promise<'go'|'fail'>)=>{
+ const session=`gtmworks-${randomUUID()}`; const conversation=fresh(omar,session);
+ const start=Math.floor(Date.now()/1000)-100000;
+ const messages=Array.from({length:150},(_,n)=>[{role:'user',content:`Message ${n}`,timestamp:start+n*2},{role:'assistant',content:`Reply ${n}`,finish_reason:'stop',timestamp:start+n*2+1}]).flat();
+ fake.settings.sessions.set(session,{profile,messages});
+ await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+ await commandsReady(page);
+ const drawn=page.getByRole('list',{name:'Messages'});
+ const scrollBack=()=>page.locator('.transcript').evaluate(element=>{ element.scrollTop=0; element.dispatchEvent(new Event('scroll')); });
+ await expect(drawn.getByText('Reply 149',{exact:true})).toBeVisible({timeout:20000});
+ await scrollBack();
+ await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible({timeout:20000});
+ await page.route(url=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read',async route=>{
+  if(await onRead(new URL(route.request().url()).searchParams.get('offset')??'')==='fail') await route.abort(); else await route.continue();
+ });
+ return {drawn,scrollBack};
+};
+// The rows just before the cut's page are drawn, each once, and none of the page before the cut is left.
+const contiguous=async(drawn:ReturnType<Page['getByRole']>)=>{
+ await expect(drawn.getByText('Reply 123',{exact:true})).toBeVisible({timeout:20000});
+ await expect(drawn.getByText('Reply 149',{exact:true})).toHaveCount(0);
+ for(let n=99;n<=148;n++) await expect(drawn.getByText(`Message ${n}`,{exact:true})).toHaveCount(1);
+};
+const hold=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open}; };
+
+test('after /undo, scrolling back while the cut is still being read skips no row (#1930)',async({page})=>{
+ test.setTimeout(150000);
+ // The cut's own read is held, and so is any older page read meanwhile: one read from the cursor before the cut counts
+ // rows the cut took.
+ const cut=hold(); const older=hold();
+ let cutAsked=false; const olderOffsets:string[]=[];
+ const {drawn,scrollBack}=await scrolledBack(page,async offset=>{
+  if(offset==='0') { cutAsked=true; await cut.held; } else { olderOffsets.push(offset); await older.held; }
+  return 'go';
+ });
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ await expect.poll(()=>cutAsked,{timeout:20000}).toBe(true);
+ await scrollBack();
+ // The cut's read lands and its page is drawn; only then whatever older read was asked.
+ cut.open();
+ await expect(drawn.getByText('Reply 149',{exact:true})).toHaveCount(0,{timeout:20000});
+ await expect(drawn.getByText('Message 101',{exact:true})).toHaveCount(0,{timeout:20000});
+ await expect(drawn.getByText('Reply 148',{exact:true})).toBeVisible();
+ older.open();
+ // The scroll asked while the cut was owed is read from the cut page's cursor once it lands, with no second scroll.
+ await contiguous(drawn);
+ expect(olderOffsets,'no older page is read from the cursor before the cut').toEqual(['50']);
+});
+
+test('after /undo whose read failed, a scroll back reads the newest page again, then the page before it (#1930)',async({page})=>{
+ test.setTimeout(150000);
+ // The cut's own read fails: the page before the cut stays drawn, and the cut stays owed.
+ let failNewest=false; const reads:string[]=[];
+ const {drawn,scrollBack}=await scrolledBack(page,async offset=>{
+  reads.push(offset);
+  if(offset==='0'&&failNewest) { failNewest=false; return 'fail'; }
+  return 'go';
+ });
+ failNewest=true; reads.length=0;
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ await expect.poll(()=>failNewest,{timeout:20000}).toBe(false);
+ await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible();
+ // A scroll with nothing being read reads the newest page itself, and then the older page from that page's cursor.
+ await scrollBack();
+ await contiguous(drawn);
+ expect(reads.filter(offset=>offset!=='0'),'no older page is read from the cursor before the cut').toEqual(['50']);
 });
 
 // #1906: a read of the session asked before /undo may still hold the rows /undo took. Its answer, landing after the cut's,
