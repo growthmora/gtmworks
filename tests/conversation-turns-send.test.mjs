@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { heldSession, openTurn, openTurns, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
+import { heldSession, openTurn, openTurns, sendOpening, sendTurn, stopTurn, turnEvents, turnRows } from '../lib/engine/turns.mjs';
 import { fake, connection, PROFILE, until, read, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). A
@@ -38,7 +38,28 @@ test('while the Engine makes a Conversation\'s session it is held as opening, th
  made();
  const opened=await opening;
  assert.equal(opened.state,'open');
+ assert.deepEqual(heldSession(conversation),{session:opened.session,made:true});
+});
+
+test('a send is held as opening from before its row names a session, and the session it made as made until its first Turn ends (#1921)',async()=>{
+ const conversation=randomUUID();
+ // The send writes its row on the id gtmworks chose and reads its Agent's Engine before it opens the session: a read
+ // then finds a session the Engine does not hold, which is the one being made.
+ let checked=()=>{}; const checking=new Promise(resolve=>{ checked=()=>resolve(undefined); });
+ const sending=sendOpening(conversation,async()=>{ await checking; return openTurns(connection,{conversation,session:`gtmworks-${randomUUID()}`}); });
+ assert.deepEqual(heldSession(conversation),{opening:true});
+ checked();
+ const opened=await sending;
+ assert.equal(opened.state,'open');
+ // Made here: the Engine may answer a read of it as missing until its first Turn is stored.
+ assert.deepEqual(heldSession(conversation),{session:opened.session,made:true});
+ await sendTurn({conversation,text:'REPLY stored'});
+ await ended(conversation);
  assert.deepEqual(heldSession(conversation),{session:opened.session});
+ // A send that throws lets the Conversation go all the same.
+ const other=randomUUID();
+ await assert.rejects(sendOpening(other,async()=>{ throw new Error('refused'); }));
+ assert.equal(heldSession(other),null);
 });
 
 test('a session a Run made is resumed, not made again, and takes its next Turn on the socket',async()=>{

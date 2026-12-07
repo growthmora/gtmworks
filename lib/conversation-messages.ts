@@ -394,11 +394,12 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   if(target.state!=='found') return {state:'unreachable'};
   // A Turn's session on the Engine's socket (#1473): a first send writes the id gtmworks chose on the row, then the Engine
   // makes a session of its own, which the row takes once it is open. In between the session this process holds is read,
-  // and while the Engine still makes it the Conversation holds no message yet.
+  // and while the send still opens it, or the Engine has not stored the session this process made (#1921), the
+  // Conversation holds no message yet: it is never missing.
   const socket=heldSession(found.id);
   const session=socket&&'session' in socket?socket.session:found.hermes_session_id;
   const read=await target.engine.sessions.messages(session,{offset,limit});
-  if(read.state==='missing'&&socket&&'opening' in socket) return {state:'none'};
+  if(read.state==='missing'&&socket&&('opening' in socket||socket.made)) return {state:'none'};
   // The opened Conversation's first send gave it a session id before its Run started: a start the Engine refused leaves
   // a session it does not hold, and the opening is still all there is.
   if(read.state==='missing'&&found.lead_opening) {

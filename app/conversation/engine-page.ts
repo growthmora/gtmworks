@@ -9,7 +9,7 @@ import { isAsked } from '@/lib/conversations';
 // and this reads the last 50 messages from the Agent's session on a request of its own (ADR 0030). Scroll to the top
 // reads the 50 before. The last good read stays in this browser while a new read runs, and a read that fails after one
 // says it could not refresh. A Conversation with no Engine session yet holds no message; a first read that fails says it
-// could not be read, with Try again.
+// could not be read, with Try again, or, while the page follows a Turn, is read again (useReadAgain, #1921).
 type EnginePage={messages:ConversationRecord['messages'],nextOffset:number,hasMore:boolean};
 export type Refreshed='read'|'again'|'stop';
 type EngineRead=(EnginePage&{state:'found'})|{state:'none'|'notSeen'|'missing'|'agentMissing'|'refused'|'unreachable'|'unread'};
@@ -215,4 +215,19 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   } finally { olderRef.current=false; setOlder(false); }
  };
  return {page,mode,failed,older,moreFailed,more,usage,refresh:()=>refreshRef.current(),cut:()=>refreshRef.current(true),hasMore:page?.hasMore??false};
+}
+
+// A first read that failed while the page follows a Turn (#1921: the Engine slow, or still making the session on another
+// server) is read again on its own, a second after, then less often, up to every ten seconds, until a read lands or the
+// Turn is no longer followed; the Turn's end reads it once more as it does any Conversation.
+export function useReadAgain(refresh:()=>Promise<Refreshed>,on:boolean) {
+ const refreshRef=useRef(refresh);
+ useEffect(()=>{ refreshRef.current=refresh; });
+ useEffect(()=>{
+  if(!on) return;
+  let done=false; let timer:ReturnType<typeof setTimeout>|undefined;
+  const after=(wait:number)=>{ timer=setTimeout(()=>{ void refreshRef.current().then(outcome=>{ if(!done&&outcome!=='read') after(Math.min(wait*2,10000)); }); },wait); };
+  after(1000);
+  return ()=>{ done=true; clearTimeout(timer); };
+ },[on]);
 }
