@@ -86,16 +86,20 @@ export function planBoardServer({key,store}) {
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
-  * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's.
+  * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's,
+  * with the files the gate stored of it (#1834), each by its name in the message. The gate's first ask of a message with
+  * files is answered with the Company it would be written in (200), or as the message would be.
   * @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response
-  * @param {{domain:string,to:string[]}} came
+  * @param {NonNullable<ReturnType<typeof cameWithMail>>} came
   */
  async function received(request,response,came) {
   let size=0; const parts=[];
   for await (const part of request) { size+=part.length; if(size>largestMessage) return json(response,413,{error:'messageTooLarge'}); parts.push(part); }
-  const message=readMessage(Buffer.concat(parts));
-  if(!message) return json(response,400,{error:'notAMessage'});
-  if(!store.emailIn) return missing(response);
+  const read=readMessage(Buffer.concat(parts));
+  if(!read) return json(response,400,{error:'notAMessage'});
+  if(!store.emailIn||(came.ask&&!store.emailWhere)) return missing(response);
+  const {files:named,...said}=read;
+  const message={...said,files:came.files.flatMap(({part,...stored})=>named[part]?[{stored,name:named[part].name}]:[])};
   /** @type {Refused|null} */
   let refused=null;
   // At most 50 addresses of a message are looked up, whoever it was sent to (#1836).
@@ -108,6 +112,10 @@ export function planBoardServer({key,store}) {
    const [,card,person]=(cardAddress.exec(local)??[]).map(words=>idFromWords(words));
    const to=boardAddress.test(local)?{token:local}:card&&person&&cardEmail(key,came.domain,card,person)===address?{card,person}:null;
    if(!to) continue;
+   if(came.ask) {
+    try { return json(response,200,await store.emailWhere(to,message)); }
+    catch(error) { if(!(error instanceof Refused)) throw error; refused??=error; continue; }
+   }
    try { return json(response,201,await store.emailIn(to,message)); }
    catch(error) { if(!(error instanceof Refused)) throw error; refused??=error; }
   }

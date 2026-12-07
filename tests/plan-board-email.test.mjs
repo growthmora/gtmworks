@@ -6,7 +6,7 @@ import { cardEmail, planBoardServer } from '../addons/plan-board/app.mjs';
 import { mailOut, notesMail } from '../addons/plan-board/mail-out.mjs';
 import { Refused } from '../addons/plan-board/refused.mjs';
 import { composeMail, emailAddress, mailSettings, sendMail } from '../addons/plan-board/smtp.mjs';
-import { addressesOf, headerWords, ownText, readMessage } from '../addons/plan-board/mail-in.mjs';
+import { addressesOf, filesOf, headerWords, mostFiles, ownText, readMessage, subjectWords } from '../addons/plan-board/mail-in.mjs';
 import { smtpCatcher } from './smtp-catcher.mjs';
 
 // The Plan board's email (#1396) as the Add-on's own modules write, send and read it, without a database: the install's
@@ -45,7 +45,7 @@ test('an email is sent over SMTP to the catcher, signed in, in the person\'s lan
   assert.match(mail.message,/^Auto-Submitted: auto-generated$/m);
   // The catcher's copy reads back as it was written: its subject and sender's name in UTF-8, its text whole.
   const read=readMessage(mail.message);
-  assert.deepEqual(read,{from:'plan@example.com',to:['delivered@resend.dev'],subject:'إشعار جديد',text});
+  assert.deepEqual(read,{from:'plan@example.com',to:['delivered@resend.dev'],subject:'إشعار جديد',text,files:[]});
   // Its HTML reads right to left, each address a link.
   const html=Buffer.from(mail.message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
   assert.match(html,/<html lang="ar" dir="rtl">/);
@@ -85,7 +85,7 @@ test('a message received is read for its sender, its addresses, its subject and 
  assert.equal(readMessage('From: =?UTF-8?Q?victim=40example.com?=\r\nTo: abc@in.example.com\r\n\r\nx'),null);
  // A plain message.
  assert.deepEqual(readMessage('From: Sara <sara@example.com>\r\nTo: abc@in.example.com\r\nSubject: New idea\r\n\r\nWrite the brief.\r\n'),
-  {from:'sara@example.com',to:['abc@in.example.com'],subject:'New idea',text:'Write the brief.'});
+  {from:'sara@example.com',to:['abc@in.example.com'],subject:'New idea',text:'Write the brief.',files:[]});
  // A multipart one, alternative plain and HTML in quoted-printable, with an attachment, its subject in encoded words over
  // two lines, Cc'd: the plain text, its quoted answer and signature left out.
  const multipart=[
@@ -97,7 +97,7 @@ test('a message received is read for its sender, its addresses, its subject and 
   'On Sun, Dec 6, 2026, Omar wrote:','> Earlier','--inner--','--outer','Content-Type: application/pdf','Content-Disposition: attachment; filename=a.pdf',
   'Content-Transfer-Encoding: base64','','JVBERi0=','--outer--',''].join('\r\n');
  assert.deepEqual(readMessage(multipart),{from:'sara@example.com',to:['one@in.example.com','two@in.example.com'],subject:'فكرة جديدة',
-  text:'اكتب the brief, it is a long line that goes on.'});
+  text:'اكتب the brief, it is a long line that goes on.',files:[{name:'a.pdf',type:'application/pdf',size:5}]});
  // HTML alone is read as its text; a body in another charset is decoded in it.
  assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>One &amp; two</p><script>x()</script><p>Three</p>')?.text,'One & two\nThree');
  assert.equal(readMessage(Buffer.from('From: a@example.com\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\ncaf\xe9','latin1'))?.text,'café');
@@ -106,6 +106,56 @@ test('a message received is read for its sender, its addresses, its subject and 
  // No sender, no message.
  assert.equal(readMessage('Subject: nobody\r\n\r\nx'),null);
  assert.equal(ownText('Mine\n-- \nSara\nPhone'),'Mine');
+});
+
+test('a message\'s files are each named part but its text, inline images too, their names decoded (#1834)',()=>{
+ const png=Buffer.from('89504e470d0a1a0a0000000d49484452','hex');
+ const message=[
+  'From: sara@example.com','To: one@in.example.com','Subject: Files','Content-Type: multipart/mixed; boundary="b"','',
+  '--b','Content-Type: multipart/related; boundary="r"','',
+  '--r','Content-Type: text/html; charset=utf-8','','<p>See <img src="cid:logo"></p>',
+  // An inline image, named by its type's `name`.
+  '--r','Content-Type: image/png; name="logo.png"','Content-Disposition: inline','Content-ID: <logo>','Content-Transfer-Encoding: base64','',png.toString('base64'),'--r--',
+  // A name in RFC 2231 pieces, in UTF-8, with a `;` in a quoted parameter before it.
+  '--b','Content-Type: application/pdf; x-note="a; b"',"Content-Disposition: attachment; filename*0*=utf-8''%D8%AE%D8%B7%D8%A9; filename*1=\"-v2.pdf\"",'Content-Transfer-Encoding: base64','',Buffer.from('%PDF-1').toString('base64'),
+  // A name in encoded words (RFC 2047), behind a folder the sender's machine wrote.
+  '--b','Content-Type: text/plain; name="=?UTF-8?B?2YXZhNin2K3YuNin2Kou?= notes.txt"','Content-Disposition: attachment','','Notes, as a file',
+  // A part with no name is no file, and the text is not one.
+  '--b','Content-Type: application/octet-stream','Content-Transfer-Encoding: base64','',Buffer.from('nameless').toString('base64'),
+  '--b','Content-Type: application/zip','Content-Disposition: attachment; filename="C:\\\\Users\\\\sara\\\\brief.zip"','','PK',
+  '--b--',''].join('\r\n');
+ const files=filesOf(message);
+ assert.deepEqual(files.map(({name,type})=>({name,type})),[{name:'logo.png',type:'image/png'},{name:'خطة-v2.pdf',type:'application/pdf'},
+  {name:'ملاحظات. notes.txt',type:'text/plain'},{name:'brief.zip',type:'application/zip'}]);
+ assert.deepEqual(files[0].bytes,png);
+ assert.equal(files[1].bytes.toString(),'%PDF-1');
+ assert.equal(files[2].bytes.toString(),'Notes, as a file');
+ // The reader says the same files, by their names, types and sizes, and the HTML is the text.
+ const read=readMessage(message);
+ assert.equal(read?.text,'See');
+ assert.deepEqual(read?.files,files.map(({name,type,bytes})=>({name,type,size:bytes.length})));
+ // At most `mostFiles` of one message are read.
+ const many=['From: a@example.com','Content-Type: multipart/mixed; boundary=m','','--m','','text',
+  ...Array.from({length:mostFiles+5},(_,index)=>['--m',`Content-Disposition: attachment; filename=f${index}.txt`,'',`${index}`]).flat(),'--m--',''].join('\r\n');
+ assert.equal(filesOf(many).length,mostFiles);
+ assert.equal(filesOf(many).at(-1)?.name,`f${mostFiles-1}.txt`);
+});
+
+test('an emailed subject\'s @ names one person of the board and # its labels, taken out of the name; a word that names nobody stays (#1834)',()=>{
+ const sara='20000000-0000-4000-8000-000000000001', omar='20000000-0000-4000-8000-000000000002', sam='20000000-0000-4000-8000-000000000003';
+ const board={
+  people:[{id:sara,email:'Sara@example.com',name:'Sara Ali'},{id:omar,email:'omar@example.com',name:'Omar'},{id:sam,email:'sam@other.example.com',name:'Omar'}],
+  labels:[{id:'l1',name:'Urgent',colour:'red'},{id:'l2',name:'Needs review',colour:'blue'},{id:'l3',name:'',colour:'green_subtle'}],
+ };
+ assert.deepEqual(subjectWords('Launch plan @sara #urgent',board),{name:'Launch plan',people:[sara],labels:['l1']});
+ assert.deepEqual(subjectWords('Launch plan @nobody #nothing',board),{name:'Launch plan @nobody #nothing',people:[],labels:[]});
+ // By a name with its spaces out, a label's name with `_` for its spaces, an unnamed label's colour; any case.
+ assert.deepEqual(subjectWords('@SARAALI Brief #needs_review #Green_Subtle',board),{name:'Brief',people:[sara],labels:['l2','l3']});
+ // `@omar` is one person's address and another's name: more than one, so it stays. A bare `@` or `#` stays too, and an
+ // address in the subject is no `@` word.
+ assert.deepEqual(subjectWords('Ask @omar about # and sara@example.com',board),{name:'Ask @omar about # and sara@example.com',people:[],labels:[]});
+ // A subject of words alone leaves an empty name, which the text's first line takes (store/email.mjs).
+ assert.deepEqual(subjectWords('@sara #urgent',board),{name:'',people:[sara],labels:['l1']});
 });
 
 test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
