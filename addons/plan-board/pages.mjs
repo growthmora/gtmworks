@@ -67,8 +67,8 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  * boards and a board's page are drawn in the split screen (#1394), with the layout the person left (`split`, their
  * settings): its script, page/split.js, puts the Drawer and the Planner beside the page's own.
  * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at @param {string} title @param {string} body
- * @param {boolean} [canChange] @param {''|'start'|'me'} [script] the page's own module under page/, a board's (`start`) or a
- * person's own pages' (`me`, #1395) @param {{layout:unknown}|null} [split]
+ * @param {boolean} [canChange] @param {''|'start'|'me'|'board-import'} [script] the page's own module under page/, a board's (`start`),
+ * a person's own pages' (`me`, #1395) or the import's (#1398) @param {{layout:unknown}|null} [split]
  */
 function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const t=wordsOf(at.language);
@@ -117,7 +117,8 @@ export function homePage(at,boards,said='',closed=[],{collections=[],collection=
  const makes=makesBoards(at.role);
  const link=(/** @type {import('./db.mjs').Board} */ board)=>`<li${board.starred?' class="starred"':''}>${boardTile(t,board)}</li>`;
  // A Company Administrator sees and removes the Company's Guests (#1371).
- const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a>`:'';
+ // and brings a board in from another product's export (#1398).
+ const guests=at.role==='owner'?`<a class="guests-link" href="guests">${escape(t('guests'))}</a><a class="import-link" href="import">${escape(t('importBoard'))}</a>`:'';
  const visibilityChoice=(/** @type {string} */ name)=>`<select id="${name}" name="visibility">`
   +['company','private','public'].map(one=>`<option value="${one}">${escape(t(visibilityWords[/** @type {'company'} */(one)]))}</option>`).join('')+'</select>';
  const listed=boards.filter(board=>!board.template);
@@ -300,6 +301,16 @@ export function invitationPage(at,token,invitation) {
   +`<p>${escape(invitation.member?t('alreadyOnBoard'):invitation.closed?t('closedInvitation'):t('invitedAs',t(roleWords[invitation.role])))}</p>${act}</main>`);
 }
 
+/**
+ * Bringing a board in from another product's export, for a Company Administrator (#1398, spec #1365 stories 99 to 101):
+ * page/board-import.js reads the export, matches its people, imports it and draws its report.
+ * @param {NonNullable<ReturnType<typeof cameThroughGate>>} at
+ */
+export function importPage(at) {
+ const t=wordsOf(at.language);
+ return page(at,t('importBoard'),`<main class="home import-page" id="import"><a class="back" href="./">${escape(t('allBoards'))}</a><h1>${escape(t('importBoard'))}</h1>`
+  +`<p>${escape(t('importSaid'))}</p><div id="import-body"></div></main>`,writes(at.role),'board-import');
+}
 /**
  * The Company's Guests, for a Company Administrator (#1371): each one's name and the boards they are on with their role,
  * and Remove, which takes them off every board and ends their standing in the Company.
