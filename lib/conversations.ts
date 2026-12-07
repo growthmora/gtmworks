@@ -70,7 +70,8 @@ export type ConversationMessage={id:number,author:'person'|'agent'|'engine',auth
 // long the Turn thought (`ms`) while the server that followed it still knows; a read without it shows none.
 export type Thought={text:string,ms?:number};
 // A question the Agent asked (#1328) is drawn as a turn of the thread, yet it is neither the person's message nor the
-// Agent's reply: the reply's wait, the no-reply check and Try again look past it.
+// Agent's reply: the reply's wait, the no-reply check and Try again look past it. So are the words the Agent wrote with it,
+// or with a call that asked its person's permission (#1637), which it carries above its card, or alone.
 export const isAsked=(message:{kind?:ConversationMessage['kind']})=>message.kind==='asked';
 // An Agent's turn that ended with no reply, stopped (#1330) or cut off (#1408): drawn after the person's message it
 // answered, and no answer to it, so Try again sends that message.

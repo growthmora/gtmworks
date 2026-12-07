@@ -143,6 +143,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  });
  // The cut turns (#1408) whose Try again was pressed here, which stay drawn while the Run that answers them works.
  const [retriedCuts,setRetriedCuts]=useState<ReadonlySet<number>>(()=>new Set());
+ // Whether the live read has written words of the open Turn yet, without drawing the transcript again for each word.
+ const replying=!!run.reply;
  const shown=useMemo(()=>{
   // A Run waiting on its question is not working for the box (#138), which keeps its send arrow: the typed words answer it.
   // A question of several parts is answered on its card only (#1484): the box sends a message.
@@ -177,7 +179,12 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const lastPerson=pageMessages.findLastIndex(message=>message.author==='person');
   const askedAt=pageMessages.flatMap((message,at)=>isAsked(message)&&at>lastPerson?[at]:[]);
   const liveCopies=new Set(liveTexts.length?askedAt.slice(-liveTexts.length):[]);
-  const asked=pageMessages.flatMap((message,at)=>{
+  // The words the Agent wrote with what it asked (#1637) are the live reply's while it is written: the session's copy of
+  // those of the Turn followed now is drawn once the live words are let go, so they are never drawn twice.
+  const liveWords=runFollowed&&replying;
+  const asked=pageMessages.flatMap((read,at)=>{
+   const message=liveWords&&isAsked(read)&&at>lastPerson&&(read.body||read.files)?{...read,body:'',files:undefined,missed:undefined}:read;
+   if(isAsked(message)&&!message.cards?.length&&!message.body) return [];
    const card=isAsked(message)&&message.cards?.[0]?.kind==='reply'?message.cards[0].card:null;
    if(!card||card.kind!=='question') return [message];
    if(liveCopies.has(at)&&liveTexts.includes(card.question)&&(liveQuestion?.settled||card.state==='open')) return [];
@@ -213,7 +220,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
   const base=page?{...record,messages:[...merged,...activeSends],pending:false,asking:questioning?true as const:undefined,failed:!!ending,noModel:undefined,modelRefused:undefined,...ended,working:null,canStop:false,unread:undefined}:record;
   const usage=engine.usage??base.usage;
   return usage===base.usage?base:{...base,usage};
- },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,run.steers,retryRuns,retriedCuts]);
+ },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.lostRun,run.steers,retryRuns,retriedCuts,replying]);
  // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
  // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
  const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:()=>run.follow(),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),

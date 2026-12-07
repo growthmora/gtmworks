@@ -11,7 +11,7 @@ import { pictureType } from './file-preview.mjs';
 import { engineImagePath, pastedContent, referencePattern, referenceValue } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
-import { questionTool, questionsAt } from './conversation-questions';
+import { permissionAsked, questionTool, questionsAt } from './conversation-questions';
 import { agentWords, isCutRow, isLimitRow, isStopRow, stoppedTurn } from './stopped-turn';
 import { rowReactions } from './message-reactions.mjs';
 import { turnsOnSocket } from './conversation-start.mjs';
@@ -248,6 +248,10 @@ function turnCards(all:SessionMessage[],from:number,to:number,profile:string,new
 // A question the Agent asked (#1328) is a turn of the thread of its own, where it was asked: its card, answered with the
 // answer given, closed when it never was, or open where the session ends on it (lib/conversation-questions.ts). Its call
 // is then no step of the reply. `newest`: the page is the session's newest.
+// The words the Agent wrote in the message that asked it (#1637, as #647 promised), or in one whose call asked its
+// person's permission, are drawn on that turn above its card, with the files they name: not the interim narration, which
+// stays out, but what its person read and answered. A permission request leaves no card after its Turn, so its words are
+// such a turn alone. They are drawn there once: a stopped turn whose last words they were does not draw them again.
 // A turn its person stopped (#1330) is the Agent's turn all the same, drawn where the Engine's row that closed it is
 // (lib/stopped-turn.ts): `stopped`, with its steps, the words the Agent had written by then and the files they name, and
 // each question it asked that nobody answered, closed. The Engine's own line in that row is never the Agent's words.
@@ -273,14 +277,20 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
  // The last message of each turn after its person's, where a turn cut off before it replied is drawn (#1408). A turn
  // that reaches past the page and its suffix is drawn on the newer page that holds its end.
  const lastOf=new Map<number,number>();
+ const turnAt:number[]=[];
  let turn=0;
  for(let index=0;index<all.length;index++) {
   if(startsTurn(all[index])) turn=index;
   // A person's row the page does not draw (the Engine's hidden row) is no place to draw the turn at.
   else if(all[index]?.role!=='user') lastOf.set(turn,index);
+  turnAt[index]=turn;
   if(isStopRow(all[index])) stopRow.set(turn,index);
   else if(all[index]?.role==='assistant'&&!toolTurn(all[index])&&!isLimitRow(all[index])&&hasReply(all[index],profile)) lastText.set(turn,index);
  }
+ // The questions drawn where the message at `index` asked them: those of a turn stopped later only once answered, the
+ // rest drawn closed in the stopped turn.
+ const askedAt=(index:number)=>{ const stopped=(stopRow.get(turnAt[index])??-1)>index; return questionsAt(all,index,newest).filter(asked=>!stopped||asked.state==='answered'); };
+ const besideAsk=(message:SessionMessage|undefined,index:number)=>!!message&&toolTurn(message)&&agentWords(message)&&(askedAt(index).length>0||permissionAsked(all,index));
  turn=0;
  for(let index=0;index<prefix.length;index++) if(startsTurn(all[index])) turn=index;
  for(let index=prefix.length;index<prefix.length+page.length;index++) {
@@ -300,13 +310,16 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   }
   if(compactedMessage(message)) { compacted(message,turn); continue; }
   const stoppedLater=(stopRow.get(turn)??-1)>index;
-  for(const asked of questionsAt(all,index,newest)) {
-   if(stoppedLater&&asked.state!=='answered') continue;
+  const beside=besideAsk(message,index)?{body:replyText(message,profile),...namedFiles(message,idOf(message),profile)}:null;
+  const besideOf=()=>beside?{body:beside.body,...(beside.files.length?{files:beside.files}:{}),...(beside.missed.length?{missed:beside.missed}:{})}:{body:''};
+  const asks=askedAt(index);
+  asks.forEach((asked,at)=>{
    const {key,question,choices,multiple,...state}=asked;
    const id=Number.parseInt(createHash('sha1').update(`question:${key}`).digest('hex').slice(0,10),16);
-   shown.push({id,author:'agent',author_name:agentName,body:'',created_at:atOf(message),turn:turnKey(turn),kind:'asked',
+   shown.push({id,author:'agent',author_name:agentName,...(at===0?besideOf():{body:''}),created_at:atOf(message),turn:turnKey(turn),kind:'asked',
     cards:[{kind:'reply',card:{id,kind:'question',title:question,question,choices,multiple,...state}}]});
-  }
+  });
+  if(beside&&!asks.length) shown.push({id:idOf(message),author:'agent',author_name:agentName,...besideOf(),created_at:atOf(message),turn:turnKey(turn),kind:'asked'});
   // A turn cut off before it replied (#1408): it ended with neither a reply nor a stop row, as one an Engine restart cut
   // leaves it, and it made steps. It is drawn at its last message as a stopped turn is, with its steps and the lines for
   // what they made, and the Conversation says the Agent was cut off. The newest one may still be the Run working now,
@@ -335,15 +348,16 @@ export function pageMessages(page:SessionMessage[],prefix:SessionMessage[],suffi
   if(stopRow.get(turn)===index&&!((lastText.get(turn)??-1)>index)||cut) {
    const short=cut||closedCut;
    const {words,questions}=stoppedTurn(all.slice(turn,index+1));
+   const said=words&&!besideAsk(words,all.indexOf(words))?words:null;
    const steps=stepsBetween(all,turn,index,{details});
-   const {files,missed}=words?namedFiles(words,idOf(words),profile):{files:[],missed:[]};
+   const {files,missed}=said?namedFiles(said,idOf(said),profile):{files:[],missed:[]};
    const cards=questions.map(asked=>({kind:'reply' as const,card:{id:Number.parseInt(createHash('sha1').update(`stopped-question:${turnKey(turn)}:${asked.key}`).digest('hex').slice(0,10),16),
     kind:'question' as const,title:asked.question,question:asked.question,choices:asked.choices,multiple:asked.multiple,state:'closed' as const}}));
    const list=(steps?.list??[]).filter(step=>step.tool!==questionTool);
    // A cut turn with no step of its own is no turn to draw: the person's message keeps "No reply" (#980). Its questions
    // are drawn where they were asked, as any turn's are.
    if(cut&&!list.length) continue;
-   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:words?replyText(words,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),replyText(words,profile),profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
+   shown.push({id:idOf(message),author:'agent',author_name:agentName,body:said?replyText(said,profile):'',created_at:atOf(message),turn:turnKey(turn),...(short?{cut:true as const}:{stopped:true as const}),...(words?replyParts(all.slice(turn,index+1),said?replyText(said,profile):'',profile):{}),...thoughtOf(all.slice(turn,index+1),thoughtMsOf),
     steps:{list,seconds:steps?.seconds??null},...(files.length?{files}:{}),...(missed.length?{missed}:{}),...(!short&&cards.length?{cards}:{}),...turnCards(all,turn,index,profile,newest)});
    continue;
   }
