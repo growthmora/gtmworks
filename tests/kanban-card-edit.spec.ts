@@ -312,17 +312,20 @@ test('the board\'s Assignee filter opens a menu that shows every choice, at 1440
  }
  const ours=[adsCard,seoCard,nobodys,mine,managers];
  const picks:[string,string[]][]=[['Me',[mine]],['No one',[nobodys]],['Ads',[adsCard]],['مدير',[managers]],['Everyone',ours]];
- for(const width of [1440,390]) {
+ // On a phone the Assignee choices are the first group of the board's one Filter menu (#1780), which shares the
+ // Assignee menu's `.bf-menu` and so its place; it holds more than the Assignee choices, so it may stop at its max-height.
+ for(const [width,button,name] of [[1440,'#bf-who','Assignee'],[390,'#bf-all','Filter']] as const) {
   await page.setViewportSize({width,height:900});
   await page.goto(board);
   for(const [choice,shownCards] of picks) {
-   await page.locator('#bf-who').click();
-   const menu=page.getByRole('menu',{name:'Assignee'});
+   await page.locator(button).click();
+   const menu=page.getByRole('menu',{name});
    await expect(menu).toBeVisible();
-   const {client,scroll}=await menu.evaluate(element=>({client:element.clientHeight,scroll:element.scrollHeight}));
+   const {client,scroll,most}=await menu.evaluate(element=>({client:element.clientHeight,scroll:element.scrollHeight,most:parseFloat(getComputedStyle(element).maxHeight)}));
    expect(client,`the menu at ${width} is ${client}px high`).toBeGreaterThan(100);
-   expect(client).toBe(scroll);
+   expect(Math.abs(client-Math.min(scroll,most)),`the menu at ${width} is ${client}px high of ${scroll}px, max ${most}px`).toBeLessThanOrEqual(2);
    const item=menu.getByRole('menuitemradio',{name:choice,exact:true});
+   await item.scrollIntoViewIfNeeded();
    // The choice's middle is the choice itself, not something drawn over it or clipped away.
    expect(await item.evaluate(element=>{ const box=element.getBoundingClientRect();
     return element.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)); })).toBe(true);
