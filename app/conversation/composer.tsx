@@ -21,7 +21,8 @@ import { nextUp, oneHand, queueActs, readQueue, useQueue, type Queued } from '@/
 // Conversation's own page adds its usage line; a Card's sheet draws none. While the record is still on its way (#172) it
 // already takes a message, with no stop square, and keeps the usage line's place.
 // A message sent is drawn in the transcript at once (`sending`, #756), so the box lets it go as it is sent and takes it
-// back if the send is refused.
+// back if the send is refused. One sent before the transcript is drawn stays in the box until it is answered, and the
+// transcript draws it once it is there (#1896, live-store.ts).
 // A Conversation whose messages are the Engine's steers its open Run through `steer` (#878): its stop square stops the
 // Run the page follows, and while the Run waits on a question the person's typed words answer it (`answer`) rather than
 // start another Run; a refused answer stays in the box.
@@ -201,7 +202,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
   {queueing&&<QueuePanel queue={queue} change={change} busy={queueing.busy} held={queueing.held} agent={conversation.agent_name} editing={editing?.id??null}
    acts={{edit,sendNow:entry=>void hand(entry.id,true),resume:()=>change(queueActs.resume),...(steer?.steer&&!steer.answer?{steer:steerWith(steer.steer)}:{})}}/>}
   {writer?<MessageBox key={conversation.id} draft={conversation.id} ref={boxRef} history={history} anyFile={anyFile} agent={conversation.agent_name} placeholder={editing?c('queueEditPlaceholder'):t('writeTo',conversation.agent_name)} voice={conversation.agent_id?{company,agent:conversation.agent_id}:undefined} to={conversation.agent_id} stop={editing?undefined:stopFor}
-   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
+   editing={boxEditing} sendLabel={queueing?.busy?c(queueing.held?'queueSendHeld':'queueSend'):undefined} drawn={!!record&&!!sending&&!steer?.answer} steer={anyFile&&steer?.steer&&!steer.answer&&!editing?{label:c('conversationSteerLabel',conversation.agent_name),name:c('conversationSteer'),run:steer.steer}:undefined} slash={slash} references={references} linkChats={anyFile?conversation.id:undefined} send={async(message,sendKey,files,_after,links,chats):Promise<Sent>=>{
    const typed=message.trim();
    // Saved, the queued message takes the box's words in its place, and the words set aside come back into the box. One
    // another tab sent meanwhile is queued again as these words.

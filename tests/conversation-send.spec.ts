@@ -171,9 +171,9 @@ const openConversation=async(page:Page,messages:Record<string,unknown>[]=[])=>{
  fake.settings.sessions.set(session,{profile,messages});
  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
  await expect(page.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
- // The box takes a message from the start, but one sent before the transcript holds the record is only followed, not
- // drawn at once (app/c/[slug]/conversations/[id]/conversation.tsx). The usage line under the box is drawn from that
- // record alone, so once it shows a message sent is drawn the moment it is sent (#1109).
+ // The box takes a message from the start, but one sent before the transcript holds the record is drawn only once the
+ // transcript arrives (#1896, app/conversation/live-store.ts), not at once. The usage line under the box is drawn from
+ // that record alone, so once it shows a message sent is drawn the moment it is sent (#1109).
  await expect(page.locator('[data-usage]')).toBeVisible({timeout:20000});
  return {conversation,session};
 };
