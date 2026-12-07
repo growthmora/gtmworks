@@ -405,8 +405,8 @@ the parts are timed from run 43642299138.
 Each flaky-test issue was repeated with Playwright's own `--repeat-each=20`, then fixed at its cause, closed with the
 repeat that did not reproduce it, or left open when neither. The rows up to #1284 were repeated on `main` (from #79 on)
 and each was fixed or closed. The rows from #1730, #1737 on (#1887) were repeated on #1898's branch, by temporary
-commits to `ci.sh` that the pull request then reverted; four of them stay open. No test was moved, removed or loosened,
-and no retry was added.
+commits to `ci.sh` that the pull request then reverted; four of them stay open. The rows from #1630 on (#1950) were
+repeated the same way on #1965's branch. No test was moved, removed or loosened, and no retry was added.
 
 | Issue | Test | Root cause | Outcome |
 |---|---|---|---|
@@ -435,6 +435,11 @@ and no retry was added.
 | #1861 | `plan-board-board.spec.ts` a Member makes a board … | The board's heading was not shown after the Make a board form (1 run). Not reproduced. | Left open (#1887). |
 | #1848 | `plan-board-attachments.spec.ts` a Member attaches … views an image and a PDF | Focus left the image viewer after six Tabs (1 run). Not reproduced. | Left open (#1887). |
 | #1833 | `plan-board-notifications.spec.ts` a person reads their notifications | A push notification was not shown within 10 s (1 run). Not reproduced. | Left open (#1887). |
+| #1630 | `addons.spec.ts` the first install … an update asks the updater for the newest version | The test played the updater and wrote the update `failed` as soon as Update was pressed. Recording the request sets the state back to `requested` unless it is already `requested` or `working` (`update_addon()`), so when the write came first, the request put it back and the page went on waiting (all 14 runs failed with "Waiting for the server to update it."). | Fixed in the test (#1950): it writes `failed` once the page shows the request recorded. The whole file passed 20 runs in a row. |
+| #1892 | `plan-board-filter.spec.ts` a Member filters a board and searches their boards | Its one failure was #1888's version of the test in the merge queue, which still held the steps `main` has since split into its own test (the drop of #1878 and `page.clock`), and ran 50-60 s against 11-25 s. | Closed (#1950): `main`'s version passed 20 runs in a row. |
+| #1939, #1942 | `plan-board-phones.spec.ts` on a phone a Member … drags cards, lists, items and dates | The board scrolls while a carrying finger is within 48 px of its side (`touch-drag.js`). The test counted a card 40 px in, and a list 20 px in, as on the screen; on a slow runner the finger came to rest inside the scroll zone, the board never stopped under it, and the place scrolled away (the trace shows the card found, then 120 frames of the board creeping past it). Aimed at Ideas, the carried list also chased a place that steps aside by a list's width as it passes it. Neither is the page's: a person lifts or moves the finger as they see it scroll. | Fixed in the test (#1950): a place must be 60 px clear of the side, as the calendar's carry already was, and the list is let go where it stands once it is first. Before: 28 of 111 runs failed in CI; after, see #1965. |
+| #1833, #1942 | `plan-board-notifications.spec.ts` and `plan-board-phones.spec.ts`, the push notification | A push brought by `ServiceWorker.deliverPushMessage` was not shown within 10 s (3 runs in CI, and once in 8 local runs, none with a trace). The worker was registered and active, and notifications were allowed. Not reproduced since: 60 of 60 in CI and 60 of 60 locally for the notifications test, and every passing phone run. | Left open (#1950). |
+| #1911 | `plan-board-checklists.spec.ts` a Member adds checklists … reorders | A checklist dragged 38 ms after it was added was not moved: no move was sent and no status said it (1 run, no trace). The add's answer redrawing the card window during the drag was tried at 1 to 420 ms and moved it every time; 40 runs in a row in CI passed. | Left open (#1950). |
 
 ## Recording an unstable test (#1220)
 
