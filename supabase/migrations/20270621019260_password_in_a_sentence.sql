@@ -1,7 +1,8 @@
 -- #1926: public.secret_like also refuses a password written in a sentence («باسورد صفحة الفيسبوك: …», "page password is
 -- …"): a password word, then within about 40 characters on the same line ":", "=", "is" or «هو»/«هي», then a first word
--- of six or more characters (a final full stop or comma left out) holding a digit or one of @#$%&*_!. Every check that
--- uses it (the Company knowledge, Skill text, notes, Routines) refuses it with the message it already shows.
+-- of six or more characters (a final full stop or comma left out) holding a digit or one of @#$%&*_! in its first 64
+-- (a bound, so a long word costs no more). Every check that uses it (the Company knowledge, Skill text, notes, Routines)
+-- refuses it with the message it already shows.
 -- lib/secret-text.mjs and lib/engine/gtmworks-plugin/routines.py hold the same list (tests/secret-text.test.mjs).
 create or replace function public.secret_like(t text) returns boolean language sql immutable set search_path='' as $$
  select coalesce(t ~ any(array[
@@ -19,6 +20,6 @@ create or replace function public.secret_like(t text) returns boolean language s
    '[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@',
    'bearer\s+[A-Za-z0-9._~+/-]{20,}',
    '(\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0628\u0627\u0633\u0648+\u0631\u062f)["'']?\s*[:=]\s*("[^"]+"|''[^'']+''|["'']?[^\s"''][^\s]{3,})',
-   '(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\n][^\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,}[^\s.,])[^\s]*[0-9@#$%&*_!]'
+   '(^|[^a-z])(passwords?|passcodes?|pwd|pass|\u0628\u0627\u0633\u0648+\u0631\u062f|\u0643\u0644\u0645[\u0629\u0647] (\u0627\u0644\u0633\u0631|\u0627\u0644\u0645\u0631\u0648\u0631)|\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631[\u064a\u0649])([^a-z\r\n][^\r\n:=]{0,40})?([ \t]*[:=]|[ \t](is|\u0647\u0648|\u0647\u064a)[ \t])[ \t]*(?=[^\s]{5,63}[^\s.,])[^\s]{0,63}[0-9@#$%&*_!]'
   ]),false);
 $$;

@@ -8,7 +8,7 @@ import { caseInsensitive, caseSensitive, secretLike } from '../lib/secret-text.m
 // a sign; and sentences about a password with none after it. Every engine runs them (supabase/tests/company_knowledge.sql
 // holds the same lists for public.secret_like).
 const sentencePasswords = ['باسورد صفحة الفيسبوك: Safwa@2027!', 'Facebook page password is Safwa#Page2027', 'الباسورد بتاع إيميل الشركة هو Mail_Safwa_88'];
-const passwordSentences = ['Password reset: open Settings, then Security', 'لو نسيت الباسورد اضغط على نسيت كلمة السر', 'The password field must be 8 characters', 'Password reset:\nstep_1 open settings'];
+const passwordSentences = ['Password reset: open Settings, then Security', 'لو نسيت الباسورد اضغط على نسيت كلمة السر', 'The password field must be 8 characters', 'Password reset:\nstep_1 open settings', 'Password reset\rstep_1: open_settings'];
 
 // The form and the database refuse the same notes: every pattern of lib/secret-text.mjs is in public.secret_like, in
 // the same list, and nothing else is.
@@ -51,4 +51,11 @@ test('keys, tokens and passwords look like secrets; ordinary preferences do not'
   for (const note of ['Answer in short points, in Egyptian Arabic.', 'رد في نقط قصيرة، واقترح اختيارين قبل ما تكتب.', 'I never share my password with agents.', 'Use the brand token colours.',
    ...passwordSentences, 'Passport number is A1234567', 'Passwordless login is easy1234', 'Pass the report at 10:30', 'The password is secret.', 'The new password is 12345.'])
     assert.equal(secretLike(note), false, note);
+});
+
+// #1926: a password word repeated with no password after it costs no more than a bounded look at each word.
+test('a long text of password words is read in time', () => {
+  const started = performance.now();
+  assert.equal(secretLike('pass:'.repeat(20000)), false);
+  assert.ok(performance.now() - started < 1000, `${performance.now() - started} ms`);
 });
