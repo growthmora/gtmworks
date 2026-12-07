@@ -37,13 +37,14 @@ export function shelfOf(ctx) {
  const changed=chat=>emit(chat,'session.control.update',{control:control(chat)});
  // A process ends: its exit code and output kept on its row, and a notice asked for told on its session, which then runs
  // a Turn of the Engine's own (20.3, 20.4).
- state.endProcess=(/** @type {string} */ command,/** @type {number} */ code,reason='exited')=>{
-  const row=state.processes.find(each=>each.command===command&&each.status==='running');
+ // `which` names it by its id, or by its command (the first running one).
+ state.endProcess=(/** @type {string} */ which,/** @type {number} */ code,reason='exited')=>{
+  const row=state.processes.find(each=>each.session_id===which&&each.status==='running')??state.processes.find(each=>each.command===which&&each.status==='running');
   if(!row) return false;
   Object.assign(row,{status:'exited',exit_code:code,completion_reason:reason,output_tail:row.output_tail??''});
   const chat=[...state.live.values()].find(each=>each.stored===row.owner);
   if(chat&&row.notify_on_complete&&reason==='exited') {
-   emit(chat,'status.update',{kind:'process',text:`Background Process ${code?'Failed':'Completed'} (exit ${code}): ${command}`});
+   emit(chat,'status.update',{kind:'process',text:`Background Process ${code?'Failed':'Completed'} (exit ${code}): ${row.command}`});
    state.begin(chat,`[SYSTEM: Background process ${row.session_id} finished with exit ${code}]`);
   }
   return true;
@@ -112,7 +113,7 @@ export function shelfCalls(ctx) {
    const row=own(chat).find(each=>each.session_id===id&&each.owner);
    if(!row) return fail(4044,`no such process: ${id}`),true;
    if(row.status!=='running') return ok({status:'already_exited',session_id:id,exit_code:row.exit_code}),true;
-   state.endProcess(row.command,-15,'killed');
+   state.endProcess(row.session_id,-15,'killed');
    return ok({status:'killed',session_id:id,command:row.command,completion_reason:'killed',termination_source:'process.kill',output:''}),true;
   }],
   [['session.control.read'],({ok,chatOf})=>{

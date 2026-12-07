@@ -203,4 +203,4 @@
 /* A row dragged to link it in the open Conversation's message (#1505; design-reference-conversation: the row being
    dragged, faded to .5 with a dashed outline). */
 .gw .thread-item.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
-@media (hover: none) { .gw .thread-row .thread-item__done { visibility: visible; } }
+@media (hover: none) { .gw .thread-row .thread-item__done, .gw .thread-row:focus-within .thread-item__done, .gw .thread-row:has(.thread-more[aria-expanded="true"]) .thread-item__done { visibility: visible; } }
