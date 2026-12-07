@@ -71,7 +71,7 @@ A message a person sends while a Turn runs, shown above the box, that waits for 
 _Avoid_: pending message, waiting turn
 
 **Engine / المحرك**:
-The agent program that runs a Conversation's replies and a Card's work, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: a Conversation's Turns on its chat socket (ADR 0046), a Card's and a Routine's Runs through the engine contract (start a run with an idempotency key, read its state, usage and steps, stop it), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
+The agent program that runs a Conversation's replies and a Card's work, today the Hermes that ships inside the install (ADR 0010). gtmworks reaches a Company's Engine through one handle (`lib/engine/handle.mjs`, ADR 0031), by capability: a Conversation's Turns on its chat socket (ADR 0046), a Card's and a Recurring task's Runs through the engine contract (start a run with an idempotency key, read its state, usage and steps, stop it), and the Agent's profile, skills, memory, apps, providers and the rest each as their own capability; a driver is the code that speaks to one engine behind it. gtmworks writes no model loop of its own. Each Company has its own Engine, kept apart from every other Company's.
 _Avoid_: model, provider, backend
 
 **Provider / مزوّد**:

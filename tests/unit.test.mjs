@@ -43,7 +43,7 @@ test('the glossary holds no Channel, and no term names a channel', () => {
  const entry=term=>{ const start=glossary.indexOf(`**${term} /`); assert.ok(start>=0,term); const next=glossary.indexOf('\n**',start+2); return glossary.slice(start,next<0?undefined:next); };
  assert.ok(!glossary.includes('**Channel /'),'Channel has left the glossary');
  assert.doesNotMatch(glossary.replace(/marketing channels?/gi,''),/channel|قناة|قنوات/i,'a channel is named only as a marketing one');
- assert.match(entry('Run'),/a Card's work is a Run on that Card, and a Routine's is a Run too\./);
+ assert.match(entry('Run'),/a Card's work is a Run on that Card, and a Recurring task's is a Run too\./);
  assert.match(entry('Archived'),/Said of a Card \(the Engine's own archived status, which stops its open Run first, after one confirmation\) or a Conversation; neither is deleted\./);
 });
 // Spec #926 (#929): the rule record and the approval of a lesson are gone. The glossary holds no Lesson, and the
