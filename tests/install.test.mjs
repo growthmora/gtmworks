@@ -1582,7 +1582,8 @@ test('install.sh holds its lock through flock: a killed run leaves no holder, an
  const live=await holdLock(t,directory,60);
  for(const label of ['a second run','a third run']) {
   const refused=run();
-  assert.equal(refused.status,1,label);
+  // A lock it could not take has its own status, 75 (EX_TEMPFAIL), apart from every other failure (#1596).
+  assert.equal(refused.status,75,label);
   assert.match(refused.stdout,/^Waiting up to 1 seconds for the updater's check or another install step to finish\.\.\.$/m,label);
   assert.match(refused.stderr,/^Another install is running: wait for it to finish, then run this again\.$/m,label);
   assert.doesNotMatch(refused.stderr,/Usage:/,label);
@@ -1601,7 +1602,7 @@ test('install.sh waits a bounded time for the lock; the updater\'s disks run nev
  const directory=lockFolder(t,3);
  // install.sh's own lock block, alone, as a run that ends at once after it: so a run that gets the lock exits 0.
  const text=readFileSync(join(directory,'scripts/install.sh'),'utf8');
- const refusal="'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }\n";
+ const refusal="'Another install is running: wait for it to finish, then run this again.' >&2; exit 75; }\n";
  const block=text.slice(text.indexOf('install_lock_wait='),text.indexOf(refusal)+refusal.length);
  assert.match(block,/^install_lock_wait=3\nexec 9>\.install\.lock\n/,'the block is the wait, the lock and its refusal');
  writeFileSync(join(directory,'scripts/lock-only.sh'),`set -eu\nmain() {\n${block}echo 'past the lock'\n}\nmain "$@"\n`);
@@ -1624,14 +1625,14 @@ test('install.sh waits a bounded time for the lock; the updater\'s disks run nev
  // A holder that runs longer than the wait, as a person's install: the run waits its seconds, then refuses as before.
  const install=await holdLock(t,directory,60);
  const refused=await run('scripts/lock-only.sh','install');
- assert.equal(refused.status,1);
+ assert.equal(refused.status,75);
  assert.ok(refused.seconds>=2.5,`the run waited before it refused (${refused.seconds}s)`);
  assert.doesNotMatch(refused.stdout,/past the lock/);
  assert.equal(refused.stderr,'Another install is running: wait for it to finish, then run this again.\n');
  // The updater's disks run, the whole installer: it refuses at once, never waiting for a person's install, and makes nothing.
  const skipped=await run('scripts/install.sh','disks');
  assert.ok(skipped.seconds<2,`the disks run did not wait (${skipped.seconds}s)`);
- assert.equal(skipped.status,1);
+ assert.equal(skipped.status,75);
  assert.doesNotMatch(skipped.stdout,/Waiting/);
  assert.match(skipped.stderr,/^Another install is running: wait for it to finish, then run this again\.$/m);
  assert.equal(existsSync(join(directory,'.install-lock')),false,'the refused run made no scratch folder');
@@ -1648,7 +1649,8 @@ test('install.sh leaves alone the scratch folder of a running installer from bef
  const oldLock=pid=>{ mkdirSync(join(directory,'.install-lock'),{recursive:true}); writeFileSync(join(directory,'.install-lock/owner'),`boot ${pid} 1\n`); writeFileSync(join(directory,'.install-lock/backup.tgz'),'in use'); };
  oldLock(process.pid);
  const refused=run();
- assert.equal(refused.status,1);
+ // Another install holds the lock either way: the same status as a lock flock could not take (#1596).
+ assert.equal(refused.status,75);
  assert.match(refused.stderr,/Another install is running/);
  assert.equal(existsSync(join(directory,'.install-lock/backup.tgz')),true,'a running old installer keeps its scratch files');
  const gone=spawnSync('sh',['-c','echo $$']).stdout.toString().trim();

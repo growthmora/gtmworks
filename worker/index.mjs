@@ -11,7 +11,7 @@ import { keepKanbanCards } from '../lib/kanban-card-rows.mjs';
 import { keepConversationRows } from '../lib/conversation-drift.mjs';
 import { logHeldAgentChanges } from '../lib/agent-change-log.mjs';
 import { keepProviderAccounts } from '../lib/provider-switches.mjs';
-import { dropForgottenFiles } from '../lib/plan-board-files.mjs';
+import { keepPlanBoardFiles } from '../lib/plan-board-files.mjs';
 import { keepPlanBoardMentions } from '../lib/plan-board-mentions.mjs';
 import { keepPlanBoardActs } from '../lib/plan-board-acts.mjs';
 checkSettings();
@@ -93,9 +93,10 @@ await Promise.all([
  loop('Provider accounts',()=>keepProviderAccounts(db,{memory:providerAccounts}),10000),
  // A memory or skill change whose log the app could not write is logged once by this pass (#370).
  loop('Held changes',()=>logHeldAgentChanges(db),60000),
- // Plan board files no row names go from the install's storage: a deleted or erased attachment's or sticker's, and one
- // sent that no row took within ten minutes (#1375, lib/plan-board-files.mjs).
- loop('Plan board files',()=>dropForgottenFiles(db),5000),
+ // Plan board files a row names are written to the install's storage when they wait to be (a description image's copy,
+ // or one carried from the Add-on's schema, #1719), then those no row names go from it: a deleted or erased attachment's,
+ // sticker's or description image's, and one sent that no row took within ten minutes (#1375, lib/plan-board-files.mjs).
+ loop('Plan board files',()=>keepPlanBoardFiles(db),5000),
  // An Agent a Member mentioned on a Plan card: its Run started with its tools' grant, and closed once the Engine says it
  // ended, taking the grant back (#1384, lib/plan-board-mentions.mjs).
  loop('Plan board mentions',()=>keepPlanBoardMentions(db),2000),

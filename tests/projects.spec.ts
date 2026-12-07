@@ -14,6 +14,7 @@ const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','qu
 const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
+const manager='20000000-0000-0000-0000-000000000002';
 const agent=randomUUID();
 const profile=`ag-${agent.replaceAll('-','')}`;
 const work=`/opt/data/work/${profile}`;
@@ -29,6 +30,8 @@ test.beforeAll(async({},testInfo)=>{
  query(`update public.people set language='en' where id='${omar}'`);
  query(`do $$ begin
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Mira','Social',false,'${profile}');
+  -- The Manager writes to Mira too (#1692): a project is the Agent's, shared by every Member who writes to it.
+  insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${manager}','${agent}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) values ('${company}','${main}',true)
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
  end $$;`);
@@ -166,4 +169,41 @@ test('IDEA.md is written and read back, and Generate idea fills it',async({page}
  await expect(page.getByText('Replace this idea?')).toBeVisible();
  await page.getByRole('button',{name:'Keep this one'}).click();
  await expect(page.getByRole('dialog',{name:'The idea IDEA.md'}).getByLabel('IDEA.md')).toHaveValue('# Launch\n\nReels first.');
+});
+
+// #1692: a project is the Agent's, shared by every Member who writes to it, so one Member's change reaches another's
+// open sidebar with no reload, within the server's 15-second read behind the poll and the poll's 5 seconds.
+test('a project another Member makes, renames, colours, hides or deletes shows in this person\'s sidebar without a reload',async({page,browser})=>{
+ test.setTimeout(240000);
+ const within={timeout:20000};
+ await signIn(page,'omar@example.com','/c/rs-learning/chat');
+ await expect(sidebar(page)).toBeVisible();
+ const other=await browser.newContext(); const theirs=await other.newPage();
+ try {
+  await signIn(theirs,'manager@example.com','/c/rs-learning/chat');
+  // The page is never drawn again: a mark kept on its window would be gone after a reload.
+  await page.evaluate(()=>{ (window as unknown as {kept:boolean}).kept=true; });
+  await openLaunch(theirs);
+  await expect(row(page,'launch')).toBeVisible(within);
+  await (await menu(theirs,'launch')).getByRole('menuitem',{name:'Rename'}).click();
+  const input=theirs.getByLabel('Project name');
+  await input.fill('Tidewater launch'); await input.press('Enter');
+  await expect(row(page,'Tidewater launch')).toBeVisible(within);
+  const mark=row(page,'Tidewater launch').locator('.prj-mark');
+  const before=await mark.getAttribute('style');
+  await (await menu(theirs,'Tidewater launch')).getByRole('menuitemradio',{name:'Rose'}).click();
+  await expect.poll(()=>projectsOf()[0]?.color).toBe('rose');
+  await expect.poll(()=>mark.getAttribute('style'),within).not.toBe(before);
+  await (await menu(theirs,'Tidewater launch')).getByRole('menuitem',{name:/^Hide/}).click();
+  await expect(sidebar(page).getByRole('button',{name:'Hidden · 1 Show'})).toBeVisible(within);
+  await sidebar(theirs).getByRole('button',{name:'Hidden · 1 Show'}).click();
+  await (await menu(theirs,'Tidewater launch')).getByRole('menuitem',{name:'Show in the list'}).click();
+  await expect(sidebar(page).getByRole('button',{name:/^Hidden/})).toHaveCount(0,within);
+  await expect(row(page,'Tidewater launch')).toBeVisible();
+  await (await menu(theirs,'Tidewater launch')).getByRole('menuitem',{name:'Delete project'}).click();
+  await theirs.getByRole('alertdialog',{name:'Delete “Tidewater launch”?'}).getByRole('button',{name:'Delete project'}).click();
+  await expect.poll(()=>projectsOf().length).toBe(0);
+  await expect(row(page,'Tidewater launch')).toHaveCount(0,within);
+  expect(await page.evaluate(()=>(window as unknown as {kept?:boolean}).kept)).toBe(true);
+ } finally { await other.close(); }
 });

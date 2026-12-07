@@ -43,9 +43,11 @@ for(const folder of ['/usr/local/bin','/usr/bin','/bin']) {
 // The stand-in takes install.sh's own lock, as install.sh does, so a run cut off leaves the lock file a real one leaves.
 const installText=readFileSync('scripts/install.sh','utf8');
 const lockStart=installText.indexOf('install_lock_wait=');
-const lockEnd="flock -w \"$install_lock_wait\" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 1; }\n";
+const lockEnd="flock -w \"$install_lock_wait\" 9; } || { echo 'Another install is running: wait for it to finish, then run this again.' >&2; exit 75; }\n";
 assert.ok(lockStart>0&&installText.indexOf(lockEnd)>lockStart,'install.sh takes its lock with flock on .install.lock');
-const lockBlock=installText.slice(lockStart,installText.indexOf(lockEnd)+lockEnd.length);
+// A test that holds the lock past the wait shortens the wait with INSTALL_LOCK_WAIT, so it does not wait a minute.
+const lockBlock=installText.slice(lockStart,installText.indexOf(lockEnd)+lockEnd.length).replace(/^install_lock_wait=60$/m,'install_lock_wait=${INSTALL_LOCK_WAIT:-60}');
+assert.match(lockBlock,/^install_lock_wait=\$\{INSTALL_LOCK_WAIT:-60\}$/m);
 // get.sh tells a release that restores the Agents' data (#349) by this pattern in its install.sh.
 assert.ok(installText.includes('opt/data/*'),'install.sh restores opt/data/* entries, as get.sh looks for');
 const installerTemplate=`#!/bin/sh
@@ -55,14 +57,16 @@ sandbox_image=@SANDBOX@
 # restore accepts .engines/* (each Engine's key, #385)
 # restore accepts engines|engines/* (each Company's Engine data, #386)
 op=\${1:-install}
+# A run that met the lock held marks it, so a test's lock holder can act only after that (#1596).
+[ -z "\${LOCK_REFUSED_MARK:-}" ] || trap '[ $? -ne 75 ] || : > "$LOCK_REFUSED_MARK"' EXIT
 ${lockBlock}[ ! -f .install-restore ] || printf 'held\\n' >> "$RESTORE_LOG"
 printf '%s %s\\n' "\${release_image##*:}" "$*" >> "$INSTALLER_LOG"
 case "$op" in
  backup) [ -f .install-release ] || { echo 'This install does not run it yet: run sh install.sh update first.' >&2; exit 1; }
   mkdir -p "$2"; : > "$2/gtmworks-test.tgz"; echo 'Stopping...'; echo "Backup: $2/gtmworks-test.tgz"; exit 0;;
  restore) exit 0;;
- # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails.
- addon) [ -z "\${ADDON_FAILS:-}" ] || exit 4; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
+ # An Add-on an Administrator asked for (#1367): its last line is the version that runs, or it fails with ADDON_FAILS's status.
+ addon) [ -z "\${ADDON_FAILS:-}" ] || exit "$ADDON_FAILS"; echo 'Building...'; echo "\${ADDON_VERSION:-0.2.0}"; exit 0;;
 esac
 [ -f .env.install ] || echo "SECRET=$$" > .env.install
 rm -f .install-release
@@ -146,6 +150,7 @@ case "$*" in
    read) if [ -n "\${READ_ROW:-}" ]; then printf '%s\n' "$READ_ROW"; else echo "$button|$auto|$state|$due"; fi;;
    button-on) button=t;; button-off) button=f;; auto-on) auto=t;; auto-off) auto=f;;
    ignore) state=idle;; updating) state=updating due=f;; checked) due=f;; updated|failed|current) state=$step due=f;;
+   requested) [ "$state" != updating ] || state=requested;; due) due=t;;
   esac
   printf 'button=%s auto=%s state=%s due=%s\n' "$button" "$auto" "$state" "$due" > "$UPDATES_FILE";;
  *'exec -T db psql'*' -v addon='*)
@@ -1555,12 +1560,141 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
   "update public.install_addons set state='done', version=:'version', changed_at=now() where addon=:'addon'; addon=plan-board version=0.2.0"]);
  assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
  assert.match(m.file('.gtmworks-addon.log'),/Building/);
- // An update that finds the version already running is current; one the installer could not finish is failed.
+ // An update that finds the version already running is current; one the installer ran and could not finish (exit 1,
+ // or any status but a lock it could not take, #1596) is failed.
  assert.match(after({ADDON_ROWS:'plan-board|0.2.0'}).at(-1),/state='current', version=:'version'.* version=0\.2\.0$/);
- assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:'1'}).at(-1),/state='failed'/);
+ for(const status of ['1','4']) assert.match(after({ADDON_ROWS:'plan-board|0.1.0',ADDON_FAILS:status}).at(-1),/state='failed'/,status);
  // Nothing asked: nothing done; an Add-on outside the catalogue is never passed to the installer.
  assert.deepEqual(after({}),[]);
  assert.deepEqual(after({ADDON_ROWS:'evil;rm|'}),[]);
+ assert.deepEqual(m.installer(),[]);
+});
+
+// A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.
+// With `until`, it lets go once that file exists, first copying `migrate` ([from,to]) as a step that migrated would.
+const holdLock=async(t,file,{until='',migrate=['','']}={})=>{
+ const script='exec 9>"$1"; flock -n 9 || exit 1; echo held; [ -n "$2" ] || exec sleep 60; while [ ! -f "$2" ]; do sleep 0.1; done; [ -z "$3" ] || cp "$3" "$4"';
+ const holder=spawn('sh',['-c',script,'sh',file,until,...migrate]);
+ t.after(()=>holder.kill('SIGKILL'));
+ await new Promise(resolve=>holder.stdout.once('data',resolve));
+ return {release:async()=>{ const gone=new Promise(resolve=>holder.once('exit',resolve)); holder.kill('SIGKILL'); await gone; }};
+};
+
+// #1596: a request is failed only when the installer ran under its lock and failed; a lock it could not take leaves the
+// request waiting, and a person's update that holds the update lock leaves every request as it is.
+test('an Add-on request that meets a held install lock waits for the next run instead of failing (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const tick=()=>{
+  m.clear(); rmSync(m.env.ADDONS_LOG,{force:true});
+  const run=m.gtmworks(['updater'],{extra:{ADDON_ROWS:'plan-board|',INSTALL_LOCK_WAIT:'1'}});
+  ok(run);
+  return run;
+ };
+ const states=()=>m.addons().slice(1).map(line=>line.match(/set state='(\w+)'/)[1]);
+ // Another install holds the install lock past the installer's wait: nothing was deployed, so the request is asked again.
+ const install=await holdLock(t,join(m.dir,'.install.lock'));
+ const waited=tick();
+ assert.deepEqual(states(),['working','requested']);
+ assert.deepEqual(m.installer(),[],'the installer stopped at its lock');
+ assert.match(waited.stdout,/^Another install step holds the install lock: the plan-board Add-on waits for the next run of the updater\.$/m);
+ assert.doesNotMatch(waited.stderr,/could not be installed/);
+ // The next tick, with the lock free, installs it.
+ await install.release();
+ tick();
+ assert.deepEqual(states(),['working','done']);
+ assert.deepEqual(m.installer(),[`${hex('a')} addon plan-board`]);
+ // A person's own update holds the update lock: no request is taken up, and no row changes.
+ const update=await holdLock(t,join(m.home,'.local/state/gtmworks/update.lock'));
+ tick();
+ assert.deepEqual(m.addons(),[]);
+ assert.deepEqual(m.installer(),[]);
+ await update.release();
+});
+
+test('gtmworks\'s own update that meets a held install lock changes nothing and stays asked or due (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const install=await holdLock(t,join(m.dir,'.install.lock'));
+ const extra={INSTALL_LOCK_WAIT:'1'};
+ const unchanged=label=>{
+  assert.equal(m.file('.gtmworks-version'),'v1.2.3\n',label);
+  assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`,label);
+  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.2.3/install.sh'),'utf8'),`${label}: the release's own installer is back`);
+  assert.equal(existsSync(join(m.dir,'.gtmworks-pending')),false,`${label}: nothing is left to finish`);
+  assert.deepEqual(m.installer(),[],`${label}: the installer stopped at its lock`);
+ };
+ // An Administrator's request: the backup before the update meets the lock, so the request goes back to requested.
+ m.setRow('button=t auto=f state=requested due=f');
+ m.clear(); m.clearUpdates();
+ const asked=m.gtmworks(['updater'],{extra});
+ ok(asked);
+ assert.deepEqual(m.updates(),['read ','updating ','requested ']);
+ assert.equal(m.row(),'button=t auto=f state=requested due=f');
+ assert.match(m.file('.gtmworks-updater.log'),/^Another install step held the install lock, so nothing was updated: gtmworks v1\.2\.3 keeps serving\./m);
+ assert.doesNotMatch(m.file('.gtmworks-updater.log'),/The backup failed/);
+ assert.match(asked.stdout,/^Another install step holds the install lock: the update waits for the next run of the updater\.$/m);
+ unchanged('requested');
+ // An automatic update stays due.
+ m.setRow('button=t auto=t state=idle due=t');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(m.updates(),['read ','checked ','due ']);
+ assert.equal(m.row(),'button=t auto=t state=idle due=t');
+ unchanged('automatic');
+ // The next run with the lock free updates.
+ await install.release();
+ m.setRow('button=t auto=f state=requested due=f');
+ m.clear(); m.clearUpdates();
+ ok(m.gtmworks(['updater'],{extra}));
+ assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
+});
+
+// The update itself meets the lock (gtmworks update --no-backup, no backup before it). What the step that held the lock
+// did is judged under that lock, once it lets go: nothing can move the schema between the check and the files going back.
+test('an update whose installer meets the install lock waits for it, then judges the schema under it (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const mark=join(m.root,'lock-refused');
+ const update=extra=>{ m.clear(); return m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',GTMWORKS_INSTALL_LOCK_WAIT:'10',LOCK_REFUSED_MARK:mark,...extra}}); };
+ const files=tag=>{
+  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,`${tag}/install.sh`),'utf8'),`${tag}'s installer is in place`);
+  assert.equal(m.file('docker-compose.install.yml'),readFileSync(join(m.env.FIXTURE,`${tag}/docker-compose.install.yml`),'utf8'));
+ };
+ // The holder lets go after the installer met it, with the schema as it was: the previous release's files go back, its
+ // installer runs under the lock again, and the update exits 75 so it is asked again.
+ await holdLock(t,join(m.dir,'.install.lock'),{until:mark});
+ const back=update();
+ assert.equal(back.status,75,back.stdout+back.stderr);
+ assert.match(back.stderr,/^Another install step held the install lock, so the update to v1\.10\.0 did not run\.$/m);
+ assert.match(back.stderr,/^gtmworks v1\.2\.3 keeps serving, on its own files again\.$/m);
+ files('v1.2.3');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-pending')),false);
+ assert.deepEqual(m.installer(),[`${hex('a')} update`],'only the previous release\'s installer ran, under the lock');
+ // The holder migrates after the installer met it, then lets go: the files never go back over that schema.
+ rmSync(mark);
+ await holdLock(t,join(m.dir,'.install.lock'),{until:mark,migrate:[join(m.env.FIXTURE,'migrations',hex('c')),m.env.DB_FILE]});
+ const moved=update();
+ assert.equal(moved.status,1,moved.stdout+moved.stderr);
+ assert.match(moved.stderr,/^Its migrations may have been applied before it failed, so this install stays on v1\.10\.0: run gtmworks install to finish it\.$/m);
+ files('v1.10.0');
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ assert.deepEqual(m.installer(),[]);
+});
+
+test('an update whose installer meets an install lock held past its own wait leaves its files for gtmworks install (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ await holdLock(t,join(m.dir,'.install.lock'));
+ m.clear();
+ const held=m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',GTMWORKS_INSTALL_LOCK_WAIT:'1'}});
+ assert.equal(held.status,1,held.stdout+held.stderr);
+ assert.match(held.stderr,/^Another install step still holds the install lock, so this update cannot tell what it changed: v1\.10\.0's files stay in place\. Run gtmworks install once it finishes\.$/m);
+ // An update the machine stopped in the middle of looks the same, and gtmworks install finishes it.
+ assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.10.0/install.sh'),'utf8'));
+ assert.match(m.file('.gtmworks-pending'),/^v1\.10\.0$/m);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
  assert.deepEqual(m.installer(),[]);
 });
 

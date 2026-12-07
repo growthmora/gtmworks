@@ -45,6 +45,7 @@
   "evClaimed": "بدأ يشتغل",
   "evCompleted": "خلصت",
   "evBlocked": "وقف عند سؤال",
+  "evBlockLoop": "وقف عند نفس السؤال تاني: مستني حد يرد",
   "evUnblocked": "كمّل تاني",
   "evCommented": "علّق",
   "evReviewRequested": "سلّم للمراجعة",
