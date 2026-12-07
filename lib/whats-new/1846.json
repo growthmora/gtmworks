@@ -2,5 +2,5 @@
  "issue": 1846,
  "date": "2026-12-07",
  "en": { "title": "Plan board notifications name the agent that commented", "body": "When an agent you mention on a Plan card writes its comment, the card’s followers are told the agent commented for you, and you are told once that it answered you, even if you don’t follow the card." },
- "ar": { "title": "إشعارات بورد الخطة بتقول اسم الوكيل اللي علّق", "body": "لما وكيل تعمله منشن في بطاقة على بورد الخطة يكتب تعليقه، اللي متابعين البطاقة بيوصلهم إن الوكيل علّق عنك، وإنت بيوصلك مرة واحدة إنه ردّ عليك، حتى لو مش متابع البطاقة." }
+ "ar": { "title": "إشعارات بورد الخطة بتقول اسم الوكيل اللي علّق", "body": "لما وكيل تعمله منشن في تعليق على بورد الخطة يرد، الإشعارات بتقول اسمه هو إنه علّق عنك، وإنت بيوصلك مرة واحدة إنه ردّ عليك، حتى لو مش متابع." }
 }
