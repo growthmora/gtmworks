@@ -8412,7 +8412,8 @@ CREATE FUNCTION public.plan_board_files_to_drop() RETURNS TABLE(company_id uuid,
     SET search_path TO ''
     AS $$
  update public.plan_board_file_drops d set taken_at=coalesce(d.taken_at,now())
- from (select w.company_id,w.file from public.plan_board_file_drops w where not w.upload or w.asked_at<now()-interval '10 minutes'
+ from (select w.company_id,w.file from public.plan_board_file_drops w where (not w.upload or w.asked_at<now()-interval '10 minutes')
+  and not exists(select 1 from public.plan_board_file_writes x where x.company_id=w.company_id and (x.file=w.file or x.source=w.file))
   order by w.asked_at limit 500 for update skip locked) next
  where d.company_id=next.company_id and d.file=next.file
  returning d.company_id,d.file;
@@ -8932,6 +8933,39 @@ begin
 end $$;
 
 ALTER FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) OWNER TO postgres;
+
+--
+-- Name: record_agent_save(uuid, text, text, text, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision DEFAULT NULL::double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare agent public.hermes_agents;
+begin
+ if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'saveInvalid' using errcode='22023'; end if;
+ if saved is null or saved not in ('skill_learned','skill_improved','skill_removed','memory_saved')
+  or name is null or (saved='memory_saved' and name not in ('memory','user'))
+  or (saved<>'memory_saved' and name !~ '^[a-z0-9][a-z0-9._-]{0,63}$')
+  then raise exception 'saveInvalid' using errcode='22023'; end if;
+ select * into agent from public.hermes_agents a where a.company_id=c and a.profile=record_agent_save.profile;
+ if not found then raise exception 'saveAgentUnknown' using errcode='P0002'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: the lock makes the check and the insert one
+ -- decision, so the second caller answers false instead of writing the row twice.
+ perform pg_advisory_xact_lock(hashtextextended('agent_save:'||act,0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,agent.id,'agent',agent.name,'agent',agent.id,'agent_'||saved,
+   jsonb_build_object('agent_name',agent.name,case when saved='memory_saved' then 'store' else 'skill' end,name,'act',act),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),
+   -- When the Agent saved it, which a later read (the slow pass) must not move; a time ahead of now is never taken.
+   least(coalesce(to_timestamp(acted_at),now()),now()));
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) OWNER TO postgres;
 
 --
 -- Name: record_app_connected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
@@ -13840,6 +13874,26 @@ CREATE TABLE public.plan_board_file_drops (
 ALTER TABLE public.plan_board_file_drops OWNER TO postgres;
 
 --
+-- Name: plan_board_file_writes; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.plan_board_file_writes (
+    company_id uuid NOT NULL,
+    file uuid NOT NULL,
+    source uuid,
+    type text,
+    bytes bytea,
+    asked_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT plan_board_file_writes_bytes_check CHECK (((octet_length(bytes) >= 1) AND (octet_length(bytes) <= 10485760))),
+    CONSTRAINT plan_board_file_writes_check CHECK (((source IS NULL) <> (bytes IS NULL))),
+    CONSTRAINT plan_board_file_writes_check1 CHECK (((bytes IS NULL) = (type IS NULL))),
+    CONSTRAINT plan_board_file_writes_check2 CHECK ((source IS DISTINCT FROM file)),
+    CONSTRAINT plan_board_file_writes_type_check CHECK (((char_length(type) >= 1) AND (char_length(type) <= 191)))
+);
+
+ALTER TABLE public.plan_board_file_writes OWNER TO postgres;
+
+--
 -- Name: plan_board_mentions; Type: TABLE; Schema: public; Owner: postgres
 --
 
@@ -14980,6 +15034,13 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_pkey PRIMARY KEY (company_id, file);
 
 --
+-- Name: plan_board_file_writes plan_board_file_writes_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_writes
+    ADD CONSTRAINT plan_board_file_writes_pkey PRIMARY KEY (company_id, file);
+
+--
 -- Name: plan_board_mentions plan_board_mentions_comment_id_agent_id_key; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -15459,6 +15520,18 @@ CREATE INDEX plan_board_acts_person ON public.plan_board_acts USING btree (perso
 --
 
 CREATE INDEX plan_board_file_drops_asked ON public.plan_board_file_drops USING btree (asked_at);
+
+--
+-- Name: plan_board_file_writes_asked; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_writes_asked ON public.plan_board_file_writes USING btree (asked_at);
+
+--
+-- Name: plan_board_file_writes_source; Type: INDEX; Schema: public; Owner: postgres
+--
+
+CREATE INDEX plan_board_file_writes_source ON public.plan_board_file_writes USING btree (company_id, source) WHERE (source IS NOT NULL);
 
 --
 -- Name: plan_board_mentions_card; Type: INDEX; Schema: public; Owner: postgres
@@ -16992,6 +17065,13 @@ ALTER TABLE ONLY public.plan_board_file_drops
     ADD CONSTRAINT plan_board_file_drops_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
 --
+-- Name: plan_board_file_writes plan_board_file_writes_company_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.plan_board_file_writes
+    ADD CONSTRAINT plan_board_file_writes_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+--
 -- Name: plan_board_mentions plan_board_mentions_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -18081,6 +18161,18 @@ ALTER TABLE public.plan_board_file_drops ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY plan_board_file_drops_plan_board ON public.plan_board_file_drops TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
+
+--
+-- Name: plan_board_file_writes; Type: ROW SECURITY; Schema: public; Owner: postgres
+--
+
+ALTER TABLE public.plan_board_file_writes ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: plan_board_file_writes plan_board_file_writes_plan_board; Type: POLICY; Schema: public; Owner: postgres
+--
+
+CREATE POLICY plan_board_file_writes_plan_board ON public.plan_board_file_writes TO plan_board USING ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid)) WITH CHECK ((company_id = (NULLIF(current_setting('plan_board.company'::text, true), ''::text))::uuid));
 
 --
 -- Name: plan_board_mentions; Type: ROW SECURITY; Schema: public; Owner: postgres
@@ -21071,6 +21163,13 @@ REVOKE ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profi
 GRANT ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) TO service_role;
 
 --
+-- Name: FUNCTION record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) TO service_role;
+
+--
 -- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres
 --
 
@@ -22608,6 +22707,19 @@ GRANT UPDATE(withdrawn_at) ON TABLE public.plan_board_acts TO plan_board;
 
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO service_role;
 GRANT SELECT,INSERT,DELETE ON TABLE public.plan_board_file_drops TO plan_board;
+
+--
+-- Name: TABLE plan_board_file_writes; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,DELETE ON TABLE public.plan_board_file_writes TO service_role;
+GRANT SELECT,INSERT ON TABLE public.plan_board_file_writes TO plan_board;
+
+--
+-- Name: COLUMN plan_board_file_writes.asked_at; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT UPDATE(asked_at) ON TABLE public.plan_board_file_writes TO plan_board;
 
 --
 -- Name: TABLE plan_board_mentions; Type: ACL; Schema: public; Owner: postgres

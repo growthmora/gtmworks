@@ -89,6 +89,8 @@ export function sessionsOf(ctx) {
   beforeResume:/** @type {Promise<unknown>|null} */(null),
   // The Engine's projects, by profile (#1497, section 7 of the probe): each profile's own list and active pointer.
   projects:/** @type {Map<string,{list:any[],active:string|null}>} */(new Map()),
+  // Every projects.* call the socket answered, in order (#1692).
+  projectsAsked:/** @type {{method:string,profile:string}[]} */([]),
   // What llm.oneshot answers, and what it was last asked (a test reads both).
   oneshot:'A spring plan for the cold brew.\n\n- One launch post a week',oneshotAsked:/** @type {any} */(null),
   // Awaited before llm.oneshot answers: a test writes IDEA.md while the model is still writing.
@@ -100,7 +102,7 @@ export function sessionsOf(ctx) {
   // (tui_gateway/methods_prompt.py file.attach and image.attach_bytes, agent/context_references.py, methods_tools.py).
   staged:/** @type {Map<string,string>} */(new Map()),attachedImages:/** @type {{live:string,filename:string,bytes:number,path:string}[]} */([]),imageCount:0,
   // The images each turn was handed, in the order the turns began.
-  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),
+  turnImages:/** @type {string[][]} */([]),attachLate:0,onImageAttach:/** @type {null|(()=>void)} */(null),detachFails:0,
   pages:/** @type {Map<string,string>} */(new Map()),fetched:/** @type {string[]} */([]),
   toolsets:[{name:'web',description:'Web search and page extraction',tool_count:2,enabled:true},{name:'memory',description:'Persistent memory',tool_count:1,enabled:true},
    {name:'image_gen',description:'Image generation',tool_count:1,enabled:true},{name:'browser',description:'Browser automation',tool_count:9,enabled:true},{name:'tts',description:'Text to speech',tool_count:1,enabled:false}],
