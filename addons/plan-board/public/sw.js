@@ -16,16 +16,20 @@ async function signedIn() {
   } catch { return null; }
 }
 
-/** The subscription a push for another person was sent to (`sent`, its endpoint) ended (#1799): the browser stops it
- * when it still holds it, and the Add-on forgets its row while the row is still that person's (`person`). A subscription
- * made since, by the person signed in now, is theirs and is kept. */
-async function dropSubscription(sent, person) {
+/** The subscription a push for another person was sent to (`sent`, its endpoint, with the push's `mark`) ended (#1799):
+ * the Add-on forgets its row while the row is still that person's (`person`), and only then does the browser stop it,
+ * when it still holds it. A subscription the person signed in now has since made theirs, even at the same address (the
+ * bell gives the browser's subscription to whoever allows it), is kept, in the Add-on and in the browser. */
+async function dropSubscription(sent, person, mark) {
+  if (typeof sent !== 'string' || !sent || typeof mark !== 'string') return;
+  const answer = await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sent, person, mark }) });
+  if (!answer.ok || !(await answer.json().catch(() => ({}))).forgotten) return;
   const held = await self.registration.pushManager.getSubscription().catch(() => null);
-  const endpoint = typeof sent === 'string' && sent ? sent : held?.endpoint;
-  if (!endpoint) return;
-  if (held && held.endpoint === endpoint) await held.unsubscribe().catch(() => false);
-  await fetch(api('push'), { method: 'DELETE', credentials: 'same-origin', redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint, person }) });
+  if (held && held.endpoint === sent) await held.unsubscribe().catch(() => false);
 }
+
+/** The neutral line in the push's language, for a push that carries none (one sent before #1799). */
+const neutralLine = { en: 'New activity on the Plan board', ar: 'فيه جديد على بورد الخطة' };
 
 // A push is shown as it was written only to the person it is for, while they are the one signed in to the browser
 // (#1799). Anyone else, or no one, sees the neutral line, with no board, card or person in it, and a click opens the Plan
@@ -48,8 +52,8 @@ self.addEventListener('push', event => {
         data: { url: new URL(path, frame()).href },
       });
     }
-    if (meant && person) await dropSubscription(message.endpoint, meant).catch(() => {});
-    return self.registration.showNotification(typeof message.neutral === 'string' ? message.neutral : '', {
+    if (meant && person) await dropSubscription(message.endpoint, meant, message.mark).catch(() => {});
+    return self.registration.showNotification(typeof message.neutral === 'string' && message.neutral ? message.neutral : neutralLine[lang], {
       body: '', tag: 'plan-board', lang, dir, data: { url: frame() },
     });
   })());

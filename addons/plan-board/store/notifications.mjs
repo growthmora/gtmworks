@@ -1,4 +1,5 @@
 import { mentionsIn } from '../comments.mjs';
+import { uuid } from '../contract.mjs';
 import { browserKeys, pushAddress } from '../push.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, readsBoardOf } from './access.mjs';
@@ -311,17 +312,24 @@ export const notificationsStore=({inCompany,noticers})=>({
   }),
   /**
    * A browser that no longer shows the Plan board's notifications, asked by the person signed in to it: their own, or,
-   * naming the person (`person`), another person's of the Company whose push reached it after that person left it (its
-   * service worker, public/sw.js, #1799). Only the browser holds its push address, so whoever sends it is that browser;
-   * the row goes only while it is still that person's, so one the browser made since for whoever is signed in now stays.
-   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown}} body
+   * naming the person (`person`) with the push's mark (`mark`), another person's of the Company whose push reached it
+   * after that person left it (its service worker, public/sw.js, #1799). Only a push to that person at that address
+   * carries its mark, so whoever sends it is the browser the push reached, not someone who knows the address alone. The
+   * row goes only while it is still that person's, so one the browser made since for whoever is signed in now stays:
+   * `forgotten` says whether it went, and only then does the worker stop the browser's own subscription.
+   * @param {Asker} by @param {{endpoint?:unknown,person?:unknown,mark?:unknown}} body
    */
   unsubscribe:(by,body)=>inCompany(by,async db=>{
    if(!by.person) throw new Refused(404,'notFound');
    if(typeof body.endpoint!=='string') throw new Refused(400,'pushAddressInvalid');
-   if(body.person!==undefined&&(typeof body.person!=='string'||!/^[0-9a-f-]{36}$/i.test(body.person))) throw new Refused(400,'personInvalid');
-   await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,body.person??by.person,body.endpoint]);
-   return {subscribed:false};
+   if(body.person===undefined) {
+    await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,by.person,body.endpoint]);
+    return {subscribed:false};
+   }
+   if(typeof body.person!=='string'||!uuid.test(body.person)) throw new Refused(400,'personInvalid');
+   if(!by.pushMarked?.(body.person,body.endpoint,body.mark)) throw new Refused(403,'pushMarkInvalid');
+   const gone=await db.query('delete from plan_board.push_subscriptions where company_id=$1 and person_id=$2 and endpoint=$3',[by.company,body.person.toLowerCase(),body.endpoint]);
+   return {subscribed:false,forgotten:gone.rowCount>0};
   }),
   /**
    * The browsers a person allowed, for the push to send a notification to: read by the Add-on itself, once the

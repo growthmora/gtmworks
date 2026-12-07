@@ -1,7 +1,8 @@
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { dbContainerOf } from './lane.mjs';
+import { dbContainerOf, planBoardKey } from './lane.mjs';
+import { pushKeys } from '../addons/plan-board/push.mjs';
 import { signIn } from './sign-in';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 
@@ -203,15 +204,22 @@ test('through the gate, each notification reaches the people it is about and no 
   expect(laneRows(`select person_id,language from plan_board.push_subscriptions where endpoint='https://push.example.com/viewer'`)).toEqual([{person_id:people.viewer,language:'en'}]);
   expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/viewer'})).body).toEqual({subscribed:false});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
-  // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person
-  // and its push address, which only that browser holds (its service worker, after a push, #1799).
+  // A browser another person of the Company allowed is forgotten when the person signed in to it now names that person,
+  // its push address and the mark of a push to them there, which only a push carries (its service worker, #1799).
   expect((await call(member.request,'PUT','push',{endpoint:'https://push.example.com/shared',keys})).body).toEqual({subscribed:true});
-  // Named as the person whose it is: a row that is not theirs (any more) stays.
-  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:people.multi})).body).toEqual({subscribed:false});
-  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared'})).body).toEqual({subscribed:false});
+  const company=String(laneRows(`select company_id from plan_board.push_subscriptions`)[0].company_id);
+  const {mark}=pushKeys(planBoardKey);
+  const shared='https://push.example.com/shared';
+  // Without the push's mark, or with a mark of a push to someone else or elsewhere, nothing goes: the address alone is no proof.
+  for(const wrong of [undefined,'',mark(company,people.multi,shared),mark(company,people.manager,'https://push.example.com/other'),pushKeys('ab'.repeat(32)).mark(company,people.manager,shared)]) {
+   expect(await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:wrong})).toEqual({status:403,body:{error:'pushMarkInvalid'}});
+  }
+  // Named as the person whose it is: a row that is not theirs (any more) stays, and the answer says nothing went.
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.multi,mark:mark(company,people.multi,shared)})).body).toEqual({subscribed:false,forgotten:false});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared})).body).toEqual({subscribed:false});
   expect(laneRows('select person_id from plan_board.push_subscriptions')).toEqual([{person_id:people.manager}]);
-  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:'not a person'})).body).toEqual({error:'personInvalid'});
-  expect((await call(viewer.request,'DELETE','push',{endpoint:'https://push.example.com/shared',person:people.manager})).body).toEqual({subscribed:false});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:'not a person',mark:''})).body).toEqual({error:'personInvalid'});
+  expect((await call(viewer.request,'DELETE','push',{endpoint:shared,person:people.manager,mark:mark(company,people.manager,shared)})).body).toEqual({subscribed:false,forgotten:true});
   expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
  } finally { for(const one of [admin,member,observer,viewer,owner]) await one.context.close(); }
 });
@@ -365,7 +373,7 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const panel=inside(reader.page).getByRole('dialog',{name:en.notificationsTitle});
   await panel.getByRole('button',{name:en.desktopOn}).click();
   await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
-  const [row]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
+  const [row]=laneRows(`select endpoint,person_id,company_id from plan_board.push_subscriptions`);
   expect(row.person_id).toBe(people.manager);
 
   const cdp=await reader.context.newCDPSession(reader.page);
@@ -376,9 +384,9 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   const registration=registrations.find(one=>!one.isDeleted&&one.scopeURL.endsWith(`${addon}/`))!;
   const card='71000000-0000-4000-8000-000000000001';
   // The push as the Add-on writes it for the Member's browser (push-out.mjs).
-  const deliver=()=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
+  const deliver=(endpoint=row.endpoint)=>cdp.send('ServiceWorker.deliverPushMessage',{origin:new URL(registration.scopeURL).origin,registrationId:registration.registrationId,
    data:JSON.stringify({title:'Launch plan',body:fill(en.noteMentioned,'Sara','Brief'),path:`c/${card}`,tag:`card-${card}`,id:1,lang:'en',
-    for:people.manager,neutral:en.pushNeutral,endpoint:row.endpoint})});
+    for:people.manager,neutral:en.pushNeutral,endpoint,mark:pushKeys(planBoardKey).mark(String(row.company_id),people.manager,String(endpoint))})});
   /** The notifications the browser shows now, each closed once read. */
   const shown=()=>{
    const addonFrame=reader.page.frames().find(one=>one.url().includes(addon))!;
@@ -406,5 +414,17 @@ test('a push reaches a browser\'s desktop as it was written only while its perso
   await deliver();
   expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
   await expect.poll(()=>laneRows('select count(*)::int as n from plan_board.push_subscriptions'),{timeout:10000}).toEqual([{n:0}]);
+
+  // The person signed in now allows desktop notifications there. A late push for the first person, at the address that
+  // is theirs now, shows the neutral line and leaves their subscription theirs.
+  await reader.page.goto(frame);
+  await inside(reader.page).getByRole('button',{name:en.notifications,exact:true}).click();
+  await panel.getByRole('button',{name:en.desktopOn}).click();
+  await expect(panel.getByText(en.desktopIsOn)).toBeVisible();
+  const [theirs]=laneRows(`select endpoint,person_id from plan_board.push_subscriptions`);
+  expect(theirs.person_id).toBe(people.reviewer);
+  await deliver(theirs.endpoint);
+  expect(await seen()).toEqual([[en.pushNeutral,'','plan-board']]);
+  expect(laneRows('select endpoint,person_id from plan_board.push_subscriptions')).toEqual([theirs]);
  } finally { await reader.context.close(); }
 });

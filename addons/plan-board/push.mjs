@@ -1,4 +1,4 @@
-import { createCipheriv, createECDH, createPrivateKey, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { createCipheriv, createECDH, createHmac, createPrivateKey, hkdfSync, randomBytes, sign, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { request } from 'node:https';
 import { BlockList, isIP } from 'node:net';
@@ -30,7 +30,19 @@ export function pushKeys(gateKey,origin) {
  const privateKey=createPrivateKey({key:{kty:'EC',crv:'P-256',d:b64(d),x:b64(point.subarray(1,33)),y:b64(point.subarray(33))},format:'jwk'});
  let contact;
  try { const url=origin?new URL(origin):null; if(url?.protocol==='https:') contact=url.origin; } catch { contact=undefined; }
- return {publicKey:b64(point),privateKey,contact};
+ // A push's mark (#1799): the install's HMAC of the Company, the person the push is for and the browser's push address,
+ // under its own key drawn from the gate key. Only a push carries it, so naming another person's browser to forget
+ // (store/notifications.mjs unsubscribe) is the browser that push reached, never someone who knows its address alone.
+ const markKey=Buffer.from(hkdfSync('sha256',Buffer.from(gateKey,'hex'),Buffer.alloc(0),'gtmworks plan board push mark',32));
+ /** @param {string} company @param {string} person @param {string} endpoint */
+ const mark=(company,person,endpoint)=>createHmac('sha256',markKey).update(`${company.toLowerCase()} ${person.toLowerCase()} ${endpoint}`).digest('base64url');
+ /** Whether `given` is the mark of that push. @param {string} company @param {string} person @param {string} endpoint @param {unknown} given */
+ const marked=(company,person,endpoint,given)=>{
+  if(typeof given!=='string') return false;
+  const want=Buffer.from(mark(company,person,endpoint)), got=Buffer.from(given);
+  return want.length===got.length&&timingSafeEqual(want,got);
+ };
+ return {publicKey:b64(point),privateKey,contact,mark,marked};
 }
 
 /**

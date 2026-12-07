@@ -22,9 +22,9 @@ export function pushOut({store,install,send=pushSend}) {
    const {text,path}=noteSaid(note,t);
    // The board's name as its title, what happened as its text, and where a click opens, under the Plan board; with whom
    // it is for, the neutral line the service worker shows anyone else signed in to the browser, and the subscription it
-   // was sent to, which the worker has the Add-on forget when another person is signed in there (#1799).
+   // was sent to, with its mark, by which the worker has the Add-on forget it when another person is signed in there (#1799).
    const message=JSON.stringify({title:note.board.name,body:[...text].slice(0,500).join(''),path,tag:note.card?`card-${note.card.id}`:`board-${note.board.id}`,id:note.id,lang:browser.language,
-    for:note.person,neutral:t('pushNeutral'),endpoint:browser.endpoint});
+    for:note.person,neutral:t('pushNeutral'),endpoint:browser.endpoint,mark:install.mark(note.company,note.person,browser.endpoint)});
    try {
     const answer=await send(browser.endpoint,{...pushRequest(browser.endpoint,browser,message,install),signal:AbortSignal.timeout(10000)});
     if(answer.status===404||answer.status===410) await store.browserGone(note.company,browser);
