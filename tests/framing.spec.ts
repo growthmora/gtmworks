@@ -1,5 +1,7 @@
 import { test, expect } from './fresh-seed';
 import type { Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { signIn } from './sign-in';
 
 // #1954: no other site frames gtmworks or its Plan board. Every response gtmworks serves, a page, an API route, a file and
@@ -19,26 +21,29 @@ test('every response gtmworks serves refuses frames from another site: a page, a
  }
 });
 
-// Another origin of the same site (another port of the same address), so the browser sends the person's cookie with the
-// frame's request as it would to a sibling site's page: the page comes back signed in, and is still not shown.
+// Another origin of the same site (a server of the test's own on another port of the same address), so the browser sends
+// the person's cookie with the frame's request as it would to a sibling site's page, and treats both as local addresses
+// (a page the test fulfilled itself would be a public one, refused for that alone). The browser shows nothing: Chromium
+// puts its error page in the frame in place of a page that refuses it.
+let elsewhere:Server|undefined;
+test.afterEach(()=>{ elsewhere?.close(); elsewhere=undefined; });
 async function framedElsewhere(page:Page,path:string) {
  const own=new URL(page.url());
- const elsewhere=`${own.protocol}//${own.hostname}:${Number(own.port)+1000}/`;
- await page.route(elsewhere,route=>route.fulfill({contentType:'text/html',body:`<!doctype html><title>Elsewhere</title><iframe src="${own.origin}${path}" width="800" height="600"></iframe>`}));
- const answered=page.waitForResponse(response=>new URL(response.url()).pathname===path);
- await page.goto(elsewhere);
- const answer=await answered;
- return {answer,frame:page.frames().find(frame=>frame!==page.mainFrame())};
+ elsewhere=createServer((_,response)=>response.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+  .end(`<!doctype html><title>Elsewhere</title><iframe src="${own.origin}${path}" width="800" height="600"></iframe>`));
+ await new Promise<void>(resolve=>elsewhere!.listen(0,own.hostname,resolve));
+ const asked=page.waitForRequest(request=>new URL(request.url()).pathname===path);
+ await page.goto(`${own.protocol}//${own.hostname}:${(elsewhere.address() as AddressInfo).port}/`);
+ await asked;
+ return page.frames().find(frame=>frame.parentFrame()===page.mainFrame());
 }
 
 for(const [what,path] of [['a gtmworks page',plan],['a Plan board page',addon]]) {
  test(`a page of another origin cannot frame ${what}: the frame stays empty`,async({page})=>{
   await signIn(page,'viewer@example.com',plan);
-  const {answer,frame}=await framedElsewhere(page,path);
-  // gtmworks answered the frame's request as the signed-in person, and the browser refused to show it.
-  expect(answer.status()).toBe(200);
+  const frame=await framedElsewhere(page,path);
   expect(frame).toBeDefined();
-  await expect.poll(()=>frame!.url()).not.toBe(new URL(path,page.url()).href);
-  await expect(page.frameLocator('iframe').locator('body')).not.toContainText(/Plan board|Sign in/);
+  await expect.poll(()=>frame!.url()).toBe('chrome-error://chromewebdata/');
+  await expect(page.frameLocator('iframe').locator('body')).not.toContainText(/Plan board|Sign in|Content plan/);
  });
 }
