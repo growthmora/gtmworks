@@ -109,7 +109,7 @@
    with a check in the reference's outcome line. The card keeps the standard card frame, not the lettered card's border. */
 .gw .ask1__head { display: grid; gap: 2px; padding: 14px 16px 0; }
 .gw .ask1__q { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
-.gw .ask1__opts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+.gw .ask1__opts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 12px 16px 0; }
 .gw .ask1__or { margin: 0; padding: 8px 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
 /* A choice longer than the card wraps inside its chip (#1638), as the reference's wrapping chip does (.cx-quick .chip):
    the chip is at most the options row's width and grows from 34px. Its radius is a fixed 18px rather than full, which

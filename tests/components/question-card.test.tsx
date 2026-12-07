@@ -414,3 +414,13 @@ test.each(['en', 'ar'] as const)('in the %s interface, a long chip of the main A
  await chip.click();
  expect(answer).toHaveBeenCalledExactlyOnceWith(42, 0, expect.any(String));
 });
+
+// #1638 review: a short chip on the same row as a taller one keeps its 34px; the row does not stretch it.
+test.each(['en', 'ar'] as const)('in the %s interface, a short chip beside a two-line chip on the same row stays 34px', async language => {
+ const card = asked(language === 'ar' ? ['أيوه\nلو سمحت', 'لأ'] : ['Yes\nplease', 'No']);
+ const screen = await asLaidOut(card, language, 620, async () => null);
+ const [tall, short] = [...screen.getByRole('group', { name: card.question }).element().querySelectorAll<HTMLElement>('.ask1__opts .chip')];
+ expect(tall!.getBoundingClientRect().top, 'both on one row').toBe(short!.getBoundingClientRect().top);
+ expect(tall!.getBoundingClientRect().height).toBeGreaterThan(34);
+ expect(short!.getBoundingClientRect().height).toBe(34);
+});
