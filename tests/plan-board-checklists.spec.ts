@@ -194,6 +194,18 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
   } finally { query('drop trigger refuse_1663 on plan_board.item_reminders; drop function plan_board.refuse_1663();'); }
   await expect.poll(async()=>((await call(request,'GET',`cards/${secret}/reminders`)).body as {item:string|null,people:string[]}[]).find(one=>one.item===leftBehind)?.people,{timeout:15000})
    .toEqual([reviewer]);
+  // Nor is the member taken off shown on the card (#1698): not in the board read, the open card (which is also its print
+  // and its JSON export) or the Company views. Added back to the board, they are on it again, in their place.
+  expect((await call(request,'PUT','company-views',{boards:[hidden],view:'table'})).status).toBe(200);
+  const shownOn=async()=>({
+   board:(await cardOf(request,hidden,secret)).members,
+   card:((await call(request,'GET',`cards/${secret}`)).body.members as {id:string}[]).map(one=>one.id),
+   views:((await call(request,'GET','company-views')).body.cards as {id:string,members:{id:string}[]}[]).find(one=>one.id===secret)!.members.map(one=>one.id),
+  });
+  expect(await shownOn()).toEqual({board:[reviewer],card:[reviewer],views:[reviewer]});
+  expect((await call(request,'POST',`boards/${hidden}/members`,{person:manager,role:'member'})).status).toBe(201);
+  expect(await shownOn()).toEqual({board:[reviewer,manager],card:[reviewer,manager],views:[reviewer,manager]});
+  expect((await activity(request,hidden)).filter(entry=>entry.kind==='card.member_removed')).toEqual([]);
 
   // Refused: an empty or too long text, a copy from another board's checklist, two changes at once, a tick that is not
   // one, a member who is nobody of the Company, a due date without its offset, a move to another card's checklist.

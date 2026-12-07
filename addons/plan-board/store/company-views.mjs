@@ -1,6 +1,6 @@
 import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { memberReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
@@ -41,7 +41,7 @@ async function viewsOf(db,by) {
    coalesce((select json_agg(json_build_object('name',x.name,'colour',x.colour) order by x.created_at,x.id) from plan_board.card_labels k
     join plan_board.labels x on x.id=k.label_id where k.card_id=c.id),'[]') as labels,
    coalesce((select json_agg(json_build_object('id',m.person_id,'name',coalesce(p.name,'?')) order by m.added_at,m.person_id) from plan_board.card_members m
-    left join plan_board.people p on p.company_id=c.company_id and p.person_id=m.person_id where m.card_id=c.id),'[]') as members
+    left join plan_board.people p on p.company_id=c.company_id and p.person_id=m.person_id where m.card_id=c.id and ${memberReads('c')}),'[]') as members
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.board_id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
    and ${reads('c.board_id')}

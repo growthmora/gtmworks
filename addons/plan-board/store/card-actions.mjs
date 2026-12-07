@@ -1,6 +1,6 @@
 import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { idOf, lockedBoard, lockedCard, notFound, readBoard, readsBoard } from './access.mjs';
+import { idOf, lockedBoard, lockedCard, memberReads, notFound, readBoard, readsBoard } from './access.mjs';
 import { entryColumns, recordActivity } from './activity.mjs';
 import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
@@ -186,8 +186,9 @@ export const cardActionsStore=({inCompany})=>({
    const [card]=await mirrored(db,by,[await cardRead(db,idOf(cardId))]);
    const [list]=await db.query('select id,name from plan_board.lists where id=$1',[card.list]);
    const labels=await db.query(`select l.id,l.name,l.colour from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=$1 order by l.created_at,l.id`,[card.id]);
-   const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2
-    where m.card_id=$1 order by m.added_at,m.person_id`,[card.id,by.company]);
+   // Its members who read its board now (#1698).
+   const members=await db.query(`select m.person_id as id,coalesce(p.name,'') as name from plan_board.card_members m join plan_board.cards c on c.id=m.card_id
+    left join plan_board.people p on p.person_id=m.person_id and p.company_id=$2 where m.card_id=$1 and ${memberReads('c')} order by m.added_at,m.person_id`,[card.id,by.company]);
    const activity=await db.query(`select ${entryColumns} from plan_board.activity a where a.card_id=$1 and a.board_id=$2 order by a.id desc`,[card.id,board.id]);
    // Whether the person may change the card (a Member or Admin of its board): only then is it given its email address.
    const changes=board.role==='admin'||board.role==='member';
