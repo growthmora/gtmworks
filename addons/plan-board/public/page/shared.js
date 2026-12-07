@@ -76,7 +76,7 @@ export const canvas = document.getElementById('canvas');
  */
 export function qrCode(link, label = 'qrCode') {
   const qr = el('div', { class: 'qr', role: 'img', 'aria-label': t(label) });
-  import(new URL('qr.mjs', document.baseURI).href).then(({ qrModules, qrPath }) => {
+  import('../qr.mjs').then(({ qrModules, qrPath }) => {
     const modules = qrModules(link), size = modules.length + 8, ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', `0 0 ${size} ${size}`);

@@ -78,6 +78,8 @@ function drawChecklist(card, checklist) {
     section.addEventListener('drop', event => {
       if (draggedChecklist) {
         event.preventDefault();
+        // A checklist added just before it was dragged may have been saved since, under its own id (#1887).
+        draggedChecklist = savedAs.get(draggedChecklist) ?? draggedChecklist;
         // Dropped on itself, it stays where it is.
         if (draggedChecklist === checklist.id) { draggedChecklist = null; return; }
         const box = section.getBoundingClientRect();
@@ -207,10 +209,14 @@ function drawItemComposer(card, checklist) {
       el('button', { type: 'button', text: t('cancel'), onclick: close })));
 }
 
-/** A checklist moved to stand at `index` among the card's others. */
+/**
+ * A checklist moved to stand at `index` among the card's others. One just added moves too, before it is saved (#1887):
+ * the move is written after it, when its id and its neighbours' positions are known; one saved while it was dragged is
+ * found by the id it was saved with.
+ */
 function moveChecklist(card, id, index) {
-  const checklist = card.checklists.find(one => one.id === id);
-  if (!checklist || id.startsWith('pending-')) return;
+  const checklist = card.checklists.find(one => one.id === (savedAs.get(id) ?? id));
+  if (!checklist) return;
   const from = card.checklists.indexOf(checklist);
   if (index < 0 || from === index) return drawCard();
   card.checklists.splice(from, 1);
@@ -220,10 +226,10 @@ function moveChecklist(card, id, index) {
   checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: between(before?.position, after?.position) }));
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
-/** An item moved to stand at `index` in a checklist of its card (its own or another). */
+/** An item moved to stand at `index` in a checklist of its card (its own or another, one not saved yet among them, #1887). */
 function moveItem(card, id, to, index) {
-  const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === to);
-  if (!from || !target || target.id.startsWith('pending-')) return;
+  const from = card.checklists.find(one => one.items.some(item => item.id === id)), target = card.checklists.find(one => one.id === (savedAs.get(to) ?? to));
+  if (!from || !target) return;
   const item = from.items.find(one => one.id === id);
   if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
   from.items.splice(from.items.indexOf(item), 1);

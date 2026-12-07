@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { areaRoutes, areaStores } from '../addons/plan-board/areas.mjs';
+import { assetsName } from '../addons/plan-board/assets.mjs';
 import { id } from '../addons/plan-board/routes/requests.mjs';
 
 // A Plan board feature is files of its own (#1821): its routes, its store, its words, its page module and its look are
@@ -68,6 +69,10 @@ test('a new area of the Plan board is added by its own files alone: its route an
   try { assert.equal(typeof store.demoHello,'function'); assert.equal(typeof store.boards,'function'); } finally { await store.end(); }
 
   const {planBoardServer}=await import(pathToFileURL(join(copy,'app.mjs')).href);
+  // The page links its files under a name made from all of them (#1887): the new area's files make a new one.
+  const {assetsPath}=await import(pathToFileURL(join(copy,'assets.mjs')).href);
+  assert.match(assetsPath,/^assets\/[0-9a-f]{16}$/);
+  assert.notEqual(assetsPath,`assets/${assetsName}`,'a new file names the files anew');
   const key=randomBytes(32).toString('hex');
   const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
   const server=planBoardServer({key,store:{boards:async()=>[],board:async()=>null,make:async()=>{ throw new Error('none'); },demoHello:async(/** @type {{person:string}} */ by)=>({hello:by.person})}});
@@ -82,14 +87,20 @@ test('a new area of the Plan board is added by its own files alone: its route an
    for(const [language,said] of [['en','A demo area'],['ar','مساحة تجريبية']]) {
     const home=await (await ask('/',language)).text();
     assert.ok(home.includes(said),`${language}: the area's words are on the page`);
-    assert.ok(home.includes('<link rel="stylesheet" href="demo-area.css">'),`${language}: the area's look is linked`);
+    assert.ok(home.includes(`<link rel="stylesheet" href="${assetsPath}/demo-area.css">`),`${language}: the area's look is linked`);
+    assert.ok(home.includes(`<script type="module" src="${assetsPath}/app.js">`),`${language}: the page's script is linked under the files' name`);
    }
    const script=await ask('/page/demo-area.js');
    assert.equal(script.status,200);
    assert.match(script.headers.get('content-type')??'',/javascript/);
-   const look=await ask('/demo-area.css');
+   assert.equal(script.headers.get('cache-control'),'no-store','a file at its own address is asked for each time');
+   const look=await ask(`/${assetsPath}/demo-area.css`);
    assert.equal(look.status,200);
    assert.match(look.headers.get('content-type')??'',/text\/css/);
+   assert.equal(look.headers.get('cache-control'),'private, max-age=31536000, immutable','a file under the files\' name is kept');
+   assert.equal(await look.text(),'.demo-area { color: inherit; }\n');
+   assert.equal((await ask(`/assets/${assetsName}/demo-area.css`)).status,404,'under another release\'s name, nothing');
+   assert.equal((await ask(`/${assetsPath}/nothing.css`)).status,404);
   } finally { server.closeAllConnections(); server.close(); }
  } finally { rmSync(copy,{recursive:true,force:true}); }
 });

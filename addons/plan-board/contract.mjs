@@ -111,11 +111,12 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * the card open, #1644), the board's read, the page's own files (its Markdown reader among them, #1376, and the module that says what kind of
  * card a name makes, #1378), the images its Plan cards' descriptions show (#1373), gtmworks's own stickers (#1375), and a file of a public board (an attachment, a
  * cover or a person's sticker on it, #1375), which the Add-on serves a visitor for a public board alone. The page's own
- * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens. And
+ * files are its entry, app.js, and the modules of its areas under page/ (#1701), each a name of letters and hyphens, at
+ * their own addresses or under the name of this release's files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
