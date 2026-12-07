@@ -64,6 +64,23 @@ test('a message sent while a Turn runs is queued by the Engine and runs after it
  assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='assistant').map(row=>row.content),['first','second']);
 });
 
+test('a message from the queue above the box (`idle`) is refused while a Turn runs, never queued by the Engine, and goes once it ended (#1500)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const first=await sendTurn({conversation,text:'DELAY 1\nREPLY first'});
+ // Sent, not begun yet: a Turn waiting to begin holds it back too.
+ assert.deepEqual(await sendTurn({conversation,text:'REPLY too soon',idle:true}),{state:'busy'});
+ await until(()=>openTurn(conversation)===first.turn,'the first Turn to open');
+ assert.deepEqual(await sendTurn({conversation,text:'REPLY too soon',idle:true}),{state:'busy'});
+ assert.equal(liveOf(session).queue.length,0,'the Engine queued nothing');
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation);
+ const second=await sendTurn({conversation,text:'REPLY second',idle:true});
+ assert.equal(second.state,'started');
+ await ended(conversation,2);
+ assert.deepEqual(fake.settings.sessions.get(session).messages.filter(row=>row.role==='user').map(row=>row.content),['DELAY 1\nREPLY first','REPLY second']);
+});
+
 test('two Conversations run at once on the Engine\'s one socket',async()=>{
  const a=randomUUID(); const b=randomUUID();
  await openTurns(connection,{conversation:a,session:null});
