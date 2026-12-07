@@ -159,8 +159,8 @@ function keepPositions(card, made) {
 }
 /** A card front drawn again in its place, as its card now is (its cover, badges and stickers). */
 export function redrawFront(card) {
-  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was; the
-  // open card stays still, so a press that leaves its title still lands on what was pressed.
+  // The Table, Calendar, Timeline or Dashboard view (#1387, #1388) is drawn again whole, keeping its order and the
+  // keyboard where it was; the open card stays still, so a press that leaves its title still lands on what was pressed.
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
