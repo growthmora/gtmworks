@@ -184,6 +184,14 @@ GIVEN_NOTE = ("An App that works reaches the Agent's next Runs within a few minu
               "works once the Administrator signs in to it for that Agent: the button under your reply, or the Apps "
               "screen.")
 
+
+def _seen(name: str) -> str:
+    """Who sees a new Agent (#1548): gtmworks's rule, stated, not read (supabase agent_visible_to): the Company's
+    Administrators always, another Member only once someone gives them it, on the card under the reply or in Settings."""
+    return (f"Only the Company's Administrators see {name} until someone chooses who else does: tell the person so, and "
+            f"that they choose under \"Who sees it\" on the card under your reply, or in Settings › Members.")
+
+
 GIVE_SCHEMA = {
     "name": GIVE_TOOL,
     "description": ("Give an App you have to another Agent on the Company's team: one App or all of them, to one Agent or "
@@ -400,7 +408,7 @@ def make_agent(args: dict, **kwargs) -> str:
         unlogged = _given(str(kwargs.get("session_id") or ""), mark["person"], profile, name, given, path)
     if unnamed:
         unlogged = {"activity_log_error": " ".join([unnamed, *unlogged.values()])}
-    return _answer(True, profile=profile, name=name, speciality=speciality, apps=given,
+    return _answer(True, profile=profile, name=name, speciality=speciality, seen=_seen(name), apps=given,
                    **({"apps_error": "The main Agent's Apps could not be given just now; ask again with gtmworks_give_apps."}
                       if unread else {}),
                    **unlogged, note=GIVEN_NOTE)

@@ -138,14 +138,14 @@
 .gw .details .btn--primary { background: var(--gw-primary); color: var(--gw-on-primary); }
 @media (hover: hover) { .gw .details .btn--primary:hover:not(:disabled) { background: var(--gw-primary-hover); } }
 .gw .details .btn:disabled { opacity: .55; }
-.gw :is(.sov, .modal.team-dlg, .details) .switch {
+.gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch {
   display: inline-flex; align-items: center; width: 32px; height: 20px; padding: 2px; flex: none; border-radius: var(--gw-r-full);
   background: var(--gw-border-1); transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
-.gw :is(.sov, .modal.team-dlg, .details) .switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; transition: transform 320ms var(--gw-ease-spring), background-color var(--gw-dur) var(--gw-ease-out); }
-.gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"] { background: var(--gw-primary); }
-.gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { transform: translateX(-12px); background: var(--gw-bg-pane); }
-[dir="ltr"] .gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { transform: translateX(12px); }
+.gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch::after { content: ""; width: 16px; height: 16px; border-radius: 50%; transition: transform 320ms var(--gw-ease-spring), background-color var(--gw-dur) var(--gw-ease-out); }
+.gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"] { background: var(--gw-primary); }
+.gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"]::after { transform: translateX(-12px); background: var(--gw-bg-pane); }
+[dir="ltr"] .gw :is(.sov, .modal.team-dlg, .details, .ac-seers) .switch[aria-checked="true"]::after { transform: translateX(12px); }
 :root[data-theme="dark"] .gw :is(.sov, .modal.team-dlg, .details) .switch[aria-checked="true"]::after { background: var(--gw-on-primary); }
 .gw :is(.sov, .modal.team-dlg, .details) .set-input {
   display: block; width: 100%; height: 34px; min-height: 0; padding: 0 10px; border-radius: var(--gw-r-sm); border: 0.5px solid var(--gw-border-2);
