@@ -71,7 +71,10 @@ async function call(request:APIRequestContext,method:string,path:string,body?:un
  return {status:answer.status(),body:read(await answer.text()),headers:answer.headers()};
 }
 const stored=()=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${company}/%'`).map(row=>String(row.name).split('/')[1]);
-const dropped=(file:string)=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where file='${file}' and not upload`);
+/** A file replaced goes from storage: listed to be deleted (public.plan_board_file_drops), the lane's worker deletes it and
+ * takes it off the list, on a pass every 5 s (worker/index.mjs). A read of the list alone met the pass that emptied it
+ * (#1887), so what is read is the file gone, which only its listing brings. */
+const goes=(file:string)=>expect.poll(()=>stored().includes(file),{timeout:15000}).toBe(false);
 type Entry={kind:string,before:{background:unknown}|null,after:{background:unknown}|null};
 
 test('through the gate, a board\'s background is a colour, an uploaded image or a library photo with its credit, changed by its Members alone (#1382)',async({browser,playwright})=>{
@@ -107,10 +110,11 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   // Not an image: refused, and nothing kept; a Viewer stores nothing.
   expect((await upload(Buffer.from('<svg/>'),'image/svg+xml')).status()).toBe(400);
   expect((await upload(png,'image/png',viewer.page.request)).status()).toBe(403);
-  // A second upload replaces the first, whose file is listed to be deleted from storage.
+  // A second upload replaces the first, whose file is listed to be deleted and goes from storage.
   const second=(await (await upload(png,'image/png')).json()).background.image as string;
   expect(second).not.toBe(image);
-  expect(dropped(image)).toEqual([{n:1}]);
+  await goes(image);
+  expect(stored()).toContain(second);
 
   // The photo library, searched through the gate with the install owner's key, which no answer carries.
   const found=await call(request,'GET','photos?q=sea');
@@ -131,7 +135,7 @@ test('through the gate, a board\'s background is a colour, an uploaded image or 
   expect(chosen.status).toBe(200);
   expect(chosen.body.background.photo).toMatchObject({id:'sea2',by:'Karim Saad',image:`${library}/i/sea2.png`,link:`${library}/photos/sea2?utm_source=gtmworks&utm_medium=referral`});
   expect(asked.some(one=>one.path==='/photos/sea2/download?ixid=e2e')).toBe(true);
-  expect(dropped(second)).toEqual([{n:1}]);
+  await goes(second);
   expect((await entries())[0].after?.background).toMatchObject({photo:{id:'sea2',by:'Karim Saad'}});
   // A photo the library has not, a forged photo in the gate's own header, and a Viewer's choice are refused; the library
   // is not asked for the Viewer.

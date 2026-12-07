@@ -60,6 +60,7 @@ new area named by the rule adds no row.
 | Dates and reminders | `cards.mjs` (dates), `reminders.mjs` | `cards.mjs` | `card-popovers.js` (the Dates popover) |
 | Comments, a card's history, watching a card | `comments.mjs` | `comments.mjs` | `comments.js` |
 | An Agent mentioned on a Plan card, and its three tools (#1384) | `agent.mjs` | `agent.mjs` | `comments.js` |
+| The AI acts on a Plan card, done by the main Agent and offered as suggestions, and its tools (#1385) | `acts.mjs` | `acts.mjs` | `acts.js` (its look `../acts.css`) |
 | Dragging a list or a card, and moving through a wide board | | | `drag.js` |
 | Who is on a board: members, roles, the invite link, requests to join | `members.mjs`, `invites.mjs` | `members.mjs` | `sharing.js`, `who.js` |
 | Guests from outside the Company | `guests.mjs` | `guests.mjs` | `sharing.js`; their page is `../pages.mjs` |
@@ -78,6 +79,7 @@ new area named by the rule adds no row.
 | A person's Planner: their cards and items due each day, focus time, Plan my day | `planner.mjs` | `planner.mjs` | `planner.js` |
 | The split screen: the Drawer, the Planner and a board side by side, and the layout a person leaves | `split.mjs` | `split.mjs` | `split.js` (its look `../split.css`) |
 | Notifications: who is told of what, the bell, desktop notifications by the browser's push | `notifications.mjs` (made from `activity.mjs` and `reminders.mjs`) | `notifications.mjs`; the push sent by `../push-out.mjs`, `../push.mjs`; the bell's socket `../live.mjs` | `bell.js`, `note-words.js`; its look `../bell.css`; `../sw.js` shows them |
+| Email: a person's email notifications, sent by the install's sending service; Email-to-board and each person's card address, messages taken in | `email.mjs` (the notifications to send are marked by `notifications.mjs`) | `email.mjs`; a message received at `../app.mjs` (`emailInPath`, read by `../mail-in.mjs`); sent by `../mail-out.mjs` over `../smtp.mjs`; the gate's side `lib/plan-board-email.mjs` | `email-notifications.js` (in the bell), `board-email.js` |
 | Search across the boards a person reads: what was typed read into terms (`../search-query.mjs`), the box at the top of a person's pages and the search page with its operators' help | `search.mjs` | `search.mjs` | `search.js` (its look `../search.css`); the page is `../pages.mjs` |
 | A person's own pages: Home's recently viewed and starred boards, their cards, their activity and their settings (colour-blind friendly mode) | `home.mjs` (the boards list itself is `boards.mjs`) | `home.mjs` | `me.js` (its look `../home.css`); Home and the pages are `../pages.mjs` |
 | An activity entry told as a sentence, a label's chip and a card's dates, read by a board and by a person's own pages | | | `activity-words.js`, `front-parts.js` |
@@ -92,7 +94,8 @@ new area named by the rule adds no row.
   `store/copies.mjs` a card's parts as they are copied or moved; `store/migrations.mjs` the migrations under
   `migrations/`.
 - **The server** (`app.mjs`): the gate's headers (`contract.mjs`), the page routes and the routing of the API;
-  `pages.mjs` the HTML pages; `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
+  `pages.mjs` the HTML pages; `assets.mjs` the page's own files and the name a page links them under, kept by the
+  browser (#1887); `routes/requests.mjs` what a route reads a request by; `live.mjs` the board's socket.
 - **The page** (`public/app.js`, a native ES module, no bundler): a board's page reads `page/start.js`, which reads
   every area through `page/areas.js` and sets each one's listeners going in their order (`starts`). An area with a panel of the board menu adds it to
   `morePanels` (`page/board-menu.js`), and one that draws beside the board's head adds to `heads`. `page/shared.js` holds the words, the API and `el`;

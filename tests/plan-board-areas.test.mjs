@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { areaRoutes, areaStores, pageAreas, pageAreasModule, startMoments } from '../addons/plan-board/areas.mjs';
+import { assetsName } from '../addons/plan-board/assets.mjs';
 import { visitorPath } from '../addons/plan-board/contract.mjs';
 import { id } from '../addons/plan-board/routes/requests.mjs';
 
@@ -69,6 +70,10 @@ test('a new area of the Plan board is added by its own files alone: its route an
   try { assert.equal(typeof store.demoHello,'function'); assert.equal(typeof store.boards,'function'); } finally { await store.end(); }
 
   const {planBoardServer}=await import(pathToFileURL(join(copy,'app.mjs')).href);
+  // The page links its files under a name made from all of them (#1887): the new area's files make a new one.
+  const {assetsPath}=await import(pathToFileURL(join(copy,'assets.mjs')).href);
+  assert.match(assetsPath,/^assets\/[0-9a-f]{16}$/);
+  assert.notEqual(assetsPath,`assets/${assetsName}`,'a new file names the files anew');
   const key=randomBytes(32).toString('hex');
   const person='20000000-0000-0000-0000-000000000004', company='10000000-0000-0000-0000-000000000001';
   const server=planBoardServer({key,store:{boards:async()=>[],board:async()=>null,make:async()=>{ throw new Error('none'); },demoHello:async(/** @type {{person:string}} */ by)=>({hello:by.person})}});
@@ -83,17 +88,23 @@ test('a new area of the Plan board is added by its own files alone: its route an
    for(const [language,said] of [['en','A demo area'],['ar','مساحة تجريبية']]) {
     const home=await (await ask('/',language)).text();
     assert.ok(home.includes(said),`${language}: the area's words are on the page`);
-    assert.ok(home.includes('<link rel="stylesheet" href="demo-area.css">'),`${language}: the area's look is linked`);
+    assert.ok(home.includes(`<link rel="stylesheet" href="${assetsPath}/demo-area.css">`),`${language}: the area's look is linked`);
+    assert.ok(home.includes(`<script type="module" src="${assetsPath}/app.js">`),`${language}: the page's script is linked under the files' name`);
    }
    const script=await ask('/page/demo-area.js');
    assert.equal(script.status,200);
    assert.match(script.headers.get('content-type')??'',/javascript/);
+   assert.equal(script.headers.get('cache-control'),'no-store','a file at its own address is asked for each time');
    // Its page module is an area of a board's page, read and started with the board's own parts, before the board menu (#1829).
    const areas=await (await ask('/page/areas.js')).text();
    assert.ok(areas.includes("from './demo-area.js'")&&areas.indexOf("'./demo-area.js'")<areas.indexOf("'./board-menu.js'"),areas);
-   const look=await ask('/demo-area.css');
+   const look=await ask(`/${assetsPath}/demo-area.css`);
    assert.equal(look.status,200);
    assert.match(look.headers.get('content-type')??'',/text\/css/);
+   assert.equal(look.headers.get('cache-control'),'private, max-age=31536000, immutable','a file under the files\' name is kept');
+   assert.equal(await look.text(),'.demo-area { color: inherit; }\n');
+   assert.equal((await ask(`/assets/${assetsName}/demo-area.css`)).status,404,'under another release\'s name, nothing');
+   assert.equal((await ask(`/${assetsPath}/nothing.css`)).status,404);
   } finally { server.closeAllConnections(); server.close(); }
  } finally { rmSync(copy,{recursive:true,force:true}); }
 });
@@ -126,10 +137,10 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  assert.deepEqual([...panelsAtStart].sort(),['board-background','board-export','custom-fields','features']);
  for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
  assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
- // Templates, collections and the calendar link add theirs while they are read, in that order; page/areas.js reads
- // every area before page/start.js starts any.
+ // Templates, collections, the calendar link and Email-to-board (#1396) add theirs while they are read, in that order;
+ // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
- assert.deepEqual(panelsWhileRead,['templates','collections','calendar']);
+ assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email']);
  // (Static imports, so the page's later scripts, page/split.js and app.js, still run after every area has started.)
  assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the

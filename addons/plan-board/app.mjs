@@ -1,19 +1,19 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
-import { areaRoutes, pageAreasModule } from './areas.mjs';
-import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
+import { areaRoutes } from './areas.mjs';
+import { fileAt, keptHeaders } from './assets.mjs';
+import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
-import { boardPage, guestsPage, here, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
+import { boardPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
 import { Refused } from './refused.mjs';
 import { agentTools } from './routes/agent.mjs';
+import { actTools } from './routes/acts.mjs';
 import { fileAnswer } from './routes/attachments.mjs';
 import { boardName } from './routes/boards.mjs';
 import { calendarLinkOf, calendarLinkRoutes, calendarPath, calendarText } from './routes/calendar.mjs';
-import { cardEmail, cardExport } from './routes/card-actions.mjs';
+import { cardEmail, cardExport, idFromWords } from './routes/card-actions.mjs';
+import { readMessage } from './mail-in.mjs';
 import { pushKeys } from './push.mjs';
 import { id, pageOf } from './routes/requests.mjs';
-import { ownStickers } from './stickers.mjs';
 
 
 // The Plan board Add-on (ADR 0045, spec #1365, #1366): a program of its own, built into its own image and run as its own
@@ -39,23 +39,7 @@ export { boardName, cardEmail, version };
 /** @typedef {import('./routes/requests.mjs').BoardStore} BoardStore */
 /** @typedef {import('./routes/requests.mjs').Asker} Asker */
 
-// The Add-on's own files, read once: its script, its look and gtmworks's design values (scripts/plan-board-tokens.mjs).
-/** @type {Record<string,{type:string,body:Buffer}>} */
-// Every file of public/ (#1821): its script, the modules beside it (a card link's QR code, #1379; a card's kind by its name,
-// #1378; a description's Markdown, #1373), its stylesheets (pages.mjs links them), a module for each area of the page
-// under page/ (#1701), each a name of letters and hyphens (contract.mjs), and gtmworks's own stickers, drawn for it
-// (stickers.mjs, #1375), and the service worker that shows a person's desktop notifications (#1377), served at the
-// Add-on's root so its scope is the whole Plan board. A new area's files are served as they are added, with no line here.
-const types=/** @type {Record<string,string>} */({js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'});
-const files=Object.fromEntries([
- ...readdirSync(join(here,'public')).filter(name=>/^[a-z-]+\.(?:js|mjs|css)$/.test(name)).map(name=>[`/${name}`,types[name.split('.')[1]]]),
- ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
- ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
- .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
-// And page/areas.js, which no file holds: a board's page areas imported in the order they start (areas.mjs, #1829). An
-// area that says its start wrongly leaves it missing, so a board's page does not start, and says why; the Add-on's
-// other pages, its API and its worker go on (tests/plan-board-areas.test.mjs fails such an area before it ships).
-try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())}; } catch(error) { console.error(error); }
+// The Add-on's own files are read once by assets.mjs, which says where a page links them.
 
 /** @param {import('node:http').ServerResponse} response */
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };
@@ -72,12 +56,18 @@ const json=(response,status,body)=>{ response.writeHead(status,{'Content-Type':'
 /** @type {Array<[string,RegExp,(store:BoardStore,by:Asker,ids:string[],request:import('node:http').IncomingMessage)=>Promise<[number,unknown,Record<string,string>?]>,boolean?]>} */
 const routes=(await areaRoutes()).flatMap(area=>area.value);
 
+/** A person's address for a card's local part: the card's id, the person's and the mark the install's key makes of them (cardEmail). */
+const cardAddress=/^([a-z2-7]{26})\.([a-z2-7]{26})\.[a-z2-7]{10}$/;
+/** A board address's local part (store/email.mjs). */
+const boardAddress=/^[a-z2-7]{24}$/;
+
 /**
- * The Add-on's server: its pages, API and socket, for what came through gtmworks's gate with the install's key. With
- * `receiving`, the domain the install receives email at (#1396), a card's export carries its own email address.
- * @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>,receiving?:string}} options
+ * The Add-on's server: its pages, API and socket, for what came through gtmworks's gate with the install's key. While
+ * the gate names the domain the install receives email at (#1396), a card's export carries its own email address and a
+ * board's address for emailing cards in is offered.
+ * @param {{key:string,store:Pick<BoardStore,'boards'|'board'|'make'>&Partial<BoardStore>}} options
  */
-export function planBoardServer({key,store,receiving}) {
+export function planBoardServer({key,store}) {
  const largestForm=8*1024;
  // The install's push key's public half, which a browser subscribes with (#1377); its private half signs every message.
  const pushKey=pushKeys(key).publicKey;
@@ -95,13 +85,50 @@ export function planBoardServer({key,store,receiving}) {
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
+  * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
+  * board or a comment on a card, by the first of its addresses at the receiving domain that is a board's or a card's.
+  * @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response
+  * @param {{domain:string,to:string[]}} came
+  */
+ async function received(request,response,came) {
+  let size=0; const parts=[];
+  for await (const part of request) { size+=part.length; if(size>largestMessage) return json(response,413,{error:'messageTooLarge'}); parts.push(part); }
+  const message=readMessage(Buffer.concat(parts));
+  if(!message) return json(response,400,{error:'notAMessage'});
+  if(!store.emailIn) return missing(response);
+  /** @type {Refused|null} */
+  let refused=null;
+  // At most 50 addresses of a message are looked up, whoever it was sent to (#1836).
+  for(const address of [...new Set([...came.to,...message.to])].slice(0,50)) {
+   const at=address.lastIndexOf('@');
+   if(at<0||address.slice(at+1)!==came.domain) continue;
+   const local=address.slice(0,at);
+   // A card's id and its person's are its address's first parts, written as uuids again; its mark is the install key's,
+   // or it is nobody's.
+   const [,card,person]=(cardAddress.exec(local)??[]).map(words=>idFromWords(words));
+   const to=boardAddress.test(local)?{token:local}:card&&person&&cardEmail(key,came.domain,card,person)===address?{card,person}:null;
+   if(!to) continue;
+   try { return json(response,201,await store.emailIn(to,message)); }
+   catch(error) { if(!(error instanceof Refused)) throw error; refused??=error; }
+  }
+  refused??=new Refused(404,'noSuchAddress');
+  // A sender the address does not take: dropped with a line in the log, and no answer to the sender, which would tell
+  // whoever sent it the address is one (Hermes's default on #1396, the reading being silent). Nothing is written.
+  if(refused.status===422) {
+   console.log(`A message emailed into the Plan board was dropped: ${refused.reason}.`);
+   return json(response,202,{dropped:refused.reason});
+  }
+  return json(response,refused.status,{error:refused.reason});
+ }
+ /**
   * One of the routes of `table` answered, when one matches the request; false when none does, and with `agent`, the missing
   * page then (an Agent reaches nothing else). A Viewer's change is refused before the store is asked but where a route says
   * a Viewer may (its last element) and for an Agent, whose right to comment the store reads from the person it acts for.
   * @param {typeof routes} table @param {Asker} by @param {string} path @param {import('node:http').IncomingMessage} request
-  * @param {import('node:http').ServerResponse} response @param {{agent?:boolean}} [options]
+  * @param {import('node:http').ServerResponse} response @param {{agent?:boolean,receiving?:string}} [options] `receiving`: the domain the install receives email at,
+  * or '' while it receives none (#1396)
   */
- async function routed(table,by,path,request,response,{agent=false}={}) {
+ async function routed(table,by,path,request,response,{agent=false,receiving=''}={}) {
   for(const [method,pattern,route,viewerMay] of table) {
    const matched=pattern.exec(path);
    // A HEAD is answered as its GET is, with no body.
@@ -115,7 +142,7 @@ export function planBoardServer({key,store,receiving}) {
     // Member or Admin of its board, as the store says).
     if(route===cardExport) {
      const {changes,...exported}=/** @type {{id:string,changes?:boolean}} */(body);
-     body=receiving&&changes?{...exported,email:cardEmail(key,receiving,exported.id)}:exported;
+     body=receiving&&changes&&by.person?{...exported,email:cardEmail(key,receiving,exported.id,by.person)}:exported;
     }
     // A calendar link (#1383) is answered as its path under the gate key, never as its row's id alone.
     if(calendarLinkRoutes.has(route)) {
@@ -142,6 +169,11 @@ export function planBoardServer({key,store,receiving}) {
  }
  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
  async function answer(request,response) {
+  if(request.method==='POST'&&new URL(request.url??'/','http://plan-board').pathname===emailInPath) {
+   const came=cameWithMail(request.headers,key);
+   if(!came) { request.resume(); return missing(response); }
+   return received(request,response,came);
+  }
   const at=cameThroughGate(request.headers,key);
   if(!at) return missing(response);
   const path=new URL(request.url??'/','http://plan-board').pathname;
@@ -149,9 +181,11 @@ export function planBoardServer({key,store,receiving}) {
   // A visitor reaches a public board's page, its cards' addresses and its read alone (contract.mjs); the gate passes them for nothing else.
   if(at.role===visitor&&(!reading||!visitorPath.test(path))) return missing(response);
   /** @type {Asker} */
-  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,mention:at.mention}:{})};
-  // An Agent acting for the person in a mention's Run (#1384) reaches its own routes alone; who may do what there is the
-  // store's to say, from the person it acts for and their right to comment.
+  const by={person:at.person,company:at.company,role:at.role,onSince:at.onSince,importHosts:at.importHosts,...(at.agent?{agent:at.agent,...(at.act?{act:at.act}:{mention:at.mention})}:{})};
+  // An Agent acting for the person in a mention's Run (#1384), or the main Agent in an AI act's Run (#1385), reaches its
+  // own routes alone; who may do what there is the store's to say, from the person it acts for and their right to
+  // comment.
+  if(at.agent&&at.act) return routed(actTools,by,path,request,response,{agent:true});
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
   // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
   if(at.role===guest&&store.arrived) await store.arrived(by);
@@ -303,9 +337,10 @@ export function planBoardServer({key,store,receiving}) {
     'Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`})
     .end(request.method==='HEAD'?undefined:file.bytes);
   }
-  if(await routed(routes,by,path,request,response)) return;
-  const file=reading?files[path]:undefined;
-  if(file) return response.writeHead(200,{'Content-Type':file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(request.method==='HEAD'?undefined:file.body);
+  if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
+  const found=reading?fileAt(path):null;
+  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
+   .end(request.method==='HEAD'?undefined:found.file.body);
   missing(response);
  }
  const server=createServer((request,response)=>{

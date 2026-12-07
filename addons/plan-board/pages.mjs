@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { reactions } from './comments.mjs';
 import { guest, hasDrawer, visitor } from './contract.mjs';
 import { colours } from './labels.mjs';
+import { assetsPath } from './assets.mjs';
 import { cataloguesOf } from './messages.mjs';
 import { ownStickers } from './stickers.mjs';
 import { noteFilters } from './store/notifications.mjs';
 
 // The Add-on's pages (#1366, #1370, #1371, #1381, #1701): the frame every page is drawn in, in the person's language and
 // light or dark, and the Company's boards, one board, a private board, an invite link and the Company's Guests.
-export const here=dirname(fileURLToPath(import.meta.url));
+const here=dirname(fileURLToPath(import.meta.url));
 /** The Add-on's version, from its package. */
 export const version=JSON.parse(readFileSync(join(here,'package.json'),'utf8')).version;
 /** The Add-on's words in each language: every area's catalogue of messages/, read once (messages.mjs, #1821). */
@@ -59,6 +60,8 @@ const bellOf=t=>`<div class="top-bar">${searchBoxOf(t)}<div class="bell-place"><
  +Object.entries(noteFilters).map(([name,kinds])=>`<option value="${name}" data-kinds="${kinds.join(' ')}">${escape(t(filterWords[/** @type {keyof typeof filterWords} */(name)]))}</option>`).join('')
  +`</select></span><button type="button" class="bell-read-all" id="bell-read-all">${escape(t('markAllRead'))}</button></div>`
  +`<div class="bell-desktop"><button type="button" id="bell-desktop" hidden></button><p class="note" id="bell-desktop-said" role="status"></p></div>`
+ // The person's email notifications (#1396), once the install sends email (page/email-notifications.js).
+ +`<section class="bell-email" id="bell-email" aria-labelledby="bell-email-title" hidden></section>`
  +`<p class="empty" id="bell-empty" hidden></p><ul class="bell-groups" id="bell-groups" hidden></ul>`
  +`<button type="button" class="bell-more" id="bell-more" hidden>${escape(t('moreNotifications'))}</button></section></div></div>`;
 /**
@@ -77,11 +80,11 @@ function page(at,title,body,canChange=writes(at.role),script='',split=null) {
  const said=JSON.stringify(catalogues[at.language]).replace(/</g,'\\u003c');
  return `<!doctype html><html lang="${at.language}" dir="${at.language==='ar'?'rtl':'ltr'}" style="color-scheme:${scheme}"><head><meta charset="utf-8">`
   +`<meta name="viewport" content="width=device-width, initial-scale=1"><base href="${escape(at.prefix)}/"><title>${escape(title)}</title>`
-  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${name}">`).join('')}<script src="markdown.js" defer></script>${script?`<script type="module" src="page/${script}.js"></script>`:''}`
-  +`${split?'<script type="module" src="page/split.js"></script>':''}<script type="module" src="app.js"></script>`
+  +`${stylesheets.filter(name=>split||name!=='split.css').map(name=>`<link rel="stylesheet" href="${assetsPath}/${name}">`).join('')}<script src="${assetsPath}/markdown.js" defer></script>${script?`<script type="module" src="${assetsPath}/page/${script}.js"></script>`:''}`
+  +`${split?`<script type="module" src="${assetsPath}/page/split.js"></script>`:''}<script type="module" src="${assetsPath}/app.js"></script>`
   // The bell on every page of a person's (#1377); a visitor, who has no person, has none.
   // The search box beside it (#1390).
-  +`${at.role===visitor?'':'<link rel="stylesheet" href="bell.css"><script type="module" src="page/bell.js"></script><script type="module" src="page/search.js"></script>'}</head>`
+  +`${at.role===visitor?'':`<link rel="stylesheet" href="${assetsPath}/bell.css"><script type="module" src="${assetsPath}/page/bell.js"></script><script type="module" src="${assetsPath}/page/search.js"></script>`}</head>`
   +`<body data-plan-board-version="${escape(version)}" data-role="${escape(at.role)}" data-can-change="${canChange}"${split?` data-drawer="${hasDrawer(at.role)}"`:''}>${at.role===visitor?'':bellOf(t)}${body}`
   +`<script type="application/json" id="words">${said}</script>`
   +`<script type="application/json" id="colours">${JSON.stringify(colours)}</script>`
@@ -296,7 +299,7 @@ export function boardPage(at,board,card,settings) {
  const name=board.drawer?t('drawer'):board.name;
  const role=board.role?t('yourRole',t(roleWords[board.role])):t(at.role===visitor?'publicReadOnly':'notOnBoard');
  return page(at,name,`<main class="board${settings.colourBlind?' colour-blind':''}" id="board" data-board="${escape(board.id)}"${card?` data-card="${escape(card)}"`:''} data-person="${escape(at.person)}" data-role="${escape(board.role??'')}" data-member="${board.member}" data-frame="${escape(at.prefix.replace(/\/addon$/,''))}"`
-  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
+  +` data-visibility="${escape(board.visibility)}" data-visitor="${at.role===visitor}" data-closed="${board.closed}" data-photos="${at.photos===true}" data-receiving="${Boolean(at.receiving)}">${at.role===visitor?'':`<a class="back" href="./">${escape(t('allBoards'))}</a>`}<header class="board-head">`
   +`<h1 id="board-name"><bdi>${escape(name)}</bdi></h1><p class="role" id="your-role">${escape(role)}</p><div class="board-tools" id="board-tools"></div>`
   +`<p class="live" id="live" data-live="${at.role===visitor?'off':'opening'}" data-open="${escape(t('live'))}" data-reconnecting="${escape(t('liveReconnecting'))}" data-closed="${escape(t('liveClosed'))}" aria-live="polite"></p></header>`
   +`<div class="canvas" id="canvas"></div></main>`,!board.closed&&(board.role==='admin'||board.role==='member'),'start',at.role===visitor?null:{layout:settings.layout??null});

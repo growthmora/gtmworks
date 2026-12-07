@@ -28,6 +28,9 @@ export const gateHeaders=Object.freeze({
  // them (lib/plan-board-agent.mjs), and with them the Add-on answers its Agent routes alone (routes/agent.mjs).
  agent:'x-gtmworks-agent',
  mention:'x-gtmworks-mention',
+ // Or the AI act its Run does instead of a mention (#1385, a row of public.plan_board_acts), with the Agent: the
+ // Company's main Agent, acting for the person who asked. With it the Add-on answers its act routes alone (routes/acts.mjs).
+ act:'x-gtmworks-act',
  // Whether the install's photo library is set (#1382): 'on' when the install owner gave gtmworks its key. The Add-on offers
  // photos only then; the key itself stays with the gate.
  photos:'x-gtmworks-photos',
@@ -37,6 +40,11 @@ export const gateHeaders=Object.freeze({
  // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
  // links back to gtmworks's pages.
  origin:'x-gtmworks-origin',
+ // The domain the install receives email at, once its owner set receiving (#1396): the Add-on shows a board's and a
+ // card's addresses only then. The secret its mail service hands messages over with stays with the gate.
+ receiving:'x-gtmworks-receiving',
+ // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
+ mailTo:'x-gtmworks-mail-to',
 });
 /**
  * A Member's Role in the Company, from the weakest (lib/member-roles.mjs), and a Guest's standing there (#1371): a
@@ -117,11 +125,12 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * #1375), which the Add-on serves a visitor for a public board alone. The page's own files are named by the rule app.mjs
  * serves them and pages.mjs links them by, with no list of names (#1829): any `[a-z-]+.css`, `.js` or `.mjs` at the top
  * of public/ and the modules of its areas under page/ (#1701); each ships in public/ and holds no data, and a path of
- * that shape that is no such file is the missing page. And
+ * that shape that is no such file is the missing page. Each at its own address or under the name of this release's
+ * files (assets.mjs, #1887). And
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|(?:assets/[0-9a-f]{16}/)?(?:[a-z-]+\\.(?:css|js|mjs)|page/[a-z-]+\\.js|stickers/[a-z-]+\\.svg))$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
@@ -139,10 +148,11 @@ export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files
 /** The header a page names the file it sends in. */
 export const uploadHeader='x-plan-board-upload';
 /**
- * The paths a file is sent to: a card's attachments and a person's own stickers. The gate stores a file sent anywhere
- * else for no one, so it refuses it before keeping anything.
+ * The paths a file is sent to: a card's attachments, a person's own stickers, a board's background, and the image a
+ * Plan card is made from in a list (#1385). The gate stores a file sent anywhere else for no one, so it refuses it
+ * before keeping anything.
  */
-export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background)$`,'i');
+export const uploadPath=new RegExp(`^/api/(?:cards/${uuid.source.slice(1,-1)}/attachments|me/stickers|boards/${uuid.source.slice(1,-1)}/background|lists/${uuid.source.slice(1,-1)}/acts)$`,'i');
 /** The gate's headers about files: on a request it passes on (`stored`, `size`, `type`), and on an answer (`send`). */
 export const fileHeaders=Object.freeze({
  stored:'x-gtmworks-file',
@@ -243,6 +253,31 @@ const originOf=value=>{ try { const url=new URL(value); return url.protocol==='h
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
 
+/** A domain as the install receives email at: names of letters, digits and hyphens. */
+export const mailDomain=/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+/**
+ * The path the gate passes a message the install received on at (#1396): from the install's mail service, with the
+ * secret it holds, to the Add-on, with the gate key, the receiving domain and the addresses the message was delivered
+ * to, and nothing of any person or Company; the Add-on finds which board or card the address is.
+ */
+export const emailInPath='/email-in';
+/** The largest message the install takes, whole, as the gate passes it on and the Add-on reads it: 1 MiB. */
+export const largestMessage=1024*1024;
+/**
+ * Whether a message received came through the gate (`emailInPath`): the receiving domain and the addresses it was
+ * delivered to, or null. @param {Record<string,string|string[]|undefined>} headers @param {string} key
+ */
+export function cameWithMail(headers,key) {
+ const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
+ if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ // Only the gate's handover of a message (lib/plan-board-email.mjs), which names no Company and no person: a request the
+ // gate passes on for someone always names their Company, and never reaches here (#1836).
+ if(read(gateHeaders.company)||read(gateHeaders.person)||read(gateHeaders.role)) return null;
+ const domain=read(gateHeaders.receiving).toLowerCase();
+ if(!mailDomain.test(domain)) return null;
+ return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50)};
+}
+
 /** @param {string} a @param {string} b */
 const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
 
@@ -252,9 +287,11 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * @param {Record<string,string|string[]|undefined>} headers Node's request headers @param {string} key the install's gate key
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
- * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
- * the person in a mention's Run (#1384), both or neither, and never for a Guest or a visitor, who mention no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,agent:string|null,mention:string|null}|null}
+ * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
+ * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
+ * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
+ * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -266,8 +303,10 @@ export function cameThroughGate(headers,key) {
  if(role===visitor?person!=='':!uuid.test(person)||!roles.includes(/** @type {any} */(role))) return null;
  if(language!=='en'&&language!=='ar') return null;
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
- const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention);
- if(agent||mention) { if(!uuid.test(agent)||!uuid.test(mention)||role===guest||role===visitor) return null; }
+ const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
+ if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
+ const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
+  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

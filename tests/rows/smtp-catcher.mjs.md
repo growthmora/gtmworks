@@ -1,0 +1,1 @@
+| `smtp-catcher.mjs` | helper: a local SMTP server that takes every email the Plan board sends (#1396), signed in or not, and keeps each as it came, or refuses the next with a code it is told; never a real mailbox | — | — | helper, new (#1396) |
