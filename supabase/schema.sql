@@ -8800,6 +8800,39 @@ end $$;
 ALTER FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) OWNER TO postgres;
 
 --
+-- Name: record_agent_save(uuid, text, text, text, text, double precision); Type: FUNCTION; Schema: public; Owner: postgres
+--
+
+CREATE FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision DEFAULT NULL::double precision) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $_$
+declare agent public.hermes_agents;
+begin
+ if c is null or act is null or act !~ '^[0-9a-f]{32}$' then raise exception 'saveInvalid' using errcode='22023'; end if;
+ if saved is null or saved not in ('skill_learned','skill_improved','skill_removed','memory_saved')
+  or name is null or (saved='memory_saved' and name not in ('memory','user'))
+  or (saved<>'memory_saved' and name !~ '^[a-z0-9][a-z0-9._-]{0,63}$')
+  then raise exception 'saveInvalid' using errcode='22023'; end if;
+ select * into agent from public.hermes_agents a where a.company_id=c and a.profile=record_agent_save.profile;
+ if not found then raise exception 'saveAgentUnknown' using errcode='P0002'; end if;
+ -- A Conversation's live read and the slow pass can read the same act at once: the lock makes the check and the insert one
+ -- decision, so the second caller answers false instead of writing the row twice.
+ perform pg_advisory_xact_lock(hashtextextended('agent_save:'||act,0));
+ if exists(select 1 from public.company_log g
+   where g.company_id=c and g.source='hermes_agent_audit' and g.details ? 'act' and g.details->>'act'=act) then return false; end if;
+ insert into public.company_log(company_id,actor_id,actor_kind,actor_name,subject,agent_id,action,details,source,source_id,created_at)
+  values(c,agent.id,'agent',agent.name,'agent',agent.id,'agent_'||saved,
+   jsonb_build_object('agent_name',agent.name,case when saved='memory_saved' then 'store' else 'skill' end,name,'act',act),
+   'hermes_agent_audit',nextval('public.agent_log_ids'),
+   -- When the Agent saved it, which a later read (the slow pass) must not move; a time ahead of now is never taken.
+   least(coalesce(to_timestamp(acted_at),now()),now()));
+ return true;
+end $_$;
+
+ALTER FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) OWNER TO postgres;
+
+--
 -- Name: record_app_connected(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: postgres
 --
 
@@ -20880,6 +20913,13 @@ GRANT ALL ON FUNCTION public.record_agent_profile(agent uuid, engine_profile tex
 
 REVOKE ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.record_agent_profile_made(agent uuid, engine_profile text) TO service_role;
+
+--
+-- Name: FUNCTION record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision); Type: ACL; Schema: public; Owner: postgres
+--
+
+REVOKE ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_agent_save(c uuid, act text, profile text, saved text, name text, acted_at double precision) TO service_role;
 
 --
 -- Name: FUNCTION record_app_connected(c uuid, app_key text, agent uuid); Type: ACL; Schema: public; Owner: postgres

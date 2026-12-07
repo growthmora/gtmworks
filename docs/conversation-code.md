@@ -24,7 +24,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Sub-agents (#1488) | `subagents.mjs` |
 | Commands and Skills "/" offers, and one run (#1490) | `turns/commands.mjs` |
 | Side tasks: /btw, /bg and /agents (#1502) | `side.mjs` |
-| References: a file or an image staged with "@", and the toolsets "@" offers (#1501) | `references.mjs` |
+| References: a file or an image staged with "@", and the toolsets "@" offers (#1501); a session that may hold an image staged for no message, cleared before its next submit (#1761) | `references.mjs` |
 | Reactions on a message (#1492) | `reactions.mjs` |
 | Branch into a new session (#1491) | `branch.mjs` |
 | Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
