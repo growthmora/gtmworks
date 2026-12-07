@@ -4,6 +4,9 @@ import { drawBoardMenu, morePanels, showPanel } from './board-menu.js';
 import { visiting } from './who.js';
 import { held } from './state.js';
 
+/** When this area is read: its panel is in the board menu as it is read, after the collections' (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu', after: ['collections'] };
+
 // The calendar link (#1383, spec #1365 story 24), from the board menu: the person's own link to this board, which adds
 // its cards and checklist items with a due date to their calendar. They make it, copy it, regenerate it (the old one
 // stops at once) and switch it off. The feed itself is the Add-on's (../../routes/calendar.mjs).

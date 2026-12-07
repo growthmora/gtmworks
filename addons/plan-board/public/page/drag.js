@@ -4,6 +4,9 @@ import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
 import { held } from './state.js';
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // Dragging a list or a Plan card, and moving through a wide board (#1368, #1701).
 export function startDrag(event, source, kind) {
   if (event.button !== 0 || event.pointerType === 'touch') return;

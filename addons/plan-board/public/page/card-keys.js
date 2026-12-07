@@ -9,6 +9,9 @@ import { shown } from './filter.js';
 /** Whether a key writes one Latin letter, so it is read as that letter and not by its place. */
 const latin = key => /^\p{Script=Latin}$/u.test(key ?? '');
 
+/** When this area starts among the board page's (../../areas.mjs pageAreas). */
+export const starts = { when: 'board' };
+
 // The open card's keys (#1372, #1701): focus kept in it, and the keys that act on the card under the pointer or open.
 export function keepFocusIn(event) {
   // With an attachment open in the viewer, the focus stays in the viewer.
