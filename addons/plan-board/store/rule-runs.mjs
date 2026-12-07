@@ -159,7 +159,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
   /** @type {Asker} */
   const by={company,person:maker.maker,role:maker.role??'guest',rule:asked.id};
   const access=await accessOf(db,by,asked.board,{lock:true});
-  const [rule]=/** @type {Rule[]} */(await db.query(`select id,board_id as board,name,trigger,actions,maker,seen,next_at from plan_board.rules where id=$1 and enabled and stopped is null for update`,[asked.id]));
+  const [rule]=/** @type {Rule[]} */(await db.query(`select id,board_id as board,name,trigger,actions,maker,seen,next_at,changed_at::text as changed from plan_board.rules where id=$1 and enabled and stopped is null for update`,[asked.id]));
   if(!rule||rule.maker!==by.person) return;
   if(!stopOnly&&!await still(db,rule)) return;
   // A closed board waits: its rules run again once it is reopened, on what happens from then on.
@@ -237,8 +237,9 @@ export const ruleRunsStore=({inCompany,pool})=>{
        where board_id=$1 and id>$2 and kind in ('card.created','card.moved') order by id limit ${pageOfEntries}`,[rule.board,rule.seen]),{snapshot:true});
       const last=entries.at(-1)?.id;
       for(const entry of entries) if(heard(rule.trigger,entry,rule.maker)) {
-       // Unread still, and heard by the rule as it now stands.
-       await runRule(company,rule,{card:entry.card,still:(_db,now)=>Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
+       // Unread still, and read with the rule as it now stands: a page read before a change is read again after it, so
+       // an entry the old trigger passed over is not left behind by one that both triggers hear.
+       await runRule(company,rule,{card:entry.card,still:(_db,now)=>now.changed===rule.changed&&Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
        runs++;
       }
       // The page is read past only by the rule as it was read: one changed meanwhile reads it again as it now stands.
