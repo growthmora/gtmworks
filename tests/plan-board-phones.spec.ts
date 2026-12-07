@@ -100,10 +100,15 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
   },
  };
 }
-/** The middle of an element when it is on the phone's screen, at a height in it (from its top), else null. */
+/**
+ * How far in from the screen's side a place must be to carry to it: the board scrolls while the finger is within 48px of
+ * its side (touch-drag.js), so a finger let rest nearer never sees it stop, and the place scrolls away under it (#1950).
+ */
+const clear=60;
+/** The middle of an element when it is on the phone's screen, clear of its sides, at a height in it (from its top), else null. */
 const onScreen=(page:Page,element:Locator,down=24)=>async()=>{
  const box=await element.boundingBox(); const width=page.viewportSize()!.width;
- if(!box||box.x+box.width/2<40||box.x+box.width/2>width-40) return null;
+ if(!box||box.x+box.width/2<clear||box.x+box.width/2>width-clear) return null;
  return {x:box.x+box.width/2,y:box.y+down};
 };
 /** Nothing of the page inside is wider than the phone: it scrolls up and down only. */
@@ -202,7 +207,7 @@ for(const language of ['en','ar'] as const) {
    await hand.carry(lists.nth(1).locator('.list-head'),async()=>{
     const box=await ideasList.boundingBox(); if(!box) return null;
     const x=language==='ar'?box.x+box.width-30:box.x+30;
-    return x>20&&x<phone.viewport.width-20?{x,y:box.y+20}:null;
+    return x>clear&&x<phone.viewport.width-clear?{x,y:box.y+20}:null;
    },startSide);
    await expect.poll(async()=>(await read()).lists.map(list=>list.name)).toEqual(['Doing','Ideas','Done']);
    await page.screenshot({path:test.info().outputPath(`board-${language}.png`)});
