@@ -1,0 +1,6 @@
+{
+ "issue": 1698,
+ "date": "2026-12-07",
+ "en": { "title": "Someone taken off a private Plan board no longer shows on its cards", "body": "When an Admin takes someone off a private Plan board, they no longer show as a member of its cards, on the board, an open card, its print and export, the Company views or a search. Added back to the board, they are on the same cards again." },
+ "ar": { "title": "اللي اتشال من بورد خطة خاص مبقاش بيبان على بطاقاته", "body": "لما الأدمن يشيل حد من بورد خطة خاص، مبقاش بيبان عضو في بطاقاته، لا على البورد ولا في البطاقة المفتوحة ولا في طباعتها وتصديرها ولا في عروض الشركة ولا في البحث. ولو رجع للبورد تاني، بيرجع على نفس البطاقات." }
+}
