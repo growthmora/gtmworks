@@ -1,0 +1,6 @@
+{
+ "issue": 1692,
+ "date": "2026-12-07",
+ "en": { "title": "Projects follow your team’s changes without a reload", "body": "When another member makes, renames, colours, hides or deletes a project of an agent you both write to, your sidebar shows it within about 20 seconds, with no reload." },
+ "ar": { "title": "المشاريع بتتحدّث بتغييرات فريقك من غير ريلود", "body": "لما عضو تاني يعمل مشروع لوكيل انتوا الاتنين بتكتبوله، أو يغيّر اسمه أو لونه أو يخبّيه أو يمسحه، الشريط الجانبي عندك بيوريه في حوالي ٢٠ ثانية، من غير ما تعمل ريلود." }
+}
