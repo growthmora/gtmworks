@@ -319,6 +319,7 @@ export function turnCalls(ctx) {
    if(cut&&chat.running) return fail(4009,'session busy'),true;
    // A test's turn the Engine began between a rerun's wait and its cut (#1504): the next cut is refused busy once, after
    // `busyCut` ran (it may write a row, as another client of the Engine's would).
+   if(cut&&state.refuseCut!==null) { const code=state.refuseCut; state.refuseCut=null; return fail(code,'refused'),true; }
    if(cut&&state.busyCut) { const ran=state.busyCut; state.busyCut=null; ran(chat); return fail(4009,'session busy'),true; }
    // The images staged for the session go with this message, a queued one included (line 18.1): its row keeps them as
    // `@image:` lines after the words (18.18).

@@ -55,6 +55,8 @@ export function sessionsOf(ctx) {
   submitted:/** @type {{live:string,text:string}[]} */([]),
   // The next truncating prompt.submit is refused busy once, after this ran (tests/fake-hermes-socket/turns.mjs).
   busyCut:/** @type {((chat:any)=>void)|null} */(null),
+  // The next truncating prompt.submit is refused with this code, nothing cut or sent (an Engine that refuses a cut).
+  refuseCut:/** @type {number|null} */(null),
   attached:/** @type {{live:string,kind:'image'|'file',name:string,bytes:number}[]} */([]),
   // The reset of each LIMIT message, by its text, in epoch seconds: set by its first turn, as the fake model sets it.
   limits:/** @type {Map<string,number>} */(new Map()),
