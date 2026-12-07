@@ -68,9 +68,11 @@ export async function copyOne(db,by,cardId,body) {
   from plan_board.cards where id=$6 returning id`,[by.company,board,list,name,position,source.id,by.person]);
  await copyFiles(db,source.id,made.id,by.person);
  if(keep.includes('members')) {
+  // Those the card shows (#1698, memberReads) who read the board it goes to: one who no longer reads its own board is
+  // not put on the copy, as the copy's form does not count them.
   await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
    select $1,$2,$3,m.person_id,$4,m.added_at from plan_board.card_members m join plan_board.people p on p.person_id=m.person_id and p.company_id=$1
-   where m.card_id=$5 and ${readsBoard}`,[by.company,board,made.id,by.person,source.id]);
+   join plan_board.cards s on s.id=m.card_id where m.card_id=$5 and ${readsBoard} and ${memberReads('s')}`,[by.company,board,made.id,by.person,source.id]);
  }
  if(keep.includes('labels')) {
   if(board===source.board) await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)

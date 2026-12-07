@@ -207,6 +207,10 @@ test('through the gate, a Plan card\'s checklists and their items are added, cop
    views:((await call(request,'GET','company-views')).body.cards as {id:string,members:{id:string}[]}[]).find(one=>one.id===secret)!.members.map(one=>one.id),
   });
   expect(await shownOn()).toEqual({search:false,board:[reviewer],card:[reviewer],views:[reviewer]});
+  // Nor is the card's copy to a board they read given them: its form counted only the members it shows.
+  const secretCopy=await call(request,'POST',`cards/${secret}/copy`,{name:'Secret copy',board,list:ideas,position:origin*2,keep:['members']});
+  expect(secretCopy.status).toBe(201);
+  expect((await cardOf(request,board,secretCopy.body.id)).members).toEqual([reviewer]);
   expect((await call(request,'POST',`boards/${hidden}/members`,{person:manager,role:'member'})).status).toBe(201);
   expect(await shownOn()).toEqual({search:true,board:[reviewer,manager],card:[reviewer,manager],views:[reviewer,manager]});
   expect((await activity(request,hidden)).filter(entry=>entry.kind==='card.member_removed')).toEqual([]);
