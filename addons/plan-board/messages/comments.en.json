@@ -47,5 +47,6 @@
   "historyReminderRemoved": "removed the reminder",
   "historyRepeated": "marked the due date complete; the next due date is {0}",
   "historyChanged": "changed this card",
-  "postComment": "Comment"
+  "postComment": "Comment",
+  "historyEmailed": "emailed this card to {0}"
 }

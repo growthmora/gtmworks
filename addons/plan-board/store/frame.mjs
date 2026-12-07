@@ -43,15 +43,23 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
 /**
  * A connection inside a transaction: its rows for a query, the changes it made, sent once it has committed, its turn
  * on each board it locked, the boards with a mirror of a card it changed (#1379), and the notifications it made, sent to
- * their people once it has committed (#1377).
- * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>,notes:Note[]}} Connection
+ * their people once it has committed (#1377); and whether the install sends email (#1396), so a notification made is
+ * marked to be sent by email to whoever asked for it.
+ * @typedef {{query:(text:string,values?:unknown[])=>Promise<any[]>,changes:Change[],turns:Map<string,Turn>,took:(board:string)=>void,gaveBack:(board:string)=>void,mirrors:Set<string>,notes:Note[],mailing:boolean}} Connection
+ */
+
+/**
+ * Sends one email to a person (#1396, ../mail-out.mjs mailer).
+ * @typedef {(to:string,mail:{subject:string,text:string,language:'en'|'ar'})=>Promise<void>} Mail
  */
 
 /**
  * The store's frame: its pool of connections, who watches each board, who is told of each person's notifications, and
  * its transaction in a Company. @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
+ * @param {{mail?:Mail|null}} [options] `mail` sends one email, while the install sends email (#1396, ../smtp.mjs mailSettings)
  */
-export function storeFrame(url) {
+export function storeFrame(url,{mail=null}={}) {
+ const mailing=Boolean(mail);
  // The activity's ids are bigints, which are numbers the page pages by: well within a double.
  const pool=new pg.Pool({connectionString:url,max:5,types:{getTypeParser:(oid,format)=>oid===20?Number:pg.types.getTypeParser(oid,format)}});
  pool.on('error',()=>{});
@@ -131,7 +139,7 @@ export function storeFrame(url) {
    const took=(/** @type {string} */ board)=>{ if(!turns.has(board)) turns.set(board,takeTurn(board)); };
    // A board unlocked again by a rollback to a savepoint (undo, #1391) leaves the line, letting the next go.
    const gaveBack=(/** @type {string} */ board)=>{ const turn=turns.get(board); if(!turn) return; turns.delete(board); turn.done=true; sendInTurn(board); };
-   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors,notes});
+   const done=await work({query:async(text,values)=>(await client.query(text,values)).rows,changes,turns,took,gaveBack,mirrors,notes,mailing});
    committing=true;
    await client.query('commit');
    committed=true;
@@ -153,5 +161,5 @@ export function storeFrame(url) {
    }
   }
  };
- return {pool,watchers,noticers,inCompany};
+ return {pool,watchers,noticers,inCompany,mailing,mail};
 }

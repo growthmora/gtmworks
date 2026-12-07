@@ -137,10 +137,10 @@ test('the board\'s page areas start in the order its parts need (#1829)',()=>{
  assert.deepEqual([...panelsAtStart].sort(),['board-background','board-export','custom-fields','features']);
  for(const name of [...panelsAtStart,'sharing']) assert.ok(at(name)<at('board-menu'),`${name} before the board menu`);
  assert.ok(at('features')<at('custom-fields'),'Custom Fields\' item follows Board features\'');
- // Templates, collections and the calendar link add theirs while they are read, in that order; page/areas.js reads
- // every area before page/start.js starts any.
+ // Templates, collections, the calendar link and Email-to-board (#1396) add theirs while they are read, in that order;
+ // page/areas.js reads every area before page/start.js starts any.
  const panelsWhileRead=order.filter(name=>/^morePanels\.push\(/m.test(source(name)));
- assert.deepEqual(panelsWhileRead,['templates','collections','calendar']);
+ assert.deepEqual(panelsWhileRead,['templates','collections','calendar','board-email']);
  // (Static imports, so the page's later scripts, page/split.js and app.js, still run after every area has started.)
  assert.doesNotMatch(source('start'),/\bawait\b|import\(/,'page/start.js reads its areas by static imports alone');
  // Under the board's head: the templates' banner, then the filter's, then the closed board's, each put right after the

@@ -40,6 +40,11 @@ export const gateHeaders=Object.freeze({
  // The install's own address (APP_ORIGIN), so what the Add-on hands out to be kept elsewhere (a board's CSV export, #1382)
  // links back to gtmworks's pages.
  origin:'x-gtmworks-origin',
+ // The domain the install receives email at, once its owner set receiving (#1396): the Add-on shows a board's and a
+ // card's addresses only then. The secret its mail service hands messages over with stays with the gate.
+ receiving:'x-gtmworks-receiving',
+ // On a message received (`emailInPath`): the addresses the install's mail service says it was delivered to.
+ mailTo:'x-gtmworks-mail-to',
  // The install's map (#1389): the tiles a board's Map view and a card's location are drawn from, street and, where the
  // install has one, satellite, each with its attribution (`mapLayersOf`), as JSON in base64url. The places a location is
  // searched in are the gate's to ask (`placeSearchPath`); the Add-on is never told where.
@@ -295,6 +300,31 @@ const originOf=value=>{ try { const url=new URL(value); return url.protocol==='h
 /** Whether a gate key is long enough to be the install's secret. @param {string|undefined} key */
 export const isGateKey=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
 
+/** A domain as the install receives email at: names of letters, digits and hyphens. */
+export const mailDomain=/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
+/**
+ * The path the gate passes a message the install received on at (#1396): from the install's mail service, with the
+ * secret it holds, to the Add-on, with the gate key, the receiving domain and the addresses the message was delivered
+ * to, and nothing of any person or Company; the Add-on finds which board or card the address is.
+ */
+export const emailInPath='/email-in';
+/** The largest message the install takes, whole, as the gate passes it on and the Add-on reads it: 1 MiB. */
+export const largestMessage=1024*1024;
+/**
+ * Whether a message received came through the gate (`emailInPath`): the receiving domain and the addresses it was
+ * delivered to, or null. @param {Record<string,string|string[]|undefined>} headers @param {string} key
+ */
+export function cameWithMail(headers,key) {
+ const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
+ if(!isGateKey(key)||!sameKey(read(gateHeaders.key),key)) return null;
+ // Only the gate's handover of a message (lib/plan-board-email.mjs), which names no Company and no person: a request the
+ // gate passes on for someone always names their Company, and never reaches here (#1836).
+ if(read(gateHeaders.company)||read(gateHeaders.person)||read(gateHeaders.role)) return null;
+ const domain=read(gateHeaders.receiving).toLowerCase();
+ if(!mailDomain.test(domain)) return null;
+ return {domain,to:read(gateHeaders.mailTo).split(',').map(one=>one.trim().toLowerCase()).filter(Boolean).slice(0,50)};
+}
+
 /** @param {string} a @param {string} b */
 const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
 
@@ -305,10 +335,11 @@ const sameKey=(a,b)=>timingSafeEqual(createHash('sha256').update(a).digest(),cre
  * A visitor (`role` visitor) has the empty person. `onSince` is the turn-on the gate let the request through under, or
  * null when it named none (a visitor, or a gate from before #1628). `photos` is whether the install's photo library is set,
  * `map` the install's map layers or null (#1389),
- * and `origin` the install's address or '' when the gate named none (#1382). `agent` and `mention` name an Agent acting for
- * the person in a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with
- * exactly one of them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
- * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,agent:string|null,mention:string|null,act:string|null}|null}
+ * and `origin` the install's address or '' when the gate named none (#1382). `receiving` is the domain the install
+ * receives email at, or '' while its owner set none (#1396). `agent` and `mention` name an Agent acting for the person in
+ * a mention's Run (#1384), or `agent` and `act` the main Agent in an AI act's Run (#1385): the Agent with exactly one of
+ * them, or none of the three, and never for a Guest or a visitor, who ask no Agent.
+ * @returns {{person:string,company:string,role:typeof roles[number]|typeof visitor,language:'en'|'ar',theme:string,prefix:string,onSince:string|null,photos:boolean,map:ReturnType<typeof mapLayersOf>,importHosts:string[],origin:string,receiving:string,agent:string|null,mention:string|null,act:string|null}|null}
  */
 export function cameThroughGate(headers,key) {
  const read=(/** @type {string} */ name)=>{ const value=headers[name]; return typeof value==='string'?value:''; };
@@ -322,6 +353,8 @@ export function cameThroughGate(headers,key) {
  if(!themes.has(theme)||!prefixPattern.test(prefix)) return null;
  const agent=read(gateHeaders.agent), mention=read(gateHeaders.mention), act=read(gateHeaders.act);
  if(agent||mention||act) { if(!uuid.test(agent)||(mention?!uuid.test(mention)||act:!uuid.test(act))||role===guest||role===visitor) return null; }
+ const receiving=read(gateHeaders.receiving).toLowerCase();
  return {person,company,role:/** @type {typeof roles[number]|typeof visitor} */(role),language,theme,prefix,onSince:onSince||null,
-  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
+  photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
+  receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }

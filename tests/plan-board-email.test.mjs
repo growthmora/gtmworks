@@ -1,0 +1,209 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { connect } from 'node:net';
+import { cardEmail, planBoardServer } from '../addons/plan-board/app.mjs';
+import { mailOut, notesMail } from '../addons/plan-board/mail-out.mjs';
+import { Refused } from '../addons/plan-board/refused.mjs';
+import { composeMail, emailAddress, mailSettings, sendMail } from '../addons/plan-board/smtp.mjs';
+import { addressesOf, headerWords, ownText, readMessage } from '../addons/plan-board/mail-in.mjs';
+import { smtpCatcher } from './smtp-catcher.mjs';
+
+// The Plan board's email (#1396) as the Add-on's own modules write, send and read it, without a database: the install's
+// sending service is read from its settings and is off until both are set; an email is sent over SMTP to a local catcher,
+// never to a real person, in the person's language and direction; and a message the install received is read for its
+// sender, its addresses, its subject and what its sender wrote. Who is mailed of what, and what a message makes on a
+// board, is proved on the real database through gtmworks's gate (tests/plan-board-email.spec.ts).
+
+test('the sending service is off until its address and the sender are both set, and goes over TLS unless it is this machine',()=>{
+ assert.equal(mailSettings({}),null);
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtps://resend:re_key@smtp.resend.com'}),null);
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_FROM:'plan@example.com'}),null);
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_SMTP:'https://smtp.example.com',PLAN_BOARD_EMAIL_FROM:'plan@example.com'}),null);
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtp://smtp.example.com',PLAN_BOARD_EMAIL_FROM:'not an address'}),null);
+ assert.deepEqual(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtps://resend:re%2Fkey@smtp.resend.com',PLAN_BOARD_EMAIL_FROM:'"RS plan" <plan@example.com>'}),
+  {secure:true,host:'smtp.resend.com',port:465,user:'resend',password:'re/key',from:{address:'plan@example.com',name:'RS plan'}});
+ assert.deepEqual(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtp://127.0.0.1:2525',PLAN_BOARD_EMAIL_FROM:'plan@example.com'}),
+  {secure:false,host:'127.0.0.1',port:2525,user:'',password:'',from:{address:'plan@example.com',name:''}});
+ assert.equal(emailAddress('delivered@resend.dev'),'delivered@resend.dev');
+ assert.equal(emailAddress('a b@example.com'),null);
+ assert.equal(emailAddress('<x>@example.com'),null);
+});
+
+test('an email is sent over SMTP to the catcher, signed in, in the person\'s language, and read back as it was written',async()=>{
+ const catcher=await smtpCatcher();
+ try {
+  const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://plan:p%40ss@127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'خطة RS <plan@example.com>'});
+  assert.ok(settings);
+  const text='سارة علّقت على Brief\nhttps://gtm.example.com/c/rs/plan/c/1\n.a line that starts with a dot';
+  const message=composeMail({from:settings.from,to:'delivered@resend.dev',subject:'إشعار جديد',text,language:'ar',date:new Date('2026-12-06T10:00:00Z')});
+  await sendMail(settings,{to:'delivered@resend.dev',message});
+  assert.equal(catcher.mails.length,1);
+  const [mail]=catcher.mails;
+  assert.deepEqual({user:mail.user,password:mail.password,from:mail.from,to:mail.to},{user:'plan',password:'p@ss',from:'plan@example.com',to:['delivered@resend.dev']});
+  assert.match(mail.message,/^Date: Sun, 06 Dec 2026 10:00:00 \+0000$/m);
+  assert.match(mail.message,/^Auto-Submitted: auto-generated$/m);
+  // The catcher's copy reads back as it was written: its subject and sender's name in UTF-8, its text whole.
+  const read=readMessage(mail.message);
+  assert.deepEqual(read,{from:'plan@example.com',to:['delivered@resend.dev'],subject:'إشعار جديد',text});
+  // Its HTML reads right to left, each address a link.
+  const html=Buffer.from(mail.message.split('Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g,''),'base64').toString('utf8');
+  assert.match(html,/<html lang="ar" dir="rtl">/);
+  assert.match(html,/<a href="https:\/\/gtm.example.com\/c\/rs\/plan\/c\/1">/);
+  assert.match(headerWords(/^From: (.*)$/m.exec(mail.message)?.[1]??''),/^خطة RS <plan@example.com>$/);
+  // A recipient the service refuses is a refusal, in its words.
+  catcher.refuse(550);
+  await assert.rejects(sendMail(settings,{to:'delivered@resend.dev',message}),{name:'Error',code:550,stage:'recipient',message:'The sending service refused at the recipient step: 550 no such mailbox'});
+ } finally { await catcher.close(); }
+});
+
+test('a sending service written with a broken escape is no setting, and email stays off',()=>{
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtps://user:pa%ZZss@smtp.example.com',PLAN_BOARD_EMAIL_FROM:'plan@example.com'}),null);
+ assert.equal(mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtps://resend:re%2Fkey@smtp.example.com',PLAN_BOARD_EMAIL_FROM:'plan@example.com'})?.password,'re/key');
+});
+
+test('a password never goes without TLS to a sending service that is not this machine',async()=>{
+ // A service named as another host, which offers no STARTTLS: the connection reaches this test's catcher, as a network
+ // between would, and the password is not sent.
+ const catcher=await smtpCatcher();
+ try {
+  const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:'smtp://plan:secret@mail.example.invalid:2525',PLAN_BOARD_EMAIL_FROM:'plan@example.com'});
+  assert.ok(settings);
+  /** @type {string[]} */
+  const asked=[];
+  const plain=(/** @type {{host:string,port:number}} */ to)=>{ asked.push(`${to.host}:${to.port}`); return connect({host:'127.0.0.1',port:catcher.port}); };
+  await assert.rejects(sendMail(settings,{to:'delivered@resend.dev',message:'Subject: x\r\n\r\nx'},{plain}),/offers no TLS/);
+  assert.deepEqual(asked,['mail.example.invalid:2525']);
+  assert.equal(catcher.mails.length,0);
+ } finally { await catcher.close(); }
+});
+
+test('a message received is read for its sender, its addresses, its subject and what its sender wrote',()=>{
+ assert.deepEqual(addressesOf('"Lee, Sara" <Sara@Example.com>, omar@example.com (Omar), Team: ;'),['sara@example.com','omar@example.com']);
+ // An encoded display name is never an address: the sender is the mailbox written in angle brackets.
+ assert.equal(readMessage('From: =?UTF-8?Q?=3Cvictim=40example.com=3E?= <stranger@example.com>\r\nTo: abc@in.example.com\r\n\r\nx')?.from,'stranger@example.com');
+ assert.equal(readMessage('From: =?UTF-8?Q?victim=40example.com?=\r\nTo: abc@in.example.com\r\n\r\nx'),null);
+ // A plain message.
+ assert.deepEqual(readMessage('From: Sara <sara@example.com>\r\nTo: abc@in.example.com\r\nSubject: New idea\r\n\r\nWrite the brief.\r\n'),
+  {from:'sara@example.com',to:['abc@in.example.com'],subject:'New idea',text:'Write the brief.'});
+ // A multipart one, alternative plain and HTML in quoted-printable, with an attachment, its subject in encoded words over
+ // two lines, Cc'd: the plain text, its quoted answer and signature left out.
+ const multipart=[
+  'From: =?UTF-8?B?2LPYp9ix2Kk=?= <sara@example.com>','To: one@in.example.com','Cc: "Two" <two@in.example.com>',
+  'Subject: =?UTF-8?Q?=D9=81=D9=83=D8=B1=D8=A9?=','  =?UTF-8?Q?_=D8=AC=D8=AF=D9=8A=D8=AF=D8=A9?=',
+  'Content-Type: multipart/mixed; boundary="outer"','','--outer','Content-Type: multipart/alternative; boundary=inner','',
+  '--inner','Content-Type: text/html; charset=utf-8','','<p>HTML</p>','--inner','Content-Type: text/plain; charset=utf-8',
+  'Content-Transfer-Encoding: quoted-printable','','=D8=A7=D9=83=D8=AA=D8=A8 the brief, it is a long line that goes =','on.','',
+  'On Sun, Dec 6, 2026, Omar wrote:','> Earlier','--inner--','--outer','Content-Type: application/pdf','Content-Disposition: attachment; filename=a.pdf',
+  'Content-Transfer-Encoding: base64','','JVBERi0=','--outer--',''].join('\r\n');
+ assert.deepEqual(readMessage(multipart),{from:'sara@example.com',to:['one@in.example.com','two@in.example.com'],subject:'فكرة جديدة',
+  text:'اكتب the brief, it is a long line that goes on.'});
+ // HTML alone is read as its text; a body in another charset is decoded in it.
+ assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>One &amp; two</p><script>x()</script><p>Three</p>')?.text,'One & two\nThree');
+ assert.equal(readMessage(Buffer.from('From: a@example.com\r\nContent-Type: text/plain; charset=iso-8859-1\r\n\r\ncaf\xe9','latin1'))?.text,'café');
+ // A numbered character beyond Unicode is left as it was written, not a reason to fail the message (#1836).
+ assert.equal(readMessage('From: a@example.com\r\nContent-Type: text/html\r\n\r\n<p>A &#9999999; and &#233;</p>')?.text,'A &#9999999; and é');
+ // No sender, no message.
+ assert.equal(readMessage('Subject: nobody\r\n\r\nx'),null);
+ assert.equal(ownText('Mine\n-- \nSara\nPhone'),'Mine');
+});
+
+test('a message of 1 MiB written to be slow to read is read in well under a second (#1836)',()=>{
+ const head='From: a@example.com\r\nTo: nobody@in.example.com\r\n';
+ const html=`${head}Content-Type: text/html\r\n\r\n`;
+ for(const body of [html+'<script'.repeat(150000),html+'<'.repeat(1000000),`${head}\r\n`+'a:'.repeat(500000),
+  // A quoted name left open, its quotes escaped, in each address header; a Subject of NUL bytes (round 3).
+  `From: "${'\\"'.repeat(170000)}\r\nTo: "${'\\"'.repeat(170000)}\r\nCc: "${'\\"'.repeat(150000)}\r\n\r\nx`,
+  `From: a@example.com\r\nSubject: =?utf-8?q?a?= ${'\u0000'.repeat(1000000)}\r\n\r\nx`]) {
+  const began=performance.now();
+  readMessage(body);
+  const took=performance.now()-began;
+  assert.ok(took<1000,`read in ${Math.round(took)} ms`);
+ }
+});
+
+test('a message received reaches the Add-on only through the gate, at a board\'s or a card\'s address of the receiving domain',async()=>{
+ const key=randomBytes(32).toString('hex');
+ const card='70000000-0000-4000-8000-0000000000aa', person='20000000-0000-4000-8000-000000000002';
+ /** @type {Array<[unknown,unknown]>} */
+ const asked=[];
+ const store={boards:async()=>[],board:async()=>null,make:async()=>null,emailIn:async(to,message)=>{
+  asked.push([to,message]);
+  if(to.token==='aaaaaaaaaaaaaaaaaaaaaaaa') throw new Refused(422,'unknownSender');
+  return to.token?{card}:{comment:'c',card:to.card};
+ }};
+ const server=planBoardServer({key,store});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const port=/** @type {import('node:net').AddressInfo} */(server.address()).port;
+ const post=(body,headers={})=>fetch(`http://127.0.0.1:${port}/email-in`,{method:'POST',body,headers:{'x-gtmworks-gate':key,'x-gtmworks-receiving':'in.example.com',...headers}});
+ const message=to=>`From: Sara <SARA@example.com>\r\nTo: ${to}\r\nSubject: Idea\r\n\r\nWrite it.`;
+ try {
+  // Without the gate's key, or with no receiving domain, it is the missing page and the store is not asked.
+  assert.equal((await post(message('x@in.example.com'),{'x-gtmworks-gate':randomBytes(32).toString('hex')})).status,404);
+  assert.equal((await post(message('x@in.example.com'),{'x-gtmworks-receiving':''})).status,404);
+  // A request the gate passes on for a person names their Company and their Role: never a message handed over (#1836).
+  for(const named of [{'x-gtmworks-company':'10000000-0000-0000-0000-000000000001'},{'x-gtmworks-person':person},{'x-gtmworks-role':'contributor'}])
+   assert.equal((await post(message('bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'),named)).status,404);
+  assert.equal(asked.length,0);
+  // A board's address: the store is asked with its token and the message as read.
+  const board=await post(message('bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'));
+  assert.equal(board.status,201);
+  assert.deepEqual(asked.pop(),[{token:'bbbbbbbbbbbbbbbbbbbbbbbb'},{from:'sara@example.com',to:['bbbbbbbbbbbbbbbbbbbbbbbb@in.example.com'],subject:'Idea',text:'Write it.'}]);
+  // A person's address for a card, with the install key's mark, here delivered by the envelope alone (Bcc): the store is
+  // asked with the card's id and the person's. One with another mark, or at another domain, is nobody's.
+  const address=cardEmail(key,'in.example.com',card,person);
+  assert.equal(address.split('@')[0].length,64);
+  assert.equal((await post(message('someone@example.com'),{'x-gtmworks-mail-to':address})).status,201);
+  assert.deepEqual(asked.pop()?.[0],{card,person});
+  assert.equal((await post(message(cardEmail(randomBytes(32).toString('hex'),'in.example.com',card,person)))).status,404);
+  assert.equal((await post(message(address.replace('in.example.com','other.example.com')))).status,404);
+  assert.equal(asked.length,0);
+  // A sender the address does not take is dropped: answered as taken (202), so the mail service sends nothing back.
+  const refused=await post(message('aaaaaaaaaaaaaaaaaaaaaaaa@in.example.com'));
+  assert.deepEqual([refused.status,await refused.json()],[202,{dropped:'unknownSender'}]);
+  // What is not a message.
+  assert.equal((await post('no head at all')).status,400);
+ } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('each person\'s due notifications are one email in their language, grouped by board with links; one refused for good is not sent again',async()=>{
+ const card={id:'71000000-0000-4000-8000-000000000001',name:'Brief',number:3};
+ const note=(id,kind,boardName='Content plan')=>({id,kind,at:'2026-12-06T10:00:00.000Z',read:false,board:{id:boardName==='Ads'?'70000000-0000-4000-8000-000000000002':'70000000-0000-4000-8000-000000000001',name:boardName},card,
+  actor:{id:'20000000-0000-0000-0000-000000000002',name:'Sara'},about:{},company:'c',person:'p'});
+ const one=notesMail({slug:'rs-learning',language:'en',notes:[note(1,'commented')]},'https://gtm.example.com');
+ assert.deepEqual(one,{subject:'Sara commented on Brief',text:['Board: Content plan','- Sara commented on Brief',`  https://gtm.example.com/c/rs-learning/plan/c/${card.id}`,'',
+  'Change how often you get these emails in the Plan board’s notifications.','https://gtm.example.com/c/rs-learning/plan/'].join('\n')});
+ // A comment's own words come with it, its mentions by name.
+ const quoted=notesMail({slug:'rs-learning',language:'en',notes:[{...note(1,'commented'),about:{comment:'x',text:'Ask [@Omar](mention:20000000-0000-0000-0000-000000000001)\nby Friday'}}]},'');
+ assert.equal(quoted.text.split('\n').slice(1,4).join('\n'),'- Sara commented on Brief\n  > Ask @Omar\n  > by Friday');
+ const many=notesMail({slug:'rs-learning',language:'ar',notes:[note(1,'commented'),note(2,'mentioned','Ads')]},'');
+ assert.equal(many.subject,'2 إشعارات جديدة على بورد الخطة');
+ assert.equal(many.text,'البورد: Content plan\n- Sara علّق على Brief\n\nالبورد: Ads\n- Sara عملك منشن في Brief\n\nغيّر كل قد إيه بتوصلك الإيميلات دي من إشعارات بورد الخطة.');
+ const catcher=await smtpCatcher();
+ try {
+  const settings=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'plan@example.com'});
+  /** @type {Array<[string,number[]]>} */
+  const mailed=[];
+  const due=[{company:'c',slug:'rs-learning',person:'p',email:'delivered@resend.dev',language:'en',notes:[note(1,'commented'),note(4,'mentioned')]},
+   {company:'c',slug:'rs-learning',person:'q',email:'delivered+gone@resend.dev',language:'en',notes:[note(2,'commented')]},
+   {company:'c',slug:'rs-learning',person:'r',email:'delivered+left@resend.dev',language:'en',notes:[note(3,'commented')]}];
+  catcher.refuse(0);
+  // Read again just before each is sent: the first person read notification 4 meanwhile, and the third was taken off the
+  // board, so nothing of theirs is still due.
+  const stillDue=async(company,person,ids)=>ids.filter(id=>id!==4&&person!=='r');
+  const store={mailDue:async()=>due,stillDue,mailed:async(company,ids)=>{ mailed.push([company,ids]); }};
+  // The second recipient's mailbox does not exist: refused for good, not tried again; the first is sent, without 4.
+  const sendAs=async(on,mail)=>{ if(mail.to.includes('gone')) catcher.refuse(550); return sendMail(on,mail); };
+  assert.equal(await mailOut({store,settings,origin:'https://gtm.example.com',period:3600000,send:sendAs}),1);
+  assert.deepEqual(catcher.mails.map(mail=>mail.to),[['delivered@resend.dev']]);
+  assert.doesNotMatch(readMessage(Buffer.from(catcher.mails[0].message))?.text??'',/mentioned/);
+  assert.deepEqual(mailed,[['c',[1]],['c',[2]]]);
+  // The service refuses to sign in (a wrong password): the install's to correct, so nothing is marked sent.
+  const signedIn=mailSettings({PLAN_BOARD_EMAIL_SMTP:`smtp://plan:wrong@127.0.0.1:${catcher.port}`,PLAN_BOARD_EMAIL_FROM:'plan@example.com'});
+  assert.ok(signedIn);
+  mailed.length=0;
+  catcher.refuse(535,'auth');
+  assert.equal(await mailOut({store:{...store,mailDue:async()=>[due[0]]},settings:signedIn,origin:'',period:3600000}),0);
+  assert.deepEqual(mailed,[]);
+ } finally { await catcher.close(); }
+});

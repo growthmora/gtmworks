@@ -205,11 +205,16 @@ export async function changeOne(db,by,cardId,body) {
 }
 
 /**
- * A new Plan card in an open list (addCard, below), in the transaction given: an AI act's card the person adds (#1385)
- * is made in the transaction that decides it. @param {Connection} db @param {Asker} by @param {string} listId
- * @param {{name?:unknown,at?:unknown,position?:unknown}} body
+ * A new Plan card in an open list: at its end (the default), at its top, or at the position between two of its cards
+ * that the composer below a card sends. Added on a day of the Calendar view (#1387), with its due date (`due`, an
+ * instant with its offset), written in the card's one entry as a card made from a checklist item's is. In the transaction
+ * it is given (addCard, below): a card emailed into a board (#1396) is made and given its description in one, and its
+ * activity says it was emailed (`emailed`); an AI act's card the person adds (#1385) is made in the transaction that
+ * decides it.
+ * @param {Connection} db @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown}} body
+ * @param {{emailed?:boolean}} [how]
  */
-export async function addOne(db,by,listId,body) {
+export async function addOne(db,by,listId,body,{emailed=false}={}) {
  const list=await lockedList(db,by,listId,undefined,{cards:'added'});
  if(list.archivedAt) throw notFound();
  const name=nameOf(body.name,16384);
@@ -222,7 +227,7 @@ export async function addOne(db,by,listId,body) {
  const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
  const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,${locationColumns},created_by)
   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,due,location?.name??null,location?.address??null,location?.lat??null,location?.lng??null,by.person]);
- const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...(due&&{due:iso(due)}),...(location&&{location})}});
+ const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...(due&&{due:iso(due)}),...(location&&{location}),...emailed?{emailed:true}:{}}});
  const spreadOut=await spreadAfter(db,change,'cards',list.id);
  // A link to a board comes with that board as the person may see it (#1378).
  if(!spreadOut) return (await linked(db,by,[card]))[0];
@@ -277,10 +282,8 @@ export async function memberOff(db,by,cardId,person) {
 export const cardsStore=({inCompany})=>({
 
   /**
-   * A new Plan card in an open list: at its end (the default), at its top, or at the position between two of its cards
-   * that the composer below a card sends. Added on a day of the Calendar view (#1387), with its due date (`due`, an
-   * instant with its offset), written in the card's one entry as a card made from a checklist item's is; added on the
-   * board's Map view (#1389), with its location (store/map.mjs), while the board has the Map on.
+   * A new Plan card in an open list (addOne, above), in a transaction of its own; added on the board's Map view
+   * (#1389), with its location (store/map.mjs), while the board has the Map on.
    * @param {Asker} by @param {string} listId @param {{name?:unknown,at?:unknown,position?:unknown,due?:unknown,location?:unknown}} body
    */
   addCard:(by,listId,body)=>inCompany(by,db=>addOne(db,by,listId,body)),

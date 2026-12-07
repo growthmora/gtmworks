@@ -47,5 +47,6 @@
   "historyReminderRemoved": "شال التذكير",
   "historyRepeated": "علّم إن ميعاد التسليم خلص، والميعاد الجاي {0}",
   "historyChanged": "غيّر في الكارت ده",
-  "postComment": "علّق"
+  "postComment": "علّق",
+  "historyEmailed": "بعت الكارت ده بالإيميل لـ {0}"
 }

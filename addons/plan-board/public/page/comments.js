@@ -69,7 +69,7 @@ function describe(entry) {
   const listName = id => { const list = held.board.lists.find(one => one.id === id) ?? held.board.archivedLists.find(one => one.id === id); return list ? list.name : t('aList'); };
   const labelOf = said => said.name || colourWords(said.colour);
   switch (entry.kind) {
-    case 'card.created': return t(after.copiedFrom ? 'historyCopied' : 'historyCreated', listName(after.list));
+    case 'card.created': return t(after.copiedFrom ? 'historyCopied' : after.emailed ? 'historyEmailed' : 'historyCreated', listName(after.list));
     case 'card.moved': return before.list === after.list ? t('historyMovedInList', listName(after.list)) : t('historyMoved', listName(before.list), listName(after.list));
     case 'card.renamed': return t('historyRenamed', before.name ?? '');
     case 'card.archived': return t('historyArchived');

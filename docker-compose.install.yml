@@ -124,6 +124,10 @@ services:
       META_ADS_CLIENT_SECRET: ${META_ADS_CLIENT_SECRET:-}
       # Optional (#1382): the install owner's key of the Plan board's photo library (docs/plan-board-photo-library.md).
       PLAN_BOARD_PHOTOS_KEY: ${PLAN_BOARD_PHOTOS_KEY:-}
+      # Optional (#1396): the domain the install receives the Plan board's email at, and the secret the install's mail
+      # service hands each message over with (docs/plan-board-email.md).
+      PLAN_BOARD_RECEIVING_DOMAIN: ${PLAN_BOARD_RECEIVING_DOMAIN:-}
+      PLAN_BOARD_RECEIVING_SECRET: ${PLAN_BOARD_RECEIVING_SECRET:-}
       # Optional (#1398): the exact hosts, comma-separated, a Plan board import may send its key to; empty sends it nowhere.
       PLAN_BOARD_IMPORT_HOSTS: ${PLAN_BOARD_IMPORT_HOSTS:-}
       # Optional (#1389): the Plan board's map at other addresses than OpenStreetMap's, a satellite layer, or no place
@@ -180,6 +184,10 @@ services:
       PLAN_BOARD_DATABASE_URL: postgresql://plan_board:${PLAN_BOARD_DATABASE_PASSWORD:-}@db:5432/postgres
       # The install's own address, which its desktop notifications name to browsers' push services as whom to ask (#1377).
       PLAN_BOARD_ORIGIN: ${APP_ORIGIN:-}
+      # Optional (#1396): the install owner's sending service, which the Plan board's email notifications go through
+      # (docs/plan-board-email.md). Only this container is given it.
+      PLAN_BOARD_EMAIL_SMTP: ${PLAN_BOARD_EMAIL_SMTP:-}
+      PLAN_BOARD_EMAIL_FROM: ${PLAN_BOARD_EMAIL_FROM:-}
 volumes:
   database:
   database-config:

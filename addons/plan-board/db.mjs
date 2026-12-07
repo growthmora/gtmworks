@@ -41,9 +41,12 @@ export { mayAdd, mayComment } from './store/access.mjs';
 
 const stores=await areaStores();
 
-/** @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL) */
-export function boardStore(url) {
- const frame=storeFrame(url);
+/**
+ * @param {string} url the Add-on role's connection (PLAN_BOARD_DATABASE_URL)
+ * @param {{mail?:import('./store/frame.mjs').Mail|null}} [options] `mail` sends one email, while the install sends email (#1396)
+ */
+export function boardStore(url,options) {
+ const frame=storeFrame(url,options);
  const {pool}=frame;
  return Object.assign({},...stores.map(area=>area.value(frame)),{end:()=>pool.end()});
 }
