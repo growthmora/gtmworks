@@ -145,6 +145,10 @@ const paths = {
  // The queue above the box (#1500; design-reference-conversation/3-steer-queue-shelf.html, ICONS queue and sendNext).
  queue: <><path d="M9.5 6.5h10M9.5 12h10M9.5 17.5h10"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" strokeWidth="2.5"/></>,
  sendNext: <><path d="M5 4.5h14"/><path d="M12 20V9"/><path d="M7.5 13.5L12 9l4.5 4.5"/></>,
+ // The shelf's to-do list (#1508; the same file's ICONS checklist, todoNow and todo): the row, a to-do in progress, one next.
+ checklist: <><path d="M4 6.5l1.5 1.5L8.5 5M4 13l1.5 1.5 3-3"/><path d="M11.5 6.5H20M11.5 13H20M11.5 19H20"/><path d="M5.5 19h.01" strokeWidth="2.5"/></>,
+ todoNow: <><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></>,
+ todo: <circle cx="12" cy="12" r="8"/>,
 };
 export type ShellIconName = keyof typeof paths;
 export function ShellIcon({name,className=''}:{name:ShellIconName,className?:string}) {

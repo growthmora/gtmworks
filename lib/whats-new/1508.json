@@ -1,0 +1,6 @@
+{
+ "issue": 1508,
+ "date": "2026-12-07",
+ "en": { "title": "See your agent’s work above the box", "body": "Above the message box, a chat now shows what the agent is working on: the commands it left running with Stop, the goal you set with /goal with Pause, Resume and Clear, and its to-do list as it ticks it off. You can hide it, and a chat in your list says “Tasks completed” when the agent finished its list while you were away." },
+ "ar": { "title": "شوف شغل الوكيل فوق خانة الرسالة", "body": "فوق خانة الرسالة، الشات بقى بيوريك الوكيل شغال على إيه: الأوامر اللي سايبها شغالة ومعاها وقّف، والهدف اللي حطيته بـ /goal ومعاه وقّف مؤقتًا وكمّل وامسح، وقايمة مهامه وهو بيخلّصها. تقدر تخفيها، والشات في قايمتك بيقول «المهام خلصت» لما الوكيل يخلّص قايمته وإنت مش موجود." }
+}

@@ -104,6 +104,8 @@
 .gw .thread-group ul { margin: 0; padding: 0; list-style: none; }
 .gw .thread-item .od-truncate { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gw .thread-item__time { font-size: var(--gw-fs-xs); color: var(--gw-text-3); flex: none; }
+/* "Tasks completed" in the time's place (#1508, design-reference-conversation NOTES "List"); on a phone it stays in view. */
+.gw .thread-item__done { color: var(--gw-text-2); white-space: nowrap; }
 /* A recent chat's own menu (#674; design-reference-card: .thread-row, .thread-more): its dots take the time's place
    while the row is hovered or holds the keyboard, and stay on a touch screen. */
 .gw .thread-row { position: relative; display: flex; align-items: center; }
@@ -201,3 +203,4 @@
 /* A row dragged to link it in the open Conversation's message (#1505; design-reference-conversation: the row being
    dragged, faded to .5 with a dashed outline). */
 .gw .thread-item.is-dragged { opacity: .5; outline: 1.5px dashed var(--gw-text-3); outline-offset: -1.5px; }
+@media (hover: none) { .gw .thread-row .thread-item__done { visibility: visible; } }
