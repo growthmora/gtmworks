@@ -234,8 +234,8 @@ function moveChecklist(card, id, index) {
   if (index < 0 || from === index) return drawCard();
   card.checklists.splice(from, 1);
   card.checklists.splice(index, 0, checklist);
-  const position = placedAmong(card.checklists, index);
-  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: position() }));
+  const placed = placedAmong(card.checklists, index);
+  checklistsSave(card, () => `checklists/${checklist.id}`, 'PATCH', () => ({ position: placed() }));
   say(t('checklistMoved', checklist.name, String(index + 1)));
 }
 /**
@@ -249,8 +249,8 @@ function moveItem(card, id, to, index) {
   if (index < 0 || (from === target && from.items.indexOf(item) === index)) return drawCard();
   from.items.splice(from.items.indexOf(item), 1);
   target.items.splice(index, 0, item);
-  const position = placedAmong(target.items, index);
-  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: position() }));
+  const placed = placedAmong(target.items, index);
+  checklistsSave(card, () => `items/${item.id}`, 'PATCH', () => ({ checklist: target.id, position: placed() }));
   say(t('itemMoved', item.name, target.name, String(index + 1)));
 }
 
