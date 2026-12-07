@@ -4,6 +4,7 @@ import { closed, drawBoardMenu, heads, morePanels, showPanel } from './board-men
 import { isAdmin } from './who.js';
 import { held } from './state.js';
 import { labelText } from './activity-words.js';
+import { workdays } from '../workdays.mjs';
 
 // Automation (#1392, spec #1365 stories 29, 66, 78 and 81), from the board menu: the board's rules, each a trigger and the
 // actions it sets going, run by the Add-on on its own clock as the Admin who made it (store/rule-runs.mjs); and the
@@ -12,19 +13,30 @@ import { labelText } from './activity-words.js';
 // open this panel's editor with that rule ready (list-menu.js). What a trigger and an action may be: ../../rules.mjs.
 Object.assign(held, { rules: null, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {} });
 const actionKinds = ['move', 'copy', 'complete', 'dueComplete', 'remove', 'join', 'leave', 'dates', 'sort', 'label', 'member', 'comment', 'mention'];
-export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes' };
-const removeWords = { labels: 'ruleRemoveLabels', label: 'ruleRemoveALabel', members: 'ruleRemoveMembers', checklists: 'ruleRemoveChecklists', stickers: 'ruleRemoveStickers',
+export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes', inList: 'ruleSortInList',
+  label: 'ruleSortLabel', field: 'ruleSortField', titleDate: 'ruleSortTitleDate' };
+const removeWords = { labels: 'ruleRemoveLabels', label: 'ruleRemoveALabel', members: 'ruleRemoveMembers', checklists: 'ruleRemoveChecklists', checklist: 'ruleRemoveAChecklist',
+  attachment: 'ruleRemoveAnAttachment', link: 'ruleRemoveALink', stickers: 'ruleRemoveStickers',
   cover: 'ruleRemoveCover', start: 'ruleRemoveStart', due: 'ruleRemoveDue', dates: 'ruleRemoveDates' };
 /** The units a due date's nearness and a date a rule sets are counted in, each with its most (../../rules.mjs). */
-const units = { minutes: 1440, hours: 720, days: 365, weeks: 104, months: 24 };
-const unitWords = { minutes: 'ruleMinutes', hours: 'ruleHours', days: 'ruleDays', weeks: 'ruleWeeks', months: 'ruleMonths' };
+const units = { minutes: 1440, hours: 720, days: 365, workdays: 260, weeks: 104, months: 24 };
+const unitWords = { minutes: 'ruleMinutes', hours: 'ruleHours', days: 'ruleDays', workdays: 'ruleWorkdays', weeks: 'ruleWeeks', months: 'ruleMonths' };
+/** What a date a rule sets may be (../../rules.mjs). */
+const dateChoices = { later: 'ruleOnLater', today: 'ruleOnToday', tomorrow: 'ruleOnTomorrow', yesterday: 'ruleOnYesterday', weekday: 'ruleOnWeekday',
+  nextWeek: 'ruleOnNextWeek', nextMonth: 'ruleOnNextMonth', date: 'ruleOnDateChoice' };
+const ordinals = { 1: 'ruleNth1', 2: 'ruleNth2', 3: 'ruleNth3', 4: 'ruleNth4', last: 'ruleNthLast' };
 /** An amount of a unit in the person's language: "3 days", «٣ أيام». */
-const amountSaid = (amount, unit) => new Intl.NumberFormat(locale, { style: 'unit', unit: unit.replace(/s$/, ''), unitDisplay: 'long' }).format(amount);
+const amountSaid = (amount, unit) => unit === 'workdays' ? t('ruleWorkdaysN', new Intl.NumberFormat(locale).format(amount))
+  : new Intl.NumberFormat(locale, { style: 'unit', unit: unit.replace(/s$/, ''), unitDisplay: 'long' }).format(amount);
+/** The working days a zone counts, said: "Working days: Sunday to Thursday" (../workdays.mjs). */
+const workdaysSaid = zoneOf => { const days = workdays(zoneOf); return t('ruleWorkdaysAre', weekday(days[0]), weekday(days.at(-1)), zoneOf); };
+/** A month and day of the year in the person's language. */
+const dayOfYear = (month, day) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, month - 1, day)));
 const reasons = { cardGone: 'ruleCardGone', notFound: 'ruleCardGone', readOnly: 'ruleReadOnly', startAfterDue: 'startAfterDue', leftBoard: 'ruleLeftBoard',
   leftCompany: 'ruleLeftCompany', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
-  dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
-  boardInvalid: 'ruleBoardInvalid', adminOnly: 'rulesAdminsOnly' };
+  dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
+  boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
 const reasonSaid = reason => reasons[reason] ? t(reasons[reason]) : failedWith({ reason });
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /** A weekday's name in the person's language, 0 Sunday to 6 Saturday. */
@@ -35,6 +47,9 @@ const placeName = action => !action.board || action.board === held.board?.id ? l
   : t('ruleListOnBoard', held.ruleBoardLists[action.board]?.find(list => list.id === action.list)?.name ?? '…', held.ruleBoards.find(board => board.id === action.board)?.name ?? '…');
 const mayChange = () => isAdmin && !closed;
 
+/** A sort's field in words: a Custom Field by its name. */
+const keySaid = key => key.by === 'field' ? held.board.fields?.find(field => field.id === key.field)?.name ?? '…' : t(sortWords[key.by]);
+const orderSaid = key => t(key.order === 'desc' ? 'ruleDescending' : 'ruleAscending');
 /** A rule's trigger as a sentence. */
 export function triggerSaid(trigger) {
   if (trigger.kind === 'card') {
@@ -46,26 +61,41 @@ export function triggerSaid(trigger) {
   const when = trigger.every === 'once' ? t('ruleOnDate', new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${trigger.date}T00:00:00Z`)), trigger.time)
     : trigger.every === 'day' ? t('ruleEveryDay', trigger.time)
       : trigger.every === 'week' ? t('ruleEveryWeek', trigger.days.map(weekday).join(t('ruleJoiner')), trigger.time)
-        : t('ruleEveryMonth', String(trigger.day), trigger.time);
+        : trigger.every === 'workday' ? t('ruleEveryWorkday', trigger.time)
+          : trigger.every === 'year' ? t('ruleEveryYear', dayOfYear(trigger.month, trigger.day), trigger.time)
+            : trigger.nth !== undefined ? t('ruleEveryMonthNth', t(ordinals[trigger.nth]), weekday(trigger.weekday), trigger.time)
+              : trigger.day === 'last' ? t('ruleEveryMonthLast', trigger.time) : trigger.day === 'lastWorking' ? t('ruleEveryMonthLastWorking', trigger.time)
+                : t('ruleEveryMonth', String(trigger.day), trigger.time);
   return t('ruleOnList', when, listName(trigger.list));
+}
+/** The date a rule sets, in words: "2 weeks after the run", "tomorrow at 18:00", "next Monday". */
+function dateSaid(action) {
+  const on = action.on ?? 'later';
+  const day = on === 'later' ? (action.amount ? t('ruleAfterRunSaid', amountSaid(action.amount, action.unit)) : t('ruleWhenItRuns'))
+    : on === 'weekday' ? t('ruleNextWeekday', weekday(action.weekday))
+      : on === 'nextWeek' ? (action.weekday === undefined ? t('ruleNextWeekSaid') : t('ruleNextWeekOn', weekday(action.weekday)))
+        : on === 'nextMonth' ? (action.day === undefined ? t('ruleNextMonthSaid') : t('ruleNextMonthOn', String(action.day)))
+          : on === 'date' ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${action.date}T00:00:00Z`))
+            : t({ today: 'ruleTodaySaid', tomorrow: 'ruleTomorrowSaid', yesterday: 'ruleYesterdaySaid' }[on]);
+  return action.time ? t('ruleAtTime', day, action.time) : day;
 }
 /** One of a rule's actions as words. */
 export function actionSaid(action) {
   switch (action.do) {
     case 'move': return t(action.at === 'top' ? 'ruleMoveTop' : 'ruleMoveBottom', placeName(action));
-    case 'copy': return t(action.at === 'top' ? 'ruleCopyTop' : 'ruleCopyBottom', placeName(action));
+    case 'copy': return t(action.comments ? 'ruleWithComments' : 'ruleWithoutComments', t(action.at === 'top' ? 'ruleCopyTop' : 'ruleCopyBottom', placeName(action)));
     case 'complete': return t(action.on ? 'ruleComplete' : 'ruleIncompleteSaid');
     case 'dueComplete': return t(action.on ? 'ruleDueComplete' : 'ruleDueIncomplete');
     case 'remove': {
+      if (action.title) return t({ checklist: 'ruleRemoveChecklistNamed', attachment: 'ruleRemoveAttachmentNamed', link: 'ruleRemoveLinkNamed' }[action.what], action.title);
       if (action.what !== 'label') return t(removeWords[action.what]);
       const label = held.board.labels.find(one => one.id === action.label);
       return t('ruleRemoveLabel', label ? labelText(label) : '…');
     }
     case 'join': return t('ruleJoin');
     case 'leave': return t('ruleLeave');
-    case 'dates': return action.amount ? t(action.which === 'start' ? 'ruleStartIn' : 'ruleDueIn', amountSaid(action.amount, action.unit))
-      : t(action.which === 'start' ? 'ruleStartNow' : 'ruleDueNow');
-    case 'sort': return t('ruleSort', t(sortWords[action.by]), t(action.order === 'desc' ? 'ruleDescending' : 'ruleAscending'));
+    case 'dates': return t(action.which === 'start' ? 'ruleStartTo' : 'ruleDueTo', dateSaid(action));
+    case 'sort': return action.then ? t('ruleSortThen', keySaid(action), orderSaid(action), keySaid(action.then), orderSaid(action.then)) : t('ruleSort', keySaid(action), orderSaid(action));
     case 'label': { const label = held.board.labels.find(one => one.id === action.label); return t('ruleLabel', label ? labelText(label) : '…'); }
     case 'member': return t('ruleMember', held.board.people.find(one => one.id === action.person)?.name ?? '…');
     case 'comment': return t('ruleComment', action.text);
@@ -114,7 +144,7 @@ function freshAction(kind) {
     case 'move': case 'copy': return { do: kind, list, at: 'bottom' };
     case 'complete': case 'dueComplete': return { do: kind, on: true };
     case 'remove': return { do: kind, what: 'labels' };
-    case 'dates': return { do: kind, which: 'due', amount: 1, unit: 'days' };
+    case 'dates': return { do: kind, which: 'due', on: 'later', amount: 1, unit: 'days', zone: zone() };
     case 'sort': return { do: kind, by: 'due', order: 'asc' };
     case 'label': return { do: kind, label: held.board.labels[0]?.id ?? null };
     case 'member': return { do: kind, person: held.board.people[0]?.id ?? null };
@@ -127,14 +157,14 @@ function freshAction(kind) {
 function freshTrigger(kind) {
   const list = held.board.lists[0]?.id ?? null;
   if (kind === 'card') return { kind, event: 'added', list: null, by: 'anyone' };
-  if (kind === 'due') return { kind, amount: 1, unit: 'days' };
+  if (kind === 'due') return { kind, amount: 1, unit: 'days', zone: zone() };
   return { kind, every: 'day', time: '09:00', zone: zone(), list };
 }
 const redraw = () => drawBoardMenu();
 /** A labelled select of the editor, its choice written to the draft. */
-function choose(id, label, value, options, set) {
+function choose(id, label, value, options, set, again = redraw) {
   return el('label', { class: 'rule-field', for: id }, el('span', { text: label }),
-    el('select', { id, onchange: event => { set(event.target.value); redraw(); } },
+    el('select', { id, onchange: event => { set(event.target.value); again(id); } },
       options.map(([key, text]) => el('option', { value: key, selected: key === value, text }))));
 }
 /** A labelled number field of the editor. */
@@ -155,19 +185,35 @@ function drawTrigger(box, trigger) {
       choose('rule-by', t('ruleByWhom'), trigger.by ?? 'anyone', [['anyone', t('ruleByAnyone')], ['me', t('ruleByMe')]], by => { trigger.by = by; }));
   } else if (trigger.kind === 'due') {
     box.append(count('rule-amount', t('ruleAmount'), trigger.amount, 1, units[trigger.unit], amount => { trigger.amount = amount; }),
-      choose('rule-unit', t('ruleUnit'), trigger.unit, unitOptions(), unit => { trigger.unit = unit; trigger.amount = Math.min(trigger.amount, units[unit]); }));
+      choose('rule-unit', t('ruleUnit'), trigger.unit, unitOptions(), unit => { trigger.unit = unit; trigger.amount = Math.min(trigger.amount, units[unit]); trigger.zone = zone(); }));
+    if (trigger.unit === 'workdays') box.append(el('p', { class: 'note', id: 'rule-workdays', text: workdaysSaid(trigger.zone) }));
   } else {
-    box.append(choose('rule-every', t('ruleEvery'), trigger.every, [['day', t('ruleDaily')], ['week', t('ruleWeekly')], ['month', t('ruleMonthly')], ['once', t('ruleOnce')]], every => {
+    box.append(choose('rule-every', t('ruleEvery'), trigger.every, [['day', t('ruleDaily')], ['workday', t('ruleWorkdaily')], ['week', t('ruleWeekly')], ['month', t('ruleMonthly')],
+      ['year', t('ruleYearly')], ['once', t('ruleOnce')]], every => {
       trigger.every = every;
-      delete trigger.days; delete trigger.day; delete trigger.date;
+      for (const part of ['days', 'day', 'date', 'nth', 'weekday', 'month']) delete trigger[part];
       if (every === 'week') trigger.days = [1];
-      if (every === 'month') trigger.day = 1;
+      if (every === 'month' || every === 'year') trigger.day = 1;
+      if (every === 'year') trigger.month = 1;
       if (every === 'once') trigger.date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     }));
     if (trigger.every === 'week') box.append(el('fieldset', { class: 'rule-days' }, el('legend', { text: t('ruleDaysOfWeek') }),
       [1, 2, 3, 4, 5, 6, 0].map(day => el('label', { class: 'rule-day' }, el('input', { type: 'checkbox', id: `rule-day-${day}`, checked: trigger.days.includes(day),
         onchange: event => { trigger.days = event.target.checked ? [...trigger.days, day] : trigger.days.filter(one => one !== day); } }), el('span', { text: weekday(day) })))));
-    if (trigger.every === 'month') box.append(count('rule-day', t('ruleDayOfMonth'), trigger.day, 1, 31, day => { trigger.day = day; }));
+    if (trigger.every === 'month') {
+      // On a day of the month, its last day or last working day, or its first to fourth or last weekday.
+      const which = trigger.nth !== undefined ? 'nth' : typeof trigger.day === 'string' ? trigger.day : 'day';
+      box.append(choose('rule-month-on', t('ruleMonthOn'), which, [['day', t('ruleMonthDay')], ['last', t('ruleMonthLast')], ['lastWorking', t('ruleMonthLastWorking')], ['nth', t('ruleMonthNth')]], on => {
+        for (const part of ['day', 'nth', 'weekday']) delete trigger[part];
+        if (on === 'nth') Object.assign(trigger, { nth: 1, weekday: 1 }); else trigger.day = on === 'day' ? 1 : on;
+      }));
+      if (which === 'day') box.append(count('rule-day', t('ruleDayOfMonth'), trigger.day, 1, 31, day => { trigger.day = day; }));
+      if (which === 'nth') box.append(choose('rule-nth', t('ruleWhichOne'), String(trigger.nth), Object.entries(ordinals).map(([nth, word]) => [nth, t(word)]), nth => { trigger.nth = nth === 'last' ? nth : Number(nth); }),
+        choose('rule-weekday', t('ruleWeekday'), String(trigger.weekday), weekdayOptions(), day => { trigger.weekday = Number(day); }));
+    }
+    if (trigger.every === 'year') box.append(choose('rule-month', t('ruleMonth'), String(trigger.month), Array.from({ length: 12 }, (_, index) =>
+      [String(index + 1), new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, index, 1)))]), month => { trigger.month = Number(month); }),
+    count('rule-day', t('ruleDayOfMonth'), trigger.day, 1, 31, day => { trigger.day = day; }));
     if (trigger.every === 'once') box.append(el('label', { class: 'rule-field', for: 'rule-date' }, el('span', { text: t('ruleDate') }),
       el('input', { id: 'rule-date', type: 'date', value: trigger.date, onchange: event => { trigger.date = event.target.value; } })));
     box.append(el('label', { class: 'rule-field', for: 'rule-time' }, el('span', { text: t('ruleTime') }),
@@ -175,8 +221,11 @@ function drawTrigger(box, trigger) {
     choose('rule-list', t('ruleScheduleList'), trigger.list ?? '', listOptions(), list => { trigger.list = list; }),
     // Its time is on the clock of the zone it was saved in, the saving Admin's: said, so a reader elsewhere knows.
     el('p', { class: 'note', id: 'rule-zone', text: t('ruleZone', trigger.zone) }));
+    if (trigger.every === 'workday' || trigger.day === 'lastWorking') box.append(el('p', { class: 'note', id: 'rule-workdays', text: workdaysSaid(trigger.zone) }));
   }
 }
+/** The days of the week to pick from, Monday first. */
+const weekdayOptions = () => [1, 2, 3, 4, 5, 6, 0].map(day => [String(day), weekday(day)]);
 
 function drawAction(action, index) {
   const draft = held.ruleDraft, id = name => `rule-action-${index}-${name}`;
@@ -194,19 +243,46 @@ function drawAction(action, index) {
       }),
     choose(id('list'), t('ruleList'), action.list ?? '', listOptions(false, lists), list => { action.list = list; }),
     choose(id('at'), t('rulePosition'), action.at, [['top', t('ruleTop')], ['bottom', t('ruleBottom')]], at => { action.at = at; }));
+    if (action.do === 'copy') row.append(choose(id('comments'), t('ruleComments'), String(Boolean(action.comments)), [['false', t('ruleCopyWithout')], ['true', t('ruleCopyWith')]],
+      comments => { if (comments === 'true') action.comments = true; else delete action.comments; }));
   }
   if (action.do === 'complete' || action.do === 'dueComplete') row.append(choose(id('on'), t('ruleMark'), String(action.on), [['true', t('ruleMarkComplete')], ['false', t('ruleMarkIncomplete')]], on => { action.on = on === 'true'; }));
   if (action.do === 'remove') {
     row.append(choose(id('what'), t('ruleWhat'), action.what, Object.entries(removeWords).map(([what, word]) => [what, t(word)]), what => {
       action.what = what;
       if (what === 'label') action.label = held.board.labels[0]?.id ?? null; else delete action.label;
+      if (!['checklist', 'attachment', 'link'].includes(what)) delete action.title; else action.title ??= '';
     }));
+    if (action.title !== undefined) row.append(el('label', { class: 'rule-field', for: id('title') }, el('span', { text: t('ruleItsTitle') }),
+      el('input', { id: id('title'), type: 'text', maxlength: '256', value: action.title, oninput: event => { action.title = event.target.value; } })));
     if (action.what === 'label') row.append(choose(id('label'), t('labels'), action.label ?? '', held.board.labels.map(label => [label.id, labelText(label)]), label => { action.label = label; }));
   }
-  if (action.do === 'dates') row.append(choose(id('which'), t('ruleWhichDate'), action.which, [['start', t('ruleStartDate')], ['due', t('ruleDueDate')]], which => { action.which = which; }),
-    count(id('amount'), t('ruleAfterRun'), action.amount, 0, units[action.unit], amount => { action.amount = amount; }),
-    choose(id('unit'), t('ruleUnit'), action.unit, unitOptions(), unit => { action.unit = unit; action.amount = Math.min(action.amount, units[unit]); }));
-  if (action.do === 'sort') row.append(sortField(id('by'), action.by, by => { action.by = by; }), sortOrder(id('order'), action.order, order => { action.order = order; }));
+  if (action.do === 'dates') {
+    const on = action.on ?? 'later';
+    row.append(choose(id('which'), t('ruleWhichDate'), action.which, [['start', t('ruleStartDate')], ['due', t('ruleDueDate')]], which => { action.which = which; }),
+      choose(id('on'), t('ruleSetTo'), on, Object.entries(dateChoices).map(([choice, word]) => [choice, t(word)]), choice => {
+        for (const part of ['amount', 'unit', 'weekday', 'day', 'date']) delete action[part];
+        Object.assign(action, { on: choice, zone: zone() }, choice === 'later' ? { amount: 1, unit: 'days' } : {}, choice === 'weekday' ? { weekday: 1 } : {},
+          choice === 'date' ? { date: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) } : {});
+      }));
+    if (on === 'later') row.append(count(id('amount'), t('ruleAfterRun'), action.amount, 0, units[action.unit], amount => { action.amount = amount; }),
+      choose(id('unit'), t('ruleUnit'), action.unit, unitOptions(), unit => { action.unit = unit; action.amount = Math.min(action.amount, units[unit]); }));
+    if (on === 'weekday' || on === 'nextWeek') row.append(choose(id('weekday'), t('ruleWeekday'), action.weekday === undefined ? '' : String(action.weekday),
+      [...on === 'nextWeek' ? [['', t('ruleAWeekOn')]] : [], ...weekdayOptions()], day => { if (day === '') delete action.weekday; else action.weekday = Number(day); }));
+    if (on === 'nextMonth') row.append(choose(id('day'), t('ruleDayOfMonth'), action.day === undefined ? '' : String(action.day),
+      [['', t('ruleSameDay')], ...Array.from({ length: 31 }, (_, index) => [String(index + 1), String(index + 1)])], day => { if (day === '') delete action.day; else action.day = Number(day); }));
+    if (on === 'date') row.append(el('label', { class: 'rule-field', for: id('date') }, el('span', { text: t('ruleDate') }),
+      el('input', { id: id('date'), type: 'date', value: action.date, onchange: event => { action.date = event.target.value; } })));
+    if (on !== 'later') row.append(el('label', { class: 'rule-field', for: id('time') }, el('span', { text: t('ruleTimeOptional') }),
+      el('input', { id: id('time'), type: 'time', value: action.time ?? '', onchange: event => { if (event.target.value) action.time = event.target.value; else delete action.time; } })));
+    if (on === 'later' && action.unit === 'workdays') row.append(el('p', { class: 'note', id: id('workdays'), text: workdaysSaid(action.zone) }));
+  }
+  if (action.do === 'sort') {
+    row.append(...sortKeyFields(id(''), action));
+    row.append(choose(id('then'), t('ruleSortThenBy'), action.then?.by ?? '', [['', t('ruleSortNothing')], ...sortChoices()],
+      by => { if (by) action.then = freshKey(by, action.then); else delete action.then; }));
+    if (action.then) row.append(...sortKeyFields(id('then-'), action.then).slice(1));
+  }
   if (action.do === 'label') row.append(held.board.labels.length ? choose(id('label'), t('labels'), action.label ?? '', held.board.labels.map(label => [label.id, labelText(label)]), label => { action.label = label; })
     : el('p', { class: 'note', text: t('noLabels') }));
   if (action.do === 'member') row.append(choose(id('person'), t('ruleWho'), action.person ?? '', held.board.people.map(person => [person.id, person.name ?? '…']), person => { action.person = person; }));
@@ -219,9 +295,20 @@ function drawAction(action, index) {
   return row;
 }
 
+/** The fields a sort may go by: a Custom Field only on a board that has one. */
+const sortChoices = () => Object.entries(sortWords).filter(([by]) => by !== 'field' || held.board.fields?.length).map(([by, word]) => [by, t(word)]);
+/** A sort key with a field chosen, its direction kept, its Custom Field the board's first. */
+const freshKey = (by, was) => ({ by, order: was?.order ?? 'asc', ...by === 'field' ? { field: held.board.fields[0].id } : {} });
 /** The field a sort goes by, and its direction: the editor's and a list menu's picker's. */
-export const sortField = (id, value, set) => choose(id, t('ruleSortBy'), value, Object.entries(sortWords).map(([by, word]) => [by, t(word)]), set);
-export const sortOrder = (id, value, set) => choose(id, t('ruleOrder'), value, [['asc', t('ruleAscending')], ['desc', t('ruleDescending')]], set);
+/**
+ * One sort key's fields, `prefix` naming them: its field, its Custom Field when it goes by one, and its direction; `again`
+ * draws them again after a choice (the editor's panel, or a list menu's picker).
+ */
+export function sortKeyFields(prefix, key, again = redraw) {
+  return [choose(`${prefix}by`, t('ruleSortBy'), key.by, sortChoices(), by => { Object.assign(key, freshKey(by, key)); if (by !== 'field') delete key.field; }, again),
+    key.by === 'field' && choose(`${prefix}field`, t('ruleCustomField'), key.field ?? '', (held.board.fields ?? []).map(field => [field.id, field.name]), field => { key.field = field; }, again),
+    choose(`${prefix}order`, t('ruleOrder'), key.order, [['asc', t('ruleAscending')], ['desc', t('ruleDescending')]], order => { key.order = order; }, again)].filter(Boolean);
+}
 
 /**
  * A list's "every day" or "every Monday" sort (#1392), saved as a calendar rule of the board at 09:00 on the saving
@@ -231,7 +318,7 @@ export async function sortListRule(list, asked, close) {
   const trigger = { kind: 'schedule', every: asked.every, ...asked.every === 'week' ? { days: [1] } : {}, time: '09:00', zone: zone(), list: list.id };
   try {
     await api('POST', `boards/${boardId}/rules`, { name: t(asked.every === 'day' ? 'ruleSortDailyNamed' : 'ruleSortMondayNamed', list.name).slice(0, 100),
-      trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order }] });
+      trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order, ...asked.field ? { field: asked.field } : {} }] });
   } catch (error) { say(reasonSaid(error.reason)); return; }
   close();
   held.ruleDraft = null;
@@ -295,11 +382,8 @@ function runSaid(run) {
   return card ? t('ruleRanOn', run.ruleName ?? '…', card, did) : t('ruleRanList', run.ruleName ?? '…', did);
 }
 
-function drawDirectory(body) {
-  if (!mayChange()) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
-  if (mayChange()) body.append(el('button', { type: 'button', class: 'primary', id: 'rule-new', text: t('ruleNew'), onclick: () => editRule() }));
-  if (!held.rules) { body.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
-  body.append(el('h3', { text: t('rulesTitle') }), held.rules.length ? el('ul', { class: 'rules' }, held.rules.map(rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-state': rule.stopped ? 'stopped' : rule.enabled ? 'on' : 'off' },
+/** One rule in the directory: its name and switch, what it does, who made it, and its controls. */
+const ruleItem = rule => el('li', { class: 'rule', 'data-rule': rule.id, 'data-state': rule.stopped ? 'stopped' : rule.enabled ? 'on' : 'off' },
     el('div', { class: 'rule-head' }, el('strong', { dir: 'auto', id: `rule-name-${rule.id}`, text: rule.name }),
       el('button', { type: 'button', role: 'switch', class: 'check', id: `rule-on-${rule.id}`, 'aria-checked': String(rule.enabled && !rule.stopped), 'aria-labelledby': `rule-name-${rule.id}`,
         disabled: !mayChange(), text: stateSaid(rule), onclick: () => turn(rule, !(rule.enabled && !rule.stopped)) })),
@@ -309,8 +393,19 @@ function drawDirectory(body) {
       el('button', { type: 'button', id: `rule-edit-${rule.id}`, text: t('ruleEdit'), onclick: () => editRule({ id: rule.id, name: rule.name, trigger: rule.trigger, actions: rule.actions }) }),
       held.ruleConfirm === rule.id
         ? el('button', { type: 'button', class: 'danger', id: `rule-delete-${rule.id}`, text: t('ruleDeleteSure'), onclick: () => remove(rule) })
-        : el('button', { type: 'button', id: `rule-delete-${rule.id}`, text: t('ruleDelete'), onclick: () => { held.ruleConfirm = rule.id; redraw(); document.getElementById(`rule-delete-${rule.id}`)?.focus(); } })))))
-    : el('p', { class: 'empty', text: t('rulesNone') }));
+        : el('button', { type: 'button', id: `rule-delete-${rule.id}`, text: t('ruleDelete'), onclick: () => { held.ruleConfirm = rule.id; redraw(); document.getElementById(`rule-delete-${rule.id}`)?.focus(); } })));
+
+function drawDirectory(body) {
+  if (!mayChange()) body.append(el('p', { class: 'note', text: t(closed ? 'boardClosedSaid' : 'rulesAdminsOnly') }));
+  if (mayChange()) body.append(el('button', { type: 'button', class: 'primary', id: 'rule-new', text: t('ruleNew'), onclick: () => editRule() }));
+  if (!held.rules) { body.append(el('p', { class: 'empty', text: t('rulesLoading') })); return; }
+  // As the directory's side menu reads: rules a card sets going, Scheduled ones and Due date ones, each under its heading.
+  if (!held.rules.length) body.append(el('h3', { text: t('rulesTitle') }), el('p', { class: 'empty', text: t('rulesNone') }));
+  for (const [section, title] of [['card', 'rulesTitle'], ['schedule', 'rulesScheduled'], ['due', 'rulesDue']]) {
+    const these = held.rules.filter(rule => (rule.trigger.kind === 'schedule' || rule.trigger.kind === 'due' ? rule.trigger.kind : 'card') === section);
+    if (these.length) body.append(el('section', { class: 'rule-section', 'data-section': section, 'aria-labelledby': `rules-${section}` },
+      el('h3', { id: `rules-${section}`, text: t(title) }), el('ul', { class: 'rules' }, these.map(ruleItem))));
+  }
   body.append(el('h3', { text: t('ruleLogTitle') }), el('p', { class: 'note', text: t('ruleNoQuota') }), held.ruleLog?.length
     ? el('ul', { class: 'rule-log' }, held.ruleLog.map(run => el('li', { 'data-outcome': run.outcome }, el('p', { dir: 'auto', text: runSaid(run) }), el('time', { datetime: run.at, text: when(run.at) }))))
     : el('p', { class: 'empty', text: t('ruleLogNone') }));

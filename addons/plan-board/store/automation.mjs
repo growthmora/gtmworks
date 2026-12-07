@@ -28,7 +28,7 @@ const ruleRead=async(db,id)=>ruleOf((await db.query(`select ${ruleColumns} from 
 
 /**
  * A rule's trigger and actions, checked against its board as its maker sees it: each list an open list of the board
- * (or of the other board a move or copy names, one whose cards the maker changes), each label the board's, each person one who reads it, and each Agent one picked for the maker (ADR 0033 item 5); a
+ * (or of the other board a move or copy names, one whose cards the maker changes), each label and Custom Field the board's, each person one who reads it, and each Agent one picked for the maker (ADR 0033 item 5); a
  * Guest is offered no Agent. @param {Connection} db @param {Asker} by the maker @param {string} board
  * @param {unknown} trigger @param {unknown} actions @returns {Promise<{trigger:Trigger,actions:Action[]}>}
  */
@@ -46,6 +46,9 @@ async function checked(db,by,board,trigger,actions) {
  const theirs=new Set((await db.query('select id from plan_board.labels where board_id=$1 and id=any($2::uuid[])',[board,labels])).map(row=>row.id));
  if(labels.some(label=>!theirs.has(label))) throw new Refused(400,'labelInvalid');
  for(const action of did) if(action.person&&!await personReads(db,by.company,board,action.person)) throw new Refused(400,'personInvalid');
+ const fields=did.flatMap(action=>[action.field,action.then?.field].filter(Boolean));
+ const ours=new Set((await db.query('select id from plan_board.custom_fields where board_id=$1 and id=any($2::uuid[])',[board,fields])).map(row=>row.id));
+ if(fields.some(field=>!ours.has(field))) throw new Refused(400,'fieldInvalid');
  const agents=did.flatMap(action=>action.agent?[action.agent]:[]);
  const picked=new Set(agents.length&&by.role!==guest?(await db.query('select agent_id from plan_board.agent_picks where person_id=$1 and agent_id=any($2::uuid[])',[by.person,agents])).map(row=>row.agent_id):[]);
  if(agents.some(agent=>!picked.has(agent))) throw new Refused(400,'agentInvalid');

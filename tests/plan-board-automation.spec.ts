@@ -1,4 +1,5 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { workdays } from '../addons/plan-board/public/workdays.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -93,9 +94,9 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // One rule with ten actions of every card kind: the card added to Review is labelled, given the Manager and its maker,
   // a due date two days on, a comment, the Agent's mention, sorted with its list, then copied to Done and marked complete.
   const rule=await make({name:'Hand-off',trigger:onReview,actions:[
-   {do:'label',label:ready},{do:'member',person:people.manager},{do:'join'},{do:'dates',which:'due',amount:2,unit:'days'},
+   {do:'label',label:ready},{do:'member',person:people.manager},{do:'join'},{do:'dates',which:'due',on:'later',amount:2,unit:'days',zone:'UTC'},
    {do:'comment',text:'Ready for review'},{do:'mention',agent:nour,text:'please review this'},{do:'sort',by:'name'},
-   {do:'copy',list:done,at:'top'},{do:'complete',on:true},{do:'dueComplete',on:true}]});
+   {do:'copy',list:done,at:'top',comments:true},{do:'complete',on:true},{do:'dueComplete',on:true}]});
   expect(rule.status).toBe(201);
   expect(rule.body).toMatchObject({name:'Hand-off',enabled:true,stopped:null,list:review,maker:{id:people.reviewer,name:'مراجع'}});
   const read=(await call(member.request,'GET',`boards/${board}/rules`)).body;
@@ -120,7 +121,12 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   await expect.poll(async()=>((await call(admin.request,'GET',`cards/${card}/history`)).body.comments as Array<{agent:{id:string}|null,body:string}>).find(one=>one.agent?.id===nour)?.body??null,{timeout:45000})
    .toBe('Read “Reel” in Review. My notes are attached.');
   const contents=(await call(admin.request,'GET',`boards/${board}`)).body;
-  expect(contents.lists.find((one:{id:string})=>one.id===done).cards.map((one:{name:string})=>one.name)).toEqual(['Reel']);
+  const doneCards=contents.lists.find((one:{id:string})=>one.id===done).cards;
+  expect(doneCards.map((one:{name:string})=>one.name)).toEqual(['Reel']);
+  // Copied with its comments: each still by whom it was written, and the mention starts no Agent again.
+  const copied=(await call(admin.request,'GET',`cards/${doneCards[0].id}/history`)).body.comments as Array<{body:string,person:{id:string}}>;
+  expect(copied.map(one=>[one.body,one.person.id]).sort()).toEqual(said);
+  expect(laneRows(`select count(*)::int as n from public.plan_board_mentions where card_id='${doneCards[0].id}'`)[0].n).toBe(0);
   // Each change is an activity entry of its maker that names the rule (a sort of a list of one card changes nothing, and
   // the due date already complete is not marked again).
   const entries=(await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[];
@@ -150,7 +156,7 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // A run that is refused changes nothing: the label put on first is undone with the start date after its due date.
   await call(admin.request,'DELETE',`rules/${there.body.id}`);
   await call(admin.request,'DELETE',`rules/${back.body.id}`);
-  const failing=await make({name:'Too late',trigger:{kind:'card',event:'created',list:ideas},actions:[{do:'label',label:ready},{do:'dates',which:'start',amount:30,unit:'days'}]});
+  const failing=await make({name:'Too late',trigger:{kind:'card',event:'created',list:ideas},actions:[{do:'label',label:ready},{do:'dates',which:'start',amount:30,unit:'days',zone:'UTC'}]});
   const dated=(await call(member.request,'POST',`lists/${ideas}/cards`,{name:'Dated'})).body.id as string;
   const tomorrow=new Date(Date.now()+86_400_000).toISOString();
   expect((await call(member.request,'PATCH',`cards/${dated}`,{dates:{start:null,due:tomorrow,repeat:null,reminder:null}})).status).toBe(200);
@@ -173,12 +179,27 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // The log still names the card that left for a board of its own.
   expect((await logOf(admin.request,board)).find(one=>one.rule===mine.body.id)?.cardName).toBe('Own');
 
+  // A checklist, a file attachment or a link removed by its title, whatever its case, and nothing else.
+  await call(admin.request,'PATCH',`rules/${mine.body.id}`,{enabled:false});
+  expect(await make({name:'X',trigger:onReview,actions:[{do:'remove',what:'link',title:'  '}]})).toEqual({status:400,body:{error:'titleInvalid'}});
+  const tidy=await make({name:'Tidy',trigger:{kind:'card',event:'moved',list:done},actions:[
+   {do:'remove',what:'checklist',title:'steps'},{do:'remove',what:'link',title:'The brief'}]});
+  expect(tidy.status).toBe(201);
+  const kept=(await call(member.request,'POST',`lists/${ideas}/cards`,{name:'Tidy me'})).body.id as string;
+  for(const name of ['Steps','Other']) expect((await call(member.request,'POST',`cards/${kept}/checklists`,{name})).status).toBe(201);
+  for(const [url,name] of [['https://example.com/brief','The brief'],['https://example.com/other','Other']]) expect((await call(member.request,'POST',`cards/${kept}/attachments`,{url,name})).status).toBe(201);
+  expect((await call(member.request,'PATCH',`cards/${kept}`,{list:done,position:1})).status).toBe(200);
+  await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===tidy.body.id)?.outcome??null,{timeout:20000}).toBe('done');
+  const tidied=await cardOf(admin.request,kept);
+  expect([tidied.checklists.map((one:{name:string})=>one.name),tidied.attachments.map((one:{name:string})=>one.name)]).toEqual([['Other'],['Other']]);
+  await call(admin.request,'DELETE',`rules/${tidy.body.id}`);
+
   // Deleted, a rule is gone with its log; each is an activity entry.
   expect((await call(member.request,'DELETE',`rules/${failing.body.id}`)).status).toBe(403);
   expect((await call(admin.request,'DELETE',`rules/${failing.body.id}`)).status).toBe(200);
   expect((await logOf(admin.request,board)).filter(one=>one.rule===failing.body.id)).toEqual([]);
   const kinds=((await call(admin.request,'GET',`boards/${board}/activity`)).body as Entry[]).filter(entry=>entry.kind.startsWith('rule.')).map(entry=>entry.kind);
-  expect(kinds.filter(kind=>kind==='rule.deleted')).toHaveLength(3);
+  expect(kinds.filter(kind=>kind==='rule.deleted')).toHaveLength(4);
  } finally { for(const one of [admin,member,viewer]) await one.context.close(); }
 });
 
@@ -210,6 +231,25 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const again=new Date(((await call(admin.request,'GET',`boards/${board}/rules`)).body.rules[0]).nextAt);
   expect(again.getTime()-next.getTime()).toBe(0);
 
+  // A sort by the date written in the titles and then by name, and one by a Custom Field's number, largest first.
+  const dated=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Dated'})).body.id as string;
+  const byName:Record<string,string>={};
+  for(const name of ['Undated B','Post 2027-01-05','Undated A','Post 03/01/2027']) byName[name]=(await call(admin.request,'POST',`lists/${dated}/cards`,{name})).body.id;
+  const order=async()=>((await call(admin.request,'GET',`boards/${board}`)).body.lists.find((one:{id:string})=>one.id===dated).cards as Array<{name:string}>).map(one=>one.name);
+  const once={kind:'schedule',every:'once',date:'2099-01-01',time:'09:00',zone:'UTC',list:dated};
+  const titles=await call(member.request,'POST',`boards/${board}/rules`,{name:'By date',trigger:once,actions:[{do:'sort',by:'titleDate',order:'asc',then:{by:'name',order:'asc'}}]});
+  expect(titles.status).toBe(201);
+  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${titles.body.id}'`);
+  await expect.poll(order,{timeout:20000}).toEqual(['Post 03/01/2027','Post 2027-01-05','Undated A','Undated B']);
+  expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
+  const reach=(await call(admin.request,'POST',`boards/${board}/fields`,{name:'Reach',kind:'number'})).body.id as string;
+  expect(await call(member.request,'POST',`boards/${board}/rules`,{name:'X',trigger:once,actions:[{do:'sort',by:'field',order:'desc'}]})).toEqual({status:400,body:{error:'fieldInvalid'}});
+  for(const [name,value] of [['Undated A',5],['Post 2027-01-05',40],['Undated B',12]] as const) expect((await call(admin.request,'PUT',`cards/${byName[name]}/fields/${reach}`,{value})).status).toBe(200);
+  const reached=await call(member.request,'POST',`boards/${board}/rules`,{name:'By reach',trigger:once,actions:[{do:'sort',by:'field',field:reach,order:'desc'}]});
+  expect(reached.status).toBe(201);
+  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${reached.body.id}'`);
+  await expect.poll(order,{timeout:20000}).toEqual(['Post 2027-01-05','Undated B','Undated A','Post 03/01/2027']);
+
   // Every day, on each card of the list: each is marked complete.
   const daily=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the day',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list},actions:[{do:'complete',on:true}]});
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${daily.body.id}'`);
@@ -219,7 +259,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   for(const card of cards) await call(admin.request,'PATCH',`cards/${card}`,{complete:false});
 
   // A due date a day away: labelled once, and not again on the next passes.
-  const due=await call(member.request,'POST',`boards/${board}/rules`,{name:'Due soon',trigger:{kind:'due',amount:1,unit:'days'},actions:[{do:'label',label:urgent}]});
+  const due=await call(member.request,'POST',`boards/${board}/rules`,{name:'Due soon',trigger:{kind:'due',amount:1,unit:'days',zone:'UTC'},actions:[{do:'label',label:urgent}]});
   expect((await call(admin.request,'PATCH',`cards/${cards[0]}`,{dates:{start:null,due:new Date(Date.now()+3*3600_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
   expect((await call(admin.request,'PATCH',`cards/${cards[1]}`,{dates:{start:null,due:new Date(Date.now()+5*86_400_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
   await expect.poll(async()=>(await cardOf(admin.request,cards[0])).labels,{timeout:20000}).toEqual([urgent]);
@@ -326,6 +366,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await picker.locator('#rule-sort-save').click();
    await expect(panel.getByText(t.ruleMadeRunning)).toBeVisible();
    await expect(rule).toHaveCount(2);
+   // The directory reads as the reading's side menu: Rules, then Scheduled.
+   await expect(panel.locator('.rule-section h3')).toHaveText([t.rulesTitle,t.rulesScheduled]);
    const weekday=new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,2)));
    await expect(rule.nth(1).locator('.rule-says')).toHaveText(`${fill(t.ruleOnList,fill(t.ruleEveryWeek,weekday,'09:00'),'Review')}: ${fill(t.ruleSort,t.ruleSortName,t.ruleDescending)}`);
    // Its editor says whose clock its time is on.
@@ -334,6 +376,17 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(panel.locator('#rule-every')).toHaveValue('week');
    await expect(panel.locator('#rule-day-1')).toBeChecked();
    await expect(panel.locator('#rule-zone')).toHaveText(fill(t.ruleZone,zone));
+   // On the last working day of each month instead: the editor says which days are working days on that clock.
+   await panel.locator('#rule-every').selectOption('month');
+   await panel.locator('#rule-month-on').selectOption('lastWorking');
+   const day=(n:number)=>new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,1+n)));
+   const week=workdays(zone);
+   await expect(panel.locator('#rule-workdays')).toHaveText(fill(t.ruleWorkdaysAre,day(week[0]),day(week[4]),zone));
+   // Its action can set the due date to tomorrow at 18:00: a day asks no amount.
+   await panel.locator('#rule-action-0-do').selectOption('dates');
+   await panel.locator('#rule-action-0-on').selectOption('tomorrow');
+   await panel.locator('#rule-action-0-time').fill('18:00');
+   await expect(panel.locator('#rule-action-0-amount')).toHaveCount(0);
    await panel.locator('#rule-cancel').click();
 
    // Turned off from its switch, and the board's Activity says each change, the rule's own by its name.

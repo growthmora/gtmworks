@@ -61,6 +61,19 @@ export const coverSet=async(db,by,card,cover)=>{
  await recordActivity(db,by,{...aboutCard(card),kind:'card.cover_changed',before:{cover:before},after:{cover:after}});
 };
 
+/**
+ * An attachment deleted from its locked card, and the card's cover with it when it was the cover; its file is listed for
+ * gtmworks's worker to delete from storage. A rule's "remove the attachment or link" (#1392) deletes one so too.
+ * @param {Connection} db @param {Asker} by @param {any} card @param {{id:string,name:string,file?:string|null}} attachment
+ */
+export async function attachmentOff(db,by,card,attachment) {
+ await db.query('delete from plan_board.attachments where id=$1',[attachment.id]);
+ await listDropped(db,by.company,attachment.file?[attachment.file]:[]);
+ await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_deleted',before:{attachment:attachment.id,name:attachment.name}});
+ if(card.cover_attachment===attachment.id) await recordActivity(db,by,{...aboutCard(card),kind:'card.cover_changed',
+  before:{cover:{attachment:attachment.id,colour:null,size:card.cover_size}},after:{cover:null}});
+}
+
 /** @param {StoreFrame} frame */
 export const attachmentsStore=({inCompany})=>({
 
@@ -114,11 +127,7 @@ export const attachmentsStore=({inCompany})=>({
    */
   deleteAttachment:(by,id)=>inCompany(by,async db=>{
    const {card,attachment}=await lockedAttachment(db,by,id);
-   await db.query('delete from plan_board.attachments where id=$1',[attachment.id]);
-   await listDropped(db,by.company,attachment.file?[attachment.file]:[]);
-   await recordActivity(db,by,{...aboutCard(card),kind:'card.attachment_deleted',before:{attachment:attachment.id,name:attachment.name}});
-   if(card.cover_attachment===attachment.id) await recordActivity(db,by,{...aboutCard(card),kind:'card.cover_changed',
-    before:{cover:{attachment:attachment.id,colour:null,size:card.cover_size}},after:{cover:null}});
+   await attachmentOff(db,by,card,attachment);
    return cardRead(db,card.id);
   }),
   /**

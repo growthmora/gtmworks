@@ -22,20 +22,49 @@ const sorts=Object.freeze({
  name:'c.name collate "und-x-icu"',
  due:'c.due_at nulls last',
 });
-/** A rule's sorts (#1392): by a field, up or down; the cards with no date last either way. */
-const ruleOrder=Object.freeze({
- due:{asc:'c.due_at nulls last',desc:'c.due_at desc nulls last'},
- start:{asc:'c.start_at nulls last',desc:'c.start_at desc nulls last'},
- name:{asc:'c.name collate "und-x-icu"',desc:'c.name collate "und-x-icu" desc'},
- created:{asc:'c.created_at',desc:'c.created_at desc'},
- votes:{asc:'(select count(*) from plan_board.card_votes v where v.card_id=c.id)',desc:'(select count(*) from plan_board.card_votes v where v.card_id=c.id) desc'},
-});
-/** The order a sort asks for: a list menu's word, or a rule's `{by, order}`. @param {unknown} how @returns {string|null} */
+/**
+ * What a rule's sort key orders by (#1392), as SQL over the card `c`: its dates, name, age and votes; how long it has
+ * been in its list (since the entry that made it there or moved it in); its first label in the board's order; its value
+ * of one of the board's Custom Fields (a dropdown by its options' order); a date written in its name, as 2026-12-31 or
+ * 31/12/2026. A card with nothing to sort by is last either way. @param {string} by @param {string} [field] a checked id
+ */
+const sortKey=(by,field)=>{
+ switch(by) {
+  case 'due': return 'c.due_at';
+  case 'start': return 'c.start_at';
+  case 'name': return 'c.name collate "und-x-icu"';
+  case 'created': return 'c.created_at';
+  case 'votes': return '(select count(*) from plan_board.card_votes v where v.card_id=c.id)';
+  // The longer in the list, the earlier it came in: "up" is the newest arrival first, as "less time" comes first.
+  case 'inList': return `(now()-coalesce((select max(a.at) from plan_board.activity a where a.card_id=c.id and a.kind in ('card.created','card.moved')
+   and a.after->>'list'=c.list_id::text),c.created_at))`;
+  case 'label': return `(select min(n.place) from plan_board.card_labels x join (select l.id,row_number() over (order by l.created_at,l.id) as place
+   from plan_board.labels l where l.board_id=c.board_id) n on n.id=x.label_id where x.card_id=c.id)`;
+  // One column for each kind of value, the field's own kind the only one not empty.
+  case 'field': return ['v.number_value','v.date_value','(select o.position from plan_board.custom_field_options o where o.id=v.option_id)','v.text_value collate "und-x-icu"','v.checked']
+   .map(value=>`(select ${value} from plan_board.card_field_values v where v.card_id=c.id and v.field_id='${field}'::uuid)`);
+  case 'titleDate': return `coalesce(to_date(substring(c.name from '\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])'),'YYYY-MM-DD'),
+   to_date(substring(c.name from '(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{4}'),'DD/MM/YYYY'))`;
+  default: return null;
+ }
+};
+const uuidOnly=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** One key of a rule's sort as SQL (its columns), up or down, or null. @param {unknown} key */
+const ruleOrder=key=>{
+ const {by,order,field}=/** @type {{by?:unknown,order?:unknown,field?:unknown}} */(key??{});
+ if(typeof by!=='string'||(order!=='asc'&&order!=='desc')) return null;
+ if(by==='field'&&(typeof field!=='string'||!uuidOnly.test(field))) return null;
+ const columns=sortKey(by,/** @type {string} */(field));
+ return columns&&[columns].flat().map(column=>`${column} ${order} nulls last`).join(',');
+};
+/** The order a sort asks for: a list menu's word, or a rule's `{by, order, field?, then?}`. @param {unknown} how @returns {string|null} */
 const orderOf=how=>{
  if(typeof how==='string') return Object.hasOwn(sorts,how)?sorts[/** @type {keyof typeof sorts} */(how)]:null;
- const {by,order}=/** @type {{by?:unknown,order?:unknown}} */(how??{});
- if(typeof by!=='string'||!Object.hasOwn(ruleOrder,by)||(order!=='asc'&&order!=='desc')) return null;
- return ruleOrder[/** @type {keyof typeof ruleOrder} */(by)][order];
+ const first=ruleOrder(how), then=/** @type {{then?:unknown}} */(how??{}).then;
+ if(!first) return null;
+ if(then===undefined||then===null) return first;
+ const second=ruleOrder(then);
+ return second&&`${first},${second}`;
 };
 
 /**

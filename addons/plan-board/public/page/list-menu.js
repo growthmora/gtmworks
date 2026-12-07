@@ -3,7 +3,7 @@ import { boardId, load, moving, write } from './board.js';
 import { saved } from './changes.js';
 import { draw, warnPast } from './lists.js';
 import { held } from './state.js';
-import { editRule, sortField, sortListRule, sortOrder } from './automation.js';
+import { editRule, sortKeyFields, sortListRule } from './automation.js';
 import { isAdmin } from './who.js';
 import { closed } from './board-menu.js';
 
@@ -79,7 +79,7 @@ export function drawMenu(list) {
       [['newest', 'sortNewest'], ['oldest', 'sortOldest'], ['name', 'sortName'], ['due', 'sortDue']].map(([by, word]) => el('button', { type: 'button', text: t(word), onclick: () => { held.menu = null; sortCards(list, by); } }))));
   } else if (held.panel === 'ruleSort') {
     const asked = held.ruleSort;
-    body.append(sortField('rule-sort-by', asked.by, by => { asked.by = by; }), sortOrder('rule-sort-order', asked.order, order => { asked.order = order; }),
+    body.append(...sortKeyFields('rule-sort-', asked, id => draw(`#${id}`)),
       el('button', { type: 'button', class: 'primary', id: 'rule-sort-save', text: t('ruleSortSave'), onclick: () => sortListRule(list, asked, () => closeMenu(list)) }));
   } else if (held.panel === 'limit') {
     const limit = el('input', { type: 'number', id: 'card-limit', min: '1', max: '5000', step: '1', inputmode: 'numeric', value: list.cardLimit ?? '', 'aria-describedby': 'card-limit-hint' });

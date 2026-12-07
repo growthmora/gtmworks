@@ -1,13 +1,13 @@
-import { nextRun } from '../dates.mjs';
+import { dateOn, later, nextRun } from '../dates.mjs';
 import { Refused } from '../refused.mjs';
 import { heard } from '../rules.mjs';
 import { accessOf, lockedCard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
-import { coverSet } from './attachments.mjs';
+import { attachmentOff, coverSet } from './attachments.mjs';
 import { copyOne } from './card-actions.mjs';
 import { changeOne, memberOff, memberOn } from './cards.mjs';
 import { checklistOff } from './checklists.mjs';
-import { commentOn } from './comments.mjs';
+import { commentOn, copyComments } from './comments.mjs';
 import { labelOff, labelOn } from './labels.mjs';
 import { sortList } from './lists.mjs';
 import { origin, step } from './positions.mjs';
@@ -38,8 +38,8 @@ async function placeIn(db,list,card,at) {
  const [{first,last}]=await db.query('select min(position) as first,max(position) as last from plan_board.cards where list_id=$1 and archived_at is null and id<>$2',[list,card]);
  return first===null?origin:at==='top'?first/2:last+step;
 }
-/** The SQL interval of one of a rule's units. @param {string} unit */
-export const intervalOf=unit=>`1 ${unit.replace(/s$/,'')}`;
+/** What a rule's sort asks of a list's sort: its keys alone. @param {Action} action */
+const sortAsked=({by,order,field,then})=>({by,order,field,then});
 
 /**
  * One action of a rule on one Plan card, as its maker: each through the very write a person's own act goes through, so
@@ -54,8 +54,10 @@ async function actOn(db,by,cardId,action,agentNames) {
    // To a list of another board, the card goes as a person's move or copy there does (#1379): its maker must change cards on it.
    const there=action.board&&action.board!==card.board?{board:action.board}:{};
    const position=await placeIn(db,/** @type {string} */(action.list),card.id,action.at);
-   return action.do==='move'?changeOne(db,by,card.id,{...there,list:action.list,position})
-    :copyOne(db,by,card.id,{...there,name:card.name,list:action.list,position,keep:['labels','members','dates','checklists']});
+   if(action.do==='move') return changeOne(db,by,card.id,{...there,list:action.list,position});
+   const copy=await copyOne(db,by,card.id,{...there,name:card.name,list:action.list,position,keep:['labels','members','dates','checklists']});
+   if(action.comments) await copyComments(db,card.id,copy.id);
+   return copy;
   }
   // The card itself marked, or its due date: a card's mark is its due date's once it has one (store/cards.mjs).
   case 'complete': return changeOne(db,by,card.id,{complete:action.on,due});
@@ -67,11 +69,12 @@ async function actOn(db,by,cardId,action,agentNames) {
    return member?memberOff(db,by,card.id,by.person):null;
   }
   case 'dates': {
-   const [{set}]=await db.query('select now()+$1::int*$2::interval as set',[action.amount,intervalOf(/** @type {string} */(action.unit))]);
-   const start=action.which==='start'?iso(set):iso(card.start_at), dueAt=action.which==='due'?iso(set):due??null;
+   const zone=/** @type {string} */(action.zone);
+   const set=(action.on==='later'||!action.on?later(new Date(),/** @type {number} */(action.amount),/** @type {string} */(action.unit),zone):dateOn(/** @type {any} */(action),new Date())).toISOString();
+   const start=action.which==='start'?set:iso(card.start_at), dueAt=action.which==='due'?set:due??null;
    return changeOne(db,by,card.id,{dates:{start,due:dueAt,repeat:dueAt?card.repeat:null,reminder:dueAt?card.reminder:null,zone:card.repeat_zone??'UTC'}});
   }
-  case 'sort': return sortList(db,by,card.list,{by:action.by,order:action.order});
+  case 'sort': return sortList(db,by,card.list,sortAsked(action));
   case 'label': return labelOn(db,by,card.id,{label:action.label});
   case 'member': return memberOn(db,by,card.id,action.person);
   case 'comment': return commentOn(db,by,card.id,action.text);
@@ -88,7 +91,7 @@ async function actOn(db,by,cardId,action,agentNames) {
 
 /**
  * What a rule's "remove" takes off a card, each as a person's own removal: its labels or one of them, its members, its
- * checklists, its stickers, its cover, or its start or due date or both. @param {Connection} db @param {Asker} by @param {any} card @param {Action} action
+ * checklists or those of a title, its file attachments or links of a title, its stickers, its cover, or its start or due date or both. @param {Connection} db @param {Asker} by @param {any} card @param {Action} action
  */
 async function removeFrom(db,by,card,action) {
  switch(action.what) {
@@ -96,7 +99,14 @@ async function removeFrom(db,by,card,action) {
    for(const {label} of await db.query('select label_id as label from plan_board.card_labels where card_id=$1 and ($2::uuid is null or label_id=$2)',[card.id,action.label??null])) await labelOff(db,by,card.id,label);
    return null;
   case 'members': for(const {person} of await db.query('select person_id as person from plan_board.card_members where card_id=$1 order by added_at',[card.id])) await memberOff(db,by,card.id,person); return null;
-  case 'checklists': for(const checklist of await db.query('select id,name from plan_board.checklists where card_id=$1 order by position',[card.id])) await checklistOff(db,by,card,checklist); return null;
+  case 'checklists': case 'checklist':
+   for(const checklist of await db.query('select id,name from plan_board.checklists where card_id=$1 and ($2::text is null or lower(name)=lower($2)) order by position',[card.id,action.title??null])) await checklistOff(db,by,card,checklist);
+   return null;
+  // A file attachment or a link of the title asked, each so named.
+  case 'attachment': case 'link':
+   for(const attachment of await db.query(`select id,name,file from plan_board.attachments where card_id=$1 and lower(name)=lower($2) and (url is null)=$3 order by created_at`,
+    [card.id,action.title,action.what==='attachment'])) await attachmentOff(db,by,card,attachment);
+   return null;
   case 'stickers': for(const {id} of await db.query('select id from plan_board.card_stickers where card_id=$1 order by placed_at',[card.id])) await stickerOff(db,by,card,id); return null;
   case 'cover': return coverSet(db,by,card,null);
   default: {
@@ -155,7 +165,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
   try {
    if(calendar&&rule.trigger.kind==='schedule') {
     const list=rule.trigger.list;
-    for(const action of rule.actions.filter(one=>one.do==='sort')) { await sortList(db,by,list,{by:action.by,order:action.order}); did.push('sort'); }
+    for(const action of rule.actions.filter(one=>one.do==='sort')) { await sortList(db,by,list,sortAsked(action)); did.push('sort'); }
     const cards=(await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null and not template order by position,id',[list])).map(row=>row.id);
     for(const one of cards) for(const action of rule.actions.filter(each=>each.do!=='sort')) { await actOn(db,by,one,action,agentNames); did.push(action.do); }
    } else if(card) {
@@ -215,11 +225,11 @@ export const ruleRunsStore=({inCompany,pool})=>{
     }
     for(const rule of await rulesOf(company,'due').catch(()=>[])) {
      try {
-      const {amount,unit}=/** @type {{amount:number,unit:string}} */(rule.trigger);
+      const {amount,unit,zone}=/** @type {{amount:number,unit:string,zone:string}} */(rule.trigger);
       const cards=await inCompany({company},db=>db.query(`select c.id,c.due_at as due from plan_board.cards c join plan_board.lists l on l.id=c.list_id
        where c.board_id=$1 and c.due_at is not null and not c.complete and c.archived_at is null and l.archived_at is null and not c.template
-        and c.due_at>now() and c.due_at<=now()+$2::int*$4::interval
-        and not exists(select 1 from plan_board.rule_dues d where d.rule_id=$3 and d.card_id=c.id and d.due_at=c.due_at) order by c.due_at limit ${pageOfDues}`,[rule.board,amount,rule.id,intervalOf(unit)]),{snapshot:true});
+        and c.due_at>now() and c.due_at<=$2
+        and not exists(select 1 from plan_board.rule_dues d where d.rule_id=$3 and d.card_id=c.id and d.due_at=c.due_at) order by c.due_at limit ${pageOfDues}`,[rule.board,later(new Date(),amount,unit,zone),rule.id]),{snapshot:true});
       for(const card of cards) {
        await runRule(company,rule,{card:card.id,after:async (db,ran)=>{ await db.query(`insert into plan_board.rule_dues(company_id,board_id,rule_id,card_id,due_at) values ($1,$2,$3,$4,$5)
         on conflict do nothing`,[company,ran.board,ran.id,card.id,card.due]); }});
