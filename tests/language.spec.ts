@@ -139,7 +139,12 @@ test('English default, account language across sessions/devices, automatic conte
     // Preserve origin/main's 5px desktop inline padding on both sides.
     await expect(link).toHaveCSS('padding-inline-start','5px');
     await expect(link).toHaveCSS('padding-inline-end','5px');
-    const chip=await link.evaluate(node=>{
+    // Measured in the face the chip draws in (#1952): until IBM Plex Sans Arabic has loaded the chip is drawn in the
+    // runner's fallback face, about 15% wider, where a short title can fill its day.
+    const chip=await link.evaluate(async node=>{
+     // Only its own face: the next family is next/font's fallback, a local face the runner may not have.
+     const face=getComputedStyle(node);
+     await document.fonts.load(`${face.fontStyle} ${face.fontWeight} ${face.fontSize} ${face.fontFamily.split(',')[0]}`,node.textContent!);
      const rect=node.getBoundingClientRect();
      const day=node.parentElement!;
      const cell=day.getBoundingClientRect();
