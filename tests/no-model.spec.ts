@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { laneHermes } from './lane-hermes';
 import { noProviderError as noProvider, creditExhaustedError, apiKeyRefusedError, signInRefusedError, modelMissingError } from './fake-hermes.mjs';
@@ -10,8 +10,6 @@ import { signIn } from './sign-in';
 // Member is told to ask the Owner. Once a key is given, the notice is gone. A Conversation's failed Run is read from its
 // Engine Run, which names the cause (#879, #883); nothing of it is stored in gtmworks.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const hex=company.replaceAll('-','');
 const space=`cs-${hex}`; const co=`co-${hex}`;
@@ -81,7 +79,9 @@ test('a failed Run\'s message stays in the chat, a later send is drawn beside it
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  const conversation=await sendFromEmptyChat(page,'Keep this plan for later');
  // The Engine kept no user row for the failed Run: what the reload draws is the browser's copy.
- const session=list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id as string;
+ // Read without blocking: the fake Engine answers from this process, and the page is reading the failed Run's cause from
+ // it now; a blocking read held that answer past the route's 5 s and the cause was lost (#1944, as #1229).
+ const session=(await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id;
  expect(fake.settings.sessions.get(session)?.messages??[],'the Engine stored no row for the failed Run').toEqual([]);
  const failed=page.locator('[data-outcome=no-model]');
  await expect(failed).toContainText(line);
