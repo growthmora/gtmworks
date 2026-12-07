@@ -20,7 +20,7 @@ test('an export is read whole: its lists, open and archived cards in order, labe
  assert.equal(read.name,'Lab content plan');
  assert.equal(read.visibility,'company');
  assert.equal(read.background,'green');
- assert.deepEqual(read.settings,{commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:true,covers:true,agingStyle:'fade',voting:true,calendarSync:false,customFields:true});
+ assert.deepEqual(read.settings,{commenting:'members',addingMembers:'admins',companyEditing:true,showComplete:true,covers:true,agingStyle:'fade',voting:true,calendarSync:false,customFields:true,map:true});
  assert.deepEqual(read.lists.map(list=>[list.name,list.archived,list.colour,list.limit]),[['Ideas',false,null,null],['Doing',false,'amber',5],['Review',false,null,null],['Old ideas',true,null,null]]);
  assert.deepEqual(read.cards.map(card=>card.name),['Ramadan series','---','https://example.org/trend-report','Launch video','Carousel: five tips','Archived teaser','Podcast idea']);
  const [ramadan,,,launch,carousel,teaser]=read.cards;
@@ -53,8 +53,11 @@ test('an export is read whole: its lists, open and archived cards in order, labe
  assert.deepEqual(launch.attachments.map(file=>[file.name,Boolean(file.source)]),[['script.pdf',true],['old upload.png',false]]);
  assert.deepEqual(read.counts,{people:{in:4,out:0},lists:{in:4,out:0},cards:{in:7,out:0},labels:{in:5,out:0},checklists:{in:2,out:0},items:{in:3,out:0},
   comments:{in:4,out:1},attachments:{in:4,out:0},files:{in:2,out:1},fields:{in:5,out:0},values:{in:6,out:0},votes:{in:0,out:0}});
- // What does not come in, each with why: a location, stickers, a file elsewhere, a comment on a card the export lacks, the rest of the history.
- assert.deepEqual(read.missed,[{part:'cards',name:'Launch video',why:'location'},{part:'cards',name:'Launch video',why:'stickers'},
+ // A card's location comes in at its point, named by its place (#1389), and the board has the Map on for it.
+ assert.deepEqual(launch.location,{name:'Studio',address:'Cairo',lat:30.0444,lng:31.2357});
+ assert.equal(ramadan.location,null);
+ // What does not come in, each with why: stickers, a file elsewhere, a comment on a card the export lacks, the rest of the history.
+ assert.deepEqual(read.missed,[{part:'cards',name:'Launch video',why:'stickers'},
   {part:'files',name:'old upload.png',why:'fileElsewhere'},{part:'comments',name:'Deleted card',why:'noCard'},{part:'history',name:'3',why:'history'}]);
 });
 

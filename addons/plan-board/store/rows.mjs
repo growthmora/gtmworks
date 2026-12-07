@@ -26,7 +26,9 @@ const isoSql=column=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI
 // they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
 // it (#1379). With how many comments it has, for its front's badge (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
+// With its location, or null (#1389, store/map.mjs).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
+ case when c.location_lat is null then null else json_build_object('name',c.location_name,'address',c.location_address,'lat',c.location_lat,'lng',c.location_lng) end as location,
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
  (select count(*)::int from plan_board.comments k where k.card_id=c.id) as comments,
  coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,

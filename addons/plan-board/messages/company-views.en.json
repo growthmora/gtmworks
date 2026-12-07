@@ -1,0 +1,14 @@
+{
+  "companyViews": "Company views",
+  "companyViewsSaid": "The cards of the boards you pick, in a table or a calendar.",
+  "companyViewsBoards": "Boards ({0} of {1})",
+  "companyViewsAll": "Select all",
+  "companyViewsNone": "Select none",
+  "companyViewsNoBoards": "There are no boards you can see yet.",
+  "companyViewsPick": "Pick the boards whose cards you want to see.",
+  "companyViewsNoCards": "The boards you picked have no open cards.",
+  "companyViewsNoDates": "No card on the boards you picked has a due date yet.",
+  "companyViewsTable": "The cards of the boards you picked",
+  "companyViewsCardOn": "{0}, on {1}",
+  "companyViewsSaved": "Showing {0} cards."
+}

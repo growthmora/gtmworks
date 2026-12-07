@@ -126,6 +126,13 @@ services:
       PLAN_BOARD_PHOTOS_KEY: ${PLAN_BOARD_PHOTOS_KEY:-}
       # Optional (#1398): the exact hosts, comma-separated, a Plan board import may send its key to; empty sends it nowhere.
       PLAN_BOARD_IMPORT_HOSTS: ${PLAN_BOARD_IMPORT_HOSTS:-}
+      # Optional (#1389): the Plan board's map at other addresses than OpenStreetMap's, a satellite layer, or no place
+      # search (`off`) (docs/plan-board-map.md).
+      PLAN_BOARD_MAP_TILES: ${PLAN_BOARD_MAP_TILES:-}
+      PLAN_BOARD_MAP_ATTRIBUTION: ${PLAN_BOARD_MAP_ATTRIBUTION:-}
+      PLAN_BOARD_MAP_SATELLITE: ${PLAN_BOARD_MAP_SATELLITE:-}
+      PLAN_BOARD_MAP_SATELLITE_ATTRIBUTION: ${PLAN_BOARD_MAP_SATELLITE_ATTRIBUTION:-}
+      PLAN_BOARD_MAP_SEARCH: ${PLAN_BOARD_MAP_SEARCH:-}
       GTMWORKS_SELF_HOSTED: "true"
       # The one peer whose forwarding header names a visitor (#803, lib/client-address.mjs): the gateway, by its name on the
       # install network. A request from anywhere else, an Engine's network included, counts as its own connection.

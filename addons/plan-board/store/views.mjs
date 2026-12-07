@@ -9,7 +9,7 @@ import { notFound, readBoard } from './access.mjs';
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
 
 /** The views a board is switched between, in the switcher's order; the first is the one a board opens in until another is chosen. */
-export const views=Object.freeze(/** @type {const} */(['board','table','calendar']));
+export const views=Object.freeze(/** @type {const} */(['board','table','calendar','map']));
 
 /** The view the person last left a board in. @param {import('./frame.mjs').Connection} db @param {Asker} by @param {string} board */
 export async function viewOf(db,by,board) {

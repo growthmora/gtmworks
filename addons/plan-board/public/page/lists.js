@@ -1,4 +1,5 @@
 import { canChange, canvas, colourOf, el, say, t } from './shared.js';
+import { locationBadge } from './map.js';
 import { idle, openedHere, write } from './board.js';
 import { drawAddList, drawComposer, drawMenu, openComposer, setList } from './list-menu.js';
 import { cardOf, initials, openCard, personOf, redraw, saveCard } from './card.js';
@@ -351,7 +352,8 @@ export const votesSaid = count => t({ one: 'votesOne', two: 'votesTwo', few: 'vo
  * A card front's badges, in the order recorded (#1378, story 32): the eye of a card the person watches (#1376), its
  * dates in their state, a mark when it has a description (#1373), how many comments it has (#1376), how many files and
  * links are attached (#1375), how many of its checklist items are ticked of all of them, marked once all are (#1374),
- * its votes and the template badge, and for a mirror the board of the card it shows (#1379); then its members' faces.
+ * its location (#1389), its votes and the template badge, and for a mirror the board of the card it shows (#1379); then
+ * its members' faces.
  */
 function badgesOf(card, mirror = null) {
   const badges = [];
@@ -369,6 +371,8 @@ function badgesOf(card, mirror = null) {
     clip(), el('span', { 'aria-hidden': 'true', text: String(count) })));
   if (total) badges.push(el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
     el('span', { 'aria-hidden': 'true', text: '☑ ' }), el('bdi', { dir: 'ltr', text: t('cardCount', done, total) })));
+  const place = !mirror && locationBadge(card);
+  if (place) badges.push(place);
   if (held.board.features?.voting && card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));
   // The Custom Fields the board shows on fronts, each with a value (#1386).
