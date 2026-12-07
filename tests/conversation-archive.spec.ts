@@ -55,9 +55,9 @@ test('A person archives their Conversation from its head while its Agent replies
   await expect(page.locator('.chat .head-pill__title')).toHaveText('Nour');
   fake.settings.managedDelay=null; answerList();
   const conversation=page.url().split('/').pop()!;
-  // Its first reply is on the Engine's session (the fake model's own words for a message with no `REPLY` line); the next
+  // Its first reply is on the Engine's session (the fake Engine's own words for a message with no `REPLY` line); the next
   // message is a Turn the fake Engine holds at its first model call (`DELAY`), so Nour works on it (#1511).
-  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:'fake reply'})).toBeVisible({timeout:20000});
+  await expect(page.locator('.msg[data-author=agent]:not([data-live])').filter({hasText:`Reply to: ${title}`})).toBeVisible({timeout:20000});
   const session=String((await laneRowsAsync(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
   const running=()=>([...fake.settings.chat.live.values()] as {stored:string,running:boolean}[]).some(chat=>chat.stored===session&&chat.running);
   await page.getByLabel('Message',{exact:true}).fill('And the budget\nDELAY 30\nREPLY Budgeted.');
