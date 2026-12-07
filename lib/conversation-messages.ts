@@ -8,7 +8,7 @@ import { connectionsTool, noteToolSignIns } from './company-apps.mjs';
 import { fileTagName, takeFileTags } from './media-tags.mjs';
 import { ownReplyFile } from './reply-files.mjs';
 import { pictureType } from './file-preview.mjs';
-import { engineImagePath, pastedContent, referencePattern, referenceValue } from './attachments.mjs';
+import { engineImagePath, imageHintLine as imageHint, imageRefLine as socketImage, pastedContent, referencePattern, referenceValue, screenshotLine as imageMarker } from './attachments.mjs';
 import { openingFor } from './lead-opening.mjs';
 import { namedMessages, type PageMessage } from './conversation-steps';
 import { questionTool, questionsAt } from './conversation-questions';
@@ -69,10 +69,10 @@ const toolTurn=(message?:SessionMessage)=>message?.role==='assistant'&&(message.
 // so words typed in that shape with no image are never read as one (the Engine pairs the two the same way,
 // agent/image_replay.py _split_rebuilt_row). The Engine puts its own question in place of words a
 // message with images alone has none of; that question is not the person's.
+// The lines are lib/attachments.mjs's, which also refuses a send whose words would read back as them (#1632,
+// imageMarkerWords), so a marker in a row written from then on is the Engine's own.
 // shortcut: a person who types exactly the Engine's question with an image reads no words; upgrade if the Engine ever
 // marks the question as its own.
-const imageHint=/^\[Image attached at: (.+)\]$/;
-const imageMarker=/^\[screenshot(?: detail=(?:low|high|auto))?\]$/;
 const engineQuestion='What do you see in this image?';
 const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // A Turn on the Engine's socket (#1494, docs/engine-probes/conversation-socket.md section 18) keeps the person's row as it
@@ -83,7 +83,6 @@ const oldToolBlock=/```gtmworks-tool[ \t]*\r?\n[\s\S]*?\r?\n[ \t]*```[ \t]*/g;
 // of such lines followed by a blank line (or nothing) is read so, as gtmworks sends it; a line typed alone is words.
 // A Conversation the message links (#1505) heads it the same way, as an `@session:<profile>/<id>` line (lib/conversation-links.mjs).
 const refLine=new RegExp(`^@(file|url):${referencePattern}$|^@session:\\S+$`);
-const socketImage=new RegExp(`^@image:${referencePattern}$`);
 const unquoted=referenceValue;
 type MessageRef={kind:'file'|'url'|'session',value:string,line:string};
 // Who a page is read for: the Agent's profile, and whether the Conversation's Turns run on the Engine's socket.

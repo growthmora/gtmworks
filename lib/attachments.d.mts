@@ -23,3 +23,7 @@ export const referenceValue:(value:string)=>string;
 export function pastedContentName(at:Date,tag:string):string;
 export const pastedContent:RegExp;
 export function engineImagePath(path:string):boolean;
+export const imageHintLine:RegExp;
+export const screenshotLine:RegExp;
+export const imageRefLine:RegExp;
+export function imageMarkerWords(text:string):boolean;

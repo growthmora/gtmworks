@@ -284,6 +284,7 @@
   "conversationQueueFull": "Not sent: too many messages are already waiting for this agent. Your message is still in the box.",
   "conversationSendAgain": "Try again",
   "conversationFailed": "Could not send the message. Try again.",
+  "conversationImageMarkerRefused": "The last line of your message reads like an attached image, so it can’t be sent. Change that line and send again.",
   "attachRemove": "Remove {0}",
   "attachOpen": "Open {0}",
   "attachPreview": "Preview {0}",

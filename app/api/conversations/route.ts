@@ -5,7 +5,7 @@ import { supabaseConfig } from '@/lib/supabase-config';
 import { logActionFailure } from '@/lib/diagnostics.mjs';
 import { crossSiteWrite } from '@/lib/app-origin.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
-import { attachedLink, bodyLengthRefused, maxLinkedChats, conversationFilesProblem, fileRefusal, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
+import { attachedLink, bodyLengthRefused, imageMarkerWords, maxLinkedChats, conversationFilesProblem, fileRefusal, maxLinks, turnFileRefusal, turnFilesProblem, turnRequestBytes } from '@/lib/attachments.mjs';
 import type { PermissionChoice } from '@/lib/engine.mjs';
 import { conversationMessagesPage, conversationUsage } from '@/lib/conversation-messages';
 import { unarchiveOnWrite } from '@/lib/conversation-session-marks';
@@ -38,6 +38,8 @@ const permissionChoices:readonly unknown[]=['once','session','always','deny'] sa
 // waits on: lib/conversation-steer.ts checks both against the row and the Run's own record.
 const runId=(value:unknown):value is string=>typeof value==='string'&&/^[\w.:-]{1,200}$/.test(value);
 const askedId=(value:unknown):value is string=>typeof value==='string'&&/^[\w@-]{1,120}$/.test(value);
+// The refusal of words that end as an image marker would (#1632): the box says it under the words, which stay there.
+const imageMarkerRefused='conversationImageMarkerRefused';
 const steered=(done:object)=>'error' in done?refuse(String(done.error),Number((done as {status?:unknown}).status)||500):reply(done);
 
 // A message is one Run on its Conversation's Engine session (#876, ADR 0033 item 1), started by lib/conversation-start.mjs
@@ -63,6 +65,9 @@ async function send(db:Database,person:string,body:Record<string,unknown>,chosen
  if(body.rerun!==undefined&&body.rerun!==true&&body.rerun!=='true') return refuse('conversationFailed',400);
  if(body.messageId!==undefined&&!(typeof body.messageId==='number'&&Number.isSafeInteger(body.messageId)&&body.messageId>=0)&&!(typeof body.messageId==='string'&&/^\d{1,15}$/.test(body.messageId))) return refuse('conversationFailed',400);
  if(typeof body.message!=='string'||body.message.length>mostWords) return refuse('conversationFailed',400);
+ // Words that would read back as an image attached to the message (#1632): an image in a person's row is drawn only from
+ // a marker the Engine wrote for an image staged with that message, so words ending in one never reach the Engine.
+ if(imageMarkerWords(body.message)) return refuse(imageMarkerRefused,400);
  // Try again on a Conversation whose last message is the person's with no reply (#980): a Run on that message, whose
  // words and own id the server checks against the session, never a second message stored.
  const rerun=body.rerun===true||body.rerun==='true';
@@ -114,6 +119,7 @@ async function stop(db:Database,body:Record<string,unknown>) {
 async function steer(db:Database,body:Record<string,unknown>) {
  const text=typeof body.text==='string'?body.text.trim():'';
  if(!isUuid(body.conversation)||!runId(body.run)||!text||text.length>mostWords) return refuse('conversationFailed',400);
+ if(imageMarkerWords(text)) return refuse(imageMarkerRefused,400);
  if(!await turnsOnSocket(db,body.company as string)) return refuse('steerNotRunning',409);
  return steered(await steerConversationTurn(db,{company:body.company as string,conversation:body.conversation,run:body.run,text}));
 }
@@ -215,6 +221,7 @@ async function rerun(db:Database,person:string,body:Record<string,unknown>) {
  const row=body.row; const edit=body.intent==='edit';
  if(!isUuid(body.conversation)||!isUuid(body.sendKey)||!(typeof row==='number'&&Number.isSafeInteger(row)&&row>0)) return refuse('conversationFailed',400);
  if(edit?typeof body.message!=='string'||!body.message.trim()||body.message.length>20000:body.message!==undefined) return refuse('conversationFailed',400);
+ if(edit&&imageMarkerWords(body.message as string)) return refuse(imageMarkerRefused,400);
  const company=body.company as string; const conversation=body.conversation;
  const done=await rerunConversation(db,service(),{company,person,conversation,row,message:edit?body.message as string:undefined,sendKey:body.sendKey});
  if(done.state==='nothing') return reply({state:'nothing'});
