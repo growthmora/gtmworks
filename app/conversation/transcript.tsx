@@ -217,7 +217,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  },[record,engine.page,engine.usage,sent.waiting,ending,cause,owner,run.unfinished,run.asking,run.following,run.working,run.view?.run,run.steers,retryRuns,retriedCuts]);
  // Regenerate and edit (#1504): the Conversation run again from one of the person's messages, drawn cut there at once,
  // with the Turn the Engine starts followed; a Company whose Turns are Runs offers neither (no message names its row).
- const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:()=>run.follow(),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),
+ const rerunning=useRerun({company,conversation:conversation.id,messages:engine.page?.messages,follow:turn=>run.follow(false,false,turn??null),refresh:()=>void engine.refresh(),failed:error=>toast(t(error),{icon:'alert'}),
   cut:()=>release(record.messages.flatMap(message=>message.kind==='sending'?[message.id]:[]))});
  const drawnRecord=useMemo(()=>drawnRerun(shown,rerunning.rerunning),[shown,rerunning.rerunning]);
  // Stop and a typed answer go to the Run the page follows (#878): only its person writes here (`writer`).
@@ -395,7 +395,8 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
    // the Engine's socket (#1473) names the row it wrote.
    const started=answer?.row!==undefined?`row:${answer.row}`:answer?.run;
    if(started) rememberRetry(started);
-   run.follow();
+   // The Turn it started is followed by its name (#1511), so one that fails at once is told by its own end and cause.
+   run.follow(false,false,answer?.run??null);
   }
  };
  // Cancel of a retry at a rate limit's reset (#1493): the stop of the Turn it is, which the holder lets go with nothing

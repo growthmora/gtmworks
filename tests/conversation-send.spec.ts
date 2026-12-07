@@ -1,7 +1,7 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fakeHermes } from './fake-hermes.mjs';
+import { creditExhaustedError, fakeHermes } from './fake-hermes.mjs';
 import { laneHermes } from './lane-hermes';
 import { signIn } from './sign-in';
 
@@ -167,6 +167,21 @@ test('a Try again whose Turn failed starts a new Turn on the next press',async({
   await again.click();
   await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: Draft the launch/,{timeout:30000});
   expect(turnsOf('Draft the launch'),'the second press is its own Turn').toBe(2);
+ } finally { fake.settings.chat.failWith=null; }
+});
+
+test('a Try again whose Turn fails at once for want of credit says so again, by the Turn it started',async({page})=>{
+ test.setTimeout(180000);
+ // Every Turn on these words is refused for the provider's credit before any model call: the Turn may end before the
+ // page's live read connects, and the page asks for it by the name the Try again's answer gave (#1511).
+ fake.settings.chat.failWith=(text:string)=>text==='Plan the offer'?{code:'billing',error:creditExhaustedError}:null;
+ try {
+  await openConversation(page,[{role:'user',content:'Hello',timestamp:1},{role:'assistant',content:'Hi Omar.',timestamp:2},{role:'user',content:'Plan the offer',timestamp:3}]);
+  await expect(page.locator('[data-outcome=no-reply]')).toHaveText(/No reply/,{timeout:20000});
+  await page.locator('[data-outcome=no-reply]').getByRole('button',{name:'Try again'}).click();
+  await expect.poll(()=>turnsOf('Plan the offer'),{timeout:20000}).toBe(1);
+  await expect(page.locator('[data-outcome=no-credit]')).toBeVisible({timeout:20000});
+  await expect(page.locator('[data-outcome=no-reply]')).toHaveCount(0);
  } finally { fake.settings.chat.failWith=null; }
 });
 

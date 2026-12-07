@@ -308,7 +308,7 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
      if(answer.notice) addCommandNote(conversation.id,{name:answer.name,output:answer.notice,after});
      // The Skill's run is drawn as the message the person sent, as any message is, while its Turn works.
      sending?.(sendKey,typed,[])?.(null,{...(answer.run?{run:answer.run}:{}),...(answer.queued?{queued:true}:{}),...(answer.row!==undefined?{row:answer.row}:{})});
-     asked(); sent?.();
+     asked(answer.run); sent?.();
      return null;
     }
    }
