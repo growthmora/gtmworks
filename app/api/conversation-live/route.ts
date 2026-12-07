@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { agentEngine, followSubagents, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
+import { agentEngine, companyEngine, followSubagents, turnEnded, turnRows } from '@/lib/engine/handle.mjs';
+import { ranOutAccounts } from '@/lib/ran-out-accounts.mjs';
+import { placedName, readProviderNames } from '@/lib/provider-names.mjs';
 import { routeAllowed } from '@/lib/route-permissions.mjs';
 import type { LiveDelta, LiveDetail, LiveLine, LiveRetry, LiveSteer, LiveThought } from '@/lib/live-steps.mjs';
 import { turnLines, type LiveAskingLine } from '@/lib/conversation-live.mjs';
@@ -64,7 +66,7 @@ export async function GET(request:NextRequest) {
   if(target.state==='found'&&found.hermes_session_id) await target.engine.turns.recover({conversation,session:found.hermes_session_id,of:{company,agent:found.agent_id}}).catch(()=>false);
   const {data:may}=await db.rpc('permission_choices',{c:company});
   return turnStream(request,db,{company,conversation,person:user.id,session:found.hermes_session_id,may:(may as PermissionChoice[]|null)??[],
-   ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true}:{})});
+   ...(target.state==='found'?{engine:target.engine,main:target.agent.main===true,profile:target.agent.profile}:{})});
  } catch { return refuse('conversationFailed',500); }
 }
 
@@ -114,7 +116,21 @@ function subagentStream(request:NextRequest,conversation:string) {
 // and the Permission choices that person's Role may send (#1484). What the Turn did is kept by the hooks above: when one of the team tools' calls or a connections call ends, and when the Turn ends. The Turns that
 // ended in this process while nobody read them are kept when their person next opens the Conversation; the sign-ins of
 // every Turn this process knows are read, each from its own message, so a queued Turn that began first hides none.
-function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,engine,main=false}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],engine?:Engine,main?:boolean}) {
+// A Turn that ran out of every account it could use names the accounts of its Agent's provider that ran out (#731, #1511),
+// as Settings › Providers names them, read from the Engine's credential pool now; one that cannot be read names none.
+async function named<T extends Line>(db:Database,company:string,profile:string|null|undefined,value:T):Promise<T> {
+ if(!('end' in value)||value.end!=='ended'||!('cause' in value)||value.cause!=='access') return value;
+ try {
+  const whole=await companyEngine(company); if(!whole) return value;
+  const out=await ranOutAccounts(whole,profile);
+  const rows=out.accounts.filter(row=>!out.ownProvider||row.provider===out.ownProvider).sort((a,b)=>a.provider.localeCompare(b.provider)||a.place-b.place);
+  if(!rows.length) return value;
+  const names=await readProviderNames(db,company);
+  return {...value,ranOut:rows.map(row=>placedName(names,row.provider,row.account,row.place))};
+ } catch { return value; }
+}
+
+function turnStream(request:NextRequest,db:Database,{company,conversation,person,session,may,engine,main=false,profile}:{company:string,conversation:string,person:string,session:string|null,may:PermissionChoice[],engine?:Engine,main?:boolean,profile?:string|null}) {
  const ended=new AbortController();
  request.signal.addEventListener('abort',()=>ended.abort(),{once:true});
  const hooks=engine?sessionHooks(db,{company,conversation,person,engine,session}):null;
@@ -140,7 +156,7 @@ function turnStream(request:NextRequest,db:Database,{company,conversation,person
      if(done>doneCalls) { doneCalls=done; const made=main?await hooks.adopted():null; if(made) controller.enqueue(line(made)); }
      if(signs>doneSignIns) { doneSignIns=signs; await hooks.signIns(turnRows(conversation)); }
     }
-    controller.enqueue(line(value));
+    controller.enqueue(line(await named(db,company,profile,value)));
    } catch { controller.enqueue(line({end:'unreachable'})); controller.close(); }
   },
   async cancel() { ended.abort(); await turn.return?.(undefined); },
