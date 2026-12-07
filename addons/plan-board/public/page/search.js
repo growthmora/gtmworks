@@ -132,6 +132,8 @@ if (searchPage) {
     input.value = `${input.value.trim()} ${button.dataset.op}`.trimStart();
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
+    // As typing does, so what listens to the box (the save button, page/saved-searches.js) reads its new words.
+    input.dispatchEvent(new Event('input'));
   });
   let limit = shownAtOnce, pageTurn = 0;
   const read = async () => {

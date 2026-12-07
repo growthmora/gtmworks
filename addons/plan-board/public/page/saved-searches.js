@@ -11,8 +11,9 @@ const list = document.getElementById('saved-searches-list');
 const input = document.getElementById('search-page-q');
 /** The search the page is on, as a saved search keeps it. */
 const current = savedSearchOf(new URLSearchParams(location.search));
-/** The person's saved searches, as last read. */
-let saved = [];
+/** The person's saved searches, as last read, and whether the first read has answered: until then nothing is saved, so
+ * the first read's answer can never take back a save it did not see. */
+let saved = [], read = false;
 
 /**
  * The button, or "This is a saved search" when the search the page is on is saved; neither while the box is empty or
@@ -21,7 +22,7 @@ let saved = [];
 function drawSave() {
   const searching = Boolean(current.words) && input.value.trim() === current.words;
   const kept = saved.some(one => one.query === current.query);
-  save.hidden = !searching || kept;
+  save.hidden = !read || !searching || kept;
   isSaved.hidden = !searching || !kept;
 }
 /** The saved searches, each a link to the search page on it and its delete button. */
@@ -54,5 +55,5 @@ if (save && section) {
     // The button is gone: the focus goes to what took its place.
     isSaved.focus();
   });
-  api('GET', 'saved-searches').then(got => { saved = got; drawList(); }, () => drawSave());
+  api('GET', 'saved-searches').then(got => { saved = got; read = true; drawList(); }, () => { read = true; drawSave(); });
 }

@@ -137,6 +137,9 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`saved-searches-${language}.png`)});
    // Another search, with no filters: not saved, so the button again.
    await inner.locator('#search-clear').click();
+   // Clear searches again with no filters: wait for that page, else the words below are typed on the one it leaves.
+   await expect.poll(()=>[...new URL(page.url()).searchParams.entries()]).toEqual([['q',`reel ${tag}`]]);
+   await expect(inner.locator('#search-cards .search-card-name')).toHaveCount(2);
    const field=inner.locator('#search-page-q');
    await field.fill(`first ${tag}`);
    await field.press('Enter');
