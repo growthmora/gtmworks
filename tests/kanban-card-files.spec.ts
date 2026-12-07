@@ -69,7 +69,7 @@ test('every file of the Card is listed and downloads: a person\'s, an image as a
  expect(pdf.status()).toBe(200);
  expect(pdf.headers()['content-disposition']).toMatch(/^attachment;/);
  expect(pdf.headers()['content-type']).toBe('application/octet-stream');
- expect(pdf.headers()['content-security-policy']).toBe("sandbox; default-src 'none'");
+ expect(pdf.headers()['content-security-policy']).toBe("sandbox; default-src 'none', frame-ancestors 'self'");
  expect(await pdf.text()).toBe('%PDF the brief');
  const href=(await fileLink(page,'final.mp4').getAttribute('href'))!;
  expect(href).toMatch(new RegExp(`^/c/rs-learning/files/board/${reel}/`));

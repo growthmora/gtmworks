@@ -169,6 +169,12 @@ async function attachments() {
  const backMarker=mark(); await turn(socket,live,`${backMarker}\nREPLY nothing attached`);
  const back=await lastUser(backMarker);
  answer('18.19','image.detach {session_id, path} of a staged image answers',`${keys(detached)}; detached ${detached.detached}, count ${detached.count}; the next turn holds ${back.images} image part(s)`);
+ // A path the session does not hold staged (#1761): before the next submit of a session gtmworks is unsure of, it lets go of
+ // every image it can name, and reads from this answer how many stay staged.
+ const kept=await socket.must('image.attach_bytes',{session_id:live,content_base64:png().toString('base64'),filename:'kept.png'});
+ const none=await socket.must('image.detach',{session_id:live,path:`${kept.path}.none`});
+ await socket.must('image.detach',{session_id:live,path:kept.path});
+ answer('18.20','image.detach {session_id, path} of a path not staged, with one image staged',`${keys(none)}; detached ${none.detached}, count ${none.count}`);
  await socket.close();
 }
 

@@ -1,0 +1,6 @@
+{
+ "issue": 1877,
+ "date": "2026-12-07",
+ "en": { "title": "Filter and search a Plan board from the keyboard", "body": "On a Plan board, F opens the card filter with its keyword box ready, / puts the cursor in the search box, Q shows only the cards assigned to you and X clears every filter. They work on an Arabic keyboard too, and are in the keyboard shortcuts list." },
+ "ar": { "title": "فلتر بورد الخطة ودوّر فيه من الكيبورد", "body": "في بورد الخطة، F بيفتح فلتر البورد وخانة الكلمة جاهزة للكتابة، و/ بيودّي الكيرسر لخانة البحث، وQ بيعرض بس اللي عليك، وX بيمسح كل الفلاتر. بيشتغلوا على الكيبورد العربي كمان، وموجودين في قايمة اختصارات الكيبورد." }
+}

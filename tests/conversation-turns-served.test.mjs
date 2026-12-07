@@ -21,7 +21,9 @@ test('a Turn open is its Agent\'s work, waiting on its person while the Engine a
   await sendTurn({conversation,text:'CALL web_search {"query":"courses"}\nREPLY found'});
   const live=await until(()=>liveOf(opened.session),'the live session');
   await until(()=>live.pending.size&&turnWaits(conversation),'the approval');
-  assert.deepEqual(openTurnsOf(company),[{conversation,agent}]);
+  const [open]=openTurnsOf(company);
+  assert.deepEqual(openTurnsOf(company).map(({conversation,agent})=>({conversation,agent})),[{conversation,agent}]);
+  assert.ok(Number.isFinite(open.since)&&open.since<=Date.now(),'the open Turn names when it began (#1606)');
   assert.deepEqual(openTurnsOf(randomUUID()),[],'another Company\'s Agents do no work of it');
   for(const pending of [...live.pending.values()]) pending.settle({choice:'once'},'resolved');
   await ended(conversation);

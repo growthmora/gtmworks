@@ -3,7 +3,7 @@ import { readAloudable } from '../conversations';
 import { agentEngine } from '../engine/handle.mjs';
 import { speechParts } from '../reply-speech.mjs';
 import type { PageMessage } from '../conversation-steps';
-import { pageMessages, readerOf, type Database } from '../conversation-messages';
+import { pageMessages, type Database } from '../conversation-messages';
 
 // A reply read aloud (#1482, #1753). Where each concern of the Conversation lives: docs/conversation-code.md.
 
@@ -30,7 +30,7 @@ export async function speakConversationReply(db:Database,{company,person,convers
  // The reply is found as the thread draws it, page by page from the newest back, each page with its turns' context: so
  // only a reply the thread offers Read aloud under is spoken (never an Agent's interim words in a turn, nor a stopped or
  // cut one), as far back as the thread reaches, and a recent reply costs one page.
- const reader=await readerOf(db,company,target.engine.profile);
+ const reader={profile:target.engine.profile};
  let shown:PageMessage|undefined;
  for(let offset=0;!shown;offset+=replyPage) {
   const read=await target.engine.sessions.messages(found.hermes_session_id,{offset,limit:replyPage});

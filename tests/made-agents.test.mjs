@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { engineServing, engineRecord } from './engine-records.mjs';
 import { companyProfile, profileConfig } from '../lib/agent-toolsets.mjs';
@@ -8,9 +8,13 @@ import { adoptAgentActs, madeAgentTool } from '../lib/agent-acts.mjs';
 import { companyEngine } from '../lib/engine/handle.mjs';
 import { readRunEvents, startSessionRun } from '../lib/engine/runs.mjs';
 import { liveLines } from '../lib/live-steps.mjs';
-import { startConversationRun } from '../lib/conversation-start.mjs';
+import { startConversationTurn } from '../lib/conversation-start.mjs';
+import { forgetTurns, turnEvents } from '../lib/engine/turns.mjs';
 import { releaseKeyWaits } from '../lib/company-profiles.mjs';
 import { hermesEngine } from '../lib/engine/contract.mjs';
+// The worker's read of the Company's Agents for their own saves (#1568): none besides the main Agent here.
+const noAgents=()=>{ const asked={select:()=>asked,eq:async()=>({data:[],error:null})}; return asked; };
+
 
 // #885 against the Hermes wire fake: an Owner's Conversation with the main Agent is marked as an Owner's for the main
 // Agent's plugin before its Run starts, the Run calls the plugin's tool, which makes the Agent's profile in the Engine, and
@@ -18,6 +22,7 @@ import { hermesEngine } from '../lib/engine/contract.mjs';
 // adds one that was missed, naming no one. Another Agent's Conversation is never marked.
 const company='10000000-0000-0000-0000-000000000885';
 const main=companyProfile(company);
+after(()=>forgetTurns());
 const owner='20000000-0000-0000-0000-000000000001';
 const lead='a8850000-0000-0000-0000-000000000001';
 const faye='a8850000-0000-0000-0000-000000000002';
@@ -92,33 +97,39 @@ test('an unmarked session is refused by the tool and makes nothing, and an Engin
  } finally { await fake.close(); }
 });
 
-test('a send marks only an active Owner\'s Conversation with the main Agent, and only that Run makes the Agent', async () => {
+test('a send marks only an active Owner\'s Conversation with the main Agent, and only that Turn makes the Agent', async () => {
  const fake=await engineServing(company);
  try {
   await withPlugin(fake);
-  const sessions=new Map([['c1',`gtmworks-${crypto.randomUUID()}`],['c2',`gtmworks-${crypto.randomUUID()}`]]);
+  // Each Conversation's session, one the Engine holds already, so its Turn runs on that stored id (#1511).
+  const sessions=new Map(['c1','c2'].map(conversation=>[`${conversation}-${crypto.randomUUID()}`,`gtmworks-${crypto.randomUUID()}`]));
+  for(const session of sessions.values()) fake.settings.sessions.set(session,{profile:main,messages:[]});
+  const [c1,c2]=[...sessions.keys()];
   // The reader's database, as start_engine_conversation answers it: c1 is the Owner's with the main Agent, c2 with Faye.
   const reader=conversation=>({
-   from:()=>{ const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:conversation==='c1'?{id:lead}:{open_runs:[]},error:null}),then:(done)=>done({data:[{id:lead,name:'Lead',is_default:true},{id:faye,name:'Faye',is_default:false}],error:null})}; return chain; },
+   from:()=>{ const chain={select:()=>chain,eq:()=>chain,maybeSingle:async()=>({data:conversation===c1?{id:lead}:{},error:null}),then:(done)=>done({data:[{id:lead,name:'Lead',is_default:true},{id:faye,name:'Faye',is_default:false}],error:null})}; return chain; },
    rpc:async(/** @type {string} */ name)=>{
-    if(name==='start_engine_conversation') return {data:{state:'engine',agent:conversation==='c1'?lead:faye,session:sessions.get(conversation),note:null,owner:conversation==='c1'},error:null};
+    if(name==='start_engine_conversation') return {data:{state:'engine',agent:conversation===c1?lead:faye,session:sessions.get(conversation),note:null,owner:conversation===c1},error:null};
     if(name==='company_app_agents') return {data:[{agent:lead,name:'Lead',profile:main,main:true},{agent:faye,name:'Faye',profile:main,main:false}],error:null};
     return {data:null,error:null};
    }});
   const service={rpc:async()=>({error:null})};
-  /** @type {Record<string,string>} */ const runs={};
-  for(const conversation of ['c1','c2']) {
-   const started=await startConversationRun(reader(conversation),service,{company,person:owner,conversation,agent:conversation==='c1'?lead:faye,message:'Make me an SEO agent',sendKey:`k-${conversation}`});
+  /** @type {Record<string,string>} */ const states={};
+  for(const conversation of [c1,c2]) {
+   const started=await startConversationTurn(reader(conversation),service,{company,person:owner,conversation,agent:conversation===c1?lead:faye,
+    message:`CALL ${madeAgentTool} ${JSON.stringify(asked)}\nREPLY done`,sendKey:`k-${conversation}`});
    assert.equal(started.state,'started',conversation);
-   runs[conversation]=String(started.state==='started'&&started.run);
+   const turn=started.state==='started'?started.run:'';
+   const of=()=>turnEvents(conversation,0).filter(event=>event.turn===turn);
+   for(const ends=Date.now()+5000;!of().some(event=>event.kind==='end');) { if(Date.now()>ends) assert.fail('the Turn did not end'); await new Promise(resolve=>setTimeout(resolve,5)); }
+   states[conversation]=String(of().filter(event=>event.kind==='step').at(-1)?.step.state);
   }
   const marked=fake.settings.ownerSessions.get(main);
-  assert.deepEqual([...(marked?.keys()??[])],[sessions.get('c1')],'only the Owner\'s Conversation with the main Agent is marked');
-  assert.equal(marked?.get(String(sessions.get('c1')))?.person,owner);
-  // Both Runs ask the tool (Faye runs on the same profile here): the marked one makes the Agent in its own turn, which
+  assert.deepEqual([...(marked?.keys()??[])],[sessions.get(c1)],'only the Owner\'s Conversation with the main Agent is marked');
+  assert.equal(marked?.get(String(sessions.get(c1)))?.person,owner);
+  // Both Turns call the tool (Faye runs on the same profile here): the marked one makes the Agent in its own turn, which
   // the mark was there for, and the other is refused.
-  assert.deepEqual((await played(fake,runs.c1)).filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'done'}]);
-  assert.deepEqual((await played(fake,runs.c2)).filter(line=>'steps' in line).at(-1)?.steps,[{tool:madeAgentTool,preview:'SEO',state:'failed'}]);
+  assert.deepEqual(states,{[c1]:'done',[c2]:'failed'});
   assert.equal(fake.settings.agentsMade.length,1);
  } finally { await fake.close(); }
 });
@@ -132,7 +143,7 @@ test('the slow check adds what was missed, naming no one, every five minutes, an
   // A profile gtmworks made itself has no name shown, and is not one the main Agent made.
   fake.settings.profiles.set('ag-b8850000000000000000000000000003',{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:null,description:''});
   const db=adopting(); const rows=[{company_id:company,profile:main}];
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   let at=1_800_000_000_000; const memory={drift:0}; const now=()=>at;
   // A profile first seen listed waits one pass, so a make act kept after this pass's acts read names who asked first.
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0});
@@ -238,7 +249,7 @@ test('the slow check adds an Agent made while nobody had the Conversation open n
   assert.equal((await on?.plugin.markOwner({session,person:owner}))?.state,'marked');
   await played(fake,/** @type {string} */(await startSessionRun({...install(fake),profile:main,session,input:'Make me an SEO agent',idempotencyKey:'make-1353-slow'})));
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   assert.deepEqual(await keepMadeAgents(worker,{memory:{drift:0,acts:new Map()},now:()=>1_800_000_000_000}),{added:1,acts:0});
   assert.deepEqual(db.calls.filter(call=>call.name==='adopt_engine_agents').map(call=>call.args.owner),[owner],
    'the act names the Administrator; the Engine\'s list adds nothing naming no one');
@@ -256,7 +267,7 @@ test('the slow check leaves the Engine\'s list for the next pass while its acts 
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
   // The database answers the first adoption with an error: the make act stays unread, so nothing is added naming no one.
   let failing=true;
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
    if(name==='engine_tools_due') return {data:rows,error:null};
    if(name==='adopt_engine_agents'&&failing) { failing=false; db.calls.push({name,args}); return {data:null,error:{message:'busy'}}; }
    return db.rpc(name,args); }};
@@ -280,7 +291,7 @@ test('the slow check never adds naming no one an Agent made after its acts read 
   // As if the Agent was made while the pass ran, after its acts read: the Engine lists it, the acts read sees no act.
   const kept=fake.settings.settingActs.splice(0);
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>name==='engine_tools_due'?{data:rows,error:null}:db.rpc(name,args)};
   const memory={drift:0,acts:new Map(),listed:new Map()}; let at=1_800_000_000_000; const now=()=>at;
   assert.deepEqual(await keepMadeAgents(worker,{memory,now}),{added:0,acts:0},'listed for the first time: it waits');
   assert.deepEqual(db.calls,[]);
@@ -305,7 +316,7 @@ test('a make act the slow check cannot write holds back only its own Agent, neve
   fake.settings.profiles.set(ads,{soul:'',provider:'auto',model:'',key:null,config:{},credentials:{},display_name:'Ads',description:'Runs the ads.'});
   // The database does not answer the make act's adoption, pass after pass: the acts read stops at it.
   const db=adoptingOnce(); const rows=[{company_id:company,profile:main}];
-  const worker={rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
+  const worker={from:noAgents,rpc:async(/** @type {string} */ name,/** @type {any} */ args)=>{
    if(name==='engine_tools_due') return {data:rows,error:null};
    if(name==='adopt_engine_agents'&&args.owner!==null) { db.calls.push({name,args}); return {data:null,error:{message:'busy'}}; }
    return db.rpc(name,args); }};
