@@ -2,7 +2,7 @@ import { held } from './state.js';
 import { idle } from './board.js';
 
 // A drag by a finger, on a phone (#1397): a press held still a moment picks the list, the Plan card, the calendar's
-// card or the Table's row up, as a phone's own lists do, so a swipe still scrolls the board, a list or the page. A mouse or
+// card, the checklist or its item up, as a phone's own lists do (the Table's row is carried by its handle at once), so a swipe still scrolls the board, a list or the page. A mouse or
 // a pen picks it up at once, as before. While anything is carried the page does not scroll under the finger, and the
 // phone's own menu of a long press does not open over it.
 const holdFor = 350, stillWithin = 8;

@@ -14,7 +14,7 @@ const catalogues=cataloguesOf('addons/plan-board/messages');
 // checklist's item or a calendar's card picks it up and carries it, the board scrolling near its side, so a card reaches a
 // list off the screen. The Plan board installs on the home screen as its own web app, which opens on the person's boards,
 // and its notifications reach the phone by the browser's push once the person allows them. In English and in Arabic.
-const people={ manager:'20000000-0000-0000-0000-000000000002' };
+const people={ owner:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002' };
 const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
 const zone='Africa/Cairo';
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qAtc',sql],{encoding:'utf8'}).trim();
@@ -54,11 +54,24 @@ const pushService=()=>{
  };
 };
 
+/** The phone's next frame drawn: what a finger's move and a scroll's step wait for, as a phone's screen does. */
+const nextFrame=(page:Page)=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(1))));
 /** A finger on the phone's screen, by the browser's own touch events, so the page gets them as a phone gives them. */
-function finger(page:Page,cdp:CDPSession) {
+function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
  const touch=(type:'touchStart'|'touchMove'|'touchEnd',x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
  let at={x:0,y:0};
- const glide=async(to:{x:number,y:number},steps=8)=>{ const from=at; for(let step=1;step<=steps;step++) { at={x:from.x+(to.x-from.x)*step/steps,y:from.y+(to.y-from.y)*step/steps}; await touch('touchMove',at.x,at.y); await page.waitForTimeout(16); } };
+ const glide=async(to:{x:number,y:number},steps=8)=>{ const from=at; for(let step=1;step<=steps;step++) { at={x:from.x+(to.x-from.x)*step/steps,y:from.y+(to.y-from.y)*step/steps}; await touch('touchMove',at.x,at.y); await nextFrame(page); } };
+ /** Where `where` says, once the board has stopped scrolling under it (the same point two frames running). */
+ const steady=async(where:()=>Promise<{x:number,y:number}|null>)=>{
+  let last=await where();
+  for(let frames=0;frames<120;frames++) {
+   await nextFrame(page);
+   const now=await where();
+   if(now&&last&&Math.abs(now.x-last.x)<1&&Math.abs(now.y-last.y)<1) return now;
+   last=now;
+  }
+  return last;
+ };
  return {
   /** A quick swipe from `from` to `to`: it moves at once, so it scrolls and carries nothing. */
   async swipe(from:{x:number,y:number},to:{x:number,y:number}) { at=from; await touch('touchStart',from.x,from.y); await glide(to); await touch('touchEnd'); },
@@ -70,15 +83,16 @@ function finger(page:Page,cdp:CDPSession) {
    const box=(await what.boundingBox())!;
    at={x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20)};
    await touch('touchStart',at.x,at.y);
-   await page.waitForTimeout(600);
+   // Held still until the page has picked it up.
+   await expect(inner.locator('body.dragging')).toHaveCount(1);
    const width=page.viewportSize()!.width;
-   for(let tries=0;tries<400;tries++) {
+   for(let tries=0;tries<600;tries++) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
-    if(point) { await glide(point,1); await page.waitForTimeout(150); const settled=await where(); if(!settled) continue; await glide(settled,4); await page.waitForTimeout(150); await touch('touchEnd'); return; }
+    if(point) { await glide(point,1); const settled=await steady(where); if(!settled) continue; await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
     const edge=side==='left'?6:width-6;
     if(side&&at.x!==edge) await glide({x:edge,y:at.y},4);
-    else await page.waitForTimeout(25);
+    else await nextFrame(page);
    }
    await page.screenshot({path:test.info().outputPath('carry-failed.png')});
    await touch('touchEnd');
@@ -103,6 +117,7 @@ for(const language of ['en','ar'] as const) {
  test(`on a phone a Member installs the Plan board, uses every screen with a finger, drags cards, lists, items and dates, and gets its notifications, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
   query(`update public.people set language='${language}' where id='${people.manager}'`);
   query('delete from plan_board.push_subscriptions');
+  query(`update plan_board.person_settings set layout=null where person_id='${people.manager}'`);
   const context:BrowserContext=await browser.newContext(phone);
   const page=await context.newPage();
   try {
@@ -124,6 +139,8 @@ for(const language of ['en','ar'] as const) {
    const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
    const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
    for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
+   const spare=(await call(request,'POST',`cards/${one}/checklists`,{name:'Later'})).body.made.id as string;
+   expect((await call(request,'POST',`checklists/${spare}/items`,{name:'Boost'})).status).toBe(201);
    const read=async()=>(await call(request,'GET',`boards/${board}`)).body as {lists:Array<{name:string,cards:Array<{name:string}>}>};
    const order=async()=>(await read()).lists.map(list=>[list.name,list.cards.map(one=>one.name)]);
 
@@ -156,11 +173,11 @@ for(const language of ['en','ar'] as const) {
    await expect(lists).toHaveCount(3);
    await fitsThePhone(inner);
    const cdp=await context.newCDPSession(page);
-   const hand=finger(page,cdp);
+   const hand=finger(page,cdp,inner);
    const canvas=inner.locator('.canvas');
    const scrolled=()=>canvas.evaluate(element=>Math.abs(element.scrollLeft));
    // Back at the board's start, once a swipe's glide has ended.
-   const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); await page.waitForTimeout(150); return scrolled(); }).toBe(0);
+   const toStart=()=>expect.poll(async()=>{ await canvas.evaluate(element=>{ element.scrollLeft=0; }); for(let frames=0;frames<10;frames++) await nextFrame(page); return scrolled(); }).toBe(0);
    // A swipe across a card scrolls the board toward its end and moves nothing.
    const before=await order();
    const oneBox=(await lists.nth(0).locator('.card',{hasText:'One'}).boundingBox())!;
@@ -194,11 +211,17 @@ for(const language of ['en','ar'] as const) {
    await expect(page).toHaveURL(new RegExp(`${frame}/c/${one}$`));
    expect(Math.round((await open.boundingBox())!.width)).toBe(phone.viewport.width);
    await fitsThePhone(inner);
-   const items=open.locator('.item');
+   const items=open.locator('section.checklist',{hasText:'Steps'}).locator('.item');
    await expect(items).toHaveText([/Draft/,/Edit/,/Post/]);
    await hand.carry(items.nth(2).locator('.item-handle'),async()=>{ const box=await items.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+3}:null; });
    await expect(items).toHaveText([/Post/,/Draft/,/Edit/]);
    await expect.poll(()=>laneRows(`select name from plan_board.checklist_items where checklist_id='${steps}' order by position`).map(row=>row.name)).toEqual(['Post','Draft','Edit']);
+   // A checklist held still by its head is carried above the other.
+   const checklists=open.locator('section.checklist');
+   await expect(checklists.locator('.checklist-head')).toHaveText([/Steps/,/Later/]);
+   await hand.carry(checklists.nth(1).locator('.checklist-mark'),async()=>{ const box=await checklists.nth(0).boundingBox(); return box?{x:box.x+box.width/2,y:box.y+8}:null; });
+   await expect(checklists.locator('.checklist-head')).toHaveText([/Later/,/Steps/]);
+   await expect.poll(()=>laneRows(`select name from plan_board.checklists where card_id='${one}' order by position`).map(row=>row.name)).toEqual(['Later','Steps']);
    await page.screenshot({path:test.info().outputPath(`card-${language}.png`)});
    // Its popovers fit the phone too.
    for(const popover of [t.dates,t.labels]) {
@@ -255,6 +278,18 @@ for(const language of ['en','ar'] as const) {
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
    await switcher.getByRole('button',{name:t.viewBoard}).tap();
 
+   // The Drawer and the Planner, from the bar under the board, each take the phone's screen alone and fit it.
+   const bar=inner.getByRole('navigation',{name:t.split});
+   for(const [button,panel] of [[t.drawer,'#drawer-panel'],[t.planner,'#planner-panel']] as const) {
+    await bar.getByRole('button',{name:button}).tap();
+    await expect(inner.locator(panel)).toBeVisible();
+    await expect(inner.locator('#board-panel')).toBeHidden();
+    await fitsThePhone(inner);
+    await page.screenshot({path:test.info().outputPath(`${panel.slice(1)}-${language}.png`)});
+   }
+   await bar.getByRole('button',{name:t.splitBoard}).tap();
+   await expect(inner.locator('#board-panel')).toBeVisible();
+
    // The person's own pages and the search fit the phone.
    for(const path of ['cards','activity','settings','search?q=One']) {
     await page.goto(`${frame}/${path}`);
@@ -291,5 +326,30 @@ for(const language of ['en','ar'] as const) {
    await expect(bell.getByText(t.phoneTurnedOff)).toBeVisible();
    expect(laneRows('select count(*)::int as n from plan_board.push_subscriptions')).toEqual([{n:0}]);
   } finally { await context.close(); }
+ });
+}
+
+for(const language of ['en','ar'] as const) {
+ const t=language==='ar'?catalogues.ar:catalogues.en;
+ test(`on a phone the Owner's guests and import pages fit the screen, in ${language==='en'?'English':'Arabic'}`,async({browser})=>{
+  query(`update public.people set language='${language}' where id='${people.owner}'`);
+  const context:BrowserContext=await browser.newContext(phone);
+  const page=await context.newPage();
+  try {
+   await signIn(page,'omar@example.com',frame);
+   const inner=page.frameLocator('iframe');
+   for(const [link,path] of [[t.guests,'guests'],[t.importBoard,'import']] as const) {
+    await page.goto(frame);
+    await inner.getByRole('link',{name:link,exact:true}).tap();
+    await expect(page).toHaveURL(new RegExp(`${frame}/${path}$`));
+    await expect(inner.locator('h1')).toBeVisible();
+    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+    await fitsThePhone(inner);
+    await page.screenshot({path:test.info().outputPath(`${path}-${language}.png`)});
+   }
+  } finally {
+   query(`update public.people set language='en' where id='${people.owner}'`);
+   await context.close();
+  }
  });
 }

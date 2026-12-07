@@ -80,8 +80,9 @@
 .day-composer { display: grid; gap: var(--pb-space-xs); }
 .day-composer input, .day-composer select { width: 100%; font-size: var(--pb-fs-xs); }
 
-/* On a phone the month's days stay seven across and the Table scrolls sideways. */
+/* On a phone the month's days stay seven across, and the Table scrolls sideways with each card's name kept readable. */
 @media (max-width: 640px) {
+  .board-table tbody th { min-width: 160px; }
   .day { min-height: 64px; }
   .cal-open { white-space: normal; }
 }

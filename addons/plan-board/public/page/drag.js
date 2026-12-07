@@ -43,7 +43,7 @@ function carry(event, source, kind, touch) {
     if (!ghost) {
       if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
       // The board was drawn again since the press (someone else's change): the press drags nothing.
-      if (!source.isConnected) return end(moved);
+      if (!source.isConnected) return stopFollowing();
       begin();
     }
     ghost.style.transform = `translate(${moved.clientX - offsetX}px, ${moved.clientY - offsetY}px) rotate(2deg)`;
@@ -70,11 +70,14 @@ function carry(event, source, kind, touch) {
     lists.insertBefore(source, next ?? end);
   };
   // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
-  const end = ended => {
-    if (ended.pointerId !== event.pointerId) return;
+  const stopFollowing = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
+  };
+  const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
+    stopFollowing();
     if (!ghost) return;
     stopScrolling();
     ghost.remove();
@@ -91,8 +94,8 @@ function carry(event, source, kind, touch) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
-  // A finger held still has picked it up already, where it is.
-  if (touch) { if (source.isConnected) begin(); else end({ pointerId: event.pointerId, type: 'pointercancel' }); }
+  // A finger held still has picked it up already, where it is (unless the board was drawn again while it was held).
+  if (touch) { if (source.isConnected) begin(); else stopFollowing(); }
 }
 function dropCard(source) {
   const id = source.dataset.card, to = source.closest('[data-cards]').dataset.cards;

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { i18n } from '@/lib/i18n.mjs';
+import { appLook } from '@/lib/app-look.mjs';
 
 // The Plan board installed on a phone's home screen (#1397, spec #1365): its own web app, which opens on the Company's
 // boards (the Add-on's Home, /c/<slug>/plan) in a window of its own, named in the person's language with gtmworks's mark.
@@ -23,13 +24,6 @@ export async function GET(request:NextRequest) {
   dir:language==='ar'?'rtl':'ltr',
   start_url:frame,
   scope:frame,
-  display:'standalone',
-  theme_color:'#1C1C1C',
-  background_color:'#FCFCFC',
-  icons:[
-   {src:'/icons/icon-192.png',sizes:'192x192',type:'image/png'},
-   {src:'/icons/icon-512.png',sizes:'512x512',type:'image/png'},
-   {src:'/icons/icon-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'},
-  ],
+  ...appLook,
  },{headers:{'content-type':'application/manifest+json','cache-control':'public, max-age=3600'}});
 }

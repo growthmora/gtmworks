@@ -177,15 +177,25 @@ async function subscription() {
 // board added to its home screen, so there it says how to add it.
 const phone = matchMedia('(pointer: coarse)').matches;
 const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const said = name => t(phone ? name.replace(/^desktop/, 'phone') : name);
+// An iPad's browser names itself a Mac's, and is told apart by its touch screen.
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const sayings = {
+  on: { desktop: 'desktopOn', phone: 'phoneOn' },
+  off: { desktop: 'desktopOff', phone: 'phoneOff' },
+  isOn: { desktop: 'desktopIsOn', phone: 'phoneIsOn' },
+  unavailable: { desktop: 'desktopUnavailable', phone: 'phoneUnavailable' },
+  failed: { desktop: 'desktopFailed', phone: 'phoneFailed' },
+  turnedOff: { desktop: 'desktopTurnedOff', phone: 'phoneTurnedOff' },
+};
+const said = saying => t(sayings[saying][phone ? 'phone' : 'desktop']);
 async function showDesktop(saying) {
   let state = 'unavailable';
   if (pushable) state = Notification.permission === 'denied' ? 'blocked' : (await subscription().catch(() => null)) && Notification.permission === 'granted' ? 'on' : 'off';
   desktop.dataset.state = state;
   desktop.hidden = state === 'unavailable' || state === 'blocked';
-  desktop.textContent = said(state === 'on' ? 'desktopOff' : 'desktopOn');
-  const unavailable = phone && !installed && /iPhone|iPad|iPod/.test(navigator.userAgent) ? t('phoneInstallFirst') : said('desktopUnavailable');
-  desktopSaid.textContent = saying ?? (state === 'on' ? said('desktopIsOn') : state === 'blocked' ? t('desktopBlocked') : state === 'unavailable' ? unavailable : '');
+  desktop.textContent = said(state === 'on' ? 'off' : 'on');
+  const unavailable = phone && !installed && apple ? t('phoneInstallFirst') : said('unavailable');
+  desktopSaid.textContent = saying ?? (state === 'on' ? said('isOn') : state === 'blocked' ? t('desktopBlocked') : state === 'unavailable' ? unavailable : '');
 }
 /** A registration's worker once it is active (a page outside its scope, as the frame's home `…/addon` is, waits for it
  * here: `navigator.serviceWorker.ready` only settles for a page the worker controls). */
@@ -215,15 +225,15 @@ async function turnDesktop() {
       // The browser stops first, so a reply that is lost cannot leave it subscribed and told again on the next page.
       const made = await subscription();
       if (made) { const { endpoint } = made; await made.unsubscribe(); await api('DELETE', 'push', { endpoint }); }
-      await showDesktop(said('desktopTurnedOff'));
+      await showDesktop(said('turnedOff'));
       return;
     }
     // The browser asks the person first; nothing is subscribed unless they allow it.
     const allowed = await Notification.requestPermission();
     if (allowed !== 'granted') { await showDesktop(allowed === 'denied' ? t('desktopBlocked') : ''); return; }
     await subscribe();
-    await showDesktop(said('desktopIsOn'));
-  } catch { await showDesktop(said('desktopFailed')).catch(() => {}); }
+    await showDesktop(said('isOn'));
+  } catch { await showDesktop(said('failed')).catch(() => {}); }
   finally { desktop.disabled = false; }
 }
 
