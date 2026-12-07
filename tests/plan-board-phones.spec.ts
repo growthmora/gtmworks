@@ -202,13 +202,11 @@ for(const language of ['en','ar'] as const) {
    // A list held by its head, in view, is carried back before Ideas, off the screen at the board's start.
    await lists.nth(1).locator('.list-head').evaluate(head=>head.scrollIntoView({inline:'center',block:'nearest'}));
    const startSide=language==='ar'?'right':'left';
-   // Aimed at Ideas by its name: once carried before it, the carried list is the first.
-   const ideasList=lists.filter({has:inner.locator('.list-head',{hasText:'Ideas'})});
-   await hand.carry(lists.nth(1).locator('.list-head'),async()=>{
-    const box=await ideasList.boundingBox(); if(!box) return null;
-    const x=language==='ar'?box.x+box.width-30:box.x+30;
-    return x>clear&&x<phone.viewport.width-clear?{x,y:box.y+20}:null;
-   },startSide);
+   // Let go where it stands once it is the first: Ideas steps aside by a list's width as it passes it, so a finger aimed
+   // at Ideas chases a place that jumps away from it while the board still scrolls (#1950).
+   const first=inner.locator('#canvas .list').first();
+   await hand.carry(lists.nth(1).locator('.list-head'),async()=>
+    await first.evaluate(list=>list.classList.contains('is-drag-src'))?onScreen(page,first.locator('.list-head'),20)():null,startSide);
    await expect.poll(async()=>(await read()).lists.map(list=>list.name)).toEqual(['Doing','Ideas','Done']);
    await page.screenshot({path:test.info().outputPath(`board-${language}.png`)});
 
