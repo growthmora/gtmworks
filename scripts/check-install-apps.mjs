@@ -174,7 +174,8 @@ try {
  const {createClient}=await import('@supabase/supabase-js');
  const {createChunks,stringToBase64URL}=await import('@supabase/ssr');
  const {startConversationTurn}=await import(`${process.cwd()}/lib/conversation-start.mjs`);
- const {turnSettled}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+ const {turnSettled,askedTurn,chooseTurn}=await import(`${process.cwd()}/lib/engine/handle.mjs`);
+ const {chatOf}=await import(`${process.cwd()}/lib/open-turns.mjs`);
  const {supabaseSettings}=await import(`${process.cwd()}/lib/supabase-settings.mjs`);
  const {engineOf}=await import(`${process.cwd()}/lib/company-engine.mjs`);
  const options={auth:{persistSession:false,autoRefreshToken:false}};
@@ -226,8 +227,23 @@ try {
  const conversation=randomUUID();
  const begun=await startConversationTurn(person,service,{company,person:user.id,conversation,agent:lead.id,message:connectionsCall(),sendKey:randomUUID()});
  assert.equal(begun.state,'started',JSON.stringify(begun));
- const settled=await turnSettled(conversation,begun.run,{signal:AbortSignal.timeout(180000)});
- assert.equal(settled?.outcome,'done',`the Conversation's Turn ends: ${JSON.stringify(settled)}`);
+ // The Turn runs on the Engine's LOCAL platform, where approvals.unattended_mode does not reach (probe bot-mode.md,
+ // question 8): a call the Engine holds for its person is answered Allow once here, as the Conversation's card would be,
+ // and named if the Turn still does not end.
+ const asked=[]; const answered=new Set(); let watching=true;
+ void (async()=>{
+  while(watching) {
+   for(const [id,open] of chatOf(conversation)?.requests.entries()??[]) {
+    if(answered.has(id)||open.turn!==begun.run||open.ask.kind!=='permission') continue;
+    answered.add(id);
+    asked.push(String(askedTurn({conversation,turn:begun.run,request:id})?.command??''));
+    await chooseTurn({conversation,turn:begun.run,request:id,choice:'once'}).catch(()=>{});
+   }
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ })();
+ const settled=await turnSettled(conversation,begun.run,{signal:AbortSignal.timeout(180000)}).finally(()=>{ watching=false; });
+ assert.equal(settled?.outcome,'done',`the Conversation's Turn ends: ${JSON.stringify(settled)} (permission asked and allowed: ${JSON.stringify(asked)}; open requests: ${JSON.stringify([...(chatOf(conversation)?.requests.values()??[])].map(open=>open.ask))})`);
  const held=await sessionOf(conversation);
  assert.ok(held,`the Conversation holds its Engine session`);
  const read=await visit(`/api/conversations?company=${encodeURIComponent(company)}&conversation=${encodeURIComponent(conversation)}&intent=read`);

@@ -95,6 +95,29 @@ const sessionReply=async(db,conversation,words)=>{
  return body?{body}:null;
 };
 
+// A Turn on the Engine's socket runs on its LOCAL platform, where approvals.unattended_mode does not reach (probe
+// bot-mode.md, question 8): a command the Engine flags waits for its person (#1511). The person here answers Allow once
+// on each Permission request the Turn raises, as a Conversation's card would, and the commands asked are kept for the proof.
+// Answers until `stop()`; `asked` lists each command answered.
+const allowingOnce=(conversation,turn)=>{
+ const asked=[]; const done=new Set(); let live=true;
+ const look=async()=>{
+  while(live) {
+   for(const [id,open] of chatOf(conversation)?.requests.entries()??[]) {
+    if(done.has(id)||open.turn!==turn||open.ask.kind!=='permission') continue;
+    done.add(id);
+    const request=askedTurn({conversation,turn,request:id});
+    asked.push(String(request?.command??''));
+    process.stderr.write(`permission asked on the Turn, answered Allow once: ${String(request?.command??'').slice(0,200)}\n`);
+    await chooseTurn({conversation,turn,request:id,choice:'once'}).catch(()=>{});
+   }
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+ };
+ void look();
+ return {asked,stop:()=>{ live=false; }};
+};
+
 const [step,marker]=process.argv.slice(2);
 // A message holding this makes the fake model ask the Engine to rewrite the shared Skill.
 const trigger='Change the company knowledge now.';
@@ -730,9 +753,13 @@ try {
   const send={person:user.id,company:first.company,conversation,sendKey:randomUUID(),agent,message};
   const sent=await until(`${label} ready for a Turn`,async()=>{ const result=await startConversationTurn(person,service,send); return result.state==='started'?result:null; },180);
   assert.equal(sent.conversation,conversation);
-  const answer=await until(`reply on ${label}`,async()=>sessionReply(person,conversation,reply),240);
-  assert.ok(answer.body.includes(reply),answer.body);
-  return {conversation,tools:results.slice(before)};
+  const allowing=allowingOnce(conversation,sent.run);
+  try {
+   const answer=await until(`reply on ${label}`,async()=>sessionReply(person,conversation,reply),240)
+    .catch(error=>{ throw new Error(`${error.message} (permission asked and allowed: ${JSON.stringify(allowing.asked)})`); });
+   assert.ok(answer.body.includes(reply),answer.body);
+  } finally { allowing.stop(); }
+  return {conversation,tools:results.slice(before),asked:allowing.asked};
  };
  // A command, a file and some code, asked for by name and run by the Engine's pinned backend.
  const run=await ask(first.agent,first.profile,`SANDBOX-RUN ${marker}: run the sandbox check.`);
@@ -778,7 +805,7 @@ try {
  // The profile's own start folder is put back for any later step; the managed backend and approvals were never moved.
  const restored=await (await manage(firstEngine,`/api/config?profile=${encodeURIComponent(first.profile)}`,{method:'PUT',body:JSON.stringify({config:profileConfig(first.profile)})})).json();
  assert.equal(restored.ok,true);
- writeProof({step:'sandbox',marker,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
+ writeProof({step:'sandbox',marker,asked:run.asked,sandbox_host:host,user:userName,profile:first.profile,cwd,pwd:secondPwd,file:written?.resolved_path,code:code?.status});
 } finally { model.close(); model.closeAllConnections(); }
 } else if(step==='sandbox-mcp-add'||step==='sandbox-mcp') {
 // A command server the Owner adds runs in the Company's work sandbox (#459, ADR 0024), with its key (#1021, ADR 0038), in
