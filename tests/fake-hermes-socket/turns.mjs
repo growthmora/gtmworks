@@ -10,6 +10,8 @@ import { inlineDiff, previewOf, labelsOf, planOf } from './model.mjs';
  */
 export function turnsOf(ctx) {
  const {settings,engine,state,at,store,usageOf,infoOf,emit,push,ask}=ctx;
+ // The fake Engine's reply to a message with no REPLY line: its Runs' own (`settings.reply`), else the fake model's.
+ const replyTo=(/** @type {string} */ text)=>typeof settings.reply==='function'?settings.reply(text,[],[],[]):'fake reply';
 
  // delegate_task on the socket always runs in the background (line 16.1): it answers at once, its sub-agents' spawn and
  // start come while the Turn runs, and the rest of their events after it ended (16.2).
@@ -199,7 +201,7 @@ export function turnsOf(ctx) {
    const taken=images??chat.images??[]; if(images===undefined) chat.images=[];
    state.turnImages.push([...taken]);
   }
-  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt),prompt);
+  const plan=answer!==undefined?{held:false,calls:[],reply:answer,think:[[],[]],kept:true}:linkedFirst(planOf(prompt,replyTo(prompt)),prompt);
   emit(chat,'session.info',infoOf(chat));
   // The chosen model put back as the turn begins, then the fallback taken if the chosen one has run out.
   chat.served=state.fallbackFor?.(chat.profile)??null;
@@ -237,7 +239,7 @@ export function turnsOf(ctx) {
     emit(chat,'tool.complete',{tool_id:id,name:call.name,args:call.args,...(labels.length?{labels}:{}),duration_s:(Date.now()-started)/1000,result:ran.answer,...(ran.diff?{inline_diff:ran.diff}:{})});
     emit(chat,'session.usage',{usage:usageOf(chat)});
     const steer=chat.steers.shift();
-    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer).reply; break; }
+    if(steer!==undefined) { push(chat,{role:'user',content:steer,display_kind:'steer'}); reply=planOf(steer,replyTo(steer)).reply; break; }
    }
   }
   if(plan.holdAfter&&!chat.interrupted) await new Promise(resolve=>{ state.held.set(chat.live,resolve); chat.unhold=resolve; });
