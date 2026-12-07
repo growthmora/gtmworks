@@ -1073,7 +1073,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
-   {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`@${agent.name} `)}>
+   {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
     <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
    {commands.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>

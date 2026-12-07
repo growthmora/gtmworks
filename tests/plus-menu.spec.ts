@@ -20,6 +20,8 @@ const id=(n:number)=>`68153000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 // Sage keep the ready-made roles an older release gave them (meta, writer): since #1097 nothing reads an Agent's
 // template, so the Commands are "/agent" alone even for them, and only an Administrator has them (#1202).
 const [faye,reach,sage]=[id(11),id(12),id(13)];
+// Nudge has the long name a real Agent was given, to see the menu draw it on one line (#1603).
+const nudge=id(14); const longName='Follow-up Nudge 📌 متابعة العملاء';
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{
@@ -32,7 +34,7 @@ test.beforeAll(async({},testInfo)=>{
   update public.people set language='en' where id in ('${omar}','${contributor}');
     insert into public.hermes_agents(id,company_id,connection_id,name,speciality,profile,template) values
    ('${faye}','${company}','${id(1)}','Faye','Marketing','${profile}',null),('${reach}','${company}','${id(2)}','Reach','Outreach','${profile}','meta'),
-   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer');
+   ('${sage}','${company}','${id(3)}','Sage','SEO','${profile}','writer'),('${nudge}','${company}','${id(4)}','${longName}','Follow-up','${profile}',null);
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${contributor}','${faye}');
@@ -139,4 +141,31 @@ test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Ch
  expect(Object.keys(found)).toEqual(['Call an agent','Commands']);
  expect([...found['Call an agent'],...found.Commands]).not.toContain('New channel');
  await expect(page.getByRole('menuitem',{name:/New channel/})).toHaveCount(0);
+});
+
+// #1603: a long name sits on one line in its row, as tall as a short name's; the name has the room, and what does not fit
+// ends with an ellipsis.
+test('in the "+" menu at 390 and 1440 an Agent with a long name has a row as tall as Faye\'s, its name and @handle each on one line, the name wider and cut with an ellipsis',async({page})=>{
+ await signIn(page,'omar@example.com',`/c/rs-learning/chat/${faye}`);
+ for(const width of [390,1440]) {
+  await page.setViewportSize({width,height:900});
+  const plus=page.getByRole('button',{name:/^More: call someone/});
+  await plus.click();
+  const [short,long]=[page.getByRole('menuitem',{name:'Faye @Faye'}),page.getByRole('menuitem',{name:`${longName} @${longName}`})];
+  await expect(long).toBeVisible();
+  const measure=(row:typeof long)=>row.evaluate(item=>{
+   const box=(selector:string)=>{ const part=item.querySelector<HTMLElement>(selector)!; const style=getComputedStyle(part);
+    return {width:part.getBoundingClientRect().width,lines:Math.round(part.getBoundingClientRect().height/parseFloat(style.lineHeight)),
+     cut:part.scrollWidth>part.clientWidth,ellipsis:style.textOverflow}; };
+   return {height:item.getBoundingClientRect().height,name:box('.menu__t'),hint:box('.menu__hint')};
+  });
+  const [faceRow,nudgeRow]=[await measure(short),await measure(long)];
+  expect(nudgeRow.height,`at ${width}`).toBe(faceRow.height);
+  expect([nudgeRow.name.lines,nudgeRow.hint.lines],`at ${width}`).toEqual([1,1]);
+  expect(nudgeRow.name.width,`at ${width}`).toBeGreaterThan(nudgeRow.hint.width);
+  // The hint is cut at both widths; whatever is cut ends with an ellipsis.
+  expect(nudgeRow.hint.cut,`at ${width}`).toBe(true);
+  for(const part of [nudgeRow.name,nudgeRow.hint]) if(part.cut) expect(part.ellipsis).toBe('ellipsis');
+  await plus.click();
+ }
 });
