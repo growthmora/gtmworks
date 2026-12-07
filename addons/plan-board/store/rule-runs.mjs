@@ -89,6 +89,11 @@ async function actOn(db,by,cardId,action,agentNames) {
  }
 }
 
+/** What a remove by title answers when the card has nothing of that title: the run did nothing, and says so. */
+const nothingMatched=Symbol('nothingMatched');
+/** What the log says an action did: its kind, or `removeNothing` for a remove by title that found nothing. @param {Action} action @param {unknown} result */
+const didOf=(action,result)=>result===nothingMatched?'removeNothing':action.do;
+
 /**
  * What a rule's "remove" takes off a card, each as a person's own removal: its labels or one of them, its members, its
  * checklists or those of a title, its file attachments or links of a title, its stickers, its cover, or its start or due date or both. @param {Connection} db @param {Asker} by @param {any} card @param {Action} action
@@ -100,13 +105,18 @@ async function removeFrom(db,by,card,action) {
    return null;
   case 'members': for(const {person} of await db.query('select person_id as person from plan_board.card_members where card_id=$1 order by added_at',[card.id])) await memberOff(db,by,card.id,person); return null;
   case 'checklists': case 'checklist':
-   for(const checklist of await db.query('select id,name from plan_board.checklists where card_id=$1 and ($2::text is null or lower(name)=lower($2)) order by position',[card.id,action.title??null])) await checklistOff(db,by,card,checklist);
-   return null;
-  // A file attachment or a link of the title asked, each so named.
-  case 'attachment': case 'link':
-   for(const attachment of await db.query(`select id,name,file from plan_board.attachments where card_id=$1 and lower(name)=lower($2) and (url is null)=$3 order by created_at`,
-    [card.id,action.title,action.what==='attachment'])) await attachmentOff(db,by,card,attachment);
-   return null;
+  {
+   const checklists=await db.query('select id,name from plan_board.checklists where card_id=$1 and ($2::text is null or name=$2) order by position',[card.id,action.title??null]);
+   for(const checklist of checklists) await checklistOff(db,by,card,checklist);
+   return action.title&&!checklists.length?nothingMatched:null;
+  }
+  // A file attachment or a link of exactly the title asked, each so named; none, and the run's log says nothing matched.
+  case 'attachment': case 'link': {
+   const attachments=await db.query(`select id,name,file from plan_board.attachments where card_id=$1 and name=$2 and (url is null)=$3 order by created_at`,
+    [card.id,action.title,action.what==='attachment']);
+   for(const attachment of attachments) await attachmentOff(db,by,card,attachment);
+   return attachments.length?null:nothingMatched;
+  }
   case 'stickers': for(const {id} of await db.query('select id from plan_board.card_stickers where card_id=$1 order by placed_at',[card.id])) await stickerOff(db,by,card,id); return null;
   case 'cover': return coverSet(db,by,card,null);
   default: {
@@ -167,11 +177,11 @@ export const ruleRunsStore=({inCompany,pool})=>{
     const list=rule.trigger.list;
     for(const action of rule.actions.filter(one=>one.do==='sort')) { await sortList(db,by,list,sortAsked(action)); did.push('sort'); }
     const cards=(await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null and not template order by position,id',[list])).map(row=>row.id);
-    for(const one of cards) for(const action of rule.actions.filter(each=>each.do!=='sort')) { await actOn(db,by,one,action,agentNames); did.push(action.do); }
+    for(const one of cards) for(const action of rule.actions.filter(each=>each.do!=='sort')) { did.push(didOf(action,await actOn(db,by,one,action,agentNames))); }
    } else if(card) {
     const [there]=await db.query('select 1 from plan_board.cards where id=$1 and board_id=$2 and archived_at is null',[card,rule.board]);
     if(!there) throw new Refused(404,'cardGone');
-    for(const action of rule.actions) { await actOn(db,by,card,action,agentNames); did.push(action.do); }
+    for(const action of rule.actions) did.push(didOf(action,await actOn(db,by,card,action,agentNames)));
    }
    await db.query('release savepoint rule_run');
   } catch(error) {

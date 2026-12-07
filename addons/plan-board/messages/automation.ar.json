@@ -211,7 +211,7 @@
   "ruleNth4": "رابع",
   "ruleNthLast": "آخر",
   "ruleWorkdays": "أيام شغل",
-  "ruleWorkdaysN": "{0} أيام شغل",
+  "ruleWorkdaysN": "{0} يوم شغل",
   "ruleWorkdaysAre": "أيام الشغل من {0} لـ{1} على ساعة {2}.",
   "ruleWorkdaily": "كل يوم شغل",
   "ruleYearly": "كل سنة",
@@ -241,5 +241,9 @@
   "ruleWithComments": "{0}، بالتعليقات بتاعته",
   "ruleWithoutComments": "{0}، من غير التعليقات",
   "rulesScheduled": "بمواعيد ثابتة",
-  "rulesDue": "الميعاد النهائي"
+  "rulesDue": "الميعاد النهائي",
+  "ruleDoRemoveNothing": "مفيش حاجة بالاسم ده تتشال",
+  "ruleWorkdaysOne": "يوم شغل واحد",
+  "ruleWorkdaysTwo": "يومين شغل",
+  "ruleWorkdaysFew": "{0} أيام شغل"
 }

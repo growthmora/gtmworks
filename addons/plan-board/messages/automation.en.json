@@ -241,5 +241,9 @@
   "ruleWithComments": "{0}, with its comments",
   "ruleWithoutComments": "{0}, without comments",
   "rulesScheduled": "Scheduled",
-  "rulesDue": "Due date"
+  "rulesDue": "Due date",
+  "ruleDoRemoveNothing": "Nothing of that title to remove",
+  "ruleWorkdaysOne": "{0} working day",
+  "ruleWorkdaysTwo": "{0} working days",
+  "ruleWorkdaysFew": "{0} working days"
 }

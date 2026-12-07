@@ -26,7 +26,8 @@ const dateChoices = { later: 'ruleOnLater', today: 'ruleOnToday', tomorrow: 'rul
   nextWeek: 'ruleOnNextWeek', nextMonth: 'ruleOnNextMonth', date: 'ruleOnDateChoice' };
 const ordinals = { 1: 'ruleNth1', 2: 'ruleNth2', 3: 'ruleNth3', 4: 'ruleNth4', last: 'ruleNthLast' };
 /** An amount of a unit in the person's language: "3 days", «٣ أيام». */
-const amountSaid = (amount, unit) => unit === 'workdays' ? t('ruleWorkdaysN', new Intl.NumberFormat(locale).format(amount))
+const amountSaid = (amount, unit) => unit === 'workdays'
+  ? t({ one: 'ruleWorkdaysOne', two: 'ruleWorkdaysTwo', few: 'ruleWorkdaysFew' }[new Intl.PluralRules(locale).select(amount)] ?? 'ruleWorkdaysN', new Intl.NumberFormat(locale).format(amount))
   : new Intl.NumberFormat(locale, { style: 'unit', unit: unit.replace(/s$/, ''), unitDisplay: 'long' }).format(amount);
 /** The working days a zone counts, said: "Working days: Sunday to Thursday" (../workdays.mjs). */
 const workdaysSaid = zoneOf => { const days = workdays(zoneOf); return t('ruleWorkdaysAre', weekday(days[0]), weekday(days.at(-1)), zoneOf); };
@@ -35,7 +36,7 @@ const dayOfYear = (month, day) => new Intl.DateTimeFormat(locale, { month: 'long
 const reasons = { cardGone: 'ruleCardGone', notFound: 'ruleCardGone', readOnly: 'ruleReadOnly', startAfterDue: 'startAfterDue', leftBoard: 'ruleLeftBoard',
   leftCompany: 'ruleLeftCompany', agentInvalid: 'ruleAgentInvalid', triggerInvalid: 'ruleIncomplete', actionInvalid: 'ruleIncomplete', actionsInvalid: 'ruleIncomplete',
   listInvalid: 'ruleIncomplete', labelInvalid: 'ruleIncomplete', personInvalid: 'ruleIncomplete', messageMissing: 'ruleIncomplete', daysInvalid: 'ruleIncomplete',
-  dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
+  dateInvalid: 'ruleIncomplete', dayInvalid: 'ruleIncomplete', timeInvalid: 'ruleIncomplete', zoneInvalid: 'ruleIncomplete', titleInvalid: 'ruleIncomplete', amountInvalid: 'ruleIncomplete', sortInvalid: 'ruleIncomplete',
   boardInvalid: 'ruleBoardInvalid', fieldInvalid: 'ruleIncomplete', adminOnly: 'rulesAdminsOnly' };
 const reasonSaid = reason => reasons[reason] ? t(reasons[reason]) : failedWith({ reason });
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

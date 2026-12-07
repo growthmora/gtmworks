@@ -56,13 +56,6 @@ export function nextDue(due,repeat,zone='UTC') {
  return instantOf({...clock,year,month,day:Math.min(clock.day,daysIn(year,month))},zone);
 }
 
-/**
- * When a calendar rule of a board's automation (#1392) runs next after an instant: at its time of day ('HH:MM') on the
- * wall clock of its zone, once on its date, every day, on its days of the week (0 Sunday to 6 Saturday), or every month
- * on its day (a month without that day on its last day). Null when it will not run again (a date gone by).
- * @param {{every:string,time:string,zone:string,days?:number[],day?:number,date?:string}} schedule @param {Date} after
- * @returns {Date|null}
- */
 /** A day of the calendar `ahead` days from a wall clock's, with its weekday. @param {{year:number,month:number,day:number}} from @param {number} ahead */
 const dayAhead=(from,ahead)=>{
  const date=new Date(Date.UTC(from.year,from.month-1,from.day+ahead));

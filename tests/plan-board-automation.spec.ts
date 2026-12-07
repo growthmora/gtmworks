@@ -179,17 +179,18 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // The log still names the card that left for a board of its own.
   expect((await logOf(admin.request,board)).find(one=>one.rule===mine.body.id)?.cardName).toBe('Own');
 
-  // A checklist, a file attachment or a link removed by its title, whatever its case, and nothing else.
+  // A checklist, a file attachment or a link removed by exactly its title, and nothing else; one of a title the card
+  // has not, and the log says nothing matched.
   await call(admin.request,'PATCH',`rules/${mine.body.id}`,{enabled:false});
   expect(await make({name:'X',trigger:onReview,actions:[{do:'remove',what:'link',title:'  '}]})).toEqual({status:400,body:{error:'titleInvalid'}});
   const tidy=await make({name:'Tidy',trigger:{kind:'card',event:'moved',list:done},actions:[
-   {do:'remove',what:'checklist',title:'steps'},{do:'remove',what:'link',title:'The brief'}]});
+   {do:'remove',what:'checklist',title:'Steps'},{do:'remove',what:'link',title:'The brief'},{do:'remove',what:'attachment',title:'Other'}]});
   expect(tidy.status).toBe(201);
   const kept=(await call(member.request,'POST',`lists/${ideas}/cards`,{name:'Tidy me'})).body.id as string;
   for(const name of ['Steps','Other']) expect((await call(member.request,'POST',`cards/${kept}/checklists`,{name})).status).toBe(201);
   for(const [url,name] of [['https://example.com/brief','The brief'],['https://example.com/other','Other']]) expect((await call(member.request,'POST',`cards/${kept}/attachments`,{url,name})).status).toBe(201);
   expect((await call(member.request,'PATCH',`cards/${kept}`,{list:done,position:1})).status).toBe(200);
-  await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===tidy.body.id)?.outcome??null,{timeout:20000}).toBe('done');
+  await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===tidy.body.id)??null,{timeout:20000}).toMatchObject({outcome:'done',did:['remove','remove','removeNothing']});
   const tidied=await cardOf(admin.request,kept);
   expect([tidied.checklists.map((one:{name:string})=>one.name),tidied.attachments.map((one:{name:string})=>one.name)]).toEqual([['Other'],['Other']]);
   await call(admin.request,'DELETE',`rules/${tidy.body.id}`);
@@ -234,13 +235,13 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   // A sort by the date written in the titles and then by name, and one by a Custom Field's number, largest first.
   const dated=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Dated'})).body.id as string;
   const byName:Record<string,string>={};
-  for(const name of ['Undated B','Post 2027-01-05','Undated A','Post 03/01/2027']) byName[name]=(await call(admin.request,'POST',`lists/${dated}/cards`,{name})).body.id;
+  for(const name of ['Undated B','Post 2027-01-05','Undated A','Post 03/01/2027','Post 31/04/2027']) byName[name]=(await call(admin.request,'POST',`lists/${dated}/cards`,{name})).body.id;
   const order=async()=>((await call(admin.request,'GET',`boards/${board}`)).body.lists.find((one:{id:string})=>one.id===dated).cards as Array<{name:string}>).map(one=>one.name);
   const once={kind:'schedule',every:'once',date:'2099-01-01',time:'09:00',zone:'UTC',list:dated};
   const titles=await call(member.request,'POST',`boards/${board}/rules`,{name:'By date',trigger:once,actions:[{do:'sort',by:'titleDate',order:'asc',then:{by:'name',order:'asc'}}]});
   expect(titles.status).toBe(201);
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${titles.body.id}'`);
-  await expect.poll(order,{timeout:20000}).toEqual(['Post 03/01/2027','Post 2027-01-05','Undated A','Undated B']);
+  await expect.poll(order,{timeout:20000}).toEqual(['Post 03/01/2027','Post 2027-01-05','Post 31/04/2027','Undated A','Undated B']);
   expect((await call(admin.request,'PATCH',`boards/${board}/features`,{feature:'customFields',on:true})).status).toBe(200);
   const reach=(await call(admin.request,'POST',`boards/${board}/fields`,{name:'Reach',kind:'number'})).body.id as string;
   expect(await call(member.request,'POST',`boards/${board}/rules`,{name:'X',trigger:once,actions:[{do:'sort',by:'field',order:'desc'}]})).toEqual({status:400,body:{error:'fieldInvalid'}});
@@ -248,7 +249,7 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const reached=await call(member.request,'POST',`boards/${board}/rules`,{name:'By reach',trigger:once,actions:[{do:'sort',by:'field',field:reach,order:'desc'}]});
   expect(reached.status).toBe(201);
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${reached.body.id}'`);
-  await expect.poll(order,{timeout:20000}).toEqual(['Post 2027-01-05','Undated B','Undated A','Post 03/01/2027']);
+  await expect.poll(order,{timeout:20000}).toEqual(['Post 2027-01-05','Undated B','Undated A','Post 03/01/2027','Post 31/04/2027']);
 
   // Every day, on each card of the list: each is marked complete.
   const daily=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the day',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list},actions:[{do:'complete',on:true}]});

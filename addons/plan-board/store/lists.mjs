@@ -43,11 +43,17 @@ const sortKey=(by,field)=>{
   // One column for each kind of value, the field's own kind the only one not empty.
   case 'field': return ['v.number_value','v.date_value','(select o.position from plan_board.custom_field_options o where o.id=v.option_id)','v.text_value collate "und-x-icu"','v.checked']
    .map(value=>`(select ${value} from plan_board.card_field_values v where v.card_id=c.id and v.field_id='${field}'::uuid)`);
-  case 'titleDate': return `coalesce(to_date(substring(c.name from '\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])'),'YYYY-MM-DD'),
-   to_date(substring(c.name from '(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])/\\d{4}'),'DD/MM/YYYY'))`;
+  // A date in the title, YYYY-MM-DD or DD/MM/YYYY; one its month has not (31/04/2027) is no date, not an error.
+  case 'titleDate': {
+   const iso=`(regexp_match(c.name,'(\\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])'))`, said=`(regexp_match(c.name,'(0?[1-9]|[12]\\d|3[01])/(0?[1-9]|1[0-2])/(\\d{4})'))`;
+   return `coalesce(${dayOf(`${iso}[1]`,`${iso}[2]`,`${iso}[3]`)},${dayOf(`${said}[3]`,`${said}[2]`,`${said}[1]`)})`;
+  }
   default: return null;
  }
 };
+/** A date of a year, month and day matched as text, or null when the month has no such day. @param {string} year @param {string} month @param {string} day */
+const dayOf=(year,month,day)=>`case when ${day}::int<=extract(day from make_date(${year}::int,${month}::int,1)+interval '1 month'-interval '1 day')
+ then make_date(${year}::int,${month}::int,${day}::int) end`;
 const uuidOnly=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** One key of a rule's sort as SQL (its columns), up or down, or null. @param {unknown} key */
 const ruleOrder=key=>{
