@@ -7,6 +7,7 @@ import { idle } from './navigation-measure';
 import { sections } from '../lib/navigation';
 import { motionTable } from './motion-table.mjs';
 import { laneHermes } from './lane-hermes';
+import { hydrated } from './hydrated';
 
 const quote=(sql:string|number)=>`'${String(sql).replaceAll("'","''")}'`;
 
@@ -254,7 +255,11 @@ test('an account menu opened while the next page is still arriving stays open wh
  await page.route(board,hold);
  try {
   const shell=await page.locator('.shell').elementHandle();
-  await page.locator('.sidebar a[href="/c/rs-learning/work/board"]').first().click();
+  // Pressed once the app has it (#1952): pressed before, the browser loads the board as a whole new document, which
+  // the hold above never sees, and the test waits out its time.
+  const boardLink=page.locator('.sidebar a[href="/c/rs-learning/work/board"]').first();
+  await hydrated(boardLink);
+  await boardLink.click();
   await asked;
   // The menu rises once, as it opens; drawn again on the page that lands, it has risen already (#129).
   await page.evaluate(()=>{ const counted=window as unknown as {rises:number}; counted.rises=0; document.addEventListener('animationstart',event=>{ if((event.target as Element).id==='me-menu') counted.rises++; },true); });

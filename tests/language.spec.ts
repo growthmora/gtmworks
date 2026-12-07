@@ -144,7 +144,7 @@ test('English default, account language across sessions/devices, automatic conte
     const chip=await link.evaluate(async node=>{
      // Only its own face: the next family is next/font's fallback, a local face the runner may not have.
      const face=getComputedStyle(node);
-     await document.fonts.load(`${face.fontStyle} ${face.fontWeight} ${face.fontSize} ${face.fontFamily.split(',')[0]}`,node.textContent!);
+     const loaded=await document.fonts.load(`${face.fontStyle} ${face.fontWeight} ${face.fontSize} ${face.fontFamily.split(',')[0]}`,node.textContent!);
      const rect=node.getBoundingClientRect();
      const day=node.parentElement!;
      const cell=day.getBoundingClientRect();
@@ -152,8 +152,9 @@ test('English default, account language across sessions/devices, automatic conte
      const left=cell.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
      const right=cell.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
      const edge=getComputedStyle(node).direction==='rtl'?'right':'left';
-     return {distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
+     return {faces:loaded.length,distance:Math.abs(rect[edge]-(edge==='right'?right:left)),width:rect.width,available:right-left,overflow:node.scrollWidth-node.clientWidth};
     });
+    expect(chip.faces,'the chip\'s own face loaded for its text').toBeGreaterThan(0);
     expect(chip.distance).toBeLessThanOrEqual(2);
     expect(chip.width).toBeLessThanOrEqual(chip.available);
     expect(chip.overflow).toBe(0);
