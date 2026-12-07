@@ -361,21 +361,24 @@ test('an English choice on an Arabic question is laid out left to right inside t
 
 // #1638: a choice longer than the card wraps inside its chip, which is at most the options row's width and grows in
 // height; a short choice keeps the 34px chip on one line. The card's widths are those seen at 390 (366) and 1440 (620).
-const sentences = {
+const choicesInSentences = {
  en: ['People who finished an accounting degree in the last two years and are still looking for their first job in a company', 'Accountants already working in small companies who want to move their books from paper and Excel sheets to Odoo without leaving their jobs', 'Business owners who keep their own books every month and want to read their numbers and their balance sheet without hiring an accountant', 'Short'],
  ar: ['ناس خلصوا كلية تجارة في آخر سنتين ولسه بيدوروا على أول شغل ليهم في شركة محاسبة أو في قسم حسابات', 'محاسبين شغالين في شركات صغيرة وعايزين ينقلوا من الورق وشيتات الإكسل لأودو ويتعلموا يشتغلوا عليه في أسرع وقت ومن غير ما يسيبوا شغلهم', 'أصحاب بيزنس صغير بيمسكوا حساباتهم بنفسهم كل شهر وعايزين يفهموا أرقامهم ويقروا الميزانية من غير ما يجيبوا محاسب من برة', 'قصيرة'],
 };
-const styled = async () => {
+const asLaidOut = async (card: Card, language: 'en' | 'ar', width: number, answer: (card: number, choice: number | number[], key: string) => Promise<string | null>) => {
+ await withAppStyles();
+ return render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width }}>
+  <ReplyCard card={card} fresh={false} answer={answer} chips/></div></div></LanguageProvider>);
+};
+const withAppStyles = async () => {
  const sheets = await Promise.all(['app/globals.css', 'app/tokens.css', 'app/shell.css'].map(async file => (await import(/* @vite-ignore */ `/${file}?inline`)).default as string));
  const styles = sheets.map(css => Object.assign(document.createElement('style'), { textContent: css }));
  document.head.append(...styles);
  onTestFinished(() => styles.forEach(style => style.remove()));
 };
 test.each([['en', 366], ['ar', 366], ['en', 620], ['ar', 620]] as const)('in the %s interface, at a card %ipx wide, every chip of the main Agent\'s question is inside the card with its whole text, and a short one stays one 34px line', async (language, width) => {
- await styled();
- const card = asked(sentences[language]);
- const screen = await render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width }}>
-  <ReplyCard card={card} fresh={false} answer={async () => null} chips/></div></div></LanguageProvider>);
+ const card = asked(choicesInSentences[language]);
+ const screen = await asLaidOut(card, language, width, async () => null);
  const group = screen.getByRole('group', { name: card.question }).element();
  const frame = group.getBoundingClientRect();
  const chips = [...group.querySelectorAll<HTMLElement>('.ask1__opts .chip')];
@@ -398,12 +401,10 @@ test.each([['en', 366], ['ar', 366], ['en', 620], ['ar', 620]] as const)('in the
 });
 
 test.each(['en', 'ar'] as const)('in the %s interface, a long chip of the main Agent\'s question is the chip at every point of it and sends its choice', async language => {
- await styled();
- const card = asked(sentences[language]);
+ const card = asked(choicesInSentences[language]);
  const answer = vi.fn(async () => null);
- const screen = await render(<LanguageProvider language={language}><div dir={language === 'ar' ? 'rtl' : 'ltr'}><div className="gw" style={{ width: 366 }}>
-  <ReplyCard card={card} fresh={false} answer={answer} chips/></div></div></LanguageProvider>);
- const chip = screen.getByRole('group', { name: card.question }).getByRole('button', { name: sentences[language][0] });
+ const screen = await asLaidOut(card, language, 366, answer);
+ const chip = screen.getByRole('group', { name: card.question }).getByRole('button', { name: choicesInSentences[language][0] });
  const box = chip.element().getBoundingClientRect();
  expect(box.height, 'it wraps onto more lines').toBeGreaterThan(34);
  // Every point of the chip, its rounded corners aside, is the chip: a tap anywhere on it lands on it.
