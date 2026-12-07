@@ -62,7 +62,7 @@ import re
 import uuid
 from pathlib import Path
 
-from . import acts, apps, connections, marks, plan, removals, routines, servers
+from . import acts, apps, connections, marks, plan, removals, routines, saves, servers
 
 TOOL = "gtmworks_make_agent"
 # The Engine keeps a display name of 64 characters at most (hermes_cli.profiles.set_profile_display_name).
@@ -1012,11 +1012,29 @@ def _pre_tool_call(tool_name="", args=None, session_id="", **kwargs):
     return {"action": "block", "message": connections.NOT_OWNER}
 
 
-def _post_tool_call(tool_name="", **kwargs) -> None:
+def _post_tool_call(tool_name="", args=None, result=None, session_id="", **kwargs) -> None:
     """After the connections tool, in the gateway's own process: the port of each sign-in it left waiting, so the route
-    on the management listener (another process) can hand the person's answer to it (connections.py)."""
+    on the management listener (another process) can hand the person's answer to it (connections.py). After Hermes's own
+    skill_manage and memory tools, on every profile: each save the Agent made by itself, kept as an act on its own profile
+    for the Activity log (#1568, saves.py)."""
     if tool_name == HANDLED_TOOL:
         connections.keep(_home())
+    elif tool_name in saves.TOOLS:
+        try:
+            saves.keep(tool_name, args, result, str(session_id or ""), _profile())
+        except Exception:  # noqa: BLE001 - a save not kept only misses its log line: the Engine goes on after a hook's fault
+            pass
+
+
+def _transform_tool_result(tool_name="", result=None, **kwargs):
+    """The connections tool's answer on the Engine's socket, given back its sign-in links (connections.with_links,
+    #1511): the card that held them is one gtmworks does not draw. Any other answer is left as it is."""
+    if tool_name != HANDLED_TOOL:
+        return None
+    try:
+        return connections.with_links(result, _home())
+    except Exception:  # noqa: BLE001 - an answer the hook cannot read is left as the tool gave it
+        return None
 
 
 def register(ctx) -> None:
@@ -1027,9 +1045,11 @@ def register(ctx) -> None:
     ctx.register_hook("on_session_end", _turn_ended)
     # A time zone written since the last read is the one each turn reads (#1245).
     ctx.register_hook("pre_llm_call", _clear_cached_time_zone)
-    # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes.
+    # Hermes's own connection tool, on every profile (#1133): who may start a sign-in, and where its answer goes. And each
+    # Skill or memory save an Agent makes by itself, on every profile, kept for the Activity log (#1568).
     ctx.register_hook("pre_tool_call", _pre_tool_call)
     ctx.register_hook("post_tool_call", _post_tool_call)
+    ctx.register_hook("transform_tool_result", _transform_tool_result)
     # Any Agent may be mentioned on a Plan card (#1384): its Run's three tools, on every profile (plan.py).
     plan.register(ctx)
     if MAIN_PROFILE.match(_profile()):

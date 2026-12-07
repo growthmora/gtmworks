@@ -8,6 +8,8 @@ Partly superseded by [ADR 0016](0016-the-engine-profile-is-the-agent.md) (#119):
 
 Partly superseded by [ADR 0018](0018-an-engine-and-a-work-sandbox-per-company.md): each Company has its own Engine, so separation between Companies no longer rests on profiles; Agent levels are removed and an Agent's tools are the Owner's choice per Agent; terminal, file, code and the screen run in the Company's work sandbox; a Company signs in once on its own Engine.
 
+Partly superseded by [ADR 0046](0046-a-private-conversations-turns-run-on-the-engines-socket-and-gtmworks-holds-it.md) (#1511): a private Conversation's message is a Turn that gtmworks's server holds on the Engine's chat socket, with no Run, reservation or record in the database. A move therefore waits for a Conversation's work only while its last message is under five minutes old (`agent_move_blocked`); a Turn that runs longer, one waiting for a permission answer included, is not seen. This is written on #1511 for Omar.
+
 Omar's decisions of 2026-11-13 on #2 and #3 (their "Decision 2026-11-13" sections), and rules e and f of the same day. This supersedes, where they conflict, the consequence of [ADR 0010](0010-hermes-ships-inside-the-gtmworks-install-and-is-the-engine.md) that the companies of one install share the bundled `default` profile, and the rule of [ADR 0011](0011-agents-are-engine-profiles-made-on-the-management-listener.md) that one Agent is one Engine profile, for the bundled Engine. Everything else in ADR 0008 to 0012 still holds.
 
 ## Context

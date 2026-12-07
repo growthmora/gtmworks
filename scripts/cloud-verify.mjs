@@ -187,7 +187,8 @@ async function journey(page) {
  await screenshot(page,'chat-reply');
  await page.reload();
  await expect(page.locator('.msg').filter({hasText:`Reply to: ${message}`})).toBeVisible({timeout:30000});
- await expect.poll(()=>query(`select hermes_session_id like 'gtmworks-%' as engine,(select count(*)::int from public.conversation_messages m where m.conversation_id=v.id) as stored from public.conversations v where v.id=${quote(conversation)}`),{timeout:15000})
+ // The row names the session the Engine made on its socket (#1511, ADR 0046), in place of the id the database chose.
+ await expect.poll(()=>query(`select coalesce(hermes_session_id not like 'gtmworks-%',false) as engine,(select count(*)::int from public.conversation_messages m where m.conversation_id=v.id) as stored from public.conversations v where v.id=${quote(conversation)}`),{timeout:15000})
   .toEqual([{engine:true,stored:0}]);
  step(`sent "${message}" to Lead; the reply shows in the Conversation, again after a reload from its Engine session, and nothing of it is stored`);
 

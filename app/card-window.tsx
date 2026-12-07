@@ -12,7 +12,7 @@ import { PassedLine, ReviewCallout } from './card-review';
 import { CardFileChips, CardFilesRow } from './card-files';
 import { useCardChanges } from './board-live';
 import { OwnWords, ownDirection } from '@/lib/bidi';
-import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor } from './card-window-edit';
+import { DateRow, DescriptionEdit, LineMenu, StatusMenu, TitleEdit, WaitsFor, nextMoment } from './card-window-edit';
 import { ArchivedCallout, CardMore } from './board-archive';
 import { CardLineName } from './card-line';
 import type { BoardLine } from './board-read';
@@ -38,24 +38,27 @@ import { counted } from '@/lib/i18n.mjs';
 // are controls; a Viewer reads the line. Closing lets it leave first;
 // then the board's own address comes back and the keyboard is on the Card.
 
-type Read={card:CompanyCard|null,state:'reading'|'read'|'failed'|'missing'};
+// `at`: the moment the read of the Card shown was asked (app/card-window-edit.tsx nextMoment(), 0 before any); a save refused as changed takes the
+// Card's text only from a read asked after its refusal (#1743, app/card-window-edit.tsx).
+type Read={card:CompanyCard|null,at:number,state:'reading'|'read'|'failed'|'missing'};
 export type BoardCardSeen={id:string,title:string,column:CardColumn,symbol:CardSymbol|null,agent:{id:string,name:string}|null,person?:{id:string,name:string}|null};
 // A write's answer that carries the board as it now reads (app/api/board/cards/route.ts, #836).
 export type BoardAnswer={cards?:BoardCardSeen[],main?:{id:string,name:string}|null,lines?:BoardLine[]};
 type Choices={me:string,agents:{id:string,name:string}[],people:{id:string,name:string}[]};
 type Tab='comments'|'activity'|'runs';
 
-const kept=new Map<string,CompanyCard>();
+const kept=new Map<string,{card:CompanyCard,at:number}>();
 // A read that failed is asked again after a pause, longer each time; a good one again when the board's live stream says
 // this Card changed on the Engine or the stream opened again (#840), when the window comes back to the page, and on the
 // board's slow timer. A change reported while a read is on its way reads again once that read has answered.
 const againAfter=[3000,10000,30000];
 const slowRead=30000;
+const keptRead=(key:string)=>kept.get(key)??{card:null,at:0};
 
 function useCard(company:string,id:string):Read&{reread:()=>void} {
  const key=`${company}:${id}`;
  // Each read is kept with the Card it is of: another Card opened in the same window starts from its own last read.
- const [read,setRead]=useState<Read&{key:string}>(()=>({key,card:kept.get(key)??null,state:'reading'}));
+ const [read,setRead]=useState<Read&{key:string}>(()=>({key,...keptRead(key),state:'reading'}));
  const again=useRef(()=>{});
  useCardChanges(company,id,()=>again.current());
  useEffect(()=>{
@@ -65,15 +68,15 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
   function ask() {
    if(stopped) return;
    if(asking) { stale=true; return; }
-   asking=true; stale=false;
+   asking=true; stale=false; const askedAt=nextMoment();
    void fetch(`/api/board/card?company=${encodeURIComponent(company)}&card=${encodeURIComponent(id)}`,{cache:'no-store',signal:controller.signal})
     .then(async response=>({status:response.status,body:await response.json().catch(()=>null) as {card?:CompanyCard}|null}),()=>({status:0,body:null}))
     .then(({status,body})=>{
      asking=false;
      if(stopped) return;
-     if(status===200&&body?.card) { kept.set(key,body.card); tries=0; setRead({key,card:body.card,state:'read'}); if(stale) ask(); else next(slowRead); return; }
-     if(status===404) { kept.delete(key); setRead({key,card:null,state:'missing'}); return; }
-     setRead({key,card:kept.get(key)??null,state:'failed'});
+     if(status===200&&body?.card) { kept.set(key,{card:body.card,at:askedAt}); tries=0; setRead({key,card:body.card,at:askedAt,state:'read'}); if(stale) ask(); else next(slowRead); return; }
+     if(status===404) { kept.delete(key); setRead({key,card:null,at:askedAt,state:'missing'}); return; }
+     setRead({key,...keptRead(key),state:'failed'});
      next(againAfter[Math.min(tries++,againAfter.length-1)]);
     });
   }
@@ -84,7 +87,7 @@ function useCard(company:string,id:string):Read&{reread:()=>void} {
   return ()=>{ again.current=()=>{}; stopped=true; clearTimeout(timer); controller.abort(); window.removeEventListener('focus',ask); document.removeEventListener('visibilitychange',back); };
  },[company,id,key]);
  const reread=()=>again.current();
- return read.key===key?{...read,reread}:{card:kept.get(key)??null,state:'reading',reread};
+ return read.key===key?{...read,reread}:{...keptRead(key),state:'reading',reread};
 }
 
 const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait'|'bad'|'mute'}}={
@@ -93,7 +96,7 @@ const symbols:{[kind in CardSymbol['kind']]:{icon?:ShellIconName,tone:'ok'|'wait
 };
 const symbolKey={working:'symWorking',question:'symQuestion',review:'symReview',failed:'symFailed',stopped:'symStopped',scheduled:'symScheduled',sentBack:'symSentBack',passed:'symPassed'} as const;
 const runKey={running:'runRunning',done:'runDone',question:'runQuestion',review:'runReview',sentBack:'runSentBack',passed:'runPassed',failed:'runFailed',stopped:'runStopped',moved:'runMoved'} as const;
-const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',unblocked:'evUnblocked',commented:'evCommented',
+const eventKey:Record<string,string>={created:'evCreated',claimed:'evClaimed',completed:'evCompleted',blocked:'evBlocked',block_loop_detected:'evBlockLoop',unblocked:'evUnblocked',commented:'evCommented',
  review_requested:'evReviewRequested',passed:'evPassed',changes_requested:'evChangesRequested',review_reopened:'evReviewReopened',archived:'evArchived',restored:'evRestored',reclaimed:'evReclaimed',crashed:'evCrashed',
  timed_out:'evTimedOut',gave_up:'evGaveUp',promoted:'evPromoted',promoted_manual:'evPromoted',edited:'evEdited',reprioritized:'evReprioritized',linked:'evLinked',unlinked:'evUnlinked',
  attached:'evAttached',attachment_removed:'evAttachmentRemoved',scheduled:'evScheduled',decomposed:'evDecomposed',status:'evStatus'};
@@ -302,13 +305,13 @@ export function CardWindow({company,id,seen,writer,reviewer=false,board=[],lines
    </div></header>
    <div className="cw-body">
     <div className="cw-top">
-     <TitleEdit company={company} card={id} title={title} editable={editable} c={c} onSaved={saved}/>
+     <TitleEdit company={company} card={id} title={title} readAt={read.at} editable={editable} c={c} onSaved={saved}/>
      {read.state==='missing'&&<p className="cw-said is-bad" role="alert">{c('cwMissing')}</p>}
      {card&&read.state==='failed'&&<p className="cw-said" role="status">{c('cwRefreshFailed')}</p>}
      {card?.archived&&<ArchivedCallout restore={restore&&(()=>void restore(card.id).then(read.reread))}/>}
      {card&&card.symbol&&<CardCallout key={card.id} company={company} card={card} writer={writer} c={c} sym={sym(card.symbol)} onDone={talked}/>}
      {card&&<ReviewCallout key={`review-${card.id}`} company={company} card={card} reviewer={reviewer} ui={ui} c={c} sym={kind=>sym({kind})} label={t('symReview')} onDone={talked}/>}
-     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} ui={ui} c={c} onSaved={saved}/>}
+     {editable&&card&&<DescriptionEdit key={`description:${card.id}`} company={company} card={card.id} body={card.description} readAt={read.at} ui={ui} c={c} onSaved={saved}/>}
      {!editable&&card&&card.description.trim()&&<section className="cw-sec cw-desc-sec" aria-labelledby="cw-h-desc"><h3 className="sr-only" id="cw-h-desc">{c('cwDescription')}</h3><CardDescription body={card.description} ui={ui} c={c}/></section>}
      {card&&card.column==='done'&&(card.summary||card.files.some(file=>file.from==='summary')||card.review?.state==='passed')&&<section className="cw-sec" aria-labelledby="cw-h-res"><h3 className="sr-only" id="cw-h-res">{c('cwResult')}</h3><div className="cw-result">
       {card.summary&&<OwnWords as="p" className="cw-sum" text={card.summary}/>}<CardFileChips files={card.files.filter(file=>file.from==='summary')} href={file=>fileHref(card.id,file.key)} c={c}/><PassedLine card={card} c={c} sym={sym({kind:'passed'})}/></div></section>}

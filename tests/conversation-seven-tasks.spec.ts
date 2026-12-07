@@ -7,10 +7,10 @@ import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files
 
 // #1510: the acceptance of spec #1460. Its seven seeded tasks, one per group, as a marketing manager does them: Nour
 // (manager@example.com, a Manager of RS Learning, the seeded test Company) in one private Conversation of theirs with
-// Lead, with the move switched on (companies.conversation_socket). A task passes when it is done inside gtmworks and
-// loses neither the request, the live progress nor the reply; each one reloads the page while its Turn runs and finds
-// all three again. The Engine is the Hermes wire fake (tests/fake-hermes-socket.mjs): a Turn's Step runs, then the Turn
-// holds at `HOLD` (or before its first model call at `DELAY`) until the test lets it go, so no step waits a fixed time.
+// Lead, whose Turns run on the Engine's socket as every Company's do (#1511). A task passes when it is done inside
+// gtmworks and loses neither the request, the live progress nor the reply; each one reloads the page while its Turn
+// runs and finds all three again. The Engine is the Hermes wire fake (tests/fake-hermes-socket.mjs): a Turn's Step
+// runs, then the Turn holds at `HOLD` (or before its first model call at `DELAY`) until the test lets it go, so no step waits a fixed time.
 // The result of each task is recorded on #1460 beside the baseline (docs/measurements/conversation-itself.md).
 test.use({permissions:['microphone','clipboard-read','clipboard-write'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
@@ -31,7 +31,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.skills.set(profile,new Map([['launch-report',skill('launch-report','Write the launch report','CALL skills_list {}\nHOLD\nREPLY The launch report is written.')]]));
  query(`do $$ begin
   update public.people set language='en' where id='${nour}';
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${lead}','${company}','${randomUUID()}','Lead','General',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;

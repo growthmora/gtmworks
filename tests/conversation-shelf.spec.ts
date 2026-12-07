@@ -29,7 +29,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`do $$ begin
   update public.people set language='en' where id='${omar}';
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -101,7 +100,7 @@ test('a goal set with /goal shows its state, turns and criteria; Pause, Resume a
  await box(page).fill('/goal Write three posts\nverify: three posts saved\nconstraints: no prices');
  await box(page).press('Escape');
  await box(page).press('Enter');
- await replied(page,'fake reply');
+ await replied(page,'Reply to: Write three posts');
  const goal=shelf(page).locator('[data-shelf-goal]');
  await expect(goal).toContainText('Write three posts',{timeout:20000});
  await expect(goal).toContainText('Turn 0 of 20');

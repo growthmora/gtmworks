@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(64);
+select plan(60);
 -- #674 (spec #667). A person archives and restores their own Conversations. RS Learning's Ari is shown to the Manager
 -- (…02), a Contributor (…03) and the Viewer (…04). The Manager has "Plans" (its session named in the Engine),
 -- "Busy" (its Run is open, a turn waits behind it, and the Run asks a question, a permission and
@@ -30,7 +30,6 @@ insert into public.conversation_messages(company_id,conversation_id,author,perso
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000004','agent',null,'Ari','a6740000-0000-0000-0000-000000000001','Sure',null,'later-run','2026-11-04 09:01Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000005','person','20000000-0000-0000-0000-000000000003','مراجع',null,'Theirs','e6741000-0000-0000-0000-000000000005','theirs-run','2026-11-05 09:00Z'),
  ('10000000-0000-0000-0000-000000000001','e6740000-0000-0000-0000-000000000006','person','20000000-0000-0000-0000-000000000004','مشاهد',null,'Seen','e6741000-0000-0000-0000-000000000006','seen-run','2026-11-06 09:00Z');
-update public.conversations set open_runs=array['busy-run'] where id='e6740000-0000-0000-0000-000000000002';
 insert into public.conversation_queued_turns(conversation_id,send_key,company_id,person_id,agent_id,message) values
  ('e6740000-0000-0000-0000-000000000002','e6742000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','a6740000-0000-0000-0000-000000000001','And the next one');
 insert into public.reply_cards(company_id,conversation_id,run_id,call_id,kind,title,content,state) values
@@ -45,20 +44,16 @@ begin
  return result;
 exception when others then return sqlstate;
 end $$;
-create function pg_temp.stops(chats uuid[]) returns text language sql as $$
- select coalesce(string_agg(format('%s %s %s',right(s.conversation::text,1),s.kind,coalesce(s.agent,'')),', ' order by s.conversation,s.kind),'')
- from public.conversation_archive_stops('10000000-0000-0000-0000-000000000001',chats) s $$;
 create function pg_temp.listed(archived boolean) returns text language sql as $$
  select coalesce(string_agg(right(l.id::text,1),',' order by l.last_at desc,l.id desc),'')
  from public.conversation_list('10000000-0000-0000-0000-000000000001',archived=>archived) l where l.kind='conversation' $$;
 create function pg_temp.waits() returns text language sql as $$
  select coalesce(string_agg(x.kind,',' order by x.kind),'') from public.waiting_list('10000000-0000-0000-0000-000000000001') x
  where x.conversation_id='e6740000-0000-0000-0000-000000000002' $$;
-grant execute on function pg_temp.chat(int),pg_temp.answer(text),pg_temp.stops(uuid[]),pg_temp.listed(boolean),pg_temp.waits() to authenticated,service_role;
+grant execute on function pg_temp.chat(int),pg_temp.answer(text),pg_temp.listed(boolean),pg_temp.waits() to authenticated,service_role;
 
 select ok(not has_function_privilege('anon','public.archive_conversations(uuid,uuid[])','execute')
- and not has_function_privilege('anon','public.restore_conversations(uuid,uuid[])','execute')
- and not has_function_privilege('anon','public.conversation_archive_stops(uuid,uuid[])','execute'),'nobody signed out may archive, restore or ask what stops');
+ and not has_function_privilege('anon','public.restore_conversations(uuid,uuid[])','execute'),'nobody signed out may archive or restore');
 select ok(not has_function_privilege('authenticated','public.conversation_sessions_to_mark()','execute')
  and not has_function_privilege('authenticated','public.conversation_session_marked(uuid,boolean)','execute')
  and has_function_privilege('service_role','public.conversation_sessions_to_mark()','execute'),'only the worker reads and settles the Engine''s marks');
@@ -68,8 +63,6 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
 
 -- What stops: only a Conversation with something going on names anything, one line per thing.
-select is(pg_temp.stops(array[pg_temp.chat(2),pg_temp.chat(3)]),'2 run Ari','the busy Conversation names the Run its row holds, and nothing the old record holds of it; the quiet one nothing');
-select is(pg_temp.stops(array[pg_temp.chat(5)]),'','another person''s Conversation names nothing');
 select is(pg_temp.waits(),'','its question, its permission request and its handed step are no part of its person''s list (#1093)');
 
 -- Archiving: only the caller's own, each once.
@@ -87,7 +80,6 @@ select is((select string_agg(subject||':'||coalesce(card_id::text,'-')||':'||(de
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000003',true);
 select is((select coalesce(string_agg(subject,','),'') from public.company_log where action='conversation_archived'),'','another Member reads none of them: each is its person''s private row now');
 select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000002',true);
-select is(pg_temp.stops(array[pg_temp.chat(2)]),'2 run Ari','what archiving would stop is read from the Conversation''s work alone, not from the row''s old mark (#1098): the Run its row holds is named until the Engine says it ended');
 select is(pg_temp.waits(),'','and nothing waits on its person any more');
 
 reset role;
@@ -149,7 +141,6 @@ select is(pg_temp.answer($$select public.restore_conversations('10000000-0000-00
 select set_config('request.jwt.claim.sub','b6740000-0000-0000-0000-000000000001',true);
 select is(pg_temp.answer($$select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(5)])$$),'42501','someone outside the Company is refused');
 select is(pg_temp.answer($$select public.restore_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(5)])$$),'42501','for restoring too');
-select is(pg_temp.stops(array[pg_temp.chat(2)]),'','and is told nothing of what would stop');
 select set_config('request.jwt.claim.sub','',true);
 select is(pg_temp.answer($$select public.archive_conversations('10000000-0000-0000-0000-000000000001',array[pg_temp.chat(5)])$$),'42501','nobody signed in is refused');
 reset role;
