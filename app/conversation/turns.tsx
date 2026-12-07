@@ -323,7 +323,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {/* A turn cut off before it replied (#1408), an Engine restart's, keeps its steps and says it was cut off under them,
        so its person reads what was done before Try again asks for it once more. */}
    {message.cut&&<CutNote agent={message.author_name} restarted={index===messages.length-1&&!!engineLive?.ending&&!!engineLive.restarted} again={writer&&index===messages.length-1?engineLive?.ending&&!engineLive.stopped?engineLive.again:engineLive?.retry:undefined}/>}
-  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
+  </li>{message.steps?.list.flatMap((step,at)=>step.routine?[<RoutineLine key={at} slug={slug} routine={step.routine} details={details} rise={rise(index)}/>]:step.card?[<CardLine key={at} slug={slug} card={step.card} rise={rise(index)}/>]:step.signIns?step.signIns.map(one=><SignInLine key={`${at}:${one.app}:${one.agent.id}`} company={company} signIn={one} rise={rise(index)}/>):[])}
    {from&&message.author==='agent'&&message.id===from.reply&&<BranchedFrom slug={slug} from={from} agent={message.author_name} at={clock(from.at)}/>}</Fragment>)))}
   </ol>
   <p className="sr-only" aria-live="polite">{said}</p>

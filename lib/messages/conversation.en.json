@@ -80,6 +80,8 @@
   "chatCardMade": "Card made for {0}",
   "chatCardMadeAlone": "Card made",
   "chatCardOpen": "Open the card",
+  "chatRoutineMadeFor": "Routine created for {0}: {1} · {2}",
+  "chatRoutineSeeSettings": "See it in Recurring tasks",
   "chatAppSignIn": "{0} waits for your sign-in for {1}",
   "chatAppSignInDo": "Sign in",
   "chatAppSignedIn": "{0} works for {1}",

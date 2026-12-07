@@ -425,7 +425,7 @@ export async function conversationMessagesPage(db:Database,company:string,found:
   // keeps is shown and none is offered.
   if(messages.some(message=>message.reaction?.row!==undefined)&&!reader.socket)
    messages=messages.map(({reaction,...message})=>reaction&&(reaction.mine||reaction.agent)?{...message,reaction:{mine:reaction.mine,agent:reaction.agent}}:message);
-  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns));
+  const made=messages.some(message=>message.steps?.list.some(step=>step.card||step.signIns||step.routine?.profile));
   let named=messages as ConversationMessage[];
   if(made) {
    const [seen,engine]=await Promise.all([seenAgents(db,company),companyEngine(company,{reader:db})]);

@@ -19,9 +19,13 @@ export function namedMessages(messages:PageMessage[],seen:SeenRow[],profiles:str
   if(!message.steps) return message as ConversationMessage;
   const list=message.steps.list.flatMap(given=>{
    // An App waiting for a sign-in (#1135) is offered only for an Agent the reader sees; the profile never leaves here.
-   const {signIns:waiting,card,...step}=given;
+   const {signIns:waiting,card,routine,...step}=given;
    const signIns=(waiting??[]).flatMap(one=>{ const agent=byProfile.get(one.profile); return agent?[{app:one.app,agent:{id:agent.id,name:agent.name}}]:[]; });
-   const asked:RunStep={...step,...(signIns.length?{signIns}:{})};
+   // A Routine the main Agent put on another Agent (#1885) is named by that Agent for a reader who sees it, and draws no
+   // line otherwise; one made on the speaker itself carries no profile and stays as it is.
+   const owner=routine?.profile===undefined?null:byProfile.get(routine.profile);
+   const named=!routine?null:routine.profile===undefined?routine:owner?{name:routine.name,schedule:routine.schedule,agent:{id:owner.id,name:owner.name}}:null;
+   const asked:RunStep={...step,...(named?{routine:named}:{}),...(signIns.length?{signIns}:{})};
    if(!card) return [asked];
    const agent=byProfile.get(card.profile)??null;
    if(!agent&&profiles.includes(card.profile)) return [asked];
