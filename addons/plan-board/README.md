@@ -74,6 +74,7 @@ new area named by the rule adds no row.
 | Board collections (the boards page's filter and list, `../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
 | A board's views: the switcher, the Table and the Calendar view, and the view each person last left a board in (`board_views.view`); a card added on a day carries its due date (`cards.mjs`) | `views.mjs` | `views.mjs` | `views.js`, `table-view.js`, `calendar-view.js` (their look `../views.css`); moving a card is `drag.js`'s `moveCardTo` |
 | A person's calendar link to a board, and the feed it opens | `calendar.mjs` | `calendar.mjs` | `calendar.js` |
+| Automation: a board's rules, made by its Admins in the board menu or a list's menu, run on the Add-on's clock as their maker (`../rules.mjs` what a rule may be, `../dates.mjs` `nextRun`), and their log (`../automation.css`) | `automation.mjs`, `rule-runs.mjs` (`automate`, from `../server.mjs`) | `automation.mjs` | `automation.js`, `list-menu.js` (the list's own) |
 | A board's features: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off (an area that is off asks `featureOn`) | `features.mjs` | `features.mjs` | `features.js` |
 | Custom Fields: a board's fields and a dropdown's options, a card's value of each, and its badge on the card's front (`../fields.css`) | `custom-fields.mjs` | `custom-fields.mjs` | `custom-fields.js` |
 | A person's Drawer: their own Plan cards with no board yet, moved to a board from it | `drawer.mjs` | `drawer.mjs` | `drawer.js` |

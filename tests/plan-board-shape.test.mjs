@@ -28,3 +28,9 @@ test('the page\'s modules, one per area under public/page/, are the Add-on\'s ow
  // page (tests/plan-board-addon.test.mjs), and anything deeper the gate refuses.
  for(const path of ['/page/start.mjs','/page/a/b.js','/page/../app.mjs','/page/.js','/store/frame.mjs','/routes/boards.mjs']) assert.ok(!visitorPath.test(path),path);
 });
+
+test('every module of public/ a page\'s module imports is passed for a visitor too, or a public board\'s page never starts (#1392)',()=>{
+ const imported=new Set(readdirSync(`${root}/public/page`).flatMap(name=>[...readFileSync(`${root}/public/page/${name}`,'utf8').matchAll(/from\s+'\.\.\/([^']+)'/g)].map(match=>match[1])));
+ assert.ok(imported.has('workdays.mjs'),[...imported].join(', '));
+ for(const name of imported) assert.ok(visitorPath.test(`/${name}`),name);
+});

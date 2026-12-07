@@ -1,0 +1,6 @@
+{
+ "issue": 1392,
+ "date": "2026-12-06",
+ "en": { "title": "Automation rules on a Plan board", "body": "A board’s Admin makes rules from the board’s Automation, or from a list’s menu: when a Plan card reaches a list, on a day and time, or as a due date nears, the board moves, labels, dates or comments on Plan cards by itself, or mentions one of your agents with a message, and its log shows each run." },
+ "ar": { "title": "قواعد أتمتة في بورد الخطة", "body": "أدمن البورد يعمل قواعد من «الأتمتة» في البورد، أو من قايمة أي قايمة: لما شغل يوصل لقايمة، أو في يوم وساعة، أو لما ميعاد نهائي يقرّب، البورد ينقل الشغل ويحط ليبلز ومواعيد وكومنتات لوحده، أو ينادي وكيل من وكلاءك برسالة، والسجل بيوريك كل مرة اشتغلت فيها." }
+}

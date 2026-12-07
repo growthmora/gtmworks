@@ -39,6 +39,15 @@ const reminding=setInterval(()=>{
  remindingNow=true;
  void store.remind().catch(error=>console.error(`Recording reminders failed: ${error.message}`)).finally(()=>{ remindingNow=false; });
 },remindEvery);
+// The boards' automation rules (#1392, store/rule-runs.mjs), on the Add-on's own clock: every 5 seconds, a rule runs a
+// few seconds after what sets it going; the local stack looks every second (scripts/web.sh). One pass at a time.
+const automateEvery=(Number.parseInt(process.env.PLAN_BOARD_AUTOMATE_SECONDS??'',10)||5)*1000;
+let automatingNow=false;
+const automating=setInterval(()=>{
+ if(automatingNow) return;
+ automatingNow=true;
+ void store.automate().catch(error=>console.error(`Running the boards' rules failed: ${error.message}`)).finally(()=>{ automatingNow=false; });
+},automateEvery);
 // The notifications due by email, sent within half a minute of being due (mail-out.mjs, #1396); a periodic email
 // gathers what came in an hour (PLAN_BOARD_EMAIL_PERIOD_MINUTES). The local stack looks every 2 seconds (scripts/web.sh).
 const mailEvery=(Number.parseInt(process.env.PLAN_BOARD_MAIL_SECONDS??'',10)||30)*1000;
@@ -50,4 +59,4 @@ const mailing=mail?setInterval(()=>{
  mailingNow=true;
  void mailOut({store,settings:mail,origin,period}).catch(error=>console.error(`Sending notification emails failed: ${error.message}`)).finally(()=>{ mailingNow=false; });
 },mailEvery):undefined;
-for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });
+for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>{ clearInterval(erasing); clearInterval(reminding); clearInterval(automating); clearInterval(mailing); server.close(); server.closeAllConnections(); void store.end(); process.exit(0); });

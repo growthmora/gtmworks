@@ -80,6 +80,8 @@ const sentenceKeys = {
   // Board features and Custom Fields (#1386).
   'board.feature': 'didFeatureOn', 'field.created': 'didFieldCreated', 'field.changed': 'didFieldRenamed', 'field.moved': 'didFieldMoved',
   'field.deleted': 'didFieldDeleted', 'card.field_set': 'didCardFieldSet', 'card.field_changed': 'didCardFieldChanged', 'card.field_cleared': 'didCardFieldCleared',
+  // Automation rules (#1392).
+  'rule.made': 'didRuleMade', 'rule.changed': 'didRuleChanged', 'rule.deleted': 'didRuleDeleted', 'rule.stopped': 'didRuleStopped',
   // A board brought in from another product's export (#1398).
   'board.imported': 'didBoardImported',
   // A card's location (#1389).
@@ -146,7 +148,15 @@ export function sentenceOf(entry) {
     if ((after.kind ?? before.kind) === 'checkbox') key = entry.kind === 'card.field_cleared' ? 'didCardFieldUnchecked' : 'didCardFieldChecked';
     else extra = valueWords({ kind: after.kind }, after.value, { option: after.option });
   }
+  // A rule (#1392): its name; turned on or off, or stopped because its maker left.
+  else if (/^rule\./.test(entry.kind)) {
+    detail = after.name ?? before.name ?? '…';
+    if (entry.kind === 'rule.changed' && !after.redone && after.name === before.name && after.enabled !== before.enabled) key = after.enabled ? 'didRuleOn' : 'didRuleOff';
+    if (entry.kind === 'rule.stopped') extra = t(after.why === 'leftBoard' ? 'ruleLeftBoard' : 'ruleLeftCompany');
+  }
   else if (entry.kind === 'board.setting') { const [name, value] = Object.entries(after)[0] ?? []; detail = name ? t(settingWords[name]?.[0] ?? 'boardSettings') : ''; extra = name ? settingValue(name, value) : ''; }
   const person = entry.person?.name ?? '…';
-  return t(key, person, card, list, detail, extra);
+  const said = t(key, person, card, list, detail, extra);
+  // A change a rule made as its maker names the rule (#1392).
+  return entry.rule ? t('byRuleSaid', said, entry.rule.name ?? '…') : said;
 }

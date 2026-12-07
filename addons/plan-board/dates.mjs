@@ -1,6 +1,8 @@
 // A Plan card's dates (#1372, spec #1365 story 41): a start date, a due date and time, a repeating rule and a reminder
-// before the due date. This file imports nothing: the store checks what is asked against it and works out a repeating
-// card's next due date with it.
+// before the due date. The store checks what is asked against it and works out a repeating card's next due date with it;
+// an automation rule's dates and calendar (#1392) too, counting working days by its zone's week (public/workdays.mjs,
+// which the page reads as well).
+import { workdays } from './public/workdays.mjs';
 
 /** How a card's due date repeats. */
 export const repeats=Object.freeze(['daily','weekly','monthly','yearly']);
@@ -52,4 +54,96 @@ export function nextDue(due,repeat,zone='UTC') {
  const months=clock.year*12+clock.month-1+(repeat==='monthly'?1:12);
  const year=Math.floor(months/12), month=months%12+1;
  return instantOf({...clock,year,month,day:Math.min(clock.day,daysIn(year,month))},zone);
+}
+
+/** A day of the calendar `ahead` days from a wall clock's, with its weekday. @param {{year:number,month:number,day:number}} from @param {number} ahead */
+const dayAhead=(from,ahead)=>{
+ const date=new Date(Date.UTC(from.year,from.month-1,from.day+ahead));
+ return {year:date.getUTCFullYear(),month:date.getUTCMonth()+1,day:date.getUTCDate(),weekday:date.getUTCDay()};
+};
+
+/**
+ * An instant `amount` units after another (#1392): minutes and hours as they pass; days, weeks and months on its zone's
+ * wall clock, keeping the time of day (a month without the day ends on its last day); working days counting only its
+ * zone's working week. @param {Date} at @param {number} amount @param {string} unit @param {string} zone
+ */
+export function later(at,amount,unit,zone) {
+ // None at all is the moment itself: read back from a wall clock, an hour the clock goes through twice could be the other.
+ if(amount===0) return new Date(at.getTime());
+ if(unit==='minutes'||unit==='hours') return new Date(at.getTime()+amount*(unit==='minutes'?60_000:3600_000));
+ const clock=wallClock(at,zone);
+ if(unit==='months') {
+  const month=clock.month-1+amount, year=clock.year+Math.floor(month/12), inYear=((month%12)+12)%12+1;
+  return instantOf({...clock,year,month:inYear,day:Math.min(clock.day,daysIn(year,inYear))},zone);
+ }
+ let ahead=0;
+ if(unit==='workdays') {
+  const working=workdays(zone);
+  for(let counted=0;counted<amount;) if(working.includes(dayAhead(clock,++ahead).weekday)) counted++;
+ } else ahead=amount*(unit==='weeks'?7:1);
+ return instantOf({...clock,...dayAhead(clock,ahead),weekday:undefined},zone);
+}
+
+/**
+ * The date a rule sets (#1392), on its zone's wall clock at its time (the run's own time of day when it names none):
+ * `today`, `tomorrow`, `yesterday`; the next `weekday` after today; `nextWeek` (a week on, or on its `weekday` of the week,
+ * Sunday to Saturday, after this one); `nextMonth` (the same day a month on, or on its `day`, the month's last when it
+ * has fewer); or its `date`. @param {{on:string,zone:string,time?:string,weekday?:number,day?:number,date?:string}} asked @param {Date} now
+ */
+export function dateOn(asked,now) {
+ const clock=wallClock(now,asked.zone);
+ const today={year:clock.year,month:clock.month,day:clock.day}, weekday=dayAhead(today,0).weekday;
+ /** @type {{year:number,month:number,day:number}} */
+ let date=today;
+ switch(asked.on) {
+  case 'tomorrow': date=dayAhead(today,1); break;
+  case 'yesterday': date=dayAhead(today,-1); break;
+  case 'weekday': date=dayAhead(today,((/** @type {number} */(asked.weekday)-weekday+6)%7)+1); break;
+  case 'nextWeek': date=dayAhead(today,asked.weekday===undefined?7:7-weekday+asked.weekday); break;
+  case 'nextMonth': {
+   const month=clock.month%12+1, year=clock.year+(clock.month===12?1:0);
+   date={year,month,day:Math.min(asked.day??clock.day,daysIn(year,month))};
+   break;
+  }
+  case 'date': { const [year,month,day]=/** @type {string} */(asked.date).split('-').map(Number); date={year,month,day}; break; }
+  default: break;
+ }
+ const [hour,minute]=asked.time?asked.time.split(':').map(Number):[clock.hour,clock.minute];
+ const second=asked.time?0:clock.second, ms=asked.time?0:clock.ms;
+ return instantOf({year:date.year,month:date.month,day:date.day,hour,minute,second,ms},asked.zone);
+}
+
+/**
+ * When a calendar rule runs next after an instant (#1392), on its zone's wall clock: once on its date; every day; every
+ * working day; every week on its days; every month on its day (its last day when the month has fewer), on its `last` day
+ * or `lastWorking` day, or on its `nth` (1 to 4, or `last`) `weekday`; or every year on its month and day. Null for a
+ * date gone by. @param {{every:string,time:string,zone:string,days?:number[],day?:number|string,nth?:number|string,weekday?:number,month?:number,date?:string}} schedule @param {Date} after
+ */
+export function nextRun(schedule,after) {
+ const [hour,minute]=schedule.time.split(':').map(Number);
+ const zone=schedule.zone;
+ if(schedule.every==='once') {
+  const [year,month,day]=/** @type {string} */(schedule.date).split('-').map(Number);
+  const at=instantOf({year,month,day,hour,minute,second:0,ms:0},zone);
+  return at>after?at:null;
+ }
+ const today=wallClock(after,zone), working=workdays(zone);
+ /** The last working day of a month. @param {number} year @param {number} month */
+ const lastWorking=(year,month)=>{ let day=daysIn(year,month); while(!working.includes(new Date(Date.UTC(year,month-1,day)).getUTCDay())) day--; return day; };
+ // Two years of days are enough for any of them (a 29 February comes within four, and is read as the 28th).
+ for(let ahead=0;ahead<=731;ahead++) {
+  const {year,month,day,weekday}=dayAhead(today,ahead);
+  const last=daysIn(year,month);
+  const fits=schedule.every==='day'
+   ||(schedule.every==='workday'&&working.includes(weekday))
+   ||(schedule.every==='week'&&(schedule.days??[]).includes(weekday))
+   ||(schedule.every==='month'&&(schedule.nth!==undefined
+    ?weekday===schedule.weekday&&(schedule.nth==='last'?day+7>last:Math.ceil(day/7)===schedule.nth)
+    :schedule.day==='last'?day===last:schedule.day==='lastWorking'?day===lastWorking(year,month):day===Math.min(/** @type {number} */(schedule.day),last)))
+   ||(schedule.every==='year'&&month===schedule.month&&day===Math.min(/** @type {number} */(schedule.day),last));
+  if(!fits) continue;
+  const at=instantOf({year,month,day,hour,minute,second:0,ms:0},zone);
+  if(at>after) return at;
+ }
+ return null;
 }

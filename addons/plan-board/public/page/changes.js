@@ -36,6 +36,8 @@ export function drain() {
     const message = inbox.shift();
     if (!(message.id > held.lastChange)) continue;
     held.lastChange = message.id;
+    // A rule made, changed or stopped, or a change a rule made, reaches an open Automation panel (#1392).
+    if (message.entry?.rule || /^rule\./.test(message.entry?.kind ?? '')) held.rulesChanged?.();
     // A Plan card changed is no longer old, for card aging (#1381), whoever changed it.
     const aged = message.entry?.card ? touch(message.entry.card, message.entry.at) : false;
     // This page's own change is on it already: the board is drawn again only when a card it changed looks younger.
@@ -309,6 +311,8 @@ function apply({ entry, spreadOut }) {
       found.card.fields = fields;
       break;
     }
+    // A board's rules (#1392) are its Automation panel's, read again there (rulesChanged, above).
+    case 'rule.made': case 'rule.changed': case 'rule.deleted': case 'rule.stopped': break;
     case 'board.deleted': gone(); return true;
     // Someone's own watch of the board is theirs.
     case 'board.watched': case 'board.unwatched': if (entry.person.id === myself) held.board.you.watching = after.watching; break;
