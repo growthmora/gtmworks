@@ -4,7 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import ConversationView, { EngineLoaded } from '@/app/c/[slug]/conversations/[id]/conversation';
 import { ConversationTurns } from '@/app/conversation-thread';
-import { dictating, ReadAloudBar, ReadAloudPlace } from '@/app/read-aloud';
+import { dictating, ReadAloudBar, ReadAloudPlace, requestOf } from '@/app/read-aloud';
 import { ToastHost } from '@/app/toast';
 import { LanguageProvider } from '@/lib/i18n-client';
 import type { ConversationRecord } from '@/lib/conversation-frame';
@@ -299,4 +299,12 @@ test('one row under a reply holds Copy, then Read aloud, and the arrow keys move
  (row.getByRole('button', { name: 'Copy' }).element() as HTMLElement).focus();
  await userEvent.keyboard('{ArrowRight}');
  await expect.element(row.getByRole('button', { name: 'Read aloud' })).toHaveFocus();
+});
+
+// #1511: a Turn's send answers both its name and its row; the person's message read back from the session holds only
+// the row. Both name the same request, so a live voice conversation says the reply to its own words.
+test('requestOf names a Turn by its row on both sides, and a Run by its stamp',()=>{
+ expect(requestOf({run:'t-1',row:42})).toBe(requestOf({row:42}));
+ expect(requestOf({run:'r-1'})).toBe('run:r-1');
+ expect(requestOf(null)).toBeNull();
 });
