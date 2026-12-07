@@ -156,7 +156,10 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  },[company,conversation]);
  const more=async()=>{
   let current=pageRef.current;
-  if(!current?.hasMore||olderRef.current) return false;
+  // While a cut is owed (#1930), what is drawn and its cursor are from before it: an older page read from that cursor
+  // would count rows the cut took and skip the ones before the cut's page. None is read until the cut's own read lands,
+  // and the next one reads from its page's cursor.
+  if(!current?.hasMore||olderRef.current||owedCut.current) return false;
   olderRef.current=true; setOlder(true);
   try {
    // A page can hold only tool calls, tool results or hidden messages: read on until a page has something to draw, or
