@@ -1,0 +1,6 @@
+{
+ "issue": 1632,
+ "date": "2026-12-07",
+ "en": { "title": "A chat shows only the images sent with each message", "body": "A message whose last line reads like an attached image is not sent, and the box says why, so a picture from another chat can never appear in yours." },
+ "ar": { "title": "الشات بيعرض بس الصور اللي اتبعتت مع كل رسالة", "body": "الرسالة اللي آخر سطر فيها شكله زي صورة مرفقة مش بتتبعت، والخانة بتقولك ليه، فصورة من شات تاني عمرها ما تظهر في شاتك." }
+}
