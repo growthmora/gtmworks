@@ -218,7 +218,10 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // with no open Run while the read after a Run's end still waits for the reply: an Agent was made, and the live route
  // had already let the row go. That read is what lets the live turn go, so it goes on.
  useEffect(()=>()=>{ reading.current?.abort(); reading.current=null; },[follow]);
- useEffect(()=>{ if(open) follow(false,!mineRef.current); },[open,follow]);
+ // The first message handed from the Agent's empty chat (`mine`) is this page's own Turn, followed even when it ended
+ // before the page opened (#1511): the live read then says so, and what the Turn did that gtmworks keeps (an Agent the
+ // main Agent made, told by a `{made}` line) is kept as that read ends, as it is for a Turn the page saw end.
+ useEffect(()=>{ if(open||mineRef.current) follow(false,!mineRef.current); },[open,follow]);
  // A steer this page sends (#1847): a steer let go while its answer is on the way is kept until that answer names it, and
  // only then (`steerAsking`). Answered, its words come back when it was let go before the answer came; none is kept once
  // no answer is awaited, so a page that sent nothing keeps nothing.
