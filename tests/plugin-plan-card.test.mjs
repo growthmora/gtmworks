@@ -36,6 +36,11 @@ def stub(name, **values):
     sys.modules[name] = module
 stub('plugins')
 stub('plugins.plugin_storage', plugin_db=lambda name: store)
+# The Engine's data: the profile the Run is on, and another Company's profile beside it.
+profiles = base / 'data' / 'profiles'
+(profiles / 'co-own' / 'images').mkdir(parents=True)
+(profiles / 'co-other' / 'images').mkdir(parents=True)
+stub('hermes_constants', get_hermes_home=lambda: profiles / 'co-own')
 
 GRANT = 'G' * 43
 BOARD = '70000000-0000-4000-8000-000000000001'
@@ -158,6 +163,12 @@ said['act_read'] = {'act': read.get('act'), 'path': read['image'].get('path'), '
 said['act_summary'] = call(plan.suggest, {'summary': 'Where it stands.'}, 'plan-act-1')
 said['act_two'] = call(plan.suggest, {'summary': 'x', 'checklist': {'name': 'y', 'items': ['z']}}, 'plan-act-1')
 said['act_cover'] = call(plan.suggest, {'image': '/work/ag-x/cover.png'}, 'plan-act-1')
+(profiles / 'co-own' / 'images' / 'made.png').write_bytes(PNG)
+(profiles / 'co-other' / 'images' / 'theirs.png').write_bytes(PNG)
+(pathlib.Path(tempfile.gettempdir()) / 'shared-scratch.png').write_bytes(PNG)
+said['act_own_profile'] = call(plan.suggest, {'image': str(profiles / 'co-own' / 'images' / 'made.png')}, 'plan-act-1')
+said['act_other_profile'] = call(plan.suggest, {'image': str(profiles / 'co-other' / 'images' / 'theirs.png')}, 'plan-act-1')
+said['act_scratch'] = call(plan.suggest, {'image': str(pathlib.Path(tempfile.gettempdir()) / 'shared-scratch.png')}, 'plan-act-1')
 said['act_not_image'] = call(plan.suggest, {'image': '/work/ag-x/not-an-image.png'}, 'plan-act-1')
 said['act_outside'] = call(plan.suggest, {'image': str(base / 'secret.txt')}, 'plan-act-1')
 said['act_no_grant'] = call(plan.suggest, {'summary': 'x'}, 'plan-mention-2')
@@ -249,10 +260,11 @@ test('an AI act\'s Run reads the image a card is made from and hands its suggest
  assert.deepEqual(said.act_summary,{success:true,suggested:'summary'});
  assert.deepEqual([said.act_two.success,said.act_two.error],[false,'Give exactly one of summary, checklist, card or image: the one the act asks for.']);
  assert.deepEqual(said.act_cover,{success:true,suggested:'image'});
- for(const refused of [said.act_not_image,said.act_outside]) assert.match(refused.error,/is not a PNG, JPEG, GIF or WebP image of at most 10 MB you made/);
+ assert.deepEqual(said.act_own_profile,{success:true,suggested:'image'},'an image the image tool made in the Run\'s own profile is handed');
+ for(const refused of [said.act_not_image,said.act_outside,said.act_other_profile,said.act_scratch]) assert.match(refused.error,/is not a PNG, JPEG, GIF or WebP image of at most 10 MB you made/);
  assert.match(said.act_no_grant.error,/only in the Run/);
  const sent=said.act_asked.filter(one=>one.path.startsWith('/api/plan-board/agent/suggestion'));
- assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png']]);
+ assert.deepEqual(sent.map(one=>[one.path,one.type,one.name]),[['/api/plan-board/agent/suggestion','application/json',null],['/api/plan-board/agent/suggestion/image','image/png','cover.png'],['/api/plan-board/agent/suggestion/image','image/png','made.png']]);
  assert.deepEqual(JSON.parse(sent[0].body),{summary:'Where it stands.',board:'70000000-0000-4000-8000-000000000001'});
  assert.ok(!said.act_asked.some(one=>one.body?.includes('the Engine key')),'nothing that is not an image left the Engine');
  assert.deepEqual([said.act_ended,said.act_image_gone,said.other_image_kept],[1,true,true],'the image of a Run that ended is gone, another Run\'s stays');

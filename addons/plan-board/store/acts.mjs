@@ -175,8 +175,11 @@ export const actsStore=({inCompany})=>({
    if(typeof body.act!=='string'||!cardActs.includes(body.act)) throw new Refused(400,'actInvalid');
    const prompt=promptOf(body.act,body.prompt);
    const card=await lockedCard(db,by,cardId);
+   // A summary is added as a comment: a person who may not comment on the card is not offered one they cannot add.
+   if(body.act==='summary') await lockedCard(db,by,card.id,{may:'comment'});
+   // A withdrawn act (its card moved here from another board) is not the one waiting: a new one is asked on this board.
    const [waiting]=await db.query(`select ${actColumns} from plan_board.agent_acts x join public.plan_board_acts n on n.id=x.id
-    where x.card_id=$1 and x.person_id=$2 and x.act=$3 and x.decided_at is null and n.ended_at is null`,[card.id,by.person,body.act]);
+    where x.card_id=$1 and x.person_id=$2 and x.act=$3 and x.decided_at is null and n.ended_at is null and n.withdrawn_at is null`,[card.id,by.person,body.act]);
    if(waiting) return actOf(waiting);
    return written(db,by,{board:card.board,card:card.id,act:body.act,prompt});
   }),
@@ -312,7 +315,8 @@ export const actsStore=({inCompany})=>({
    const act=await agentAct(db,by,{lock:true});
    sameBoard(act,body.board);
    const suggestion=suggestionOf(act.act,body);
-   await db.query('update plan_board.agent_acts set suggestion=$2,suggested_at=now() where id=$1',[act.id,JSON.stringify(suggestion)]);
+   const [saved]=await db.query('update plan_board.agent_acts set suggestion=$2,suggested_at=now() where id=$1 and decided_at is null returning id',[act.id,JSON.stringify(suggestion)]);
+   if(!saved) throw new Refused(403,'runEnded');
    return {act:act.id,suggested:act.act};
   }),
 
@@ -324,8 +328,10 @@ export const actsStore=({inCompany})=>({
    const act=await agentAct(db,by,{lock:true});
    if(act.act!=='cover') throw new Refused(400,'notCoverAct');
    if(!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
+   // Read undecided before the file is taken: one refused here is dropped as any refused upload is.
+   const [before]=await db.query('select suggestion_file as file from plan_board.agent_acts where id=$1 and decided_at is null for update',[act.id]);
+   if(!before) throw new Refused(403,'runEnded');
    await takeFile(db,by.company,stored);
-   const [before]=await db.query('select suggestion_file as file from plan_board.agent_acts where id=$1 for update',[act.id]);
    await listDropped(db,by.company,before?.file?[before.file]:[]);
    await db.query('update plan_board.agent_acts set suggestion_file=$2,suggestion_type=$3,suggestion_size=$4,suggested_at=now() where id=$1',[act.id,stored.id,stored.type,stored.size]);
    return {act:act.id,suggested:'cover'};

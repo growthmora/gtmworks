@@ -62,8 +62,7 @@ NO_GRANT = ("These Plan card tools work only in the Run a Member started by ment
             "you for an AI act on one, while it lasts. Answer here instead.")
 # The images a suggested cover may be, by their first bytes (the Plan board's image types, addons/plan-board/files.mjs).
 IMAGE_STARTS = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"), (b"GIF87a", "image/gif"), (b"GIF89a", "image/gif"))
-# Where an image the Agent may hand is read from, besides the work folder: the Engine's own data (where its image tool
-# keeps what it made) and its temporary folder.
+# Where an image the Agent may hand is read from, besides the work folder, when no profile home is known (tests).
 ENGINE_DATA = os.environ.get("HERMES_HOME", "/opt/data")
 ENDED = "This Run has ended, so the Plan card can no longer be read or commented on."
 UNREACHABLE = "gtmworks did not answer just now. Try again in a moment."
@@ -318,11 +317,13 @@ def comment(args: dict, **kwargs) -> str:
 
 
 def _image_file(path):
-    """An image the Agent made, by its path: in the work folder, the Engine's own data or its temporary folder, read
-    as a work folder's file is, with its type read from its first bytes; None for anything that is not one."""
+    """An image the Agent made, by its path: in the work folder or the home of the profile its Run is on (where the
+    Engine's image tool keeps what it made for it), never another profile's or the Engine's shared folders; read as a
+    work folder's file is, with its type read from its first bytes; None for anything that is not one."""
     named = str(path or "").strip()
     found = None
-    for named_root, root_here in ((WORK, WORK_HERE), (ENGINE_DATA, ENGINE_DATA), (tempfile.gettempdir(), tempfile.gettempdir())):
+    home = _profile_home()
+    for named_root, root_here in ((WORK, WORK_HERE), (home, home)):
         if named.startswith(named_root.rstrip("/") + "/") or (named_root == WORK and not named.startswith("/")):
             found = _file_under(named, named_root, root_here)
             if found:
@@ -334,6 +335,15 @@ def _image_file(path):
     if not kind and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         kind = "image/webp"
     return (name, data, kind) if kind else None
+
+
+def _profile_home() -> str:
+    """The home of the profile the Run is on (the pinned Engine's get_hermes_home)."""
+    try:
+        from hermes_constants import get_hermes_home
+        return str(get_hermes_home())
+    except ImportError:
+        return ENGINE_DATA
 
 
 def _seen_folder() -> str:

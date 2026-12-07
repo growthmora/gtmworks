@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(19);
 -- #1385: an AI act on a Plan card is done by the Company's main Agent. The Add-on writes the act a person asks and may
 -- withdraw it, never start or end one; the worker reads the open acts with the main Agent and its profile and whether each
 -- may still go on, and a Run's grant answers by its hash only while its Run goes on, as the person who asked.
@@ -66,7 +66,13 @@ update public.company_addons set turned_on=false where company_id='10000000-0000
 set local role service_role;
 select is((select count(*)::int from public.plan_board_act_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'a grant answers nothing once the Plan board is off');
 reset role;
-update public.company_addons set turned_on=true where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
+-- Turned on again before the worker read the act: an act asked before that turn-on gets no grant and is refused.
+update public.company_addons set turned_on=true,changed_at=now()+interval '1 second' where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
+set local role service_role;
+select is((select count(*)::int from public.plan_board_act_granted('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')),0,'a grant answers nothing for an act asked before the Plan board was turned on again');
+select is((select allowed from public.plan_board_act_work() where id='b1385000-0000-0000-0000-000000000001'),false,'and the worker refuses that act');
+reset role;
+update public.company_addons set changed_at=now() where company_id='10000000-0000-0000-0000-000000000001' and addon='plan-board';
 set local role plan_board;
 select set_config('plan_board.company','10000000-0000-0000-0000-000000000001',true);
 select lives_ok($$update public.plan_board_acts set withdrawn_at=now() where card_id='b1385200-0000-0000-0000-000000000001'$$,'the Add-on withdraws the acts of a card it deletes');

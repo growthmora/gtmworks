@@ -81,11 +81,15 @@ test('through the gate and the tools\' route: each act starts one Run of the mai
   const runsBefore=mainRuns();
 
   // Summarise: one Run of the main Agent, on its own profile; the summary is offered to the person who asked, alone.
+  // Held while it is asked again, so the first is still open when the second asks.
+  fake.settings.planHold=true;
   const summary=await call(admin.request,'POST',`cards/${card}/acts`,{act:'summary'});
   expect(summary.status).toBe(201);
   expect(summary.body).toMatchObject({act:'summary',card,state:'waiting',suggestion:null});
   // Asked again while it works, the same act answers.
   expect((await call(admin.request,'POST',`cards/${card}/acts`,{act:'summary'})).body.id).toBe(summary.body.id);
+  await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+  fake.settings.planHold=false; fake.settings.planRelease!();
   await ended(summary.body.id).toBe('completed');
   expect(actOf(summary.body.id)).toMatchObject({agent:mainAgent,profile});
   expect(mainRuns()).toBe(runsBefore+1);
@@ -251,6 +255,23 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   fake.settings.planHold=false; fake.settings.planRelease!();
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual(expect.arrayContaining([expect.objectContaining({id:racingAct.body.id,suggestion:{text:'First'}})]));
 
+  // A summary is added as a comment: on a board where the person may not comment, it is refused when asked, not when added.
+  const quiet=(await call(admin.request,'POST',`lists/${list}/cards`,{name:'No comments here'})).body.id as string;
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{commenting:'disabled'})).status).toBe(200);
+  expect(await call(admin.request,'POST',`cards/${quiet}/acts`,{act:'summary'})).toEqual({status:403,body:{error:'commentRefused'}});
+  expect((await call(admin.request,'PATCH',`boards/${board}`,{commenting:'members'})).status).toBe(200);
+
+  // A withdrawn act that has not ended yet is not the one waiting: asked again, a new act is written and its Run queued.
+  fake.settings.planHold=true;
+  const withdrawing=(await call(admin.request,'POST',`cards/${quiet}/acts`,{act:'summary'})).body.id as string;
+  await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+  query(`update public.plan_board_acts set withdrawn_at=now() where id='${withdrawing}'`);
+  fake.settings.planHold=false;
+  const askedAgain=(await call(admin.request,'POST',`cards/${quiet}/acts`,{act:'summary'})).body.id as string;
+  expect(askedAgain).not.toBe(withdrawing);
+  fake.settings.planRelease!();
+  await ended(askedAgain).toBe('completed');
+
   // Every path locks the Run's row before the act's own (a suggestion, a dismissal, a move), so none waits on another
   // for ever: while the Run's row is held, a dismissal and a move wait without holding the act's row.
   for(const [name,meanwhile] of [['dismiss',(id:string)=>call(admin.request,'POST',`acts/${id}/dismiss`)],
@@ -296,9 +317,16 @@ for(const language of ['en','ar'] as const) {
    await acts.getByRole('button',{name:t.actSummary}).click();
    await expect(acts.getByText(t.actSummaryWorking)).toBeVisible({timeout:45000});
    await expect(acts.getByRole('button',{name:t.actSummary})).toBeDisabled();
+   // What the person types for another act meanwhile is kept when the card is drawn again with the summary's answer.
+   await open.locator('[data-focus="cover-action"]').click();
+   const typing=open.getByRole('dialog',{name:t.cover,exact:true});
+   await typing.getByLabel(t.actPromptCover).fill('Kept while it works');
    fake.settings.planHold=false; fake.settings.planRelease?.();
    const summary=acts.locator('.act.suggested');
    await expect(summary.getByText(t.actSummarySuggested)).toBeVisible({timeout:45000});
+   await expect(typing.getByLabel(t.actPromptCover)).toHaveValue('Kept while it works');
+   await author.page.keyboard.press('Escape');
+   await expect(typing).toHaveCount(0);
    await expect(page.locator('body')).toHaveCSS('direction',language==='ar'?'rtl':'ltr');
    await expect(summary).toContainText('“Launch post” is in Ideas');
    await summary.getByRole('button',{name:t.actAdd}).click();

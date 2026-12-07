@@ -11,7 +11,7 @@
 -- `grant_hash` is the hash of the grant the Run's tools carry (good for that board and that card or list while the Run
 -- lasts), `input` the words the Agent is asked, written before the Run is first sent, and `profile` the main Agent's
 -- profile then, with `agent_id` the main Agent itself. `outcome`: the Run `completed`, `failed`, was `refused` (the
--- person left the Company, the Plan board was turned off, or its card, list or board was deleted: `withdrawn_at`, which
+-- person left the Company, the Plan board was turned off (even if turned on again since the act was asked), or its card, list or board was deleted: `withdrawn_at`, which
 -- the Add-on writes in the deleting transaction), or found `noModel`: the Company's Engine has no model sign-in, so the
 -- act says what is missing and where an Administrator adds it.
 create table public.plan_board_acts (
@@ -67,7 +67,7 @@ language sql stable security definer set search_path='' as $$
   n.withdrawn_at is null and a.id is not null
    and exists(select 1 from public.members m where m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null)
    and exists(select 1 from public.company_addons o join public.install_addons i on i.addon=o.addon and i.version is not null
-    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on)
+    where o.company_id=n.company_id and o.addon='plan-board' and o.turned_on and (o.changed_at is null or n.asked_at>=o.changed_at))
  from public.plan_board_acts n left join public.hermes_agents a on a.company_id=n.company_id and a.is_default
  where n.ended_at is null and (after is null or n.id>after) order by n.id limit 200;
 $$;
@@ -87,6 +87,7 @@ language sql stable security definer set search_path='' as $$
  join public.members m on m.company_id=n.company_id and m.person_id=n.person_id and m.removed_at is null
  join public.people p on p.id=n.person_id
  join public.company_addons o on o.company_id=n.company_id and o.addon='plan-board' and o.turned_on
+  and (o.changed_at is null or n.asked_at>=o.changed_at)
  join public.install_addons i on i.addon=o.addon and i.version is not null
  where asked ~ '^[A-Za-z0-9_-]{43}$' and n.grant_hash=encode(pg_catalog.sha256(convert_to(asked,'UTF8')),'hex')
   and n.ended_at is null and n.withdrawn_at is null and n.agent_id is not null;

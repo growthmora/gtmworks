@@ -1,6 +1,6 @@
 import { api, el, failedWith, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
-import { drawCard } from './card.js';
+import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
 
@@ -34,7 +34,7 @@ export async function readActs() {
   mine.reading = true;
   // A read that began before the person asked or decided an act may not hold that change: it is dropped, and read again.
   const since = mine.changed;
-  let stale = false;
+  let stale = false, failed = false;
   try {
     const read = await api('GET', `boards/${boardId}/acts`);
     const said = JSON.stringify(read);
@@ -45,18 +45,26 @@ export async function readActs() {
       mine.administrator = read.administrator;
       redraw();
     }
-  } catch { /* read again below while one works */ }
+  } catch (error) {
+    // A read that failed on the way (not one refused, or of a board gone) is tried again, even with nothing known to work.
+    failed = ![401, 403, 404].includes(error?.status);
+  }
   finally {
     mine.reading = false;
     if (stale) readActs();
-    else if (mine.acts.some(working)) mine.timer = setTimeout(readActs, poll);
+    else if (failed || mine.acts.some(working)) mine.timer = setTimeout(readActs, poll);
   }
 }
 function redraw() {
   if (!held.board) return;
   draw();
-  if (held.opened) drawCard();
+  // The open card through its own redraw: a form open in it (Add checklist) is not drawn again under the person's hands.
+  if (held.opened) redrawCard();
+  // A popover kept open that way still says at once whether its act may be asked again.
+  document.querySelectorAll('.popover-act button[data-act]').forEach(button => { button.disabled = stillWorking({ id: button.dataset.card }, button.dataset.act); });
 }
+/** What the person is typing for an act, by card and act: kept when the card is drawn again while an act works. */
+const drafts = new Map();
 
 /** An act asked: on a card, or a card made from an image in a list. Its answer is followed from here. */
 async function ask(path, body, headers) {
@@ -152,10 +160,13 @@ export function drawPopoverAct(card, act, closePopover) {
   if (!actsOffered || card.id.startsWith('pending-')) return null;
   const words = act === 'checklist' ? ['actChecklist', 'actPromptChecklist', 'actPromptChecklistHint'] : ['actCover', 'actPromptCover', 'actPromptCoverHint'];
   const prompt = el('input', { type: 'text', maxlength: '1000', dir: 'auto', placeholder: t(words[2]), 'data-focus': `act-${act}-prompt` });
-  const go = () => { closePopover(); ask(`cards/${card.id}/acts`, prompt.value.trim() ? { act, prompt: prompt.value.trim() } : { act }); };
+  const draft = `${card.id}:${act}`;
+  prompt.value = drafts.get(draft) ?? '';
+  prompt.addEventListener('input', () => { if (prompt.value) drafts.set(draft, prompt.value); else drafts.delete(draft); });
+  const go = () => { drafts.delete(draft); closePopover(); ask(`cards/${card.id}/acts`, prompt.value.trim() ? { act, prompt: prompt.value.trim() } : { act }); };
   prompt.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(); } });
   return el('div', { class: 'popover-act' }, el('label', { class: 'field' }, t(words[1]), prompt),
-    el('button', { type: 'button', class: 'wide', 'data-focus': `act-${act}`, text: t(words[0]), disabled: stillWorking(card, act), onclick: go }));
+    el('button', { type: 'button', class: 'wide', 'data-focus': `act-${act}`, 'data-act': act, 'data-card': card.id, text: t(words[0]), disabled: stillWorking(card, act), onclick: go }));
 }
 
 /** A list's cards made from an image, while the person decides on them. */
