@@ -98,6 +98,11 @@ test('a CSV\'s table is its header and first 7 rows, counted out of all its rows
  assert.deepEqual(quoted.head, ['name']);
  assert.equal(quoted.total, 8);
  assert.deepEqual(quoted.rows.map(row => row[0]), ['', 'a', 'b', 'c', 'd', 'e', 'f']);
+ // So is one on the last line, with no line end after it.
+ const last = csvTable('name\na\nb\nc\nd\ne\nf\ng\n""');
+ assert.equal(last.total, 8);
+ assert.deepEqual(last.rows.map(row => row[0]), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+ assert.equal(csvTable('name\na\n\n').total, 1);
  // One line is rows with no header; nothing is nothing.
  assert.deepEqual(csvTable('a,b\n'), { head: null, rows: [['a', 'b']], total: 1 });
  assert.deepEqual(csvTable(''), { head: null, rows: [], total: 0 });
