@@ -23,7 +23,7 @@ export type Asking={card:LiveAsking,settled:LiveSettled|null,at:string|null};
 // How the last Run followed here ended when it did not finish (#879): failed or stopped, with the cause the Engine named.
 // It stays until the next send, and is drawn under the person's message; a reload shows the session's "no reply" instead.
 // A stopped one (#878) says whether it had begun its reply (`said`); one the Engine's restart cut says so (`restarted`, #1486).
-type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true,refused?:true};
+type Unfinished=Extract<RunEnd,{end:'ended'}>&{outcome:'failed'|'stopped',said?:boolean,run?:string,row?:number,restarted?:true,refused?:true,lost?:true};
 // A Turn a provider's rate limit ended, retried at the limit's reset (#1493): the retry's name, when it is sent on this
 // page's own clock (the server says how long it waits, so the two clocks need not agree), and the reset it waits for.
 // Told by the live read from the Turn's end, and again each time it is read while the retry waits; let go once the retry
@@ -39,10 +39,11 @@ export type MovedSteer={id:string,text:string,state:'next'|'dropped'|'refused'};
 // the Agent's empty chat, `mine`) was seen working from the press; one the page found open when it opened only once the
 // live read carries a step or a word of it.
 // `letGo` (#1101): told each Run's end with the Run's id, so the messages it carried stop drawing as sent and the Agent
-// stops working on them even when the Engine never stored them (a Run that failed before its model call).
+// stops working on them even when the Engine never stored them (a Run that failed before its model call). A Turn whose
+// send's answer was lost and that never began (#1940) is told `lost`: its message is drawn as not sent, not as failed.
 // `namedRun`: told each Run the live read names, so a message handed from the Agent's empty chat (#876) is kept under it.
 // `steerMoved` (#1499): told each steer that becomes the Conversation's next Turn or is let go with a stopped one.
-export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{}) {
+export function useEngineRun(company:string,conversation:string,open:boolean,ended:()=>Promise<Refreshed>,runEnded:(run:string|null)=>void,mine=false,letGo:(run:string|null,lost?:boolean)=>void=()=>{},namedRun:(run:string)=>void=()=>{},steerMoved:(steer:MovedSteer)=>void=()=>{}) {
  // The main Agent's tool made an Agent (#885): the server added it to the Company's list and says so (`{made}`), so the
  // page is drawn again and the sidebar and the Agents list show it with no reload.
  const router=useRouter(); const routerRef=useRef(router); useEffect(()=>{ routerRef.current=router; });
@@ -190,10 +191,11 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A steer's Turn the Engine refused after it was carried on never began (#1847): the message drawn for it goes, and
      // no failure is shown; the words are in the box of the page that sent it, as the refusal is that steer's answer.
      if(bare&&told?.refused) steerMovedRef.current({id:bare,text:'',state:'refused'});
-     letGoRef.current(bare);
+     letGoRef.current(bare,told?.lost===true);
      for(const each of dropped) letGoRef.current(each);
      // A Run that did not finish says so; one that ended well, or one the Engine no longer knows, says nothing more.
-     if(end==='ended'||end==='gone') setUnfinished(told?.refused?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
+     // A lost one's message says it was not sent (#1940).
+     if(end==='ended'||end==='gone') setUnfinished(told?.refused||told?.lost?null:told?.outcome==='stopped'?{...told,said:!!said.trim()}:told);
     };
     // The transcript read, asked again a few times in the background when it may answer later.
     const catchUp=async()=>{

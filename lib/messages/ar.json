@@ -270,6 +270,8 @@
   "modelRefusedFix": "اتأكد من موديل الوكيل من المزوّدين",
   "modelRefusedAskOwner": "اطلب من أدمن الشركة يتأكد منه من الإعدادات.",
   "conversationRunLost": "ضاع: الرد ده مبقاش موجود عند محرك الوكلاء.",
+  "conversationUnsent": "ما اتبعتتش: يمكن {0} ما وصلتهوش الرسالة دي. «ابعتها تاني» تبعتها دلوقتي، ولو كانت وصلته هتظهر مرتين.",
+  "conversationResend": "ابعتها تاني",
   "conversationReplyPlaceholder": "رد على {0}…",
   "conversationNotAllowed": "دورك لا يسمح ببدء محادثة أو الكتابة فيها.",
   "conversationNotFound": "لم يتم العثور على المحادثة أو الوكيل.",

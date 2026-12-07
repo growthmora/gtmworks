@@ -43,6 +43,9 @@ export function sessionsOf(ctx) {
   approvalTimeout:300000,clarifyTimeout:300000,
   // The next prompt.submit is taken, and its socket dropped before it is answered (a lost answer).
   dropOnSubmit:false,
+  // The next prompt.submit is lost on its way: its socket is dropped before the Engine takes it, so the session never
+  // holds the message and no turn begins (#1940).
+  loseOnSubmit:false,
   // The next approval.respond or clarify.lock is taken, and its socket dropped before it is answered: the request settles
   // after the drop, so its request.cancel is read only with the missed events (a lost answer).
   dropOnAnswer:false,

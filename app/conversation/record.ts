@@ -12,14 +12,15 @@ export type ThreadConversation=ConversationRecord['conversation'];
 export function useConversationRecord({company,initial}:{company:string,initial:ConversationRecord}) {
  const {list:sendingList,start:sending,reading,release,unbegun,end,claim,handed,settle}=useSending({company,conversation:initial.conversation.id});
  const drawn=useMemo(()=>withSending(initial,sendingList),[initial,sendingList]);
- return {record:drawn,sending,reading,release,unbegun,end,claim,handed,settle};
+ return {record:drawn,sent:sendingList,sending,reading,release,unbegun,end,claim,handed,settle};
 }
 // The record as drawn: the messages just sent after it, and the Agent working on them. A message whose Run ended without
 // the Engine storing it (#1101) is the person's and takes its place by its time; one still on its way or working is last.
+// One whose answer was lost and whose Turn never began (#1940) is drawn as not sent (`unsent`).
 const withSending=(record:ConversationRecord,list:Sending[]):ConversationRecord=>{
  if(!list.length) return record;
  const drawn=list.map(sending=>({id:sending.id,author:'person' as const,author_name:'',body:sending.body,created_at:sending.at,kind:'sending' as const,
-  ...(sending.ended?{ended:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
+  ...(sending.ended?{ended:true as const}:{}),...(sending.ended&&sending.lost?{unsent:true as const}:{}),...(sending.posting?{posting:true as const}:{}),...(sending.run?{run:sending.run}:{}),...(!sending.ended&&sending.queued?{behind:true as const}:{}),...(sending.files.length?{files:sending.files.map((name,at)=>({id:at,name}))}:{})}));
  const ended=drawn.filter(message=>message.ended);
  const active=drawn.filter(message=>!message.ended);
  // A message whose Run ended takes its place by its time; those still on their way or working are last (#1101).

@@ -138,7 +138,8 @@ export function ConversationComposer({company,conversation,record,writer,asked,s
  const sendNow=async(message:string,sendKey:string,files:File[],links:string[],chats:LinkedChat[],idle=false,again=false):Promise<Sent>=>{
   // A message on its way names its files and its links under it, as it will once sent.
   // A Conversation it links (#1505) is named by its title, as the box showed it.
-  const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))]);
+  // What it carries is kept in this tab too, so "Send again" sends it with the words if its answer is lost (#1940).
+  const draw=()=>sending?.(sendKey,message,[...files,...links.map(link=>({name:link})),...chats.map(chat=>({name:chat.title}))],{files,links,chats:chats.map(chat=>chat.id)});
   const drawn=again?undefined:draw();
   const fields={company,conversation:conversation.id,message,sendKey,...(links.length?{links}:{}),...(chats.length?{chats:chats.map(chat=>chat.id)}:{}),...(idle?{idle:true}:{}),...(again?{again:true}:{})};
   const {failure,answer}=files.length?await postMessageWithFilesAnswer(fields,files):await postMessageAnswer(fields);

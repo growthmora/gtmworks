@@ -40,6 +40,7 @@ import { CutNote, LimitLine, RetryLine, StopNote } from '@/app/conversation/note
 import { BranchedFrom, ReplyActions, ReplyFace, SenderReading, branchable, useOpenRow } from '@/app/conversation/reply-row';
 import { useConversationText } from '@/app/conversation/text';
 import { EditBox, EditButton, type Rerun } from '@/app/conversation/rerun';
+import { UnsentLine } from '@/app/conversation/unsent';
 
 const replyCardIds=(messages:ConversationRecord['messages'])=>messages.flatMap(message=>message.cards?.flatMap(card=>card.kind==='reply'?[card.card.id]:[])??[]);
 // What each drawn message is known by for its rise (lib/arrivals), and the element it is drawn as (its key in the list).
@@ -94,7 +95,9 @@ const refusalCause={credit:'noCredit',key:'keyRefused',model:'modelMissing',acce
 // `question`: the Run whose open question waits on the person.
 // `steers` (#1499): those sent into the open Turn, landed or waiting for its current Step.
 export type EngineLive={view:LiveRun|null,steers?:readonly ShownSteer[],reply:string,thought?:Thought|null,thinking?:boolean,working:boolean,details?:ReadonlyMap<string,StepDetail>,ending?:'unfinished',stopped?:'reply'|'before'|null,restarted?:boolean,again?:()=>void,retry?:()=>void,card?:ReactNode,question?:string,
- retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string}};
+ retrying?:{at:number,cancel?:()=>void},limit?:{resets?:string},
+ // A message not sent (#1940): its "Send again", by the drawn message's id, absent where it cannot be sent again.
+ sendAgain?:{of:(id:number)=>(()=>void)|undefined,busy:boolean}};
 // A person's message the Engine queued behind the Run working now (#877), still waiting its turn.
 const queuedBehind=(message:ConversationMessage)=>(message.kind==='queued'||message.kind==='sending')&&!!message.behind;
 // `subagentsEnded` (#1488): told once every sub-agent a Turn handed work to ended while the page relayed them, so the page
@@ -280,6 +283,7 @@ export function ConversationTurns({slug,company,record,writer,asked,details=fals
    {message.kind==='answer'&&message.failed&&<p className="note" role="status">{c('conversationAnswerNotDelivered')}</p>}
    {message.kind==='note'&&<span className="queued" data-addressed>{c('conversationAddressed',message.to||'')}</span>}
    {message.lost&&<p className="note" data-outcome="lost">{t('conversationRunLost')}</p>}
+   {message.unsent&&<UnsentLine agent={conversation.agent_name} again={engineLive.sendAgain?.of(message.id)} busy={engineLive.sendAgain?.busy}/>}
   </li>:<Fragment key={`${message.kind||'m'}${message.id}`}><li className={`turn turn--agent msg${isOn(index)?' is-on':''}${rise(index)}`} data-author="agent" data-kind={message.kind} onClick={event=>row.tap(event,drawn[index].element)}>
    <div className="sender">{readAloudable(message)?<ReplyFace reply={message.id} agent={message.face||conversation.face} name={message.author_name}/>:face(20,message.face,message.author_name)}<bdi>{message.author_name}</bdi>
     {readAloudable(message)&&<SenderReading reply={message.id}/>}

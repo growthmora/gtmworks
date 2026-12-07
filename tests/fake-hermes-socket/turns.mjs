@@ -307,6 +307,7 @@ export function turnCalls(ctx) {
  return [
   [['prompt.submit'],({ws,params,ok,fail,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
+   if(state.loseOnSubmit) { state.loseOnSubmit=false; ws.terminate(); return true; }
    const sent=typeof params.text==='string'?params.text:'';
    chat.socket=ws;
    // A rewind (Desktop's regenerate, edit and Retry, 15.4–15.6, 19.1–19.10): the session is cut before the person's row
