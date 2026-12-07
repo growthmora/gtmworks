@@ -278,7 +278,7 @@ export function EngineLoaded({initial,team,open=false,owner=false}:{initial:Conv
  const held=!!run.retry;
  // A message sent while the placeholder stood (#1896) is drawn as sent from here, before the composer sends through this.
  useLayoutEffect(()=>{ store.drawEarly(sending); },[]); // eslint-disable-line react-hooks/exhaustive-deps
- useLayoutEffect(()=>{ store.set({record:shown,asked:()=>run.follow(),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
+ useLayoutEffect(()=>{ store.set({record:shown,asked:sent=>run.follow(false,false,{sent}),sending,engine:true,steer,turn:{busy,held}}); },[shown,steer,busy,held]); // eslint-disable-line react-hooks/exhaustive-deps
  // A message sent from the composer before this transcript was drawn has its Run followed once it is (#876), as the old
  // record's transcript asks for its reply.
  const early=useSyncExternalStore(store.subscribe,store.early,()=>0);

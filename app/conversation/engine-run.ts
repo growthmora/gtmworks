@@ -84,18 +84,22 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
  // A message sent while a Run is followed starts its own Run, which the row holds after it: once a Run ends the next one
  // the row holds is followed, in the order they were started, until the row holds none.
  const again=useRef(false);
+ // The Runs of the sends answered while the read now open was made (#1944): one of them may be the Run that read tells.
+ const sentMeanwhile=useRef(new Set<string>());
  // A card settles once: the first word on it (this page's press, or the live read's) stays.
  const settle=useCallback((settled:LiveSettled)=>setAsking(now=>now?.card.id===settled.id&&!now.settled?{...now,settled,at:new Date().toISOString()}:now),[]);
  // `next`: the read that looks for the next Run once one ended, which shows the Agent working only once it finds one.
  // `opened`: the read the page starts when it opens on a Run it did not start.
- // `told`: the read after one that told how a Run ended (#1944). A send answered while that read was open asked for this
- // one, but its Run may be the very Run whose end was told (it failed before the answer came): the line that end gave
- // stays, and only another Run's end replaces it.
- const follow=useCallback((next=false,opened=false,told=false)=>{
-  if(reading.current) { again.current=true; return; }
+ // `sent`: the Run a send this page made started, as its answer named it. A send answered while a read is open is held
+ // for that read (#1944): its Run may fail before the answer comes, so that very read tells its end.
+ // `keep`: the read after one that told the end of a send's own Run held so: the line that end gave stays, as no other
+ // Run's end has replaced it; an end of any other Run is let go as a new follow lets it go.
+ const follow=useCallback((next=false,opened=false,{sent,keep=false}:{sent?:string,keep?:boolean}={})=>{
+  if(reading.current) { again.current=true; if(sent) sentMeanwhile.current.add(sent); return; }
+  sentMeanwhile.current.clear();
   const stopped=new AbortController(); reading.current=stopped;
   setFollowing(true);
-  if(!next||again.current) { setWorking(true); if(!told) setUnfinished(null); }
+  if(!next||again.current) { setWorking(true); if(!keep) setUnfinished(null); }
   // Whether this page saw the Run working: it started it, or the read carried a step or a word of its reply (the empty
   // view every read opens with is neither), across the reads a cut-short one repeats.
   let seen=!next&&!opened;
@@ -209,7 +213,7 @@ export function useEngineRun(company:string,conversation:string,open:boolean,end
      // A failed or stopped Run shows its line now; its transcript catches up without holding the next Run.
      settleEnd(); setWorking(false);
      void catchUp();
-     if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent,false,true); }
+     if(end!=='none'||again.current) { const sent=again.current; again.current=false; if(!sent) setWorking(false); follow(!sent,false,{keep:!!told.run&&sentMeanwhile.current.has(told.run)}); }
      else { again.current=false; setFollowing(false); }
      return;
     }

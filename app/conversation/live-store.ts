@@ -4,7 +4,7 @@ import type { Steer } from '@/app/conversation/composer';
 
 // The record as the loaded transcript keeps it current, and how it asks for the reply after a send.
 // `turn`: whether a Turn runs, and whether a reply waits to be continued, for the queue above the box (#1500).
-type Live={record:ConversationRecord,asked:()=>void,sending:Send,engine?:true,steer?:Steer,turn?:{busy:boolean,held:boolean}};
+type Live={record:ConversationRecord,asked:(sent?:string)=>void,sending:Send,engine?:true,steer?:Steer,turn?:{busy:boolean,held:boolean}};
 // A message sent before the transcript arrived (#1896): kept here with its send's answer once it came, and handed to the
 // transcript as it arrives (`drawEarly`), which draws it as sent like any other, so it is in the thread while its Turn
 // runs. The transcript's first read can begin before the Engine made the session, and finds nothing of it.
