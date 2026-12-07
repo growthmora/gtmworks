@@ -200,10 +200,13 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const mona={name:'Mona Adel',email:'mona-951@example.test',password:'mona-adel-password'};
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const dialog=await openTeam(page);
- // Once the table is read, one link waits: the one the existing Member opened above, left unused; the others are used.
- // The table is drawn only once its read answers: a count of none passed only while the read was on its way (#1348).
- await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(1);
- await expect(dialog.getByRole('row').filter({hasText:'Existing member'}).getByText('Invite link',{exact:true})).toBeVisible();
+ // The table lists every link still waiting, each under its label: after the earlier tests, the one the existing Member
+ // opened and left unused. The table is drawn only once its read answers, so the count is taken after it: a count taken
+ // before passed with none while the read was on its way (#1348).
+ await expect(dialog.getByRole('table')).toBeVisible();
+ const waiting=laneRows(`select label from public.company_links where company_id='${company}' and kind='invite' and used_at is null and cancelled_at is null and ends_at>now()`).map(link=>String(link.label));
+ await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(waiting.length);
+ for(const label of waiting) await expect(dialog.getByRole('row').filter({hasText:label}).getByText('Invite link',{exact:true})).toBeVisible();
  const first=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  // The made panel closes, and the table lists the link with its label, Role, maker and end.
  await dialog.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
