@@ -60,7 +60,6 @@
 .gw .lk-foot .link-btn:disabled { color: var(--gw-text-4); cursor: default; }
 @media (hover: hover) { .gw :is(.lk-foot, .ac-actions) .link-btn:hover:not(:disabled) { background: var(--gw-bg-hover); } }
 .gw .lk-foot .gw-icon { width: 16px; height: 16px; }
-.gw .lk-fwd:dir(ltr) { transform: scaleX(-1); }
 
 /* The Owner's pencil on the details' big face, at the corner across from the state dot. */
 .gw .dp-face { position: relative; margin-bottom: 4px; }

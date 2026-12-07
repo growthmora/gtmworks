@@ -6,18 +6,18 @@ The move onto Hermes is done when no table is `off` and no loop copies from the 
 
 ## Counts
 
-| Tables | 90 |
+| Tables | 91 |
 |---|---|
-| people | 28 |
+| people | 29 |
 | install | 9 |
 | exception | 8 |
 | off | 45 |
 | Switched-off columns | 30 |
 
-| Loops | 12 |
+| Loops | 11 |
 |---|---|
 | pushes to the Engine | 2 |
-| checks and corrects | 4 |
+| checks and corrects | 3 |
 | serves the Activity log | 1 |
 | drives Runs | 3 |
 | copies from the Engine | 2 |
@@ -42,12 +42,13 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `routine_results` | `routine_results_agent_id_fkey` | cascade |
 | `routine_runs_open` | `routine_runs_open_agent_id_fkey` | cascade |
 
-## Tables: people (28)
+## Tables: people (29)
 
 | Table | Why it exists | Switched-off columns |
 |---|---|---|
 | `addon_erasures` | Which Administrator asked to delete a Company's data of an Add-on; the Add-on erases it as its own role and marks it (#1367, ADR 0045). |  |
 | `plan_board_file_drops` | A Plan board file no row names, until it is gone from the install's storage: one a person sent, until the Add-on makes its row, and one whose attachment or sticker was deleted or erased, which the worker deletes (#1375). |  |
+| `plan_board_file_writes` | A Plan board file a row names that is not in the install's storage yet, until the worker writes it there: a copy of another of the Company's files, made with a copied Plan card's description images, or a description image carried from the Add-on's schema (#1719). |  |
 | `plan_board_mentions` | Which Member mentioned which Agent in which Plan card comment, and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1384, ADR 0045 item 4). |  |
 | `plan_board_acts` | Which Member asked the Company's main Agent for which AI act on a Plan card (summarise, a checklist, a cover image, a card from an image), and the Run gtmworks started for it: its session, when it started and ended, and the hash of the grant its tools carry (#1385, ADR 0045 item 5). |  |
 | `agent_looks` | An Agent's Look: its face's colours and features, which only gtmworks draws. |  |
@@ -72,7 +73,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 | `team_chat_opens` | When each Member last opened each Agent's team chat (#1028), so the sidebar marks a chat with a newer message: no message, text or session of the chat. |  |
 | `team_chat_writers` | Who wrote each message a person sends in an Agent's team chat (#1027): the Engine's delivery id and the Member, and no text of any message. |  |
 | `waiting_items` | "Waiting on you": what is addressed to one Member, by kind, until they act where it came from. |  |
-| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). open_runs, unseen_run and last_message_at let an Agent's face and the unread mark be drawn without waiting on the Engine (ADR 0030), and the Held Conversation Runs loop lets go of a Run only once it ended; agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
+| `conversations` | Each Conversation, which is about people: whose it is, with which Agent, and the Engine session it is; its archived mark is that session's own, and who archived or restored it is conversation_archives's (#1098). last_message_at lets the unread mark be drawn without waiting on the Engine (ADR 0030); its Turn is held by gtmworks's server, never on the row (#1511); agent_name and kept_agent_id are how history shows a Conversation's Agent. pinned_at and read_at are its person's own pin and the last time they read it (#1479): unread is the session's last activity newer than read_at. | `good_morning`, `good_morning_day`, `model`, `model_before`, `archived_at`, `archived_by`, `session_archived`, `session_mark_after`, `session_missing_since` |
 | `hermes_agents` | Each Agent of a Company, which is about people: its name and speciality as people see it, written once when it is made, who may talk to it, who asked for it and when, the mark of the main Agent, and the name of its profile, named nowhere else (#1097). Its instructions, apps and template are read by no product code. | `instructions`, `apps`, `template` |
 
 ## Tables: install (9)
@@ -156,7 +157,7 @@ gtmworks's own code touches no switched-off table when an Agent is removed (#109
 
 An Add-on's tables are made by its own migrations in its own schema when its container starts (ADR 0045 item 2), so they are not in `supabase/schema.sql`, and are not listed here: each one's reason is its comment, `comment on table`, in the Add-on's migrations (`addons/<add-on>/migrations/`, #1821), so a feature that makes a table edits no shared list. `tests/register.test.mjs` fails a table an Add-on's migrations make with no reason. In the database, `\dt+ <schema>.*` shows them with their reasons.
 
-## Worker loops (12)
+## Worker loops (11)
 
 | Loop | Kind | What it does | Why it copies |
 |---|---|---|---|
@@ -164,17 +165,17 @@ An Add-on's tables are made by its own migrations in its own schema when its con
 | Hermes | pushes to the Engine | Makes each new Company's shared space, with its Company knowledge empty and locked, and its first profile, with the Run key, the start folder, the shared Skills line and its lock, once the Company's Engine answers; and attaches a Company with no Agent to it (#1057). Nothing else: it writes no tools and confirms nothing, and a profile the Engine lost is not made again (#1058). |  |
 | Card rows | checks and corrects | Forgets the row kept beside a Card whose task is gone from its Company's Engine (#836). |  |
 | Conversation rows | checks and corrects | Forgets a Conversation's row whose session is gone from its Engine (#881). |  |
-| Held Conversation Runs | checks and corrects | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). |  |
 | Made Agents | copies from the Engine | Adds to the Company's list an Agent the main Agent made with the Engine's tool that no Conversation saw made, and writes each act of its team tools into the Activity log that the Conversation did not see (#885, #1134). | A written exception of ADR 0036 item 3 (#1100): an Agent needs its row in gtmworks for what is about people (its Look, who talks to it, who asked for it), and the pinned Engine tells nobody when its tool made one; the Activity log of an act the main Agent carried out is about a person, and the Engine's plugin keeps the act until gtmworks writes it. It goes when the Engine reports a made profile and tells gtmworks its acts. |
 | Provider accounts | copies from the Engine | Gives each Company's Engine its subscription accounts in the Owner's order, and copies each move the Engine made from one account to the next into the Activity log once (#621). | The Engine keeps only its last 100 moves and logs none of them for a person; a written exception of ADR 0036, it goes with the edits of item 7 once Hermes takes them. |
 | Held changes | serves the Activity log | Logs once a memory or Skill change whose log the app could not write (#370). |  |
-| Plan board files | checks and corrects | Deletes from the install's storage the Plan board files no row names: those whose attachment or sticker was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367). |  |
+| Plan board files | checks and corrects | Writes to the install's storage the Plan board files a row names that wait to be, a description image's copy or one carried from the Add-on's schema (#1719), then deletes from it the Plan board files no row names: those whose attachment, sticker or description image was deleted or erased, and those sent that no row took within ten minutes (#1375, #1367). |  |
 | Plan board mentions | drives Runs | Starts the Run of each Agent a Member mentioned in a Plan card's comment, through the one way to the Engine, with a grant its three tools carry for that board and that card, and closes it once the Engine says the Run ended, taking the grant back (#1384). |  |
 | Plan board acts | drives Runs | Starts the main Agent's Run for each AI act a Member asked on a Plan card, through the one way to the Engine, with a grant its tools carry for that board and that card or list, and closes it once the Engine says the Run ended, taking the grant back (#1385). |  |
 | Agent key waits | pushes to the Engine | Starts an Agent waiting for its Company's Provider keys once its profile has them (#660), the exception for Provider keys. It moves no Agent between profiles (#1058) and makes no profile: the make-Agent tool writes an Agent's own settings once, as it makes the profile (#1057). |  |
 
-## Worker loops gone (1)
+## Worker loops gone (2)
 
 | Loop | What it did | What took its place |
 |---|---|---|
 | Conversation archive marks | Gave each archived or restored Conversation's session the same mark in its Engine once the Engine answered (#674), from gtmworks's own copy of the mark. | #1098: archiving and restoring write the mark in the Engine at the click, for each Conversation chosen, and the person is told each one the Engine did not take; gtmworks keeps no copy to carry (docs/engine-probes/session-archive.md). |
+| Held Conversation Runs | Lets go of a Run a Conversation's row holds once the Engine says it ended (#882). | #1511: a Conversation's Turn runs on the Engine's socket, held by gtmworks's server process from its start to its end whether or not a page is open (ADR 0046 item 2); its row holds no Run to let go. |

@@ -2,7 +2,7 @@ import { uuid, visitor } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { folded, foldedSql } from '../public/folded.mjs';
 import { searchOf } from '../search-query.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { memberReads, notFound, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // The Plan board's search (#1390, spec #1365 story 76): the Plan cards and the boards a person finds across every board
@@ -39,7 +39,8 @@ const hasSql=/** @type {Record<string,string>} */({
  attachments:'exists(select 1 from plan_board.attachments x where x.card_id=c.id)',
  description:"coalesce(c.description,'')<>''",
  cover:'(c.cover_attachment is not null or c.cover_colour is not null)',
- members:'exists(select 1 from plan_board.card_members m where m.card_id=c.id)',
+ // A card's members are those who read its board now (#1698), as the card shows them.
+ members:`exists(select 1 from plan_board.card_members m where m.card_id=c.id and ${memberReads('c')})`,
  stickers:'exists(select 1 from plan_board.card_stickers s where s.card_id=c.id)',
  checklists:'exists(select 1 from plan_board.checklists k where k.card_id=c.id)',
  comments:'exists(select 1 from plan_board.comments k where k.card_id=c.id)',
@@ -86,8 +87,9 @@ export const searchStore=({inCompany})=>({
    const cardSql=term=>{
     switch(term.op) {
      case 'text': { const at=value(anywhere(term.value)); return `(${['name',...page.descriptions?['description']:[],'checklist','comment'].map(part=>inPart[part](at)).join(' or ')})`; }
+     // `me` is the searcher, who reads the card's board; another member only while they read it (#1698).
      case 'member': return term.value.toLowerCase()==='me'?'exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)'
-      :`exists(select 1 from plan_board.card_members m join plan_board.people n on n.person_id=m.person_id and n.company_id=$1 where m.card_id=c.id and ${foldedSql('n.name')} like ${value(anywhere(term.value))})`;
+      :`exists(select 1 from plan_board.card_members m join plan_board.people n on n.person_id=m.person_id and n.company_id=$1 where m.card_id=c.id and ${memberReads('c')} and ${foldedSql('n.name')} like ${value(anywhere(term.value))})`;
      case 'label': { const at=value(term.value);
       return `exists(select 1 from plan_board.card_labels x join plan_board.labels g on g.id=x.label_id where x.card_id=c.id and (${foldedSql('g.name')}=${value(folded(term.value))} or g.colour=${at} or split_part(g.colour,'_',1)=${at}))`; }
      case 'board': return uuid.test(term.value)?`b.id=${value(term.value.toLowerCase())}`:inPart.board(value(anywhere(term.value)));

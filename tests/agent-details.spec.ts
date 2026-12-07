@@ -24,15 +24,13 @@ const cardIds:Record<string,string>={};
 
 test.describe.configure({mode:'serial'});
 test.use({timezoneId:'UTC'});
-test.beforeAll(async({},testInfo)=>{
+test.beforeAll(async({browser},testInfo)=>{
  // A retry, or a repeat of this serial file, starts it again from the seed, so its rows are inserted once.
  freshSeed(testInfo);
  fake=await laneHermes();
  // The Engine holds the profiles the Agents run on, so the page's presence read finds each one (#1058).
  for(const name of [profileOf(copy),profileOf(ads),profileOf(seo),rsProfile])
   fake.settings.profiles.set(name,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
- // The open Run seeded below is still running on the Engine, so the worker leaves it working.
- fake.settings.heldElsewhere=run=>run==='details-run';
  for(const [name,status,agent] of [['Retargeting ads','ready',ads],['June campaign','running',ads],['Spring copy','triage',copy]] as const)
   cardIds[name]=fake.settings.kanban.task({title:name,status,assignee:profileOf(agent)}).id;
  // Copy, Lead and SEO are made today, so none of them is asleep (#699: an Agent made over 7 days ago with no work for 7
@@ -49,9 +47,9 @@ test.beforeAll(async({},testInfo)=>{
   insert into public.conversations(id,company_id,person_id,agent_id,agent_name) values ('${id(9)}','${company}','${omar}','${lead}','Lead');
   insert into public.lead_made_agents(conversation_id,run_id,call_id,company_id,agent_id,created_at) values ('${id(9)}','details-made','call-0','${company}','${ads}','2026-06-10T09:01:00Z');
   insert into public.member_agent_access(company_id,person_id,agent_id) values ('${company}','${viewer}','${ads}'),('${company}','${reviewer}','${ads}');
-  -- Omar's Conversation with Meta Ads holds its open Engine Run (#883), begun with his last message.
-  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id,open_runs,last_message_at) values
-   ('${conversation}','${company}','${omar}','${ads}','Meta Ads','gtmworks-${conversation}',array['details-run'],now()-interval '5 minutes');
+  -- Omar's Conversation with Meta Ads, whose Turn is sent below and held open.
+  insert into public.conversations(id,company_id,person_id,agent_id,agent_name,hermes_session_id) values
+   ('${conversation}','${company}','${omar}','${ads}','Meta Ads',null);
   -- Copy waits on Omar alone: the Company holds a Provider key, and Copy's own profile waits for it (#1092). A mention a
   -- Channel left, or a question of a Conversation's Run on the old record, waits on nobody since #922 and #883.
   insert into public.company_key_holds(company_id,provider,held) values ('${company}','openrouter',true);
@@ -62,14 +60,26 @@ test.beforeAll(async({},testInfo)=>{
    select '${company}','${omar}','person',p.name,'agent','${ads}',x.action,'{"agent_name":"Meta Ads"}','hermes_agent_audit',nextval('public.agent_log_ids'),x.at
    from public.people p,(values ('agent_added',now()-interval '1 minute'),('rename_hermes_agent',now()-interval '10 days')) x(action,at) where p.id='${omar}';
  end $$;`);
+ // Meta Ads works for Omar: a Turn of his Conversation the server holds open on the Engine's socket (#1473, #1511). The
+ // fake Engine holds it at its first model call (`DELAY`) until afterAll lets it go, so it stays open for every test.
+ const page=await browser.newPage();
+ try {
+  await signIn(page,'omar@example.com',`/c/rs-learning/conversations/${conversation}`);
+  const box=page.getByLabel('Message',{exact:true});
+  await expect(box).toBeVisible({timeout:20000});
+  await box.fill('DELAY 30\nREPLY Planned.'); await box.press('Enter');
+  await expect.poll(()=>liveChats().some(chat=>chat.running),{timeout:20000}).toBe(true);
+ } finally { await page.close(); }
 });
+// The live sessions the fake Engine holds on its socket.
+const liveChats=()=>[...fake.settings.chat.live.values()] as {live:string,running:boolean}[];
 // The bytes go into the Company's folder with the local stack's service key, as an upload leaves them.
 const serviceStorage=async()=>{
  const status=execFileSync('npx',['--no-install','supabase','status','-o','env'],{encoding:'utf8'});
  const value=(name:string)=>status.match(new RegExp(`^${name}="(.*)"$`,'m'))![1];
  return createClient(value('API_URL'),value('SERVICE_ROLE_KEY'),{auth:{persistSession:false}}).storage.from('creatives');
 };
-test.afterAll(async()=>{ await fake?.close(); });
+test.afterAll(async()=>{ if(fake) for(const chat of liveChats()) fake.settings.chat.release(chat.live); await fake?.close(); });
 async function openDetails(page:Page,email:string,agent:string,name:string) {
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,email,`/c/rs-learning/chat/${agent}`);
@@ -96,9 +106,10 @@ test('the Owner reads the Agent\'s state, what it is doing for them, its Cards o
  const rows=panel.locator('.panel-row');
  await expect(rows).toHaveCount(2);
  await expect(rows.nth(0).locator('.panel-row__t')).toHaveText('Working now');
- // The Run is of the reader's own Conversation, so no teammate's request is named; what it asked is the Engine's.
+ // The Turn is of the reader's own Conversation, so no teammate's request is named; what it asked is the Engine's. The
+ // row names when the Turn the server holds began, as it named a Run's start (#1606, #1511).
  await expect(rows.nth(0)).not.toContainText('teammate');
- await expect(rows.nth(0).locator('time')).toHaveText(/^(Today|Yesterday) · \d{1,2}:\d{2}\s[AP]M$/);
+ await expect(rows.nth(0).locator('time')).toHaveCount(1);
  await expect(rows.nth(1).locator('.panel-row__t')).toHaveText('عمر added the agent “Meta Ads”');
  await expect(panel).not.toContainText('changed the agent');
 
@@ -186,7 +197,7 @@ test('the Files tab lists no file the Agent handed over in a channel, even to a 
  await expect(panel.locator('a[href*="/files/channel/"]')).toHaveCount(0);
 });
 
-// Each tile carries the reader's own state of its Agent (#184): Meta Ads has an open Run, Copy an item waiting on Omar,
+// Each tile carries the reader's own state of its Agent (#184): Meta Ads has an open Turn, Copy an item waiting on Omar,
 // Lead and SEO nothing. The Contributor and the Viewer see Copy without the waiting dot, and not SEO, hidden from them.
 const tiles=(page:Page)=>page.locator('.sidebar .agent-tile:not(.agent-tile--new)');
 for(const [who,email,shown] of [

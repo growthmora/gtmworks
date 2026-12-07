@@ -1,7 +1,7 @@
 import { guest, uuid } from '../contract.mjs';
 import { firstLabels } from '../labels.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf, boardOf, mayAdd, mayComment, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
+import { accessOf, boardOf, mayAdd, mayComment, memberReads, readBoard, readsBoard, roleOn, roleWith, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
@@ -153,7 +153,7 @@ export const boardsStore=({inCompany,watchers})=>({
    const labels=await db.query(`select ${labelColumns} from plan_board.labels where board_id=$1 order by created_at,id`,[board.id]);
    const people=by.role==='visitor'
     ?await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and exists(select 1 from plan_board.card_members m
-      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
+      join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id and ${memberReads('c')}) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
    return {...board,drawer:access.drawer,visibility,features,fields,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
     you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,

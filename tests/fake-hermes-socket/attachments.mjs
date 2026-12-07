@@ -37,7 +37,7 @@ export function attachmentCalls(ctx) {
    // read it.
    const ext=bytes[0]===0xff?'jpg':bytes[0]===0x47?'gif':bytes[0]===0x52?'webp':'png';
    const folder=`${chat.profile==='default'?'/opt/data':`/opt/data/profiles/${chat.profile}`}/images`; const stored=`upload_${hex(4)}${++state.imageCount}.${ext}`; const path=`${folder}/${stored}`;
-   settings.files.set(folder,[...(settings.files.get(folder)??[]),{name:stored,size:bytes.length}]); settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
+   settings.files.set(folder,[...(settings.files.get(folder)??[]),{name:stored,size:bytes.length,mtime:Date.now()/1000}]); settings.fileBytes.set(path,{body:new Uint8Array(bytes)});
    (chat.images??=[]).push(path); state.attachedImages.push({live:chat.live,filename,bytes:bytes.length,path}); state.attached.push({live:chat.live,kind:'image',name:filename,bytes:bytes.length});
    // `attachLate`: the next image is staged at once and its answer comes this many ms later (an answer late on an open socket).
    // Answered as line 18.1 recorded it.
@@ -56,10 +56,13 @@ export function attachmentCalls(ctx) {
    const hook=state.onImageAttach; state.onImageAttach=null; hook?.();
    return ok({attached:true,path,count:chat.images.length,text:`[User attached image: ${path.split('/').at(-1)}]`}),true;
   }],
-  // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error.
+  // An image let go before the turn it was staged for (image.detach): a path it does not hold is no error, and answers
+  // `detached: false` with the count still staged (line 18.20). `detachFails`: the next this many detaches fail, as one
+  // of an Engine that errs (#1761).
   [['image.detach'],({params,ok,fail,chatOf})=>{
    const chat=chatOf(); if(!chat) return true;
    const path=String(params.path??''); if(!path) return fail(4015,'path required'),true;
+   if(state.detachFails>0) { state.detachFails--; return fail(5000,'detach failed'),true; }
    const before=(chat.images??=[]).length; chat.images=chat.images.filter(one=>one!==path);
    return ok({detached:chat.images.length!==before,count:chat.images.length}),true;
   }],
