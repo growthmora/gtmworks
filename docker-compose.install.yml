@@ -128,6 +128,8 @@ services:
       # service hands each message over with (docs/plan-board-email.md).
       PLAN_BOARD_RECEIVING_DOMAIN: ${PLAN_BOARD_RECEIVING_DOMAIN:-}
       PLAN_BOARD_RECEIVING_SECRET: ${PLAN_BOARD_RECEIVING_SECRET:-}
+      # Optional (#1398): the exact hosts, comma-separated, a Plan board import may send its key to; empty sends it nowhere.
+      PLAN_BOARD_IMPORT_HOSTS: ${PLAN_BOARD_IMPORT_HOSTS:-}
       GTMWORKS_SELF_HOSTED: "true"
       # The one peer whose forwarding header names a visitor (#803, lib/client-address.mjs): the gateway, by its name on the
       # install network. A request from anywhere else, an Engine's network included, counts as its own connection.
