@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -12,8 +12,6 @@ import { signIn } from './sign-in';
 // be pressed. Another Member cannot react in someone else's Conversation, and a Company whose Turns are not on the socket
 // shows what the Engine keeps and offers no React. No step waits a fixed time.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const rows=(sql:string)=>JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]};
-const list=(sql:string)=>{ const read=rows(sql); return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const omar='20000000-0000-0000-0000-000000000001';
 const contributor='20000000-0000-0000-0000-000000000003';
@@ -38,9 +36,12 @@ test.beforeAll(async({},testInfo)=>{
 test.afterAll(async()=>{ await fake.close(); });
 
 type Row={id:number,role:string,content:string,display_metadata?:{reactions?:{emoji:string,author:string}[]}};
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0].hermes_session_id);
-const rowsOf=(conversation:string)=>(fake.settings.sessions.get(storedOf(conversation)) as {messages:Row[]}).messages;
-const replyRow=(conversation:string)=>rowsOf(conversation).findLast(row=>row.role==='assistant'&&!!row.content)!;
+// The fake Engine answers from this worker's own process, so the session is read without blocking it: a blocking read
+// while the page's reaction is on its way to the fake starves that write, and the page goes back to the one before
+// (#1752, as #1229 and #1404).
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0].hermes_session_id);
+const rowsOf=async(conversation:string)=>(fake.settings.sessions.get(await storedOf(conversation)) as {messages:Row[]}).messages;
+const replyRow=async(conversation:string)=>(await rowsOf(conversation)).findLast(row=>row.role==='assistant'&&!!row.content)!;
 const held=(row:Row)=>(row.display_metadata?.reactions??[]).map(({emoji,author})=>`${author} ${emoji}`);
 const fresh=()=>{
  const conversation=randomUUID();
@@ -75,7 +76,7 @@ test('a person reacts to the reply, replaces it, takes it off, and each is where
  await picker.getByRole('button',{name:'Good'}).click();
  const mine=reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'});
  await expect(mine).toBeVisible();
- await expect.poll(()=>held(replyRow(conversation))).toEqual(['user 👍']);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual(['user 👍']);
  await page.reload();
  await expect(mine).toBeVisible({timeout:20000});
  // The picker marks the person's own; another replaces it, one per person.
@@ -83,43 +84,43 @@ test('a person reacts to the reply, replaces it, takes it off, and each is where
  await expect(picker.getByRole('button',{name:'Good'})).toHaveAttribute('aria-pressed','true');
  await picker.getByRole('button',{name:'Love it'}).click();
  await expect(reply.getByRole('button',{name:'Your reaction: Love it. Press to remove it'})).toBeVisible();
- await expect.poll(()=>held(replyRow(conversation))).toEqual(['user ❤️']);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual(['user ❤️']);
  // Pressed, the person's own chip takes it off; a reaction starts no Turn.
  await reply.getByRole('button',{name:'Your reaction: Love it. Press to remove it'}).click();
  await expect(reply.locator('[data-reactions]')).toHaveCount(0);
- await expect.poll(()=>held(replyRow(conversation))).toEqual([]);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual([]);
  await page.reload();
  await expect(reply).toHaveText(/Here are the three subject lines\./,{timeout:20000});
  await expect(reply.locator('[data-reactions]')).toHaveCount(0);
- expect(rowsOf(conversation).filter(row=>row.role==='user')).toHaveLength(1);
+ expect((await rowsOf(conversation)).filter(row=>row.role==='user')).toHaveLength(1);
  // The same choice twice in the picker takes it off too.
  await reply.getByRole('button',{name:'React',exact:true}).click();
  await picker.getByRole('button',{name:'Idea'}).click();
- await expect.poll(()=>held(replyRow(conversation))).toEqual(['user 💡']);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual(['user 💡']);
  await reply.getByRole('button',{name:'React',exact:true}).click();
  await picker.getByRole('button',{name:'Idea'}).click();
  await expect(reply.locator('[data-reactions]')).toHaveCount(0);
- await expect.poll(()=>held(replyRow(conversation))).toEqual([]);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual([]);
  // A choice the Engine refuses goes back to the one it kept, not to the read from before it.
  await reply.getByRole('button',{name:'React',exact:true}).click();
  await picker.getByRole('button',{name:'Good'}).click();
- await expect.poll(()=>held(replyRow(conversation))).toEqual(['user 👍']);
+ await expect.poll(async()=>held(await replyRow(conversation))).toEqual(['user 👍']);
  await page.route('**/api/conversations',route=>route.request().method()==='POST'&&route.request().postDataJSON()?.intent==='react'
   ?route.fulfill({status:502,json:{error:'conversationEngineNotReached'}}):route.fallback());
  await reply.getByRole('button',{name:'React',exact:true}).click();
  await picker.getByRole('button',{name:'Love it'}).click();
  await expect(reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'})).toBeVisible();
  await page.unroute('**/api/conversations');
- expect(held(replyRow(conversation))).toEqual(['user 👍']);
+ expect(held(await replyRow(conversation))).toEqual(['user 👍']);
 });
 
 test('the Agent\'s own reaction to the person\'s message shows with its face and cannot be pressed, and none is drawn under its reply',async({page})=>{
  test.setTimeout(120000);
  const {conversation,reply}=await answered(page);
  // Where the Engine's own reaction tool writes it: the row, under the Agent's author (the probe's line 1.6).
- const person=rowsOf(conversation).find(row=>row.role==='user')!;
+ const person=(await rowsOf(conversation)).find(row=>row.role==='user')!;
  person.display_metadata={...person.display_metadata,reactions:[{emoji:'👍',author:'agent'}]};
- const answer=replyRow(conversation);
+ const answer=await replyRow(conversation);
  answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'💡',author:'user'},{emoji:'👀',author:'agent'}]};
  await page.reload();
  const sent=page.locator('.msg[data-author=person]');
@@ -139,20 +140,20 @@ test('a choice sent twice, or three times at once, keeps it, and only the Agent\
   const response=await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {status:response.status,body:await response.json()};
  },{company,conversation,intent:'react',row,reaction});
- const row=replyRow(conversation).id;
+ const row=(await replyRow(conversation)).id;
  // A request sent again, or by another tab, names the reaction wanted: the Engine's own takes the same emoji off, so it
  // is not sent twice.
  expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
  expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
- expect(held(replyRow(conversation))).toEqual(['user 👍']);
+ expect(held(await replyRow(conversation))).toEqual(['user 👍']);
  // Three at once, from three tabs: each is read and written after the one before, so none takes it off.
  expect(await Promise.all([react(row,'idea'),react(row,'idea'),react(row,'idea')])).toEqual(Array(3).fill({status:200,body:{mine:'idea',agent:null}}));
- expect(held(replyRow(conversation))).toEqual(['user 💡']);
+ expect(held(await replyRow(conversation))).toEqual(['user 💡']);
  expect(await react(row,'good')).toEqual({status:200,body:{mine:'good',agent:null}});
  await page.reload();
  await expect(reply.getByRole('button',{name:'Your reaction: Good. Press to remove it'})).toBeVisible({timeout:20000});
  // The person's own message, though its row is the session's, takes none; nor does a row the session does not have.
- const person=rowsOf(conversation).find(each=>each.role==='user')!;
+ const person=(await rowsOf(conversation)).find(each=>each.role==='user')!;
  expect((await react(person.id,'good')).status).toBe(404);
  expect(held(person)).toEqual([]);
  expect((await react(row+1000,'good')).status).toBe(404);
@@ -161,22 +162,22 @@ test('a choice sent twice, or three times at once, keeps it, and only the Agent\
 test('another Member cannot react in someone else\'s Conversation',async({page,browser})=>{
  test.setTimeout(120000);
  const {conversation}=await answered(page);
- const row=replyRow(conversation).id;
+ const row=(await replyRow(conversation)).id;
  const other=await browser.newPage();
  await signIn(other,'reviewer@example.com','/c/rs-learning');
  const refused=await other.evaluate(async body=>(await fetch('/api/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).status,
   {company,conversation,intent:'react',row,reaction:'good'});
  expect(refused).toBe(404);
- expect(held(replyRow(conversation))).toEqual([]);
+ expect(held(await replyRow(conversation))).toEqual([]);
  await other.close();
 });
 
 test('where a Company\'s Turns are not on the socket, what the Engine keeps shows and no React is offered',async({page})=>{
  test.setTimeout(120000);
  const {conversation,reply}=await answered(page);
- const answer=replyRow(conversation);
+ const answer=await replyRow(conversation);
  answer.display_metadata={...answer.display_metadata,reactions:[{emoji:'✅',author:'user'}]};
- const person=rowsOf(conversation).find(row=>row.role==='user')!;
+ const person=(await rowsOf(conversation)).find(row=>row.role==='user')!;
  person.display_metadata={...person.display_metadata,reactions:[{emoji:'👍',author:'agent'}]};
  query(`update public.companies set conversation_socket=false where id='${company}'`);
  try {
