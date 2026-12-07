@@ -119,7 +119,7 @@ export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  * a person's calendar link to a board (#1383): a calendar asks for it with no sign-in, and the Add-on answers it only
  * when its mark is the gate key's for its id and its person still reads the board (routes/calendar.mjs).
  */
-export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
+export const visitorPath=(id=>new RegExp(`^/(?:(?:b|c|api/boards|api/files|files)/${id}|calendar/${id}/[0-9a-f]{64}\\.ics|app\\.js|page/[a-z-]+\\.js|markdown\\.js|card-role\\.mjs|card-filter\\.mjs|folded\\.mjs|app\\.css|filter\\.css|fronts\\.css|fields\\.css|views\\.css|backgrounds\\.css|tokens\\.css|stickers/[a-z-]+\\.svg)$`,'i'))(uuid.source.slice(1,-1));
 
 // The Plan board's files (#1375, spec #1365 stories 45 to 47): attachments, uploaded covers and uploaded stickers, kept in
 // the install's storage under their Company, never in the Engine. gtmworks's gate holds the storage key and does every
