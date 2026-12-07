@@ -217,7 +217,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
 
    // ---------- the Map view ----------
    const switcher=inner.getByRole('group',{name:t.views});
-   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewMap]);
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard,t.viewMap]);
    await switcher.getByRole('button',{name:t.viewMap}).click();
    const map=inner.getByRole('application',{name:t.mapOfBoard});
    await expect(map).toBeVisible();

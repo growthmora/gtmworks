@@ -12,7 +12,7 @@ alter table plan_board.cards add constraint cards_location_whole check (
 create index cards_located on plan_board.cards(board_id) where location_lat is not null;
 -- The Map is a view a person may leave a board in (0021_views.sql).
 alter table plan_board.board_views drop constraint board_views_view_check;
-alter table plan_board.board_views add constraint board_views_view_check check (view in ('board','table','calendar','map'));
+alter table plan_board.board_views add constraint board_views_view_check check (view in ('board','table','calendar','timeline','dashboard','map'));
 -- A location set on a card and one taken off are each an entry of its activity.
 alter table plan_board.activity drop constraint activity_kind_check;
 alter table plan_board.activity add constraint activity_kind_check check (kind in ('board.created','list.created','list.renamed','list.moved',

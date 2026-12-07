@@ -65,8 +65,7 @@ test('through the gate, the view a person leaves a board in is theirs alone, and
   // The Board view again, kept by its name; a view the board has not got is refused.
   expect((await call(member.request,'PUT',`boards/${board}/view`,{view:'board'})).status).toBe(200);
   expect(query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
-  // The Map (#1389) is a view of its own; one the board has not got is refused.
-  for(const view of ['timeline','dashboard','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
+  for(const view of ['gallery','',null,1]) expect(await call(member.request,'PUT',`boards/${board}/view`,{view}),String(view)).toEqual({status:400,body:{error:'viewInvalid'}});
   // A view is chosen writing no activity.
   expect(query(`select count(*) from plan_board.activity where board_id='${board}'`)).toBe('1');
   // A board the person does not read has no view of theirs.
@@ -131,8 +130,8 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    // The switcher offers the board's views, the Board view shown.
    const switcher=inner.getByRole('group',{name:t.views});
-   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar]);
-   await expect(switcher.getByRole('button',{name:t.viewBoard})).toHaveAttribute('aria-pressed','true');
+   await expect(switcher.getByRole('button')).toHaveText([t.viewBoard,t.viewTable,t.viewCalendar,t.viewTimeline,t.viewDashboard]);
+   await expect(switcher.getByRole('button',{name:t.viewBoard,exact:true})).toHaveAttribute('aria-pressed','true');
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
 
    // ---------- the Table ----------
@@ -293,7 +292,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // The board opens again in the Calendar.
    await page.reload();
    await expect(inner.locator('.calendar-view')).toBeVisible();
-   await switcher.getByRole('button',{name:t.viewBoard}).click();
+   await switcher.getByRole('button',{name:t.viewBoard,exact:true}).click();
    await expect(inner.locator('#canvas .list')).toHaveCount(2);
    await expect.poll(()=>query(`select view from plan_board.board_views where board_id='${board}' and person_id='${people.reviewer}'`)).toBe('board');
    // A board with no dates says so in the Calendar.
