@@ -42,8 +42,9 @@ const longest=16384;
 const stateSql=`case when n.outcome is not null then n.outcome when n.started_at is not null then 'working' else 'waiting' end`;
 /** An act as the person's page draws it. */
 /** What the Agent suggested is offered only once its Run completed: until then the Agent may still replace it, and a Run
- * refused (its card moved to another board, say) offers nothing. */
-const offered=`coalesce(n.outcome='completed',false)`;
+ * refused or withdrawn (its card moved to another board, say) offers nothing, even when the worker closed it as completed
+ * after the move. */
+const offered=`coalesce(n.outcome='completed' and n.withdrawn_at is null,false)`;
 const actColumns=`x.id,x.act,x.card_id as card,x.list_id as list,x.asked_at as "askedAt",case when ${offered} then x.suggestion end as suggestion,
  ${offered} and x.suggestion_file is not null as "suggestedImage",x.image is not null as "sentImage",coalesce(${stateSql},'refused') as state`;
 const actOf=row=>({...row,askedAt:new Date(row.askedAt).toISOString()});
@@ -98,14 +99,16 @@ async function decided(db,act,decision) {
 
 /**
  * The act the main Agent asking acts in: of the Company, done by that Agent for the person it acts for, its grant handed
- * to the Engine, its Run not ended, and not decided by the person yet. Any other is refused.
- * @param {Connection} db @param {Asker} by
+ * to the Engine, its Run not ended, and not decided by the person yet. Any other is refused. A suggestion is written
+ * holding its Run's row (`lock`), so the worker closes the Run before the write or after it, never between the check
+ * and the write: a Run's suggestion is never replaced once the Run ended.
+ * @param {Connection} db @param {Asker} by @param {{lock?:boolean}} [opts]
  */
-async function agentAct(db,by) {
+async function agentAct(db,by,{lock=false}={}) {
  if(!by.agent||!by.act||!by.person) throw new Refused(403,'notAnAgent');
  const [act]=await db.query(`select n.id,n.act,n.board_id as board,n.card_id as card,n.list_id as list,x.image,x.image_type
   from public.plan_board_acts n join plan_board.agent_acts x on x.id=n.id and x.decided_at is null
-  where n.id=$1 and n.company_id=$2 and n.agent_id=$3 and n.person_id=$4 and n.session is not null and n.ended_at is null and n.withdrawn_at is null`,
+  where n.id=$1 and n.company_id=$2 and n.agent_id=$3 and n.person_id=$4 and n.session is not null and n.ended_at is null and n.withdrawn_at is null${lock?' for update of n':''}`,
   [by.act,by.company,by.agent,by.person]);
  if(!act) throw new Refused(403,'runEnded');
  return act;
@@ -302,7 +305,7 @@ export const actsStore=({inCompany})=>({
    * Nothing on the board changes. @param {Asker} by @param {Record<string,unknown>} body
    */
   agentSuggest:(by,body)=>inCompany(by,async db=>{
-   const act=await agentAct(db,by);
+   const act=await agentAct(db,by,{lock:true});
    sameBoard(act,body.board);
    const suggestion=suggestionOf(act.act,body);
    await db.query('update plan_board.agent_acts set suggestion=$2,suggested_at=now() where id=$1',[act.id,JSON.stringify(suggestion)]);
@@ -314,7 +317,7 @@ export const actsStore=({inCompany})=>({
    * handed before (that one is deleted). An image alone. @param {Asker} by @param {{stored:Stored}} file
    */
   agentSuggestImage:(by,{stored})=>inCompany(by,async db=>{
-   const act=await agentAct(db,by);
+   const act=await agentAct(db,by,{lock:true});
    if(act.act!=='cover') throw new Refused(400,'notCoverAct');
    if(!imageTypes.includes(stored.type)) throw new Refused(400,'notImage');
    await takeFile(db,by.company,stored);

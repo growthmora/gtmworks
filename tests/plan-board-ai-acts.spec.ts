@@ -1,7 +1,7 @@
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { dbContainerOf } from './lane.mjs';
 import { laneHermes } from './lane-hermes';
 import { noProviderError } from './fake-hermes.mjs';
@@ -228,6 +228,28 @@ test('a Plan card deleted, or moved to another board, while its act works withdr
   // Refused, it offers nothing to add, whatever its Run handed before the move.
   expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual([expect.objectContaining({id:movingAct.body.id,suggestion:null,suggestedImage:false})]);
   expect(await call(admin.request,'POST',`acts/${movingAct.body.id}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
+  // The worker read the act before the move and closed its Run as completed after it: withdrawn, it still offers nothing.
+  query(`update public.plan_board_acts set outcome='completed' where id='${movingAct.body.id}';
+   update plan_board.agent_acts set suggestion='{"text":"Handed before the move"}' where id='${movingAct.body.id}'`);
+  expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual([expect.objectContaining({id:movingAct.body.id,suggestion:null})]);
+  expect(await call(admin.request,'POST',`acts/${movingAct.body.id}/add`)).toEqual({status:409,body:{error:'nothingSuggested'}});
+
+  // A suggestion handed while the worker closes the Run waits for the close and is refused: what the person is offered
+  // is what the Run had handed when it ended, never a replacement written after.
+  const racing=(await call(admin.request,'POST',`lists/${there}/cards`,{name:'Racing'})).body.id as string;
+  fake.settings.planHold=true;
+  const racingAct=await call(admin.request,'POST',`cards/${racing}/acts`,{act:'summary'});
+  await expect.poll(()=>fake.settings.planRelease!==null,{timeout:45000}).toBe(true);
+  const racingGrant=grantOf(actOf(racingAct.body.id)!.session!)!;
+  expect((await tool(request,'POST','suggestion',racingGrant,{summary:'First'})).status).toBe(201);
+  const closing=spawn('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',
+   `begin; update public.plan_board_acts set ended_at=now(),outcome='completed' where id='${racingAct.body.id}'; select pg_sleep(3); commit;`]);
+  const closed=new Promise(done=>closing.on('exit',done));
+  await expect.poll(()=>laneRows(`select count(*)::int as n from pg_stat_activity where query like '%pg_sleep(3)%' and wait_event='PgSleep'`)[0].n,{timeout:5000}).toBeGreaterThan(0);
+  expect(await tool(request,'POST','suggestion',racingGrant,{summary:'Replacement'})).toEqual({status:403,body:{error:'runEnded'}});
+  expect(await closed).toBe(0);
+  fake.settings.planHold=false; fake.settings.planRelease!();
+  expect((await call(admin.request,'GET',`boards/${elsewhere}/acts`)).body.acts).toEqual(expect.arrayContaining([expect.objectContaining({id:racingAct.body.id,suggestion:{text:'First'}})]));
  } finally { fake.settings.planHold=false; fake.settings.planRelease?.(); await admin.context.close(); }
 });
 
