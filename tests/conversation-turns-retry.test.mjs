@@ -273,3 +273,28 @@ test('the retry cannot fire while a Regenerate reads the session, and fires at o
  assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
  assert.deepEqual(rows(session),['user REPLY one','assistant one','user REPLY limited, held','assistant limited, held']);
 });
+
+test('a fire already reading the session when a Regenerate begins goes no further: the retry runs once, after it (#1931)',async()=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ await sendTurn({conversation,text:'REPLY one, in flight'});
+ await ended(conversation);
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY limited, in flight'});
+ await ended(conversation,2);
+ const scheduled=scheduledRetry(conversation);
+ assert.ok(scheduled);
+ // The reset comes and the retry's read of the session is held there while the Regenerate checks and starts nothing.
+ let release=()=>{}; let reading=false;
+ fake.settings.chat.beforeHistory=()=>{ reading=true; return new Promise(resolve=>{ release=resolve; }); };
+ await until(()=>reading,'the retry to read the session');
+ assert.equal((await rerunTurn({conversation,row:userRowOf(session,'REPLY one, in flight'),text:'REPLY regenerated',latest:true})).state,'missing');
+ await until(()=>endsOf(conversation,scheduled?.turn).length,'the retry to end');
+ const answered=fake.settings.chat.historiesAnswered;
+ release();
+ await until(()=>fake.settings.chat.historiesAnswered>answered,'the held read to be answered');
+ const after=await sendTurn({conversation,text:'REPLY after the read, in flight'});
+ await until(()=>endsOf(conversation,after.state==='started'?after.turn:'').length,'the send after the read to end');
+ assert.deepEqual(endsOf(conversation,scheduled?.turn).map(event=>event.outcome),['done']);
+ assert.equal(fake.settings.chat.submitted.filter(each=>each.text==='LIMIT 1\nREPLY limited, in flight').length,2);
+ assert.deepEqual(rows(session),['user REPLY one, in flight','assistant one, in flight','user REPLY limited, in flight','assistant limited, in flight','user REPLY after the read, in flight','assistant after the read, in flight']);
+});
