@@ -1,9 +1,9 @@
-import { api, canChange, canvas, colourOf, el, failedWith, say, t } from './shared.js';
+import { api, canChange, colourOf, el, failedWith, say, t } from './shared.js';
 import { boardId } from './board.js';
 import { draw } from './lists.js';
 import { personOf } from './card.js';
 import { labelText } from './activity-words.js';
-import { views } from './views.js';
+import { focusNext } from './views.js';
 import { held } from './state.js';
 import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 
@@ -12,7 +12,7 @@ import { countsOf, mostTiles, tileCharts, tileData } from '../tiles.mjs';
 // each; its Members and Admins change a tile's data or chart, remove it and add tiles (store/dashboard.mjs). The tiles
 // are read as the view opens; their counts are worked out from the board as the page holds it (../tiles.mjs), so they
 // follow every change of the board as it happens.
-Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, focus: null, chosen: null, opened: 0, changing: false } });
+Object.assign(held, { dashboard: { tiles: null, reading: false, editing: null, menu: null, failed: false, chosen: null, opened: 0, changing: false } });
 const ns = 'http://www.w3.org/2000/svg';
 const svg = (tag, attributes) => { const made = document.createElementNS(ns, tag); for (const [name, value] of Object.entries(attributes)) made.setAttribute(name, value); return made; };
 // The colours a tile draws with (tokens.css): a due date's states as its card front colours them, then one hue per part
@@ -111,13 +111,13 @@ function tileForm(tile) {
   const dashboard = held.dashboard;
   // The choices and the step are kept while the wizard is open, so a change of the board drawn meanwhile keeps them.
   const chosen = dashboard.chosen ??= { data: tile?.data ?? 'list', chart: tile?.chart ?? 'bar', step: 'type' };
-  const close = () => { dashboard.editing = null; dashboard.chosen = null; dashboard.focus = tile ? `[data-focus="tile-menu-${tile.id}"]` : '[data-focus="tile-add"]'; draw(); };
-  const step = to => { chosen.step = to; dashboard.focus = to === 'type' ? `[data-focus="tile-chart-${chosen.chart}"]` : '[data-focus="tile-data"]'; draw(); };
+  const close = () => { dashboard.editing = null; dashboard.chosen = null; focusNext(tile ? `tile-menu-${tile.id}` : 'tile-add'); draw(); };
+  const step = to => { chosen.step = to; focusNext(to === 'type' ? `tile-chart-${chosen.chart}` : 'tile-data'); draw(); };
   const body = chosen.step === 'type'
     ? [el('fieldset', {}, el('legend', { text: t('tileType') }), tileCharts.map(chart => el('label', { class: 'tile-chart-choice' },
-        el('input', { type: 'radio', name: 'chart', value: chart, 'data-focus': `tile-chart-${chart}`, checked: chart === chosen.chart, onchange: () => { chosen.chart = chart; } }), el('span', { text: t(`tileChart_${chart}`) })))),
-      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-focus': 'tile-next', text: t('tileNext'), onclick: () => step('data') }), el('button', { type: 'button', text: t('cancel'), onclick: close }))]
-    : [el('label', {}, el('span', { text: t('tileData') }), el('select', { name: 'data', 'aria-label': t('tileData'), 'data-focus': 'tile-data', onchange: event => { chosen.data = event.target.value; } },
+        el('input', { type: 'radio', name: 'chart', value: chart, 'data-key': `tile-chart-${chart}`, checked: chart === chosen.chart, onchange: () => { chosen.chart = chart; } }), el('span', { text: t(`tileChart_${chart}`) })))),
+      el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', 'data-key': 'tile-next', text: t('tileNext'), onclick: () => step('data') }), el('button', { type: 'button', text: t('cancel'), onclick: close }))]
+    : [el('label', {}, el('span', { text: t('tileData') }), el('select', { name: 'data', 'aria-label': t('tileData'), 'data-key': 'tile-data', onchange: event => { chosen.data = event.target.value; } },
         tileData.map(data => el('option', { value: data, selected: data === chosen.data, text: t(`tileTitle_${data}`) })))),
       el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', disabled: dashboard.changing, text: t(`tile${tile ? 'Edit' : 'Add'}_${chosen.chart}`) }),
         el('button', { type: 'button', text: t('tileBack'), onclick: () => step('type') }), el('button', { type: 'button', text: t('cancel'), onclick: close }))];
@@ -148,33 +148,35 @@ function drawTile(tile) {
   if (dashboard.editing === tile.id) return el('article', { class: 'tile editing', 'aria-label': title }, el('h2', { text: t('tileEditTile') }), tileForm(tile));
   const menuOpen = dashboard.menu === tile.id;
   const head = el('div', { class: 'tile-head' }, el('h2', { text: title }),
-    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', disabled: dashboard.changing, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), text: '⋯', 'data-focus': `tile-menu-${tile.id}`,
-      onclick: () => { dashboard.menu = menuOpen ? null : tile.id; if (!menuOpen) dashboard.focus = `[data-focus="tile-edit-${tile.id}"]`; draw(); } }) : null);
+    canChange && tile.id !== 'pending' ? el('button', { type: 'button', class: 'tile-menu-button', disabled: dashboard.changing, 'aria-haspopup': 'true', 'aria-expanded': String(menuOpen), 'aria-label': t('tileActions', title), text: '⋯', 'data-key': `tile-menu-${tile.id}`,
+      onclick: () => { dashboard.menu = menuOpen ? null : tile.id; if (!menuOpen) focusNext(`tile-edit-${tile.id}`); draw(); } }) : null);
   const parts = partsOf(tile);
   return el('article', { class: 'tile', 'aria-label': title, 'data-tile': tile.id, 'data-data': tile.data, 'data-chart': tile.chart }, head,
     menuOpen ? el('div', { class: 'tile-menu', role: 'menu' },
-      el('button', { type: 'button', role: 'menuitem', 'data-focus': `tile-edit-${tile.id}`, text: t('tileEdit'), onclick: () => { dashboard.menu = null; dashboard.chosen = null; dashboard.editing = tile.id; dashboard.focus = `[data-focus="tile-chart-${tile.chart}"]`; draw(); } }),
+      el('button', { type: 'button', role: 'menuitem', 'data-key': `tile-edit-${tile.id}`, text: t('tileEdit'), onclick: () => { dashboard.menu = null; dashboard.chosen = null; dashboard.editing = tile.id; focusNext(`tile-chart-${tile.chart}`); draw(); } }),
       el('button', { type: 'button', role: 'menuitem', class: 'danger', text: t('tileDelete'), onclick: () => removeTile(tile) })) : null,
     emptyOf(tile, parts) ? el('p', { class: 'empty', text: t(`tileEmpty_${tile.data}`) }) : tile.chart === 'pie' ? pieChart(tile, parts) : barChart(tile, parts),
     parts.shown ? el('p', { class: 'note tile-note', text: t('tileDisplaying', String(parts.shown), String(parts.of)) }) : null);
 }
 
-function drawDashboard() {
+/** The Dashboard drawn from the board as the page holds it, its tiles read once the view opens. */
+export function drawDashboard() {
   const dashboard = held.dashboard;
   if (!dashboard.tiles) {
     if (!dashboard.reading && !dashboard.failed) readTiles();
-    canvas.replaceChildren(el('p', { class: 'empty', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' }));
-    return;
+    return el('p', { class: 'empty', role: dashboard.failed ? 'alert' : undefined, text: dashboard.failed ? t('tileLoadFailed') : '…' });
   }
   const adding = dashboard.editing === 'new';
-  canvas.replaceChildren(el('div', { class: 'dashboard' },
+  return el('div', { class: 'dashboard' },
     el('div', { class: 'tiles' }, dashboard.tiles.map(drawTile),
       adding ? el('article', { class: 'tile editing', 'aria-label': t('tileAdd') }, el('h2', { text: t('tileAdd') }), tileForm(null)) : null),
     dashboard.tiles.length ? null : el('p', { class: 'empty', text: t('tileNone') }),
     canChange && !adding && dashboard.tiles.length < mostTiles
-      ? el('button', { type: 'button', class: 'tile-add', 'data-focus': 'tile-add', disabled: dashboard.changing, text: `+ ${t('tileAdd')}`, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; dashboard.focus = '[data-focus="tile-chart-bar"]'; draw(); } }) : null));
-  if (dashboard.focus) { canvas.querySelector(dashboard.focus)?.focus(); dashboard.focus = null; }
+      ? el('button', { type: 'button', class: 'tile-add', 'data-key': 'tile-add', disabled: dashboard.changing, text: `+ ${t('tileAdd')}`, onclick: () => { dashboard.editing = 'new'; dashboard.chosen = null; dashboard.menu = null; focusNext('tile-chart-bar'); draw(); } }) : null);
 }
 
 // The tiles are read again each time the view opens, so another person's change of them is there then.
-views.push({ name: 'dashboard', word: 'viewDashboard', draw: drawDashboard, leave: () => { Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false, opened: held.dashboard.opened + 1 }); } });
+/** What the Dashboard lets go of when the person leaves it for another view. */
+export function leaveDashboard() {
+  Object.assign(held.dashboard, { tiles: null, reading: false, editing: null, chosen: null, menu: null, failed: false, changing: false, opened: held.dashboard.opened + 1 });
+}

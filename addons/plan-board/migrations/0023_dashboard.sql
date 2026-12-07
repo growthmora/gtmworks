@@ -17,3 +17,7 @@ create policy own_company on plan_board.dashboards using (company_id=nullif(curr
  with check (company_id=nullif(current_setting('plan_board.company',true),'')::uuid);
 
 comment on table plan_board.dashboards is 'A Plan board''s Dashboard tiles, in the order its people put them, each counting the board''s cards by list, due date, member or label as a bar or pie chart (#1388).';
+
+-- The Timeline and the Dashboard among the views a person leaves a board in (0021_views.sql, store/views.mjs).
+alter table plan_board.board_views drop constraint board_views_view_check,
+ add constraint board_views_view_check check (view in ('board','table','calendar','timeline','dashboard'));

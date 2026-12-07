@@ -1,10 +1,10 @@
-import { canChange, canvas, el, locale, rtl, t } from './shared.js';
+import { canChange, el, locale, rtl, t } from './shared.js';
 import { idle, write } from './board.js';
 import { saved } from './changes.js';
 import { draw } from './lists.js';
 import { initials, openCard, personOf, saveCard, zone } from './card.js';
 import { labelText } from './activity-words.js';
-import { views } from './views.js';
+import { focusNext } from './views.js';
 import { held } from './state.js';
 import { dayOf, groupings, groupsOf, movedDates, scales, stepped, windowOf } from '../timeline.mjs';
 
@@ -19,7 +19,7 @@ const nameRoom = 96, nameAfter = 200;
 const dayWidths = { day: 64, week: 24, month: 6, quarter: 3, year: 1.2 };
 /** The first day of a week where the person is, from their language's: Saturday in Egypt. */
 const weekStart = (() => { try { const first = /** @type {any} */ (new Intl.Locale(locale)).getWeekInfo?.()?.firstDay ?? new Intl.Locale(locale).weekInfo?.firstDay; return first ? first % 7 : 1; } catch { return 1; } })();
-Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null, focus: null } });
+Object.assign(held, { timeline: { scale: 'week', grouping: 'list', anchor: dayOf(Date.now()), open: new Set(), adding: null } });
 const dayText = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(new Date(day * 86400000));
 /** A column's heading, as its scale reads it. */
 function headingOf(scale, column) {
@@ -44,7 +44,8 @@ const spanText = card => {
   return card.start && card.due ? t('datesFromTo', at(card.start), at(card.due)) : card.due ? t('dueOn', at(card.due)) : t('startsOn', at(card.start));
 };
 
-function drawTimeline() {
+/** The Timeline drawn from the board as the page holds it. */
+export function drawTimeline() {
   const state = held.timeline;
   const window = windowOf(state.scale, state.anchor, weekStart);
   const width = dayWidths[state.scale];
@@ -52,14 +53,14 @@ function drawTimeline() {
   const at = day => `${(day - window.from) * width}px`;
   const today = dayOf(Date.now());
   const choose = (name, word, options, value, change) => el('label', { class: 'timeline-choice' }, el('span', { text: t(word) }),
-    el('select', { name, 'aria-label': t(word), 'data-focus': `timeline-${name}`, onchange: event => change(event.target.value) }, options.map(([option, said]) => el('option', { value: option, selected: option === value, text: t(said) }))));
+    el('select', { name, 'aria-label': t(word), 'data-key': `timeline-${name}`, onchange: event => change(event.target.value) }, options.map(([option, said]) => el('option', { value: option, selected: option === value, text: t(said) }))));
   // The controls as the reading has them: the dates shown, Previous, Today and Next by the scale, the scale, and the grouping.
   const tools = el('div', { class: 'timeline-tools' },
     el('p', { class: 'timeline-span', text: t('timelineShowing', dayText(window.from, { day: 'numeric', month: 'short', year: 'numeric' }), dayText(window.to - 1, { day: 'numeric', month: 'short', year: 'numeric' })) }),
     el('div', { class: 'row timeline-steps' },
-      el('button', { type: 'button', 'data-focus': 'timeline-previous', text: t(`timelinePrevious_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, -1); draw(); } }),
-      el('button', { type: 'button', 'data-focus': 'timeline-today', text: t('timelineToday'), onclick: () => { state.anchor = dayOf(Date.now()); draw(); } }),
-      el('button', { type: 'button', 'data-focus': 'timeline-next', text: t(`timelineNext_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, 1); draw(); } })),
+      el('button', { type: 'button', 'data-key': 'timeline-previous', text: t(`timelinePrevious_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, -1); draw(); } }),
+      el('button', { type: 'button', 'data-key': 'timeline-today', text: t('timelineToday'), onclick: () => { state.anchor = dayOf(Date.now()); draw(); } }),
+      el('button', { type: 'button', 'data-key': 'timeline-next', text: t(`timelineNext_${state.scale}`), onclick: () => { state.anchor = stepped(state.scale, state.anchor, 1); draw(); } })),
     choose('scale', 'timelineScale', Object.keys(scales).map(scale => [scale, `timelineScale_${scale}`]), state.scale, value => { state.scale = value; draw(); }),
     choose('grouping', 'timelineGroupBy', groupings.map(grouping => [grouping, `timelineGroup_${grouping}`]), state.grouping, value => { state.grouping = value; state.open.clear(); draw(); }));
   const columns = el('div', { class: 'timeline-columns', style: `width: ${days * width}px`, 'aria-hidden': 'true' },
@@ -70,7 +71,7 @@ function drawTimeline() {
     const open = state.open.has(key);
     const head = el('div', { class: 'timeline-group-head' }, el('h2', { dir: 'auto', text: name }),
       // Shown on a group with cards that have no date, listing them on a press.
-      group.unscheduled.length ? el('button', { type: 'button', class: 'timeline-unscheduled', 'data-focus': `unscheduled-${key}`, 'aria-expanded': String(open),
+      group.unscheduled.length ? el('button', { type: 'button', class: 'timeline-unscheduled', 'data-key': `unscheduled-${key}`, 'aria-expanded': String(open),
         text: t('timelineNotScheduled', String(group.unscheduled.length)), onclick: () => { if (open) state.open.delete(key); else state.open.add(key); draw(); } }) : null);
     const lanes = group.lanes.map(lane => el('div', { class: 'timeline-lane' }, lane.map(bar => drawBar(bar, window, width))));
     const track = el('div', { class: 'timeline-track', style: `width: ${days * width}px` },
@@ -81,12 +82,11 @@ function drawTimeline() {
         group.unscheduled.map(card => el('li', {}, el('button', { type: 'button', dir: 'auto', text: card.name, onclick: () => openCard(card.id) })))) : null,
       track);
   });
-  canvas.replaceChildren(el('div', { class: 'timeline', 'data-scale': state.scale }, tools,
+  return el('div', { class: 'timeline', 'data-scale': state.scale }, tools,
     el('div', { class: 'timeline-chart' }, columns, groups),
     state.adding ? drawAdding() : null,
     // One Add, at the end of the view: a card in a list, with its dates.
-    canChange && held.board.lists.length && !state.adding ? el('button', { type: 'button', class: 'timeline-add', 'data-focus': 'timeline-add', text: `+ ${t('timelineAdd')}`, onclick: () => openAdding(held.board.lists[0].id) }) : null));
-  if (state.focus) { canvas.querySelector(state.focus)?.focus(); state.focus = null; }
+    canChange && held.board.lists.length && !state.adding ? el('button', { type: 'button', class: 'timeline-add', 'data-key': 'timeline-add', text: `+ ${t('timelineAdd')}`, onclick: () => openAdding(held.board.lists[0].id) }) : null);
 }
 
 /**
@@ -103,7 +103,7 @@ function drawBar(bar, window, width) {
     style: `inset-inline-start: ${(from - window.from) * width}px; width: ${wide}px`, title: `${card.name}: ${said}` },
   canChange ? el('span', { class: 'timeline-end start', 'data-part': 'start', 'aria-hidden': 'true' }) : null,
   completeBox(card),
-  el('button', { type: 'button', class: 'timeline-bar-name', dir: 'auto', 'data-focus': `bar-${card.id}`, 'aria-label': t('timelineBar', card.name, said), text: card.name,
+  el('button', { type: 'button', class: 'timeline-bar-name', dir: 'auto', 'data-key': `bar-${card.id}`, 'aria-label': t('timelineBar', card.name, said), text: card.name,
     // A key opens the card here; a press, which the bar holds to drag it, opens it once let go unmoved (dragBar).
     onclick: event => { if (!canChange || event.detail === 0) openCard(card.id); } }),
   card.members.length ? el('span', { class: 'timeline-faces', 'aria-hidden': 'true' }, card.members.slice(0, 3).map(id => el('span', { class: 'face small', 'data-initials': initials(personOf(id).name) }))) : null,
@@ -114,7 +114,7 @@ function drawBar(bar, window, width) {
 /** A bar's complete box, as a card front's (lists.js): a card with a due date is marked naming it. */
 function completeBox(card) {
   const box = el(canChange ? 'button' : 'span', { class: 'timeline-complete', role: 'checkbox', 'aria-checked': String(Boolean(card.complete)),
-    'aria-label': t('markComplete', card.name), title: card.complete ? t('markIncomplete') : t('markCompleteShort'), 'data-focus': `complete-${card.id}` });
+    'aria-label': t('markComplete', card.name), title: card.complete ? t('markIncomplete') : t('markCompleteShort'), 'data-key': `complete-${card.id}` });
   if (!canChange) return box;
   box.type = 'button';
   box.addEventListener('click', () => {
@@ -175,20 +175,20 @@ function openAdding(list) {
   due.setDate(due.getDate() + 7);
   const date = at => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
   held.timeline.adding = { list, name: '', start: date(today), due: date(due) };
-  held.timeline.focus = '[data-focus="adding-name"]';
+  focusNext('adding-name');
   draw();
 }
 function drawAdding() {
   const adding = held.timeline.adding;
   // A list archived meanwhile by someone else is not where the card goes: the one the form then shows is.
   if (!held.board.lists.some(list => list.id === adding.list)) adding.list = held.board.lists[0]?.id ?? null;
-  const close = () => { held.timeline.adding = null; held.timeline.focus = '[data-focus="timeline-add"]'; draw(); };
+  const close = () => { held.timeline.adding = null; focusNext('timeline-add'); draw(); };
   const form = el('form', { class: 'timeline-adding', 'aria-label': t('timelineAddCard') },
-    el('label', {}, el('span', { text: t('cardName') }), el('input', { type: 'text', name: 'name', 'aria-label': t('cardName'), 'data-focus': 'adding-name', required: true, maxlength: '16384', dir: 'auto', value: adding.name, oninput: event => { adding.name = event.target.value; } })),
-    el('label', {}, el('span', { text: t('list') }), el('select', { name: 'list', 'aria-label': t('list'), 'data-focus': 'adding-list', onchange: event => { adding.list = event.target.value; } },
+    el('label', {}, el('span', { text: t('cardName') }), el('input', { type: 'text', name: 'name', 'aria-label': t('cardName'), 'data-key': 'adding-name', required: true, maxlength: '16384', dir: 'auto', value: adding.name, oninput: event => { adding.name = event.target.value; } })),
+    el('label', {}, el('span', { text: t('list') }), el('select', { name: 'list', 'aria-label': t('list'), 'data-key': 'adding-list', onchange: event => { adding.list = event.target.value; } },
       held.board.lists.map(list => el('option', { value: list.id, selected: list.id === adding.list, text: list.name })))),
-    el('label', {}, el('span', { text: t('startDate') }), el('input', { type: 'date', name: 'start', 'aria-label': t('startDate'), 'data-focus': 'adding-start', value: adding.start, oninput: event => { adding.start = event.target.value; } })),
-    el('label', {}, el('span', { text: t('dueDate') }), el('input', { type: 'date', name: 'due', 'aria-label': t('dueDate'), 'data-focus': 'adding-due', value: adding.due, oninput: event => { adding.due = event.target.value; } })),
+    el('label', {}, el('span', { text: t('startDate') }), el('input', { type: 'date', name: 'start', 'aria-label': t('startDate'), 'data-key': 'adding-start', value: adding.start, oninput: event => { adding.start = event.target.value; } })),
+    el('label', {}, el('span', { text: t('dueDate') }), el('input', { type: 'date', name: 'due', 'aria-label': t('dueDate'), 'data-key': 'adding-due', value: adding.due, oninput: event => { adding.due = event.target.value; } })),
     el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', text: t('addCardButton') }), el('button', { type: 'button', text: t('cancel'), onclick: close })),
     el('p', { class: 'error', role: 'alert', 'aria-live': 'polite' }));
   form.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); close(); } });
@@ -217,4 +217,5 @@ function drawAdding() {
   return form;
 }
 
-views.push({ name: 'timeline', word: 'viewTimeline', draw: drawTimeline, leave: () => { held.timeline.adding = null; } });
+/** What the Timeline lets go of when the person leaves it for another view: a card being added. */
+export function leaveTimeline() { held.timeline.adding = null; }

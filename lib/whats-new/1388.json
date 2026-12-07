@@ -3,10 +3,10 @@
  "date": "2026-12-06",
  "en": {
   "title": "The Timeline and Dashboard views on the Plan board",
-  "body": "From Views beside a board's name the team reads its cards on a Timeline, as bars from start to due date grouped by list, member or label and dragged to new dates, or on a Dashboard whose bar and pie tiles count the cards per list, due date, member and label."
+  "body": "Switch a board to the Timeline, where the team reads its cards as bars from start to due date grouped by list, member or label and drags them to new dates, or to the Dashboard whose bar and pie tiles count the cards per list, due date, member and label."
  },
  "ar": {
   "title": "التايم لاين والداشبورد في بورد الخطة",
-  "body": "من طرق العرض جنب اسم البورد الفريق بيشوف شغله على التايم لاين، كل شغلانة شريط من تاريخ البداية لتاريخ التسليم متقسّمة حسب القايمة أو العضو أو الليبل وبتتسحب لتواريخ جديدة، أو على الداشبورد اللي مربعاته بالأعمدة والدواير بتعدّ الشغل حسب القايمة وتاريخ التسليم والعضو والليبل."
+  "body": "حوّل البورد للتايم لاين، والفريق يشوف شغله عليه، كل شغلانة شريط من تاريخ البداية لتاريخ التسليم متقسّمة حسب القايمة أو العضو أو الليبل وبتتسحب لتواريخ جديدة، أو للداشبورد اللي مربعاته بالأعمدة والدواير بتعدّ الشغل حسب القايمة وتاريخ التسليم والعضو والليبل."
  }
 }

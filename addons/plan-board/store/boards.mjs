@@ -6,6 +6,7 @@ import { recordActivity } from './activity.mjs';
 import { backgroundOf, backgroundRead } from './backgrounds.mjs';
 import { fieldsOf } from './custom-fields.mjs';
 import { featuresOf } from './features.mjs';
+import { viewOf } from './views.mjs';
 import { cardColumns, cardOf, iso, labelColumns, listColumns, linked, mirrored } from './rows.mjs';
 
 // The Company's boards (#1367, #1369, #1372, #1381, #1701): listing, opening and making one, a person's own settings, a
@@ -144,6 +145,8 @@ export const boardsStore=({inCompany,watchers})=>({
    const [mine]=await db.query(`select exists(select 1 from plan_board.board_stars where board_id=$1 and person_id=$2::uuid) as starred,
     exists(select 1 from plan_board.board_watchers where board_id=$1 and person_id=$2::uuid) as watching,
     (select p.name from plan_board.people p where p.person_id=$3 and p.company_id=$4) as "madeByName"`,[board.id,by.person||null,access.madeBy,by.company]);
+   // The view the person last left the board in (#1387).
+   const view=await viewOf(db,by,board.id);
    const open=lists.filter(list=>!list.archivedAt).map(list=>({...list,cards:cards.filter(card=>card.list===list.id).map(card=>({...cardOf(card),touched:new Date(card.touched).toISOString(),watching:watched.has(card.id)}))}));
    // Its labels in the order they were made, and the people a card's members are picked from: those who read the board
    // (#1372). A visitor is shown only the names of the people already on its cards.
@@ -153,7 +156,7 @@ export const boardsStore=({inCompany,watchers})=>({
       join plan_board.cards c on c.id=m.card_id where c.board_id=$2 and m.person_id=p.person_id) order by p.name,p.person_id`,[by.company,board.id])
     :await db.query(`select p.person_id as id,p.name from plan_board.people p where p.company_id=$1 and ${readsBoard} order by p.name,p.person_id`,[by.company,board.id]);
    return {...board,drawer:access.drawer,visibility,features,fields,background,template:access.template,description:access.description,madeAt:access.madeAt,madeBy:{id:access.madeBy,name:mine.madeByName},closed:access.closed,settings:access.settings,
-    you:{role,member,starred:mine.starred,watching:mine.watching,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
+    you:{role,member,starred:mine.starred,watching:mine.watching,view,mayComment:mayComment(access,by),mayAdd:mayAdd(access)},members:by.role==='visitor'?[]:members,
     lists:open,archivedLists:lists.filter(list=>list.archivedAt),archivedCards,labels,people,lastChange:last};
   },{snapshot:true}),
   /**

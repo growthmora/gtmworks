@@ -1,0 +1,12 @@
+{
+ "issue": 1387,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Table and Calendar views on the Plan board",
+  "body": "Switch a board to the Table, a row per card to sort, reorder and mark complete, or to the Calendar, its cards and checklist items on their due days by month or week, where a card is dragged to another day and added on one; the board opens again in the view you left it in."
+ },
+ "ar": {
+  "title": "عرض الجدول والتقويم في بورد الخطة",
+  "body": "حوّل البورد لجدول، فيه صف لكل شغلانة ترتّبه وتحرّكه وتعلّم إنها خلصت، أو لتقويم، فيه الشغلانات والبنود على أيام مواعيدها النهائية بالشهر أو بالأسبوع، تسحب فيه الشغلانة ليوم تاني وتضيف شغلانة على أي يوم؛ والبورد بيفتح تاني على آخر عرض سبته عليه."
+ }
+}

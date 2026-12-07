@@ -67,7 +67,7 @@ A message a person sends into a Turn that is still running, to change its direct
 _Avoid_: redirect, interrupt, nudge
 
 **Queued message / رسالة في الطابور**:
-A message a person sends while a Turn runs and that waits its own Turn, kept by the Engine in the order sent. Its person can edit it, remove it or send it now.
+A message a person sends while a Turn runs, shown above the box, that waits for its own Turn in the order sent. Its person can edit it, remove it, send it next, or steer the running Turn with it; Stop pauses the queue until Resume, and a message sent while a reply waits to be continued is held until that reply ends. The queue is kept in the person's own browser (ADR 0049): it is sent only while a page of that Conversation is open, and another device does not see it. A message the page lost track of on its way, which the server can no longer say it took, is marked Maybe sent, for its person to send again or delete.
 _Avoid_: pending message, waiting turn
 
 **Engine / المحرك**:
@@ -245,7 +245,7 @@ A person's first page of the Plan board: the boards they opened lately and those
 _Avoid_: dashboard, start page
 
 **View / طريقة عرض**:
-How a Plan board's cards are read, chosen from Views beside the board's name: the Board's lists, the Timeline (each card a bar from its start to its due date, grouped by list, member or label) or the Dashboard (tiles that count the board's cards per list, due date, member or label). A Dashboard's tiles are the board's, the same for everyone who reads it (#1388).
+How a Plan board's cards are read, chosen from the views switcher after the board's tools: the Board's lists, the Table, the Calendar, the Timeline (each card a bar from its start to its due date, grouped by list, member or label) or the Dashboard (tiles that count the board's cards per list, due date, member or label). The view a person leaves a board in is theirs alone (#1387); a Dashboard's tiles are the board's, the same for everyone who reads it (#1388).
 _Avoid_: layout, mode, page
 
 **Your cards / كروتك**:

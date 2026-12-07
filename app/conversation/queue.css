@@ -1,0 +1,81 @@
+/* The queue above the box (#1500; design-reference-conversation/3-steer-queue-shelf.html, "the queue panel", and its
+   PROPOSALS 3, 4, 6 and 13): the pane surface with a hairline ring, its one-line head and its numbered rows. Its small
+   controls are drawn here, inside the panel, as the reference draws them. */
+.gw .queue {
+  position: relative; background: var(--gw-bg-pane); border-radius: var(--gw-r-lg); box-shadow: var(--gw-ring-hairline);
+  font-size: var(--gw-fs-sm); line-height: 1.4; color: var(--gw-text-1); animation: gw-rise var(--gw-dur) var(--gw-ease-out);
+}
+.gw .queue button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.gw .queue .gw-icon { width: 16px; height: 16px; flex: none; }
+.gw .queue .link-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border-radius: var(--gw-r-full); font-size: var(--gw-fs-xs); color: var(--gw-text-2); white-space: nowrap; flex: none; }
+.gw .queue .link-btn--strong { color: var(--gw-text-1); font-weight: var(--gw-fw-semibold); }
+.gw .queue .link-btn .gw-icon { width: 14px; height: 14px; }
+.gw .queue .ibtn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--gw-r-full); color: var(--gw-text-2); flex: none; }
+.gw .queue .ibtn[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
+.gw .queue .ibtn:disabled { opacity: .5; cursor: default; }
+.gw .queue .sbtn { height: 30px; }
+.gw .queue .sbtn--primary { background: var(--gw-primary); color: var(--gw-on-primary); border-color: transparent; }
+.gw .queue .sbtn .gw-icon { width: 14px; height: 14px; }
+.gw .queue .tag {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; flex: none; border-radius: var(--gw-r-full);
+  background: var(--gw-bg-tertiary); color: var(--gw-text-2); font-size: var(--gw-fs-xs); font-weight: var(--gw-fw-regular); line-height: 1; white-space: nowrap;
+}
+.gw .queue .tag > .gw-icon { width: 12px; height: 12px; }
+.gw .queue .tag--ink { color: var(--gw-text-1); }
+.gw .queue__head { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.gw .queue__toggle { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 36px; padding-inline: 8px 6px; border-radius: var(--gw-r-md); text-align: start; }
+.gw .queue__toggle > .gw-icon:first-child { color: var(--gw-text-2); }
+.gw .queue__toggle > .chev { color: var(--gw-text-3); transition: transform var(--gw-dur) var(--gw-ease-out); }
+.gw .queue__toggle[aria-expanded="true"] > .chev { transform: rotate(180deg); }
+.gw .queue__count { flex: none; font-weight: var(--gw-fw-semibold); white-space: nowrap; }
+.gw .queue__next { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--gw-text-3); }
+.gw .queue__gap { flex: 1 1 0; }
+.gw .queue__list { display: grid; gap: 2px; margin: 0; padding: 4px 4px 6px; list-style: none; border-top: 0.5px solid var(--gw-border-3); animation: gw-rise var(--gw-dur) var(--gw-ease-out); }
+.gw .queue--solo .queue__list { border-top: 0; }
+.gw .qrow { position: relative; display: flex; align-items: flex-start; gap: 6px; padding-block: 2px; padding-inline: 6px 2px; border-radius: var(--gw-r-md); animation: gw-rise var(--gw-dur) var(--gw-ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+.gw .qrow:focus-within { background: var(--gw-bg-subtle); }
+.gw .qrow__n {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 6px;
+  border-radius: var(--gw-r-full); background: var(--gw-bg-tertiary); font-size: var(--gw-fs-xs); line-height: 1; color: var(--gw-text-2); font-variant-numeric: tabular-nums;
+}
+.gw .qrow__body { flex: 1 1 0; min-width: 0; display: block; min-height: 32px; padding: 6px; border-radius: var(--gw-r-sm); text-align: start; color: var(--gw-text-1); }
+.gw .qrow__text { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.gw .qrow__text.is-open { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; line-height: 1.6; }
+.gw .qrow > .tag { margin-top: 6px; }
+.gw .qrow__acts { flex: none; display: flex; align-items: center; gap: 2px; margin-top: 2px; }
+.gw .qrow__quick { opacity: 0; }
+.gw .qrow:focus-within .qrow__quick { opacity: 1; }
+.gw .qrow.is-editing :is(.qrow__body, .qrow__n) { opacity: .55; }
+.gw .qrow__more { position: relative; display: inline-flex; }
+.gw .qmenu { inset-inline: auto 0; bottom: calc(100% + 4px); width: 248px; }
+.gw .qmenu .menu__item.is-danger, .gw .qmenu .menu__item.is-danger > .gw-icon { color: var(--gw-danger-text); }
+.gw .qmenu .menu__item[aria-disabled="true"] { color: var(--gw-text-3); cursor: default; }
+.gw .qundo { display: flex; align-items: center; gap: 8px; min-height: 36px; padding-inline: 12px 4px; font-size: var(--gw-fs-xs); color: var(--gw-text-2); }
+.gw .qundo__t { flex: 1 1 0; min-width: 0; }
+.gw .queue--solo .qundo { min-height: 44px; }
+@media (hover: hover) {
+  .gw .queue__toggle:hover, .gw .queue .link-btn:hover, .gw .queue .ibtn:hover:not(:disabled) { background: var(--gw-bg-hover); color: var(--gw-text-1); }
+  .gw .queue .sbtn--primary:hover { background: var(--gw-primary-hover); }
+  .gw .qrow:hover { background: var(--gw-bg-subtle); }
+  .gw .qrow:hover .qrow__quick { opacity: 1; }
+}
+@media (hover: none) { .gw .qrow__quick { opacity: 1; } }
+/* A phone: 44px to press, and the row's ⋯ menu alone (design-reference-conversation: the 390 frames). */
+@media (max-width: 767px) {
+  .gw .queue__toggle { min-height: 44px; }
+  .gw .queue.is-paused .queue__next { display: none; }
+  .gw .queue .link-btn { min-height: 44px; }
+  .gw .queue .ibtn { width: 44px; height: 44px; }
+  .gw .queue .sbtn { position: relative; }
+  .gw .queue .sbtn::before { content: ""; position: absolute; inset: -7px 0; }
+  .gw .qrow { padding-inline-end: 0; }
+  .gw .qrow__body { min-height: 44px; padding-block: 12px; }
+  .gw .qrow__n { margin-top: 12px; }
+  .gw .qrow > .tag { margin-top: 12px; }
+  .gw .qrow__quick { display: none; }
+  .gw .qrow__acts { margin-top: 0; }
+  .gw .qmenu { width: min(280px, calc(100vw - 32px)); }
+  .gw .qmenu .menu__item { min-height: 44px; }
+  .gw .qundo { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .gw :is(.queue, .queue__list, .qrow) { animation: none; } .gw .queue__toggle > .chev { transition: none; } }

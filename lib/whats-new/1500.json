@@ -1,0 +1,6 @@
+{
+ "issue": 1500,
+ "date": "2026-12-06",
+ "en": { "title": "See and manage the messages waiting their turn", "body": "Messages you send while the agent is replying now wait above the box as “N queued”, each running as its own reply in the order you sent them; you can edit one, delete it with Undo, or send it next, and Stop pauses the queue until you press Resume." },
+ "ar": { "title": "شوف الرسايل اللي مستنية دورها واتحكم فيها", "body": "الرسايل اللي بتبعتها والوكيل بيرد بقت بتستنى فوق الخانة كـ«رسايل في الطابور»، وكل واحدة بتتنفذ كرد لوحدها بنفس ترتيب ما بعتها؛ تقدر تعدّل أي واحدة، أو تمسحها وترجع فيها، أو تبعتها اللي بعدها، والإيقاف بيوقّف الطابور لحد ما تدوس كمّل." }
+}

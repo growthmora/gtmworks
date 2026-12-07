@@ -81,7 +81,8 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // into its emoji as its closing colon is typed (lib/emoji-shortcodes.mjs), and an undo gives the shortcode back.
 // `later`: words given back to the person (a steer let go as Stop is on its way, #1837) go in once the box is free; a
 // suggestion pressed while it sends is left, as ever.
-export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void};
+// `read`: the words in the box now, as a queued message taken in to be edited leaves them aside (#1500).
+export type MessageBoxHandle={insert:(sentence:string,later?:boolean)=>void,fill:(sentence:string)=>void,read:()=>string};
 // design-reference: flySend. On every send, a copy of the arrow starts over the button, in the open dialog that holds
 // the composer or the page, and leaves upward; it is gone 420 milliseconds later and never takes the pointer, the keyboard or a screen
 // reader's attention. With reduced motion there is none.
@@ -253,7 +254,11 @@ const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // .boxchips), sent before the words as "/skill words"; a command is written at the start of the message. A command sent
 // that the person's Role does not allow comes back to the box with the line that says who can run it (`blocked`), and
 // a command with an attachment or a link is not sent: the line says so, with the press that takes the files off.
-export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,ref?:Ref<MessageBoxHandle>}) {
+// `sendLabel` names Send where it does something else than send now: while a Turn runs it queues (#1500). `editing`: a
+// queued message is in the box (design-reference-conversation: 3-steer-queue-shelf, "Editing queued message"): the line
+// inside the top of the box says so, with Cancel, and Send is Save, a check.
+export type BoxEditing={line:string,cancel:string,save:string,leave:()=>void};
+export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,focus=false,attach=true,anyFile=false,agent='',voice,to,drawn=false,history,draft,slash,references:referenceSource,linkChats,ref}:{placeholder:string,label?:string,send:(text:string,sendKey:string,files:File[],after:string,links:string[],chats:LinkedChat[])=>Promise<Sent>,stop?:{label:string,run:()=>Promise<string|null>},steer?:{label:string,name:string,run:(text:string)=>Promise<string|null>},sendLabel?:string,editing?:BoxEditing,focus?:boolean,attach?:boolean,anyFile?:boolean,agent?:string,voice?:DictationTarget,to?:string|null,drawn?:boolean,history?:readonly string[],draft?:string,slash?:SlashSource,references?:ReferenceSource,linkChats?:string,ref?:Ref<MessageBoxHandle>}) {
  const {t,locale}=useI18n(); const [text,setText]=useState(''); const [files,setFiles]=useState<File[]>([]); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
  // #1494: the links attached, the tile whose preview is open, the "+" menu's link field, files dragged over the
  // Conversation, and the line that names files left out (with "Add a link to it instead" for one too large).
@@ -376,11 +381,13 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
  // page mid-send brings back no words already sent; a refused send puts it back in the box, and so in the draft.
  // The names of attachments that did not come back stay kept while their line shows, so leaving and coming back
  // untouched still names them (CodeRabbit on #1575); the person's next change lets them go with the line.
- const sending=busy&&!drawn;
+ const sending=busy&&!drawn; const editingQueued=!!editing;
  // A Skill picked as a chip is kept with the words as the message would send it, "/skill words" (#1490): it comes back
  // as text, which runs the same Skill when sent.
- useEffect(()=>{ if(keeping&&keepPerson&&keepPlace) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,lost,chips,referencesSent]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
- useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending]);
+ // While a queued message is in the box (#1500, `editing`) the kept draft stays the person's own unsent words, set aside
+ // until it is saved or left: a reload meanwhile brings those back, never the queued message.
+ useEffect(()=>{ if(keeping&&keepPerson&&keepPlace&&!editingQueued) keepDraft(keepPerson,keepPlace,sending?'':withPicked(text),sending?[]:[...files.map(file=>file.name),...pendingNames.current,...lost],sending?undefined:refusedKey(withPicked(text),files),sending?undefined:heldAfter.current||undefined,sending?[]:links,sending?[]:linking.chats); },[keeping,keepPerson,keepPlace,text,files,links,linking.chats,sending,lost,chips,referencesSent,editingQueued]); // eslint-disable-line react-hooks/exhaustive-deps -- refusedKey reads the refused message, set with the text it goes with
+ useEffect(()=>{ if(keepingFiles&&keepPerson&&keepPlace&&!editingQueued) void keepDraftFiles(keepPerson,keepPlace,sending?[]:files); },[keepingFiles,keepPerson,keepPlace,files,sending,editingQueued]);
  useEffect(()=>{ if(!cleared) return; const timer=setTimeout(()=>setCleared(false),5000); return ()=>clearTimeout(timer); },[cleared]);
  // The person's next change to the box takes the lines away: Undo is offered only while the draft is as it came back.
  const touched=()=>{ setRestored(false); setLost([]); setCleared(false); setLeftOut(null); };
@@ -442,7 +449,7 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
   // The same text draws nothing new, so the caret is put at its end here.
   if(sentence===text) { const box=field.current; box?.focus(); box?.setSelectionRange(sentence.length,sentence.length); return; }
   put(sentence,sentence.length);
- }}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
+ },read:()=>text}),[busy,text]); // eslint-disable-line react-hooks/exhaustive-deps -- put reads the same text
  useEffect(()=>{
   if(busy||!insertLater.current.length) return;
   const words=insertLater.current.join('\n'); insertLater.current=[];
@@ -803,6 +810,8 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
  <div ref={boxRef} className={`composer${dictation.recording?' is-rec':''}${dragging||linking.layer?' is-drag':''}${floated?.className??''}`}>{floated?.head}
   {/* The lines inside the top of the box (#1478; design-reference-conversation: .composer__ctx), drawn as the draft
      comes back, so a screen reader hears it restored as the box opens. */}
+  {editing&&<div className="composer__lines" role="status"><p className="composer__ctx"><ShellIcon name="pencil"/><span>{editing.line}</span>
+   <button type="button" className="link-btn" onClick={()=>{ editing.leave(); field.current?.focus(); }}>{editing.cancel}</button></p></div>}
   {(restored||lost.length>0||cleared)&&<div className="composer__lines" role="status">
    {restored&&<p className="composer__ctx"><ShellIcon name="unsent"/><span>{t('draftRestored')}</span><button type="button" className="link-btn link-btn--strong" onClick={undoDraft}>{t('draftUndo')}</button></p>}
    {lost.length>0&&<p className="composer__ctx composer__ctx--lost"><ShellIcon name="alert"/><span>{lostLine(t,locale,lost)}</span>
@@ -843,7 +852,7 @@ export function MessageBox({placeholder,label,send,stop,steer,focus=false,attach
    {steerable&&stop&&<button type="button" className="composer__btn" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)}><ShellIcon name="stop"/></button>}
    {steerable&&steer&&<button type="button" className="composer__steer" aria-label={steer.label} title={steer.label} disabled={busy} onClick={()=>void steerWords()}><ShellIcon name="steer"/><span>{steer.name}</span></button>}
    {stop&&shape==='stop'?<button ref={sendButton} type="button" className="composer__send is-stop" aria-label={stop.label} title={stop.label} disabled={busy} onClick={()=>void halt(stop)} onAnimationEnd={()=>setMorphed(false)}><svg key="stop" className={`gw-icon ${morph}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
-   :<button ref={sendButton} type="button" className="composer__send" aria-label={t('conversationSend')} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}><ShellIcon key="send" name="send" className={morph}/></button>}
+   :<button ref={sendButton} type="button" className="composer__send" aria-label={editing?.save??sendLabel??t('conversationSend')} title={editing?.save??sendLabel} disabled={!canSend||busy||readingFiles} onClick={()=>void submit()} onAnimationEnd={()=>setMorphed(false)}>{editing?<ShellIcon key="save" name="check"/>:<ShellIcon key="send" name="send" className={morph}/>}</button>}
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}

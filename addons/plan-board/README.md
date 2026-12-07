@@ -57,10 +57,11 @@ itself calls (`fileAnswer`, `cardExport`, the calendar link) stay imported by `a
 | The board menu: name, description, visibility, settings, star, watch, copy, close, delete, archived items | `board-menu.mjs` | `board-menu.mjs` | `board-menu.js` |
 | A board's activity | `activity.mjs` | `activity.mjs` | `activity.js` |
 | A board's background, and its photo library (the gate's `lib/plan-board-photos.mjs`) | `backgrounds.mjs` | `backgrounds.mjs` | `board-background.js` |
-| A board's views: the switcher, the Timeline (bars by scale and group, dragged to move dates, Add) and the Dashboard (its tiles, their counts) | `dashboard.mjs` (the tiles; their words `../public/tiles.mjs`, read by the page too) | `dashboard.mjs` | `views.js`, `timeline.js` (its reckoning `../timeline.mjs`), `dashboard.js`; their look `../views.css` |
+| A board's Timeline (bars by scale and group, dragged to move dates, Add) and Dashboard (its tiles, their counts), two of its views (`views.js`) | `dashboard.mjs` (the tiles; their words `../public/tiles.mjs`, read by the page too) | `dashboard.mjs` | `timeline.js` (its reckoning `../timeline.mjs`), `dashboard.js`; their look `../views.css` |
 | A board's print, JSON and CSV export, and its link's QR code | (the board's read; `../export.mjs`) | `board-export.mjs` | `board-export.js` |
 | Board templates and the gallery (the boards page lists them, `../pages.mjs`) | `templates.mjs` | `templates.mjs` | `templates.js` |
 | Board collections (the boards page's filter and list, `../pages.mjs`) | `collections.mjs` | `collections.mjs` | `collections.js` |
+| A board's views: the switcher, the Table and the Calendar view, and the view each person last left a board in (`board_views.view`); a card added on a day carries its due date (`cards.mjs`) | `views.mjs` | `views.mjs` | `views.js`, `table-view.js`, `calendar-view.js` (their look `../views.css`); moving a card is `drag.js`'s `moveCardTo` |
 | A person's calendar link to a board, and the feed it opens | `calendar.mjs` | `calendar.mjs` | `calendar.js` |
 | A board's features: Custom Fields, Voting, Card aging, Calendar sync and the Map, each on or off (an area that is off asks `featureOn`) | `features.mjs` | `features.mjs` | `features.js` |
 | Custom Fields: a board's fields and a dropdown's options, a card's value of each, and its badge on the card's front (`../fields.css`) | `custom-fields.mjs` | `custom-fields.mjs` | `custom-fields.js` |

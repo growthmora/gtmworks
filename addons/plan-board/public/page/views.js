@@ -1,66 +1,97 @@
-import { canvas, el, t } from './shared.js';
+import { api, boardPage, canvas, el, say, t, visitor } from './shared.js';
 import { boardId } from './board.js';
-import { draw } from './lists.js';
+import { tools } from './sharing.js';
 import { heads } from './board-menu.js';
+import { drawTable } from './table-view.js';
+import { drawCalendar } from './calendar-view.js';
+import { drawTimeline, leaveTimeline } from './timeline.js';
+import { drawDashboard, leaveDashboard } from './dashboard.js';
+import { draw } from './lists.js';
 import { held } from './state.js';
 
-// A board's views (#1388, spec #1365 story 68): the switcher beside the board's name, and the view drawn in the lists'
-// place. Board is its lists; each other view is an area of its own that adds itself to `views` as it is read (the
-// Timeline, timeline.js; the Dashboard, dashboard.js), with its word, and its `draw()`, which fills the canvas from the
-// board as the page holds it, so a view follows every change of the board as the lists do. The view chosen is in the
-// board's address (`?view=timeline`), so a link opens the board in it; a card opened and closed keeps it there.
-/** @type {Array<{name:string,word:string,draw?:()=>void,leave?:()=>void}>} */
-export const views = [{ name: 'board', word: 'viewBoard' }];
-const asked = new URL(location.href).searchParams.get('view');
-Object.assign(held, { view: asked ?? 'board' });
-const current = () => views.find(view => view.name === held.view) ?? views[0];
-/** The view's name in the address, or none for the Board. */
-const keepInAddress = () => {
-  const url = new URL(location.href);
-  if (!url.pathname.endsWith(`/b/${boardId}`)) return;
-  if (held.view === 'board') url.searchParams.delete('view'); else url.searchParams.set('view', held.view);
-  if (url.href !== location.href) history.replaceState(history.state, '', url);
-};
-/** Switches the board to a view, and draws it. @param {string} name */
-export function showView(name) {
-  if (name === held.view) return;
-  current().leave?.();
+// A board's views (#1387, spec #1365 stories 68 to 70): the switcher in the board's head, and the Table or Calendar
+// view drawn in the board's place from the same read, every change anyone makes drawn in it as on the board. The view a
+// person leaves a board in is theirs alone, saved with them (store/views.mjs), so the board opens in it again on any
+// device; a visitor's stays on their page. A Drawer has its one list and the Board view alone. The Timeline and the
+// Dashboard (#1388) keep what is open in them until the person leaves for another view. The Map view adds itself to
+// `views` as it is built.
+const views = [
+  { name: 'board', word: 'viewBoard' },
+  { name: 'table', word: 'viewTable', draw: drawTable },
+  { name: 'calendar', word: 'viewCalendar', draw: drawCalendar },
+  { name: 'timeline', word: 'viewTimeline', draw: drawTimeline, leave: leaveTimeline },
+  { name: 'dashboard', word: 'viewDashboard', draw: drawDashboard, leave: leaveDashboard },
+];
+/** The view the board is shown in: until the board is first read, the one the person last left it in. */
+Object.assign(held, { view: null });
+const shownView = () => held.board?.drawer ? views[0] : views.find(view => view.name === held.view) ?? views[0];
+
+const switcher = el('div', { class: 'view-switch', id: 'view-switch', role: 'group', 'aria-label': t('views') });
+// The person's choices are saved one after another, so the last one is the one kept.
+let saving = Promise.resolve();
+
+/** The board shown in another view. */
+function choose(name) {
+  if (shownView().name === name) return;
+  shownView().leave?.();
   held.view = name;
-  keepInAddress();
+  // What is open on the board's own lists is let go: it is not drawn in another view.
+  held.composer = null; held.menu = null; held.renaming = null; held.addingList = false;
+  canvas.scrollTo?.({ left: 0, top: 0 });
+  drawSwitcher();
   draw();
+  switcher.querySelector(`[data-view="${name}"]`)?.focus();
+  say(t('viewShown', t(shownView().word)));
+  if (visitor || !boardPage.dataset.person) return;
+  saving = saving.then(() => api('PUT', `boards/${boardId}/view`, { view: name }).catch(() => say(t('saveFailed'))));
 }
-// The switcher: a Views button right after the board's name, whose popover lists the views, the one shown marked.
-const switcher = el('div', { class: 'views', id: 'views' });
-let switcherOpen = false;
-const closeSwitcher = () => { if (!switcherOpen) return; switcherOpen = false; drawSwitcher(); };
 function drawSwitcher() {
-  // A person's Drawer (#1394) is one list, with no other view.
-  if (held.board?.drawer) { switcher.remove(); return; }
-  if (!switcher.isConnected) document.getElementById('board-name')?.after(switcher);
-  const showing = current().name;
-  const button = el('button', { type: 'button', class: 'views-button', 'aria-haspopup': 'true', 'aria-expanded': String(switcherOpen), 'aria-controls': 'views-popover',
-    onclick: () => { switcherOpen = !switcherOpen; drawSwitcher(); if (switcherOpen) switcher.querySelector('[aria-current="page"]')?.focus(); } },
-  el('span', { text: t('views') }), showing === 'board' ? null : el('span', { class: 'views-current', text: t(current().word) }));
-  switcher.replaceChildren(...[button, switcherOpen ? el('div', { class: 'views-popover', id: 'views-popover', role: 'dialog', 'aria-label': t('views') },
-    el('div', { class: 'views-popover-head' }, el('h2', { text: t('views') }), el('button', { type: 'button', class: 'close', 'aria-label': t('close'), text: '×', onclick: () => { closeSwitcher(); switcher.querySelector('.views-button')?.focus(); } })),
-    el('ul', {}, views.map(view => el('li', {}, el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-current': view.name === showing ? 'page' : undefined,
-      text: t(view.word), onclick: () => { closeSwitcher(); showView(view.name); switcher.querySelector('.views-button')?.focus(); } }))))) : null].filter(Boolean));
-  switcher.onkeydown = event => { if (event.key === 'Escape' && switcherOpen) { event.preventDefault(); closeSwitcher(); switcher.querySelector('.views-button')?.focus(); } };
+  switcher.hidden = !held.board || held.board.drawer;
+  const shown = shownView().name;
+  // The keyboard on a view's button stays on it when the board is drawn again.
+  const focused = switcher.contains(document.activeElement) ? document.activeElement.dataset.view : null;
+  switcher.replaceChildren(...views.map(view => el('button', { type: 'button', class: 'view-button', 'data-view': view.name, 'aria-pressed': String(view.name === shown),
+    text: t(view.word), onclick: () => choose(view.name) })));
+  if (focused) switcher.querySelector(`[data-view="${focused}"]`)?.focus();
 }
-document.addEventListener('pointerdown', event => { if (switcherOpen && !switcher.contains(event.target)) closeSwitcher(); });
-// The canvas is the view's: a view other than Board draws itself there, and says which it is for its look (views.css).
-held.drawView = () => {
-  const view = held.board?.drawer ? views[0] : current();
+
+/**
+ * The board drawn in the view it is shown in, other than the Board view: the view's element, or null for the Board view,
+ * which lists.js draws itself.
+ */
+export function drawView() {
+  if (!held.board) return null;
+  held.view ??= held.board.you?.view ?? 'board';
+  const view = shownView();
   canvas.dataset.view = view.name;
-  if (!view.draw) return false;
-  // What had the focus in the view is drawn again with it, where it named itself (`data-focus`), so a change of the
-  // board drawn under the person's hands leaves them where they were.
-  const focused = canvas.contains(document.activeElement) ? document.activeElement?.closest('[data-focus]')?.dataset.focus : null;
-  const typed = focused && document.activeElement.matches('input[type="text"]') ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-  view.draw();
-  const again = focused ? canvas.querySelector(`[data-focus="${CSS.escape(focused)}"]`) : null;
-  if (again) { again.focus(); if (typed) again.setSelectionRange(...typed); }
-  return true;
-};
-heads.push(drawSwitcher);
-addEventListener('planboard:address', keepInAddress);
+  return view.draw ? view.draw() : null;
+}
+
+/** What this area sets going once every area of the page is read: the switcher, drawn with the board's head. */
+export function start() {
+  switcher.hidden = true;
+  // After the board's tools, not before them: the Visibility control keeps its place, on top of the Share dialog and
+  // clear of the board menu's drawer, however wide the board's name.
+  tools.after(switcher);
+  heads.push(drawSwitcher);
+}
+/** The control a view asks the keyboard to go to once it is drawn next (its `data-key`), as a form it opens. */
+let asked = null;
+/** @param {string} key */
+export function focusNext(key) { asked = key; }
+/**
+ * Where the keyboard is in a view, to put it back once the view is drawn again (someone's change, or the person's own):
+ * on the control of the same `data-key`, or the one the view asked for (`focusNext`). Returns what puts it back.
+ */
+export function keepViewFocus() {
+  const active = document.activeElement, kept = active?.closest?.('#canvas [data-key]')?.dataset.key;
+  const key = asked ?? kept;
+  asked = null;
+  // Typing in a box goes on where the caret was.
+  const caret = key === kept && active?.matches?.('input[type="text"]') ? [active.selectionStart, active.selectionEnd, active.selectionDirection] : null;
+  return () => {
+    const again = key ? canvas.querySelector(`[data-key="${CSS.escape(key)}"]`) : null;
+    again?.focus();
+    if (again && caret) again.setSelectionRange(...caret);
+  };
+}

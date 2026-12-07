@@ -1,16 +1,91 @@
-/* A board's views (#1388): the switcher beside the board's name, the Timeline and the Dashboard, drawn in the lists'
-   place. gtmworks's values from tokens.css, with logical properties so each reads right to left in Arabic. */
-.views { position: relative; align-self: center; }
-.views-button { display: inline-flex; gap: var(--pb-space-xs); font-size: var(--pb-fs-sm); }
-.views-current { font-weight: var(--pb-fw-semibold); }
-.views-popover { position: absolute; inset-inline-start: 0; inset-block-start: calc(100% + var(--pb-space-xs)); z-index: 5; min-width: 220px; padding: var(--pb-space-sm); border-radius: var(--pb-radius-lg); background: var(--pb-surface); box-shadow: var(--pb-shadow); }
-.views-popover-head { display: flex; align-items: center; justify-content: space-between; margin-block-end: var(--pb-space-xs); }
-.views-popover-head h2 { margin: 0; }
-.views-popover-head .close { border: 0; background: none; padding: 0 var(--pb-space-xs); }
-.views-popover ul { list-style: none; margin: 0; padding: 0; display: grid; }
-.views-popover .view-button { width: 100%; border: 0; background: none; text-align: start; padding: 6px var(--pb-space-sm); }
-.views-popover .view-button:hover { background: var(--pb-hover); }
-.views-popover .view-button[aria-current="page"] { background: var(--pb-active); font-weight: var(--pb-fw-semibold); }
+/* A board's views (#1387, spec #1365 stories 68 to 70): the switcher after the board's tools, the Table view and the
+   Calendar view, drawn in the board's place. gtmworks's values only (tokens.css), with logical properties so each reads
+   right to left in Arabic; app.css holds the rest of the board. */
+
+/* The switcher: the board's views, the one shown pressed. */
+.view-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--pb-radius-md); background: var(--pb-btn2); }
+.view-switch[hidden] { display: none; }
+.view-button { margin: 0; background: none; font-size: var(--pb-fs-sm); }
+.view-button[aria-pressed="true"] { background: var(--pb-surface); box-shadow: var(--pb-shadow-card); font-weight: var(--pb-fw-semibold); }
+
+/* The controls inside a view are bare: its rows' and days' own words, not buttons standing out. */
+.board-table .sort-button, .row-name, .row-handle, .day-add, .day-more { border: 0; }
+
+/* Another view than the Board scrolls up and down in the board's place. */
+.canvas[data-view="table"], .canvas[data-view="calendar"], /* The Table view. */
+.table-view { display: grid; gap: var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
+.table-tools { margin: 0; }
+.table-scroll { overflow-x: auto; }
+.board-table { border-collapse: collapse; width: 100%; font-size: var(--pb-fs-sm); }
+.board-table th, .board-table td { padding: var(--pb-space-xs) var(--pb-space-sm); border-block-end: 1px solid var(--pb-hairline); text-align: start; vertical-align: middle; }
+.board-table thead th { font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); white-space: nowrap; }
+.board-table tbody th { font-weight: var(--pb-fw-regular); }
+.board-table .sort-button { margin: 0; padding: 2px var(--pb-space-xs); background: none; font: inherit; color: inherit; }
+.board-table .sort-button:hover { background: var(--pb-hover); }
+.board-table .front-labels { display: flex; flex-wrap: wrap; gap: var(--pb-space-xs); list-style: none; padding: 0; margin: 0; }
+.row-card { display: flex; align-items: center; gap: var(--pb-space-sm); }
+.row-complete { flex: none; width: auto; margin: 0; }
+.row-name { margin: 0; padding: 0; background: none; text-align: start; font: inherit; color: inherit; overflow-wrap: anywhere; }
+.row-name:hover { text-decoration: underline; }
+.board-table tr.complete .row-name { color: var(--pb-text-2); text-decoration: line-through; }
+.row-handle-cell { width: 1px; padding-inline: 2px; }
+.row-handle { margin: 0; padding: 2px var(--pb-space-xs); background: none; color: var(--pb-text-3); cursor: grab; touch-action: none; }
+.row-handle:hover, .row-handle:focus-visible { color: var(--pb-text-1); background: var(--pb-hover); }
+.row-faces .face::before { content: attr(data-initials); }
+.table-empty { padding: var(--pb-space-lg); border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
+
+/* The Calendar view: its head, then its days in weeks of seven. */
+.calendar-view { display: grid; gap: var(--pb-space-sm); padding: var(--pb-space-sm); border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
+.calendar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--pb-space-sm); }
+.calendar-head h2 { margin: 0; font-size: var(--pb-fs-msg); font-weight: var(--pb-fw-semibold); }
+.calendar-head button { margin: 0; background: var(--pb-btn2); }
+.calendar-modes button[aria-pressed="true"] { background: var(--pb-primary); color: var(--pb-on-primary); }
+.weekdays, .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; list-style: none; margin: 0; padding: 0; }
+.weekdays li { padding: var(--pb-space-xs); font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); color: var(--pb-text-2); }
+.calendar-days { background: var(--pb-hairline); border: 1px solid var(--pb-hairline); }
+.day { display: flex; flex-direction: column; gap: 2px; min-height: 96px; min-width: 0; padding: var(--pb-space-xs); background: var(--pb-surface); }
+.week .day { min-height: 280px; }
+.day.other-month { background: var(--pb-column); }
+.day.other-month .day-number { color: var(--pb-text-3); }
+.day.drop-here { box-shadow: inset 0 0 0 2px var(--pb-focus); }
+.day-head { display: flex; align-items: center; justify-content: space-between; }
+.day-number { font-size: var(--pb-fs-xs); font-weight: var(--pb-fw-semibold); }
+.day.today .day-number { padding: 0 6px; border-radius: var(--pb-radius-full); background: var(--pb-primary); color: var(--pb-on-primary); }
+.day-add { margin: 0; padding: 0 6px; background: none; color: var(--pb-text-2); }
+/* Where a pointer hovers, a day's Add shows on the day under it or with the keyboard on it; on touch it is always shown. */
+@media (hover: hover) {
+  .day-add { opacity: 0; }
+  .day:hover .day-add, .day-add:focus-visible { opacity: 1; }
+}
+.day-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.cal-card, .cal-item { display: grid; gap: 2px; min-width: 0; padding: 2px var(--pb-space-xs); border-radius: var(--pb-radius-sm); font-size: var(--pb-fs-xs); color: var(--pb-text-1); }
+.cal-card { background: var(--pb-pane); box-shadow: var(--pb-shadow-card); cursor: grab; }
+.cal-item { display: flex; align-items: center; gap: var(--pb-space-xs); color: var(--pb-text-2); }
+.cal-card-row { display: flex; align-items: center; gap: var(--pb-space-xs); min-width: 0; }
+.cal-complete, .cal-tick { flex: none; width: auto; margin: 0; }
+.cal-open { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: start; font: inherit; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-open:hover { text-decoration: underline; }
+.cal-of { display: block; color: var(--pb-text-3); overflow: hidden; text-overflow: ellipsis; }
+.cal-card.done .cal-open, .cal-item.done .cal-item-name { text-decoration: line-through; color: var(--pb-text-2); }
+.cal-faces .face { width: 20px; height: 20px; }
+.cal-faces .face::before { content: attr(data-initials); }
+.cal-labels { display: flex; gap: 2px; }
+.cal-label { width: 16px; height: 4px; border-radius: var(--pb-radius-full); background: var(--label); }
+.calendar-empty { padding: var(--pb-space-sm); text-align: center; }
+.calendar-empty-title { margin: 0; font-weight: var(--pb-fw-semibold); }
+.calendar-empty .note { margin: 0; }
+.day-more { margin: 0; padding: 0 var(--pb-space-xs); background: none; font-size: var(--pb-fs-xs); color: var(--pb-text-2); text-align: start; }
+.day-composer { display: grid; gap: var(--pb-space-xs); }
+.day-composer input, .day-composer select { width: 100%; font-size: var(--pb-fs-xs); }
+
+/* On a phone the month's days stay seven across and the Table scrolls sideways. */
+@media (max-width: 640px) {
+  .day { min-height: 64px; }
+  .cal-open { white-space: normal; }
+}
+
+/* The Timeline and the Dashboard (#1388), drawn in the lists' place, with logical properties so each reads right to
+   left in Arabic. */
 .canvas[data-view="timeline"], .canvas[data-view="dashboard"] { overflow-y: auto; }
 
 /* The Timeline: its tools, its columns, and each group's lanes of bars. */

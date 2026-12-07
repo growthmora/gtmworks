@@ -27,7 +27,7 @@ export function ChatComposer({company,conversation,writer,person,box,archived,re
  const className=`composer-area${held?' is-live':''}`;
  const inside=<>{archived&&<p className="arc-line"><ShellIcon name="archive"/><span>{t(writer?'conversationArchivedLine':'conversationArchivedLineRead')}</span></p>}
   <ReadAloudBar/>
-  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} anyFile={anyFile}/>
+  <ConversationComposer company={company} conversation={conversation} record={live?.record??null} writer={writer} asked={live?.asked??store.earlier} sending={live?.sending} box={box} usage sent={sent} steer={live?.steer} anyFile={anyFile} turn={live?.turn&&person?{...live.turn,person}:undefined}/>
   <ReadAloudNotSetUp/></>;
  return writer&&person?<FloatingBox person={person} className={className}>{inside}</FloatingBox>:<div className={className}>{inside}</div>;
 }

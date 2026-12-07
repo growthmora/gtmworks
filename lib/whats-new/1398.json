@@ -1,0 +1,12 @@
+{
+ "issue": 1398,
+ "date": "2026-12-06",
+ "en": {
+  "title": "Bring a board in from its export",
+  "body": "On the Plan board's home an Administrator imports a board from its JSON export: they match its people to the Company's, a Guest or a name, and its lists, cards, comments, checklists, attachments and Custom Fields come in as a new board, with a report of what didn’t and why."
+ },
+ "ar": {
+  "title": "هات بورد من ملف التصدير بتاعه",
+  "body": "من الصفحة الرئيسية للـ Plan board الأدمن بيستورد بورد من ملف الـ JSON بتاعه: بيوصّل ناسه بناس الشركة أو بضيف أو باسمهم بس، وقوايمه وبطاقاته وكومنتاته والتشيك ليستس والمرفقات والـ Custom Fields بتدخل كبورد جديد، ومعاها تقرير باللي ما دخلش وليه."
+ }
+}
