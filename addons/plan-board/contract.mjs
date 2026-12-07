@@ -358,3 +358,7 @@ export function cameThroughGate(headers,key) {
   photos:read(gateHeaders.photos)==='on',map:mapLayersOf(read(gateHeaders.map)),importHosts:hostsOf(read(gateHeaders.importHosts)),origin:originOf(read(gateHeaders.origin)),
   receiving:mailDomain.test(receiving)?receiving:'',agent:agent?agent.toLowerCase():null,mention:mention?mention.toLowerCase():null,act:act?act.toLowerCase():null};
 }
+/**
+ * Who a request that came through the gate is for: what cameThroughGate read, never null (the pages take it, pages.mjs).
+ * @typedef {NonNullable<ReturnType<typeof cameThroughGate>>} GateAt
+ */

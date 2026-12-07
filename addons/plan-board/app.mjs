@@ -79,7 +79,7 @@ export function planBoardServer({key,store}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
+ /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
  // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
@@ -187,7 +187,13 @@ export function planBoardServer({key,store}) {
   // comment.
   if(at.agent&&at.act) return routed(actTools,by,path,request,response,{agent:true});
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
-  // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
+  // The page's own files (assets.mjs), at their own address and under the assets name, are answered before a Guest's
+  // arrival: a board's page asks for each of its modules, and each would take the Guest's lock again (#1772).
+  const found=reading?fileAt(path):null;
+  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
+   .end(request.method==='HEAD'?undefined:found.file.body);
+  // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything else is answered them:
+  // a page or the API, so a Guest's first board request still settles their boards.
   if(at.role===guest&&store.arrived) await store.arrived(by);
   // What a board brought in holds of whoever claimed its Guest link (#1398) becomes theirs, a Guest's or, made a Member
   // before they came, a Member's.
@@ -340,9 +346,6 @@ export function planBoardServer({key,store}) {
     .end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
-  const found=reading?fileAt(path):null;
-  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
-   .end(request.method==='HEAD'?undefined:found.file.body);
   missing(response);
  }
  const server=createServer((request,response)=>{
