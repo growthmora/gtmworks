@@ -26,7 +26,6 @@ test.beforeAll(async({},testInfo)=>{
  fake.settings.profiles.set(profile,{soul:'',provider:'auto',model:'',key:fake.settings.key,config:{},credentials:{}});
  query(`update public.people set language='en' where id in ('${omar}','${viewer}')`);
  query(`do $$ begin
-  update public.companies set conversation_socket=true where id='${company}';
   insert into public.hermes_agents(id,company_id,connection_id,name,speciality,is_default,profile) values ('${agent}','${company}','${randomUUID()}','Ads','Ads',false,'${profile}');
   insert into public.company_profiles(company_id,profile,tools_confirmed) select id,'${profile}',true from public.companies where id='${company}'
    on conflict (company_id) do update set profile=excluded.profile,tools_confirmed=true,tools_pending=false;
@@ -193,8 +192,9 @@ test('a message of only an image is run again, not refused as empty',async({page
  await page.locator('.composer input[type=file]').setInputFiles({name:'shot.png',mimeType:'image/png',buffer:png()});
  await page.getByLabel('Message',{exact:true}).press('Enter');
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
- // Its words, not its working row (#1943): the fake model's answer to a message with no REPLY line.
- await expect(replies(page).nth(0)).toContainText('fake reply',{timeout:20000});
+ // Its words, not its working row (#1943): the fake Engine's answer to a message with no REPLY line, which answers the
+ // words gtmworks sends with an image alone (#1511: "Reply to: <message>", as its Runs answered).
+ await expect(replies(page).nth(0)).toContainText('Reply to: What do you see in this image?',{timeout:20000});
  const [first]=await sessionUser(conversation);
  expect(first.content).toMatch(/@image:\/opt\/data\/profiles\/co-\w+\/images\/upload_\w+\.png$/);
  await replies(page).nth(0).hover();

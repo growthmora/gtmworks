@@ -22,7 +22,7 @@ function engine(first: Engine) {
   if (url.startsWith('/api/sidebar')) { const body = { agents: { reach: 'idle' }, projects: { reach: state.polled } }; return { ok: true, json: async () => { polls(); return body; } } as unknown as Response; }
   if (url.startsWith('/api/projects')) {
    reads();
-   return new Response(JSON.stringify({ on: true, agents: [{ agent: 'reach', name: 'Reach', mark: state.mark,
+   return new Response(JSON.stringify({ agents: [{ agent: 'reach', name: 'Reach', mark: state.mark,
     projects: [{ id: 'p1', name: state.name, folder: 'launch', color: 'indigo', hidden: false, active: false, conversations: [] }] }] }));
   }
   return new Response('{}', { status: 404 });
@@ -200,7 +200,7 @@ test('a failed read stays pending when a later poll changes another Agent\'s mar
   if (url.startsWith('/api/sidebar')) { const body = { agents: { reach: 'idle', scout: 'idle' }, projects: { ...engine2.polled } }; return { ok: true, json: async () => { polls(); return body; } } as unknown as Response; }
   reads();
   if (failNext) { failNext = false; await new Promise<void>(resolve => { land = resolve; }); return new Response('{}', { status: 503 }); }
-  return new Response(JSON.stringify({ on: true, agents: (['reach', 'scout'] as const).map(agent => ({ agent, name: agent, mark: engine2[agent].mark,
+  return new Response(JSON.stringify({ agents: (['reach', 'scout'] as const).map(agent => ({ agent, name: agent, mark: engine2[agent].mark,
    projects: [{ id: `${agent}-1`, name: engine2[agent].name, folder: agent, color: null, hidden: false, active: false, conversations: [] }] })) }));
  });
  const screen = await sidebar();

@@ -11,12 +11,11 @@ import { useSidebarChats, useSidebarProjectMarks } from './sidebar-live';
 // own projects, a folder of an Agent's work folder, read back from the Engine through app/api/projects each time (ADR
 // 0033: gtmworks stores none). This provider reads them once for the sidebar (app/sidebar-projects.tsx), the open
 // Conversation's head (ProjectHead) and a new Conversation started in one (app/c/[slug]/chat), and holds the idea panel
-// (IDEA.md) that the sidebar's menu and the head's bulb open. A Company whose Conversations do not run on the Engine's
-// socket reads `on: false`, and nothing of a project is drawn.
+// (IDEA.md) that the sidebar's menu and the head's bulb open.
 
 type Project={id:string,name:string,folder:string,color:string|null,hidden:boolean,active:boolean,conversations:string[]};
 type AgentProjects={agent:string,name:string,mark?:string,unreachable?:true,projects:Project[]};
-type Read={on:boolean,agents:AgentProjects[]};
+type Read={agents:AgentProjects[]};
 export type Placed=Project&{agent:string,agentName:string};
 type Projects={company:string,slug:string,read:Read|null,refresh:()=>Promise<void>,
  act:(body:Record<string,unknown>)=>Promise<{ok:true,data:Record<string,unknown>}|{ok:false,error:string}>,
@@ -29,7 +28,7 @@ export const useProjects=()=>useContext(ProjectsContext);
 /** The Conversations shown under a project in the sidebar, which the flat list leaves out. */
 export function useGroupedConversations():Set<string> {
  const read=useProjects()?.read;
- return useMemo(()=>new Set(read?.on?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
+ return useMemo(()=>new Set(read?read.agents.flatMap(agent=>agent.projects.filter(project=>!project.hidden).flatMap(project=>project.conversations)):[]),[read]);
 }
 
 /** A project's colour on its mark, as the faces set theirs (design: markStyle). */
@@ -91,7 +90,7 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
    return ()=>document.removeEventListener('visibilitychange',shown);
   }
   const before=told.current; told.current=marks;
-  const agents=read.on?read.agents:[];
+  const agents=read.agents;
   if(!pending.current&&!Object.entries(marks).some(([agent,mark])=>mark!==before?.[agent]&&mark!==agents.find(one=>one.agent===agent)?.mark)) return;
   pending.current=false;
   void readInOrder().then(got=>{
@@ -107,7 +106,7 @@ export function ProjectsProvider({company,slug,children}:{company:string,slug:st
   if(!answer?.ok||!data) return {ok:false as const,error:typeof data?.error==='string'?data.error:'projectUnavailable'};
   return {ok:true as const,data};
  },[company]);
- const placed=useMemo(()=>read?.on?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
+ const placed=useMemo(()=>read?read.agents.flatMap(agent=>agent.projects.map(project=>({...project,agent:agent.agent,agentName:agent.name}))):[],[read]);
  const projectOf=useCallback((conversation:string|undefined)=>conversation?placed.find(project=>!project.hidden&&project.conversations.includes(conversation))??null:null,[placed]);
  const find=useCallback((agent:string,id:string)=>placed.find(project=>project.agent===agent&&project.id===id)??null,[placed]);
  const [idea,setIdea]=useState<Placed|null>(null);

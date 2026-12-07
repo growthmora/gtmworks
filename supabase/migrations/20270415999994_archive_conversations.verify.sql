@@ -1,6 +1,8 @@
 -- #674: a Conversation keeps who archived it and when, and what its Engine session last took; a person's archive,
 -- restore and what-stops are theirs, run as their definer with an empty search path; the worker's two are the worker's;
 -- a message its person writes brings it back, and every Run's session is kept.
+-- conversation_archive_stops was removed by 20270621015111_conversation_runs_removed_cutover.sql (#1511), whose own
+-- check proves it gone.
 select json_build_object(
  'archived_kept',(select count(*)=5 from information_schema.columns where table_schema='public' and table_name='conversations'
   and column_name in ('archived_at','archived_by','session_archived','session_missing_since','session_mark_after')),
@@ -10,13 +12,12 @@ select json_build_object(
  'who_kept',exists(select 1 from pg_constraint where conrelid='public.conversations'::regclass and conname='conversations_archived_by_archived'),
  'marks_indexed',to_regclass('public.conversations_session_mark') is not null,
  'person_only',(select bool_and(has_function_privilege('authenticated',f,'execute') and not has_function_privilege('anon',f,'execute')
-  and not has_function_privilege('service_role',f,'execute')) from unnest(array['public.archive_conversations(uuid,uuid[])','public.restore_conversations(uuid,uuid[])',
-  'public.conversation_archive_stops(uuid,uuid[])']) f),
+  and not has_function_privilege('service_role',f,'execute')) from unnest(array['public.archive_conversations(uuid,uuid[])','public.restore_conversations(uuid,uuid[])']) f),
  'worker_only',(select bool_and(has_function_privilege('service_role',f,'execute') and not has_function_privilege('anon',f,'execute')
   and not has_function_privilege('authenticated',f,'execute')) from unnest(array['public.conversation_sessions_to_mark()','public.conversation_session_marked(uuid,boolean)',
   'public.conversation_session_missing(uuid,boolean)','public.conversation_sessions_later(uuid[])']) f),
  'as_definer',(select bool_and(prosecdef and proconfig @> array['search_path=""']) from pg_proc where oid in ('public.archive_conversations(uuid,uuid[])'::regprocedure,
-  'public.restore_conversations(uuid,uuid[])'::regprocedure,'public.conversation_archive_stops(uuid,uuid[])'::regprocedure,'public.conversation_sessions_to_mark()'::regprocedure,
+  'public.restore_conversations(uuid,uuid[])'::regprocedure,'public.conversation_sessions_to_mark()'::regprocedure,
   'public.conversation_session_marked(uuid,boolean)'::regprocedure,'public.conversation_session_missing(uuid,boolean)'::regprocedure,'public.restore_written_conversation()'::regprocedure)),
  'helpers_closed',(select bool_and(not has_function_privilege(r,f,'execute')) from unnest(array['public.restore_written_conversation()']) f,
   unnest(array['anon','authenticated','service_role']) r),

@@ -7,7 +7,7 @@ import { signIn } from './sign-in';
 
 // #153, the composer's "+" menu: whom it calls in a Conversation (no channel since #922), and a new chat's first message that
 // calls an Agent, sent as the page sends it to the lane's fake Hermes (a Conversation is its Agent's Engine session since
-// #883). The menu's own behaviour (focus, keys, the caret) is proven in tests/components/plus-menu.test.tsx.
+// #883, and each message a Turn on the Engine's chat socket since #1511). The menu's own behaviour (focus, keys, the caret) is proven in tests/components/plus-menu.test.tsx.
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
 const rows=(sql:string)=>{ const out=JSON.parse(query(sql)); return (Array.isArray(out)?out:out.rows) as Record<string,unknown>[]; };
 const company='10000000-0000-0000-0000-000000000001';
@@ -48,9 +48,10 @@ const send=async(page:Page,conversation:string,message:string,agent?:string)=>{
  const sent=await page.request.post('/api/conversations',{data:{company,conversation,sendKey:randomUUID(),message,...(agent?{agent}:{})}});
  expect(sent.status(),await sent.text()).toBe(200);
 };
-// The input of each Run started on the Conversation's own Engine session, in order.
-const inputsOf=(conversation:string)=>{ const session=rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id;
- return fake.settings.runs.filter(run=>run.sessionId===session).map(run=>run.input); };
+// The words of each of the person's messages on the Conversation's own Engine session, in order: each is a Turn on the
+// Engine's chat socket (#1511), and one sent while another runs waits for it, so they are read once all are in.
+const inputsOf=(conversation:string)=>{ const session=String(rows(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id);
+ return (fake.settings.sessions.get(session)?.messages??[]).filter(message=>message.role==='user').map(message=>message.content); };
 const agentOf=(conversation:string)=>rows(`select agent_id from public.conversations where id='${conversation}'`)[0]?.agent_id;
 // The menu's entries under each of its labels, in order, each by its name without the line under it.
 const groups=(page:Page)=>page.getByRole('menu').evaluate(menu=>{
@@ -68,7 +69,7 @@ test('integration: on the Engine a first message from Faye\'s empty chat that ca
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
  expect(agentOf(conversation)).toBe(reach);
- expect(inputsOf(conversation)).toEqual(['@Reach plan the outreach week']);
+ await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['@Reach plan the outreach week']);
 });
 
 test('integration: on the Engine a call of an Agent hidden from the Contributor changes nothing: the Conversation is Faye\'s',async({page})=>{
@@ -76,7 +77,7 @@ test('integration: on the Engine a call of an Agent hidden from the Contributor 
  const conversation=randomUUID();
  await send(page,conversation,'@Reach plan the outreach week',faye);
  expect(agentOf(conversation)).toBe(faye);
- expect(inputsOf(conversation)).toEqual(['@Reach plan the outreach week']);
+ await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['@Reach plan the outreach week']);
  conversations.contributor=conversation;
 });
 
@@ -86,7 +87,7 @@ test('integration: on the Engine an open Conversation keeps its Agent: a message
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'@Reach take over the outreach');
  expect(agentOf(conversation)).toBe(faye);
- expect(inputsOf(conversation)).toEqual(['Plan the launch','@Reach take over the outreach']);
+ await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['Plan the launch','@Reach take over the outreach']);
 });
 
 test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Agents they see, each with its face, name and @name, and not Reach',async({page})=>{
@@ -100,8 +101,10 @@ test('in a Conversation the Contributor\'s "Call an agent" lists exactly the Age
   expect(seen).not.toContain('Reach');
   // Connect apps is every Member's (#158; design-reference: plusMenuHTML's open-apps item), drawn once its code arrives.
   // A Contributor has no Commands (#1202): the attach lines follow the Agents under no label of their own.
-  // A person's own Conversation also has the Read replies aloud switch last (#1482); an Agent's chat does not.
-  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file','Connect apps',...(path.includes('/conversations/')?['Read replies aloud']:[])]});
+  // A person's own Conversation also has Add a link after Attach a file, since its box takes any file and links on the
+  // Engine's socket (#1494, #1511), and the Read replies aloud switch last (#1482); an Agent's empty chat has neither.
+  const open=path.includes('/conversations/');
+  await expect.poll(()=>groups(page)).toEqual({'Call an agent':[...seen,'Attach a file',...(open?['Add a link']:[]),'Connect apps',...(open?['Read replies aloud']:[])]});
   await expect(page.getByRole('menu').locator('.menu__item .face')).toHaveCount(seen.length);
   await expect(page.getByRole('menuitem',{name:/Reach/})).toHaveCount(0);
  }
@@ -123,14 +126,14 @@ test('in a Conversation the Administrator\'s Commands are /agent alone, after "/
 });
 
 test('integration: on the Engine a command typed in an Agent\'s own Conversation runs there, as typed, with no handoff',async({page})=>{
- // Item 4: nothing in the send path reads a command: a command in Faye's Conversation starts Faye's one Run with
- // the words as typed.
+ // Item 4: nothing in the send path reads a command: a command in Faye's Conversation is Faye's one Turn with the
+ // words as typed.
  await signIn(page,'omar@example.com','/c/rs-learning/home');
  const conversation=randomUUID();
  await send(page,conversation,'Plan the launch',faye);
  await send(page,conversation,'/campaign Launch the December ads');
  expect(agentOf(conversation)).toBe(faye);
- expect(inputsOf(conversation)).toEqual(['Plan the launch','/campaign Launch the December ads']);
+ await expect.poll(()=>inputsOf(conversation),{timeout:20000}).toEqual(['Plan the launch','/campaign Launch the December ads']);
 });
 
 test('in a Company worked as a team the Owner\'s "+" menu has no New channel: Channels are switched off (#922)',async({page})=>{

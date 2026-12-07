@@ -160,9 +160,10 @@ test('All conversations pages by 50 and searches titles and previews',async({pag
  await signIn(page,'omar@example.com','/c/rs-learning/conversations');
  const rows=page.locator('.cv-list .cv-row');
  await expect(rows).toHaveCount(50,{timeout:30000});
- // The seed's general channel was made today, after these: the newest Conversation is the first row with a face. The
- // test before wrote in its Conversation on the Engine, which makes that session newer still (#876), so it is left out.
- await expect(page.locator('.cv-list .cv-row:has(.cv-face)').filter({hasNotText:'To shelve'}).first()).toContainText('Batch words 51');
+ // The seed's general channel was made today, after these, and the tests before opened or wrote in their Conversations
+ // on the Engine, which makes those sessions newer still (#876; opening one resumes it on the socket, #1511): of this
+ // batch, the newest is drawn first.
+ await expect(page.locator('.cv-list .cv-row:has(.cv-face)').filter({hasText:/Batch words \d+/}).first()).toContainText('Batch words 51');
  await page.getByRole('button',{name:'Show more'}).click();
  await expect(rows.nth(50)).toBeVisible();
  expect(await rows.count()).toBeGreaterThan(52);

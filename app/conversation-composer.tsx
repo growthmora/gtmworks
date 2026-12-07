@@ -14,7 +14,7 @@ import { useI18n } from '@/lib/i18n-client';
 import { faceStateWords, type AgentFaceState } from '@/lib/agent-face-states';
 import { useAgentStates } from './sidebar-live';
 import { ShellIcon } from '@/components/shell-icon';
-import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestOf, stopReading } from './read-aloud';
+import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestNamesOf, stopReading } from './read-aloud';
 import { markDictating, useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
@@ -47,7 +47,7 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // cross that takes it off and gives the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
 // be attached is decided once for the composer and the route
 // (lib/attachments.mjs, conversationFilesProblem), and a refused pick says why in one line under the box.
-// `anyFile`: the box's Turns run on the Engine's socket (#1494; design-reference-conversation: 1-box-draft-attachments),
+// `anyFile`: an existing Conversation's box, whose Turns run on the Engine's socket (#1494, #1511; design-reference-conversation: 1-box-draft-attachments),
 // so it takes any file, by the picker, by dropping files anywhere on the Conversation, and by pasting an image; a paste
 // longer than pasteAttachChars becomes one "Pasted content" file; and the "+" menu adds a link. Each is a tile over the
 // words (app/composer-attachments.tsx) whose preview opens in the strip over the box. A file past the limits is left out,
@@ -141,7 +141,9 @@ export type ReferenceSource={read:(folder:string)=>Promise<ReferenceList|null>};
 // What a send answers: the failure's key, or that it went, with what the Engine took it as where the place knows (#1496);
 // or (#1490) a command the person's Role does not allow (`blocked`, the line that says who can run it, the message back in
 // the box with Send off until the command is taken out), or words the Engine gave for the box (`fill`).
-export type Sent=string|null|{accepted:Accepted|null}|{blocked:string,name:string}|{fill:string};
+// `queued` (#1500, #1511): the message waits in the queue above the box for its own Turn; it went, and what the Engine
+// took it as is known once the queue hands it over (null when it leaves the queue unsent, or another tab sent it).
+export type Sent=string|null|{accepted:Accepted|null}|{queued:Promise<Accepted|null>}|{blocked:string,name:string}|{fill:string};
 // `named`: the Agent's name is written after the @, whole or its first word (a token holds no space), so it perks up.
 // `entry`: one of the Engine's commands or Skills (#1490), `q` the letters typed after "/", marked in its code.
 // `argument`: what can follow a command (#1509), offered once its name and a space are typed.
@@ -718,7 +720,13 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   const sent=await send(text,key,[],'',[],[]);
   const failure=failureOf(sent);
   liveRefused.current=failure?{words,said:text,key}:null;
-  return {failure,request:sent&&typeof sent==='object'&&'accepted' in sent?requestOf(sent.accepted):null};
+  // Said while a Turn runs, it waits in the queue for its own (#1500): the call knows its request once it is handed
+  // over, and weighs the replies that land meanwhile then, so the reply to a message typed in the same words is not its own.
+  const accepted=sent&&typeof sent==='object'?'accepted' in sent?sent.accepted:'queued' in sent?await sent.queued:null:null;
+  // One that left the queue before the Engine took it (removed, or deleted in another tab) was never sent: the call says
+  // so and listens again, so no reply, a typed one in the same words included, is said as its answer.
+  if(sent&&typeof sent==='object'&&'queued' in sent&&!accepted) return {failure:'conversationFailed',requests:[]};
+  return {failure,requests:requestNamesOf(accepted)};
  }
  // The wake word pauses while the box dictates (#1506).
  const recording=!!voice&&dictation.recording;
