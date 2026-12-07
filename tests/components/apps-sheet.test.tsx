@@ -418,6 +418,23 @@ test('opening the sheet reads the apps again and keeps each tested app\'s state 
  } finally { states.klaviyo = 'connected'; }
 });
 
+test('opening the sheet again before the new tests answer keeps each tested app\'s state and the count', async () => {
+ const seen = testedEngine(answer);
+ const screen = await render(shell(true, 'c-reopened'));
+ await expect.element(appsButton()).toHaveTextContent('Connect apps1 connected · 1 to reconnect');
+ seen.test = hang;
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => seen.tests.length).toBe(4);
+ await userEvent.keyboard('{Escape}');
+ await expect.poll(() => dialog()).toBeNull();
+ await screen.getByRole('button', { name: /^Connect apps/ }).click();
+ await expect.poll(() => seen.tests.length).toBe(6);
+ const card = (key: string) => dialog().querySelector(`[aria-labelledby="app-t-${key}"] .app__state`)?.textContent;
+ expect([card('klaviyo'), card('notion')], 'the last answered test\'s states, through a second read').toEqual(['Connected', 'Needs attention']);
+ expect(dialog().querySelector('.apps-count')?.textContent).toBe('1 connected');
+ expect(appsButton().textContent).toBe('Connect apps1 connected · 1 to reconnect');
+});
+
 test('after an app is changed, each app that is on reads checking again until its new test answers', async () => {
  const seen = testedEngine(answer);
  const screen = await render(shell(true, 'c-changed'));

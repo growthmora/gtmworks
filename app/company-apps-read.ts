@@ -50,11 +50,12 @@ const withAgentStates=(item:AppItem,states:AgentStates):AppItem=>{
 // A plain read again (a page drawn after the last read went stale, the sheet opening) keeps what the last tests said
 // (#1948): each Agent the new list reads `checking` keeps the state its app's last test gave it, and the app the state
 // those make, until its new test answers, so a connected app is never shown as checking again nor dropped from the count
-// meanwhile. An Agent the last list did not have stays checking. After a change nothing is kept: the changed app's last
-// state is no longer true.
+// meanwhile. A state kept while a test still runs is kept again by the next read, so opening the sheet twice before the
+// tests answer keeps it too; an Agent still checking keeps nothing. An Agent the last list did not have stays checking.
+// After a change nothing is kept: the changed app's last state is no longer true.
 const keepTestedStates=(last:Held|undefined,apps:AppItem[]|null)=>{
  if(!apps||!last?.apps||last.changed) return apps;
- const before=new Map(last.apps.filter(item=>!last.testing.has(item.key)).map(item=>[item.key,item]));
+ const before=new Map(last.apps.map(item=>[item.key,item]));
  return apps.map(item=>{
   const old=item.state==='checking'?before.get(item.key):undefined;
   return old?withAgentStates(item,new Map(old.agents.filter(agent=>agent.state!=='checking').map(agent=>[agent.id,agent]))):item;
