@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents } from '../lib/engine/turns.mjs';
+import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+
+// The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
+// shelf above the box (#1508; docs/engine-probes/conversation-socket.md section 13): the Agent's background processes,
+// its goal and its to-do list, read from the Conversation's session and acted on as Hermes Desktop's status stack does.
+
+onTheFakeEngine();
+
+const opened=async()=>{ const conversation=randomUUID(); const open=await openTurns(connection,{conversation,session:null}); assert.equal(open.state,'open'); return {conversation,session:open.session}; };
+const shelfOf=async conversation=>{ const read=await readShelf({conversation}); assert.equal(read.state,'shelf'); return read; };
+const call=(tool,args)=>`CALL ${tool} ${JSON.stringify(args)}`;
+
+test('a background process the Agent started reads running, then its exit code; Stop ends one; another session\'s is not this one\'s',async()=>{
+ const {conversation}=await opened();
+ assert.deepEqual(await readShelf({conversation:randomUUID()}),{state:'notOpen'});
+ assert.deepEqual((await shelfOf(conversation)).shelf,{processes:[],goal:null,todos:null});
+ await sendTurn({conversation,text:`${call('terminal',{command:'npm run build',background:true,notify_on_complete:true})}\n${call('terminal',{command:'npm run watch',background:true})}\nREPLY started`});
+ await ended(conversation);
+ const {shelf,seen}=await shelfOf(conversation);
+ assert.deepEqual(shelf.processes.map(({id:_id,since:_since,...rest})=>rest),[
+  {command:'npm run build',state:'running',exitCode:null,output:'',resumes:true},
+  {command:'npm run watch',state:'running',exitCode:null,output:'',resumes:false}]);
+ assert.ok(shelf.processes.every(each=>/^proc_/.test(each.id)&&typeof each.since==='number'));
+ // The build ends failed: the Engine says so on the session and begins a Turn of its own (20.4), which a reader waiting
+ // on the shelf is woken by.
+ const woken=followShelf({conversation,seen,wait:5000,signal:new AbortController().signal});
+ fake.settings.chat.endProcess('npm run build',2);
+ await woken;
+ await until(()=>turnEvents(conversation,0).filter(event=>event.kind==='end').length===2,'the Turn the Engine began');
+ const after=(await shelfOf(conversation)).shelf.processes;
+ assert.deepEqual(after.map(each=>[each.command,each.state,each.exitCode,each.resumes]),[['npm run build','failed',2,false],['npm run watch','running',null,false]]);
+ const watch=after[1].id;
+ assert.equal(await stopProcess({conversation,process:watch}),'stopped');
+ assert.deepEqual((await shelfOf(conversation)).shelf.processes.map(each=>[each.state,each.exitCode]),[['failed',2],['stopped',-15]]);
+ assert.equal(await stopProcess({conversation,process:watch}),'ended');
+ const other=await opened();
+ assert.equal(await stopProcess({conversation:other.conversation,process:watch}),'notFound');
+ assert.deepEqual((await shelfOf(other.conversation)).shelf.processes,[]);
+});
+
+test('a goal set with /goal reads its state, turns and criteria; pause, resume and clear act on the Engine\'s own goal',async()=>{
+ const {conversation}=await opened();
+ const set=await runCommand({conversation,name:'/goal',arg:'Write three posts\nverify: three posts saved\nconstraints: no prices'});
+ assert.equal(set.state,'send');
+ assert.equal(set.message,'Write three posts');
+ const goal=(await shelfOf(conversation)).shelf.goal;
+ assert.deepEqual(goal,{title:'Write three posts',state:'active',turns:0,most:20,criteria:[{kind:'verification',text:'three posts saved'},{kind:'constraints',text:'no prices'}],subgoals:[],waiting:null,why:null});
+ assert.deepEqual(await actOnGoal({conversation,act:'pause'}),{state:'done',goal:{...goal,state:'paused',why:'user-paused'}});
+ assert.equal((await shelfOf(conversation)).shelf.goal.state,'paused');
+ assert.equal((await actOnGoal({conversation,act:'resume'})).goal.state,'active');
+ // The wait condition the Engine parks a goal on (20.14).
+ await runCommand({conversation,name:'/goal',arg:'wait 4242 build running'});
+ assert.deepEqual((await shelfOf(conversation)).shelf.goal.waiting,{kind:'process',reason:'build running',until:null});
+ assert.equal((await shelfOf(conversation)).shelf.goal.state,'waiting');
+ // An update the Engine sends marks the shelf changed, so a reader waiting is woken.
+ const {seen}=await shelfOf(conversation);
+ const woken=followShelf({conversation,seen,wait:5000,signal:new AbortController().signal});
+ assert.deepEqual(await actOnGoal({conversation,act:'clear'}),{state:'done',goal:null});
+ await woken;
+ assert.equal((await shelfOf(conversation)).shelf.goal,null);
+ assert.deepEqual(await actOnGoal({conversation:randomUUID(),act:'pause'}),{state:'notOpen'});
+});
+
+test('the to-do list updates as the Agent writes it, is read again after a reload, and says when every task is done',async()=>{
+ const {conversation,session}=await opened();
+ const todos=[{id:'1',content:'Draft the posts',status:'completed'},{id:'2',content:'Pick the images',status:'in_progress'},{id:'3',content:'Schedule them',status:'pending'}];
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos}})}\nREPLY planned`});
+ await ended(conversation);
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos,[{id:'1',text:'Draft the posts',state:'done',parent:null},{id:'2',text:'Pick the images',state:'now',parent:null},{id:'3',text:'Schedule them',state:'next',parent:null}]);
+ assert.equal(tasksDone(conversation),false);
+ const {seen}=await shelfOf(conversation);
+ const woken=followShelf({conversation,seen,wait:5000,signal:new AbortController().signal});
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos:todos.map(todo=>({...todo,status:todo.id==='3'?'cancelled':'completed'}))}})}\nREPLY all done`});
+ await woken;
+ await ended(conversation,2);
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done','done','dropped']);
+ assert.equal(tasksDone(conversation),true);
+ // Another process of gtmworks (or this one after a restart) reads the list from the session it resumes.
+ forgetTurns();
+ assert.equal(tasksDone(conversation),false);
+ await openTurns(connection,{conversation,session,resumeOnly:true});
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done','done','dropped']);
+ assert.equal(tasksDone(conversation),true);
+});
+
+test('a to-do list written while the socket was away, whose event the playback no longer holds, is read from the session the socket resumes',async()=>{
+ const {conversation,session}=await opened();
+ const todos=[{id:'1',content:'Draft the posts',status:'in_progress'}];
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos}})}\nREPLY planned`});
+ await ended(conversation);
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['now']);
+ // A Turn is followed when the socket drops, so the holder's socket comes back and resumes the session on its own.
+ await sendTurn({conversation,text:'DELAY 1\nREPLY after the drop'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The Engine's list moves on with no event left to play back, as when its ring passed the update.
+ fake.settings.chat.todos.set(session,{todos:[{...todos[0],status:'completed'}],revision:5});
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ // The session's resume answer holds the list.
+ await until(()=>tasksDone(conversation),'the resumed list');
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done']);
+});

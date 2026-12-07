@@ -219,7 +219,7 @@ for(const language of ['en','ar'] as const) {
    await page.goto(frame);
    await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
    const nav=inner.getByRole('navigation',{name:t.yourPages});
-   await expect(nav.getByRole('link')).toHaveText([t.homeTab,t.myCards,t.myActivity,t.settingsTab]);
+   await expect(nav.getByRole('link')).toHaveText([t.homeTab,t.myCards,t.myActivity,t.companyViews,t.settingsTab]);
    await expect(nav.getByRole('link',{name:t.homeTab})).toHaveAttribute('aria-current','page');
    const recent=inner.getByRole('region',{name:t.recentlyViewed});
    await expect(recent.getByRole('link',{name:fill(t.openBoard,`Launch ${language}`)})).toHaveAttribute('data-ground','ocean');

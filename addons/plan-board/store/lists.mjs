@@ -1,10 +1,11 @@
 import { uuid } from '../contract.mjs';
+import { withdrawMovedActs } from './acts.mjs';
 import { Refused } from '../refused.mjs';
 import { idOf, lockedBoard, lockedList, notFound } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { copyChecklists, copyFiles, labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spread, spreadAfter, step } from './positions.mjs';
-import { cardRead, listColumns, mirrored, nameOf } from './rows.mjs';
+import { cardRead, listColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // A board's lists and their menu (#1368, #1380, #1701): adding, renaming, moving, archiving and restoring a list, and
 // copying it, moving it to another board, moving, sorting and archiving its cards.
@@ -96,6 +97,8 @@ export const listsStore=({inCompany})=>({
      // the board it goes to, made there when there is none (#1372).
      const labelled=await db.query(`delete from plan_board.card_labels x using plan_board.cards c, plan_board.labels l
       where c.id=x.card_id and l.id=x.label_id and c.list_id=$1 returning x.card_id as card,l.name,l.colour,l.created_at`,[list.id]);
+     // Its acts withdrawn before it moves: a Run that ended first keeps its offer, one that ends after offers nothing.
+     if(to!==list.board) await withdrawMovedActs(db,{list:list.id});
      await db.query('update plan_board.lists set board_id=$2,position=$3 where id=$1',[list.id,to,position]);
      await labelsThere(db,by,to,labelled);
      const moved={before:{board:list.board,position:list.position},after:{board:to,position}};
@@ -153,9 +156,9 @@ export const listsStore=({inCompany})=>({
    const cards=[];
    for(const source of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[list.id])) {
     // With its dates, its members and its labels (#1372), and its description (#1373), whose images are copied as the new
-    // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379).
-    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,created_by)
-     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
+    // card's own files and named so in it; a template stays one, and a mirror shows the same card (#1379); its location (#1389).
+    const [made]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,${locationColumns},created_by)
+     select company_id,board_id,$2,name,position,start_at,due_at,complete,repeat,repeat_zone,reminder,description,template,mirror_of,${locationColumns},$3 from plan_board.cards where id=$1 returning id`,[source.id,copy.id,by.person]);
     await db.query(`insert into plan_board.card_members(company_id,board_id,card_id,person_id,added_by,added_at)
      select company_id,board_id,$2,person_id,$3,added_at from plan_board.card_members where card_id=$1`,[source.id,made.id,by.person]);
     await db.query(`insert into plan_board.card_labels(company_id,board_id,card_id,label_id)

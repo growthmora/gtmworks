@@ -29,8 +29,13 @@ export const hermesHostOf = (n = lane) => `127.0.0.${110 + n}`;
 export const updateHostOf = (n = lane) => `127.0.0.${120 + n}`;
 /** Where a lane's Plan board Add-on runs (scripts/web.sh, #1366): only the lane's app calls it, through its gate. */
 export const planBoardHostOf = (n = lane) => `127.0.0.${130 + n}`;
-/** Where a lane's app finds the Plan board's photo library (scripts/web.sh, #1382): a spec starts its fake library there. */
+/** Where a lane's app finds the Plan board's photo library (scripts/web.sh, #1382) and its map's tiles (:8647) and place search (:8648, #1389): a spec starts its fake there. */
 export const photosHostOf = (n = lane) => `127.0.0.${140 + n}`;
+/** Where a lane's Plan board sends its email (playwright.config.ts, #1396): a spec starts its mail catcher there. */
+export const mailHostOf = (n = lane) => `127.0.0.${150 + n}`;
+/** The domain a lane's install receives Plan board email at, and the secret its mail service hands messages over with. */
+export const receivingDomain = 'in.e2e.example.com';
+export const receivingSecret = 'e2e-receiving-secret-0123456789abcdef';
 
 // Lane 0's ports by role, as supabase/config.toml sets them. The path is from the repository root: Playwright compiles
 // this file to CommonJS, where import.meta does not exist.

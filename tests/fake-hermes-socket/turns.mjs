@@ -86,6 +86,13 @@ export function turnsOf(ctx) {
   // The bridge runs each call it carries; one answers with that call's own answer, several connector calls with each in
   // order. It refuses, running nothing, a batch with a local call in it (tools/tool_search_validation.py
   // local_batch_error) and a directly-listed tool such as terminal (docs/engine-probes/bridge-call.md).
+  // A background command (20.1) and the to-do list (20.15, reached through tool_call by its name) are the shelf's.
+  if(name==='terminal'&&args?.background===true) return {answer:ctx.startProcess(chat,args)};
+  if(name==='todo_list') return {answer:ctx.writeTodos(chat,args)};
+  if(name==='tool_call'&&typeof args?.name==='string') {
+   if(args.name==='terminal') return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};
+   return runTool(chat,args.name,args.arguments??{});
+  }
   if(name==='tool_call'&&Array.isArray(args?.calls)) {
    const names=args.calls.map(entry=>String(entry?.name??''));
    if(names.includes('terminal')) return {answer:{error:"'terminal' is a directly-listed tool, not a deferred one. Call it directly."}};

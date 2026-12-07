@@ -37,7 +37,9 @@ const MAIN_PROFILE=/^co-[0-9a-f]{32}$/;
 /** @param {any} settings @param {string} name */
 const pluginLoaded=(settings,name)=>settings.bundledPlugin===true||settings.pluginsLoaded.has(name);
 // #1384: the three Plan card tools the plugin registers on every profile it loads on, the main Agent's among them.
-const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment']);
+// #1385: the cover image an AI act's Run hands: a 1×1 PNG.
+const planCover='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const planCardTools=Object.freeze(['gtmworks_plan_card','gtmworks_plan_board','gtmworks_plan_comment','gtmworks_plan_suggest']);
 /** @param {any} settings @param {string} name */
 const pluginToolOffered=(settings,name)=>pluginLoaded(settings,name)&&MAIN_PROFILE.test(name);
 /** @param {any} settings @param {string} name */
@@ -1232,6 +1234,28 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
   });
   if(!card.success) return 'failed';
   if(settings.planHold) await new Promise(resolve=>{ settings.planRelease=()=>{ settings.planRelease=null; resolve(); }; });
+  // #1385: an AI act's Run hands its suggestion with gtmworks_plan_suggest instead of a comment: a summary, a checklist,
+  // a cover image (a small PNG) or a card made from the image it read first; a card named "please fail" fails the Run.
+  if(card.act) {
+   if(/please fail/i.test(String(card.card?.name??''))) return 'failed';
+   if(card.act==='card') {
+    const seen=await ask('GET','image');
+    settings.planCalls.push({tool:'gtmworks_plan_card image',status:seen.status});
+    if(seen.status!==200) return 'failed';
+   }
+   const args=card.act==='summary'?{summary:`“${card.card.name}” is in ${card.list}: the draft is written and waits for review.`}
+    :card.act==='checklist'?{checklist:{name:'Steps to finish',items:['Write the draft','Review it','Publish it']}}
+    :card.act==='card'?{card:{name:'Launch poster',description:`Made from the image sent to ${card.list.name}.`}}:{image:'/opt/data/cache/images/cover.png'};
+   const suggested=await tool('gtmworks_plan_suggest',args,async()=>{
+    const written=args.image
+     ?await ask('POST','suggestion/image',Buffer.from(planCover,'base64'),{'content-type':'image/png','x-plan-board-upload':'cover.png'})
+     :await ask('POST','suggestion',JSON.stringify({...args,board:grant.board}),{'content-type':'application/json'});
+    settings.planCalls.push({tool:'gtmworks_plan_suggest',status:written.status});
+    return written.status===201?{success:true,suggested:Object.keys(args)[0]}:{success:false,error:written.read?.error??String(written.status)};
+   });
+   run.output=suggested.success?'I handed my suggestion.':null;
+   return suggested.success?null:'failed';
+  }
   const asking=String(card.comments?.find(one=>one.id===card.mentionedIn)?.body??'');
   if(/please fail/i.test(asking)) return 'failed';
   const text=`Read “${card.card.name}” in ${card.list}. My notes are attached.`;

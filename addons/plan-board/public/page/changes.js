@@ -129,6 +129,8 @@ function apply({ entry, spreadOut }) {
       if (!cardOf(entry.card)) list.cards.push({ fields: source ? { ...source.fields } : {}, start: null, due: after.due ?? null, complete: false, repeat: null, reminder: null, number: null, voters: [], mirrorOf: null, checklists: [], description: source?.description ?? '', watching: false, attachments: [], cover: null, stickers: [], comments: 0,
         ...(kept('dates') && { start: source.start, due: source.due, complete: source.complete, repeat: source.repeat, reminder: source.reminder }),
         template: Boolean(source && !after.kept && source.template),
+        // Its location: added on the Map view (#1389), or a copy's.
+        location: after.location ?? source?.location ?? null,
         members: kept('members') ? [...source.members] : source ? [] : [...(after.members ?? [])], labels: kept('labels') ? [...source.labels] : [],
         id: entry.card, list: list.id, name: after.name, position: after.position });
       break;
@@ -232,6 +234,8 @@ function apply({ entry, spreadOut }) {
       break;
     }
     case 'card.cover_changed': { const found = cardOf(entry.card); if (!found) return false; found.card.cover = after.cover ?? null; break; }
+    // A card's location (#1389).
+    case 'card.location_set': case 'card.location_removed': { const found = cardOf(entry.card); if (!found) return false; found.card.location = after.location ?? null; break; }
     case 'card.sticker_placed': {
       const found = cardOf(entry.card);
       if (!found) return false;

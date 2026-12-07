@@ -1,4 +1,5 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
+import { drawCardActs } from './acts.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
@@ -12,6 +13,7 @@ import { visiting } from './who.js';
 import { roleOf } from '../card-role.mjs';
 import { drawQuick } from './quick-editor.js';
 import { drawCardFields } from './custom-fields.js';
+import { drawCardLocation, locationAction } from './map.js';
 import { held } from './state.js';
 import { day, labelText, when } from './activity-words.js';
 import { chip } from './front-parts.js';
@@ -139,7 +141,7 @@ export function saveCard(card, path, method, body, { draw: now = true, front = f
     const badge = progressOf(card);
     // Renamed when the write sent a name: the card's name was set before it went, so the answer's alone does not tell.
     const renamed = Object.getPrototypeOf(body ?? 0) === Object.prototype && 'name' in body;
-    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields']) card[field] = made[field];
+    for (const field of ['name', 'start', 'due', 'complete', 'repeat', 'reminder', 'members', 'labels', 'checklists', 'description', 'attachments', 'cover', 'stickers', 'number', 'template', 'voters', 'comments', 'fields', 'location']) card[field] = made[field];
     // A link to a board comes with the board when a rename made it one (#1378). A rename that links to no board, or to
     // one not the Company's, drops the board it linked before; any other change leaves it as it is.
     if (made.linked) card.linked = made.linked; else if (renamed || roleOf(card.name)?.role !== 'board') delete card.linked;
@@ -158,8 +160,8 @@ function keepPositions(card, made) {
 }
 /** A card front drawn again in its place, as its card now is (its cover, badges and stickers). */
 export function redrawFront(card) {
-  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was; the
-  // open card stays still, so a press that leaves its title still lands on what was pressed.
+  // The Table, Calendar, Timeline or Dashboard view (#1387, #1388) is drawn again whole, keeping its order and the
+  // keyboard where it was; the open card stays still, so a press that leaves its title still lands on what was pressed.
   if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (held.dragging) return;
@@ -275,6 +277,7 @@ export function drawCard() {
     el('button', { type: 'button', 'data-focus': 'cover-action', 'aria-haspopup': 'dialog', text: t('cover'), onclick: () => openPopover('cover') }),
     el('button', { type: 'button', 'data-focus': 'checklist-action', 'aria-haspopup': 'dialog', text: t('checklist'), onclick: () => openPopover('checklist') }),
     el('button', { type: 'button', 'data-focus': 'stickers-action', 'aria-haspopup': 'dialog', text: t('stickers'), onclick: () => { readMyStickers(); openPopover('stickers'); } }),
+    locationAction(),
     el('button', { type: 'button', 'data-focus': 'vote', 'data-feature': 'voting', hidden: voting, 'aria-pressed': String(voted), text: voted ? t('unvote') : t('vote'), onclick: () => vote(card) }), watch)
     : watch && el('div', { class: 'card-actions', role: 'group', 'aria-label': t('cardActions') }, watch);
   const watchingMark = card.watching ? el('p', { class: 'watching-note' }, el('span', { class: 'mark watching-mark', 'aria-hidden': 'true', text: '◉' }), t('watchingCard')) : null;
@@ -301,8 +304,8 @@ export function drawCard() {
   const typedAt = typingIn && typeof typingIn.selectionStart === 'number' ? [typingIn.selectionStart, typingIn.selectionEnd, typingIn.selectionDirection] : null;
   const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
-    coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawCardFields(card, live), drawDescription(card, live), drawChecklists(card),
-    drawAttachments(card), actions, cardMenu, held.popover && drawPopover(card, list), historyBox,
+    coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawCardFields(card, live), drawCardLocation(card, live), drawDescription(card, live), drawChecklists(card),
+    drawAttachments(card), actions, cardMenu, drawCardActs(card, live), held.popover && drawPopover(card, list), historyBox,
     held.viewing && drawViewer(card), held.droppingOver && live ? el('div', { class: 'drop-here', text: t('dropFiles') }) : null);
   if (live) {
     // Files dragged onto the open card are attached to it, and so is a file pasted while it is open (#1375); one its

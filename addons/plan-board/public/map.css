@@ -1,0 +1,69 @@
+/* The Plan board's map (#1389, spec #1365 stories 49 and 73): the map a card's location and the board's Map view are
+   drawn on, its pins, buttons and attribution, the location on a card's front and on the open card, and the Location
+   popover. gtmworks's values only (tokens.css), with logical properties so the page reads right to left in Arabic; the
+   ground itself is never mirrored (map-tiles.js). */
+
+.tile-map { position: relative; display: grid; border-radius: var(--pb-radius-lg); overflow: hidden; background: var(--pb-column); }
+.map-viewport { position: relative; overflow: hidden; height: 100%; min-height: 180px; touch-action: none; cursor: grab; user-select: none; }
+.map-viewport.pressable { cursor: crosshair; }
+.map-viewport.moving { cursor: grabbing; }
+.map-viewport:focus-visible { outline: 2px solid var(--pb-focus); outline-offset: -2px; }
+.map-tiles, .map-pins { position: absolute; inset: 0; }
+.map-tiles img { position: absolute; top: 0; left: 0; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+
+/* A pin: a round head on a point, standing on the place it marks. */
+.map-pin { position: absolute; top: 0; left: 0; width: 28px; height: 36px; margin: -36px 0 0 -14px; padding: 0; border: 0; background: none; cursor: pointer; }
+.map-pin[hidden] { display: none; }
+/* Pressed by a finger: the pin answers a ring around it, and the map's buttons are a finger's size (DESIGN.md). */
+.map-pin::before { content: ''; position: absolute; inset: -8px; }
+@media (pointer: coarse) { .map-zoom, .map-layer { min-width: 44px; min-height: 44px; } }
+.map-pin:disabled { cursor: default; }
+.map-pin-head { display: block; width: 24px; height: 24px; margin: 0 auto; border: 3px solid var(--pb-surface); border-radius: var(--pb-radius-full) var(--pb-radius-full) var(--pb-radius-full) 0;
+  background: var(--pb-colour-red); box-shadow: var(--pb-shadow-card); transform: rotate(-45deg); }
+.map-pin.current .map-pin-head { background: var(--pb-colour-blue); }
+.map-pin:hover .map-pin-head, .map-pin:focus-visible .map-pin-head { background: var(--pb-primary); }
+.map-pin:focus-visible { outline: 2px solid var(--pb-focus); border-radius: var(--pb-radius-sm); }
+
+/* Its buttons at the page's end, its attribution at its foot. */
+.map-controls { position: absolute; inset-block-start: var(--pb-space-sm); inset-inline-end: var(--pb-space-sm); display: grid; gap: var(--pb-space-xs); justify-items: end; }
+.map-zooms, .map-layers { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--pb-radius-md); background: var(--pb-surface); box-shadow: var(--pb-shadow-card); }
+.map-zooms { flex-direction: column; }
+.map-zoom, .map-layer { margin: 0; min-width: 28px; padding: 2px var(--pb-space-sm); border: 0; background: none; font-size: var(--pb-fs-sm); }
+.map-zoom:hover, .map-layer:hover { background: var(--pb-hover); }
+.map-layer[aria-pressed="true"] { background: var(--pb-btn2); font-weight: var(--pb-fw-semibold); }
+.map-credit { position: absolute; inset-block-end: 0; inset-inline-end: 0; margin: 0; padding: 1px var(--pb-space-xs); border-start-start-radius: var(--pb-radius-sm);
+  background: var(--pb-surface); color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.map-credit a { color: inherit; }
+
+/* A location's mark: a small pin before its name. */
+.pin-mark { display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--pb-space-xs); border: 2px solid currentColor;
+  border-radius: var(--pb-radius-full) var(--pb-radius-full) var(--pb-radius-full) 0; transform: rotate(-45deg); vertical-align: middle; }
+.badge-location { display: inline-flex; align-items: center; max-width: 14em; color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.badge-location bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The open card's location, and the Location popover's search, places and map. */
+.card-location { display: grid; gap: var(--pb-space-xs); margin-block: var(--pb-space-sm); }
+.card-location[hidden] { display: none; }
+.card-location h3 { margin: 0; }
+.card-location p { margin: 0; }
+.card-location-map .map-viewport { height: 160px; min-height: 0; }
+.location-name { font-weight: var(--pb-fw-semibold); }
+.location-search { display: flex; gap: var(--pb-space-xs); }
+.location-search input { flex: 1; min-width: 0; }
+.places button { display: grid; justify-items: start; gap: 2px; text-align: start; }
+.place-address { color: var(--pb-text-2); font-size: var(--pb-fs-xs); }
+.pick-map .map-viewport { height: 200px; min-height: 0; }
+
+/* The Map view, in the board's place: its count and hint, a card's composer at a point, and the map filling the rest. */
+.canvas[data-view="map"] { overflow-y: auto; }
+.map-view { display: grid; grid-template-rows: auto auto 1fr auto; gap: var(--pb-space-sm); height: 100%; min-height: 420px; padding: var(--pb-space-sm);
+  border-radius: var(--pb-radius-lg); background: var(--pb-surface); }
+.map-head { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm) var(--pb-space-lg); align-items: baseline; }
+.map-head p { margin: 0; }
+.map-count { font-weight: var(--pb-fw-semibold); }
+.board-map { min-height: 360px; }
+.map-empty { margin: 0; color: var(--pb-text-2); }
+.map-composer { display: flex; flex-wrap: wrap; gap: var(--pb-space-sm); align-items: center; padding: var(--pb-space-sm); border-radius: var(--pb-radius-md); background: var(--pb-column); }
+.map-composer-place { flex-basis: 100%; margin: 0; font-weight: var(--pb-fw-semibold); }
+.map-composer input { flex: 1; min-width: 12em; }
+.map-composer .row { display: flex; gap: var(--pb-space-xs); }

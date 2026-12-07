@@ -1,0 +1,299 @@
+import { test, expect, freshSeed, laneRows } from './fresh-seed';
+import type { APIRequestContext, Browser, FrameLocator, Page } from '@playwright/test';
+import { cataloguesOf } from '../addons/plan-board/messages.mjs';
+import { execFileSync } from 'node:child_process';
+import { dbContainerOf, mailHostOf, receivingDomain, receivingSecret } from './lane.mjs';
+import { smtpCatcher } from './smtp-catcher.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { signIn } from './sign-in';
+
+// #1396 (spec #1365 stories 90, 97 and 98): the Plan board's email, through gtmworks's gate. The lane's install sends
+// email through a sending service, here a catcher on the lane's own loopback address (tests/lane.mjs mailHostOf), and
+// receives it at a domain whose mail service posts each message to /api/plan-board-email with the install's secret
+// (playwright.config.ts). A person chooses how often they are emailed their notifications, and of which events; an
+// email goes only to someone who may still see the card. Each person's own address for a board takes a Plan card in
+// the list and position they chose; their own address for a card takes a comment by them. A message from anyone else
+// is dropped, and nothing is written. First at the HTTP interface, then as people see it, in English and in Arabic.
+const people={
+ omar:'20000000-0000-0000-0000-000000000001', manager:'20000000-0000-0000-0000-000000000002', reviewer:'20000000-0000-0000-0000-000000000003',
+ viewer:'20000000-0000-0000-0000-000000000004', multi:'20000000-0000-0000-0000-000000000005',
+};
+const frame='/c/rs-learning/plan', addon='/c/rs-learning/plan/addon';
+const {en,ar}=cataloguesOf('addons/plan-board/messages');
+const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
+const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+const allEvents=['mentions','comments','dueDates','removedFromCard','attachments','cardsCreated','cardsMoved','cardsArchived'];
+
+test.describe.configure({mode:'serial'});
+let catcher:Awaited<ReturnType<typeof smtpCatcher>>;
+// The Add-on's reader of a message, an ES module of the Add-on's own, read as one: imported here, Playwright would compile
+// it and its contract.mjs to CommonJS, which another spec's import of the Add-on's store then could not read.
+let readMessage:typeof import('../addons/plan-board/mail-in.mjs').readMessage;
+test.beforeAll(async({},testInfo)=>{
+ freshSeed(testInfo);
+ ({readMessage}=await import(pathToFileURL(resolve('addons/plan-board/mail-in.mjs')).href) as typeof import('../addons/plan-board/mail-in.mjs'));
+ catcher=await smtpCatcher({host:mailHostOf(),port:2525});
+});
+test.afterAll(async()=>{ await catcher?.close(); });
+
+async function signedIn(browser:Browser,email:string,path=frame) {
+ const context=await browser.newContext({viewport:{width:1280,height:900}});
+ const page=await context.newPage();
+ await signIn(page,email,path);
+ return {context,page,request:page.request};
+}
+/** One call of the Add-on's API through the gate, as its page makes it. */
+async function call(request:APIRequestContext,method:string,path:string,body?:unknown) {
+ const answer=await request.fetch(`${addon}/api/${path}`,{method,headers:body===undefined?{}:{'content-type':'application/json'},data:body===undefined?undefined:JSON.stringify(body)});
+ const text=await answer.text();
+ return {status:answer.status(),body:read(text)};
+}
+function read(text:string) { try { return text?JSON.parse(text):null; } catch { return text; } }
+const inside=(page:Page)=>page.frameLocator('iframe');
+/** A message as the install's mail service hands it over: whole, to the install's address, with its secret. */
+async function deliver(request:APIRequestContext,to:string,{from,subject,text}:{from:string,subject:string,text:string},secret=receivingSecret) {
+ const raw=[`From: ${from}`,`To: ${to}`,`Subject: ${subject}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=utf-8','',text].join('\r\n');
+ const answer=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(to)}`,{method:'POST',headers:{authorization:`Bearer ${secret}`,'content-type':'message/rfc822'},data:raw});
+ return {status:answer.status(),body:read(await answer.text())};
+}
+/** The emails the catcher took for one address, as their reader reads them. */
+const mailsTo=(address:string)=>catcher.mails.filter(mail=>mail.to.includes(address)).map(mail=>({...readMessage(Buffer.from(mail.message)),raw:mail.message}));
+
+test('through the gate, notifications are emailed as each person chose and only to people who still see the card; email in makes cards and comments only from their own people',async({browser,request})=>{
+ const admin=await signedIn(browser,'reviewer@example.com');
+ const member=await signedIn(browser,'manager@example.com');
+ const observer=await signedIn(browser,'multi@example.com');
+ try {
+  // A private board of a Contributor, its Admin, with a Member and an Observer.
+  const board=(await call(admin.request,'POST','boards',{name:'Mailroom',visibility:'private'})).body.id as string;
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+  const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+  const brief=(await call(admin.request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  expect((await call(admin.request,'POST',`lists/${doing}/cards`,{name:'Already doing'})).status).toBe(201);
+
+  // Each person's choice, until they make one: Periodically, of every event. The install sends email.
+  expect(await call(member.request,'GET','email')).toEqual({status:200,body:{sending:true,frequency:'periodically',events:allEvents}});
+  expect((await call(member.request,'PUT','email',{frequency:'hourly'})).status).toBe(400);
+  expect((await call(member.request,'PUT','email',{events:['boards']})).status).toBe(400);
+  expect(await call(member.request,'PUT','email',{frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')}))
+   .toEqual({status:200,body:{sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')}});
+
+  // Instantly: put on the card, then a comment on it, are emailed to the Member within moments, in their language,
+  // each with a link to the card on the install. A move, an event they turned off, is not.
+  expect((await call(admin.request,'POST',`cards/${brief}/members`,{person:people.manager})).status).toBeLessThan(300);
+  expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Draft by Friday'})).status).toBe(201);
+  expect((await call(admin.request,'PATCH',`cards/${brief}`,{list:doing,position:4096})).status).toBe(200);
+  await expect.poll(()=>mailsTo('manager@example.com').length,{timeout:20000}).toBeGreaterThan(0);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`)[0].n,{timeout:20000}).toBe(0);
+  const sent=mailsTo('manager@example.com').map(mail=>mail.text).join('\n');
+  expect(sent).toContain(fill(en.noteBoardGroup,'Mailroom'));
+  expect(sent).toContain(`/c/rs-learning/plan/c/${brief}`);
+  expect(sent).toContain('Draft by Friday');
+  expect(laneRows(`select kind from plan_board.notifications where person_id='${people.manager}' order by id`).map(row=>row.kind)).toContain('cardMoved');
+  expect(sent).not.toContain(fill(en.noteCardMoved,'مراجع','Brief','Doing'));
+  for(const mail of mailsTo('manager@example.com')) expect(mail.raw).toMatch(/^Content-Language: en$/m);
+
+  // Only to people who may still see the card: the Observer watches the card and is told of a comment, then is taken
+  // off the private board before it is sent. Their notification is no longer to be sent, and no email reaches them.
+  expect((await call(observer.request,'PUT',`cards/${brief}/watch`,{watching:true})).status).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Second thought'})).status).toBe(201);
+  // Periodically, their notifications wait to be sent: put on the board, and the comment.
+  expect(laneRows(`select kind from plan_board.notifications where person_id='${people.multi}' and mail_pending order by id`)).toEqual([{kind:'addedToBoard'},{kind:'commented'}]);
+  expect((await call(admin.request,'DELETE',`boards/${board}/members/${people.multi}`)).status).toBeLessThan(300);
+  expect((await call(observer.request,'PUT','email',{frequency:'instantly'})).status).toBe(200);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.multi}' and mail_pending`)[0].n,{timeout:20000}).toBe(0);
+  expect(mailsTo('multi@example.com')).toEqual([]);
+  expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+  // Never: nothing is marked to be sent.
+  expect((await call(member.request,'PUT','email',{frequency:'never'})).status).toBe(200);
+  expect((await call(admin.request,'POST',`cards/${brief}/comments`,{body:'Third'})).status).toBe(201);
+  expect(laneRows(`select count(*)::int as n from plan_board.notifications where person_id='${people.manager}' and mail_pending`)[0].n).toBe(0);
+
+  // Email-to-board: the Member's own address for the board, made when first asked for: no list chosen yet (the first),
+  // at the bottom. An Observer, who adds no cards, has none.
+  const first=(await call(member.request,'GET',`boards/${board}/email`)).body as {address:string,list:string|null,position:string};
+  expect(first).toEqual({address:expect.stringMatching(new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`)),list:null,position:'bottom'});
+  expect((await call(observer.request,'GET',`boards/${board}/email`)).status).toBe(403);
+  expect((await call(member.request,'PUT',`boards/${board}/email`,{position:'middle'})).status).toBe(400);
+  expect(await call(member.request,'PUT',`boards/${board}/email`,{list:doing,position:'top'})).toEqual({status:200,body:{address:first.address,list:doing,position:'top'}});
+
+  // A message to it from the Member's own address: a Plan card at the top of Doing, named by its subject and described
+  // by its text without the signature, made by the Member; its activity says it was emailed.
+  expect(await deliver(request,first.address,{from:'Manager <MANAGER@example.com>',subject:'Fwd: Launch post',text:'Draft the launch post.\n\n-- \nManager'}))
+   .toEqual({status:201,body:{card:expect.any(String)}});
+  const emailed=laneRows(`select name,description,created_by,position<(select min(position) from plan_board.cards where list_id='${doing}' and name<>'Launch post') as top
+   from plan_board.cards where list_id='${doing}' and name='Launch post'`);
+  expect(emailed).toEqual([{name:'Launch post',description:'Draft the launch post.',created_by:people.manager,top:true}]);
+  expect(laneRows(`select after->>'emailed' as emailed from plan_board.activity where kind='card.created' and after->>'name'='Launch post'`)).toEqual([{emailed:'true'}]);
+
+  // From anyone else, the address's message is dropped: answered so the mail service sends nothing back, nothing written.
+  const cards=()=>laneRows(`select count(*)::int as n from plan_board.cards where board_id='${board}'`)[0].n;
+  const before=cards();
+  expect(await deliver(request,first.address,{from:'reviewer@example.com',subject:'Sneaky',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
+  expect(await deliver(request,first.address,{from:'stranger@example.com',subject:'Spam',text:'x'})).toEqual({status:202,body:{dropped:'unknownSender'}});
+  expect(cards()).toBe(before);
+  // Without the install's secret, or with another, it is the missing page; an address that is nobody's is answered so.
+  expect((await deliver(request,first.address,{from:'manager@example.com',subject:'x',text:'x'},'not-the-secret-0123456789abcdef-0123')).status).toBe(404);
+  const bare=await request.fetch(`/api/plan-board-email?to=${encodeURIComponent(first.address)}`,{method:'POST',data:'From: manager@example.com\r\n\r\nx'});
+  expect(bare.status()).toBe(404);
+  // A signed-in Member cannot hand a message over through their own way into the Add-on (#1836): only the mail service can.
+  const throughProxy=await member.request.fetch(`${addon}/email-in`,{method:'POST',headers:{'content-type':'message/rfc822'},
+   data:`From: manager@example.com\r\nTo: ${first.address}\r\nSubject: Proxied\r\n\r\nx`});
+  expect(throughProxy.status()).toBe(404);
+  expect(await deliver(request,`zzzzzzzzzzzzzzzzzzzzzzzz@${receivingDomain}`,{from:'manager@example.com',subject:'x',text:'x'})).toEqual({status:404,body:{error:'noSuchAddress'}});
+  expect(cards()).toBe(before);
+
+  // Reset: a new address, and the old one is nobody's.
+  const renewed=(await call(member.request,'PUT',`boards/${board}/email`,{renew:true})).body as {address:string};
+  expect(renewed.address).not.toBe(first.address);
+  expect((await deliver(request,first.address,{from:'manager@example.com',subject:'Old',text:'x'})).status).toBe(404);
+  // A message that arrives while its list moves to another board (#1836): both are taken, one waiting for the other,
+  // and the card is made on the address's board: in the list before it goes, or in the board's first list after.
+  const elsewhere=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
+  const cardOf=(name:string)=>laneRows(`select c.board_id as now,(select a.board_id from plan_board.activity a where a.kind='card.created' and a.card_id=c.id) as made
+   from plan_board.cards c where c.name='${name}'`);
+  // Each order, one after the other: the list gone first, the card goes to the board's first open list; the card first,
+  // it is made in the list and leaves with it.
+  const gone=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Gone first'})).body.id as string;
+  expect((await call(member.request,'PUT',`boards/${board}/email`,{list:gone})).status).toBe(200);
+  expect((await call(admin.request,'PATCH',`lists/${gone}`,{board:elsewhere,position:1024})).status).toBe(200);
+  expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'After the move',text:'x'})).status).toBe(201);
+  expect(cardOf('After the move')).toEqual([{now:board,made:board}]);
+  const later=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Moved later'})).body.id as string;
+  expect((await call(member.request,'PUT',`boards/${board}/email`,{list:later})).status).toBe(200);
+  expect((await deliver(request,renewed.address,{from:'manager@example.com',subject:'Before the move',text:'x'})).status).toBe(201);
+  expect((await call(admin.request,'PATCH',`lists/${later}`,{board:elsewhere,position:2048})).status).toBe(200);
+  expect(cardOf('Before the move')).toEqual([{now:elsewhere,made:board}]);
+  // And at the same moment, three times over.
+  for(const round of [1,2,3]) {
+   const moving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:`Moving ${round}`})).body.id as string;
+   expect((await call(member.request,'PUT',`boards/${board}/email`,{list:moving})).status).toBe(200);
+   const [sent,moved]=await Promise.all([
+    deliver(request,renewed.address,{from:'manager@example.com',subject:`Race ${round}`,text:'x'}),
+    call(admin.request,'PATCH',`lists/${moving}`,{board:elsewhere,position:4096*(round+1)}),
+   ]);
+   expect(sent).toEqual({status:201,body:{card:expect.any(String)}});
+   expect(moved.status).toBe(200);
+   expect(laneRows(`select board_id from plan_board.activity where kind='card.created' and after->>'name'='Race ${round}'`)).toEqual([{board_id:board}]);
+  }
+  // Email me this address: sent to the Member's own email, in their language.
+  expect(await call(member.request,'POST',`boards/${board}/email/send`)).toEqual({status:200,body:{sent:true}});
+  await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===en.boardEmailSubject).length,{timeout:20000}).toBe(1);
+  expect(mailsTo('manager@example.com').find(mail=>mail.subject===en.boardEmailSubject)?.text).toContain(renewed.address);
+
+  // Email-to-card: the Member's own address for the card (Share) takes a comment by them, without what they quoted.
+  const exported=(await call(member.request,'GET',`cards/${brief}`)).body as {email:string};
+  expect(exported.email).toMatch(new RegExp(`^[a-z2-7]{26}\\.[a-z2-7]{26}\\.[a-z2-7]{10}@${receivingDomain.replaceAll('.','\\.')}$`));
+  expect((await call(admin.request,'GET',`cards/${brief}`)).body.email).not.toBe(exported.email);
+  expect(await deliver(request,exported.email,{from:'manager@example.com',subject:'Re: Brief',text:'Done, see the draft.\n\nOn Friday, Sara wrote:\n> Draft by Friday'}))
+   .toEqual({status:201,body:{comment:expect.any(String),card:brief}});
+  expect(laneRows(`select body,person_id from plan_board.comments where card_id='${brief}' order by made_at desc limit 1`)).toEqual([{body:'Done, see the draft.',person_id:people.manager}]);
+  // Anyone else's message to the Member's card address is dropped.
+  const comments=()=>laneRows(`select count(*)::int as n from plan_board.comments where card_id='${brief}'`)[0].n;
+  const had=comments();
+  expect(await deliver(request,exported.email,{from:'reviewer@example.com',subject:'Re: Brief',text:'As someone else'})).toEqual({status:202,body:{dropped:'unknownSender'}});
+  expect(comments()).toBe(had);
+ } finally {
+  await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
+ }
+});
+
+/** The board's menu opened at one of its panels. */
+async function openPanel(inner:FrameLocator,t:Record<string,string>,item:string) {
+ if(!await inner.locator('#board-menu').isVisible()) await inner.getByRole('button',{name:t.boardMenu,exact:true}).click();
+ else if(await inner.locator('#board-menu-back').isVisible()) await inner.locator('#board-menu-back').click();
+ await inner.locator(`#menu-${item}`).click();
+}
+
+for(const language of ['en','ar'] as const) {
+ const t=language==='ar'?ar:en;
+ test(`a Member chooses their email notifications in the bell and reads their board's email address, in ${language==='en'?'English':'Arabic'}`,async({browser,request})=>{
+  query(`update public.people set language='${language}' where id in ('${people.reviewer}','${people.manager}','${people.multi}')`);
+  query(`delete from plan_board.email_settings where person_id='${people.manager}'`);
+  const admin=await signedIn(browser,'reviewer@example.com');
+  const member=await signedIn(browser,'manager@example.com');
+  const observer=await signedIn(browser,'multi@example.com');
+  try {
+   const board=(await call(admin.request,'POST','boards',{name:`Mail ${language}`})).body.id as string;
+   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.manager,role:'member'})).status).toBe(201);
+   expect((await call(admin.request,'POST',`boards/${board}/members`,{person:people.multi,role:'observer'})).status).toBe(201);
+   const ideas=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+   const doing=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Doing'})).body.id as string;
+
+   // The bell: Email notifications, as the reading words them; Periodically at first, with every event.
+   await member.page.goto(frame);
+   const inner=inside(member.page);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   await inner.locator('#bell').click();
+   const panel=inner.getByRole('dialog',{name:t.notificationsTitle});
+   const section=panel.getByRole('region',{name:t.emailTitle});
+   await expect(section).toBeVisible();
+   const frequency=section.getByRole('combobox',{name:t.emailFrequency});
+   await expect(frequency).toHaveValue('periodically');
+   await expect(section.getByText(t.emailFrequencySaid)).toBeVisible();
+   await expect(section.getByRole('group',{name:t.emailEvents})).toBeVisible();
+   for(const event of allEvents) await expect(section.locator(`#email-event-${event}`)).toBeChecked();
+   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeChecked();
+   await member.page.screenshot({path:test.info().outputPath(`bell-email-${language}.png`)});
+   // Instantly, without Cards moved; then Never, which turns the events off.
+   await frequency.selectOption('instantly');
+   await expect(section.locator('#bell-email-said')).toHaveText(t.emailSaved);
+   await section.getByRole('checkbox',{name:t.emailEventCardsMoved}).uncheck();
+   await expect(section.getByRole('checkbox',{name:t.emailEventCardsMoved})).not.toBeChecked();
+   await expect.poll(async()=>(await call(member.request,'GET','email')).body).toEqual({sending:true,frequency:'instantly',events:allEvents.filter(event=>event!=='cardsMoved')});
+   await frequency.selectOption('never');
+   await expect(section.getByText(t.emailNeverSaid)).toBeVisible();
+   await expect(section.getByText(t.emailEventsOff)).toBeVisible();
+   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeDisabled();
+   await frequency.selectOption('instantly');
+   await expect(section.getByRole('checkbox',{name:t.emailEventComments})).toBeEnabled();
+
+   // Email-to-board, from the board's menu: the Member's address, the list and position their cards land in.
+   await member.page.goto(`${frame}/b/${board}`);
+   await expect(inner.locator('html')).toHaveAttribute('dir',language==='ar'?'rtl':'ltr');
+   await openPanel(inner,t,'email');
+   const address=inner.locator('#board-email-address');
+   await expect(address).toHaveValue(new RegExp(`^[a-z2-7]{24}@${receivingDomain.replaceAll('.','\\.')}$`));
+   await expect(address).toHaveAttribute('dir','ltr');
+   await expect(inner.getByLabel(t.boardEmailAddress)).toBeVisible();
+   await expect(inner.getByText(t.boardEmailSaid)).toBeVisible();
+   await expect(inner.getByText(t.boardEmailList)).toBeVisible();
+   await expect(inner.locator('#board-email-list')).toHaveValue(ideas);
+   await expect(inner.locator('#board-email-position')).toHaveValue('bottom');
+   await inner.locator('#board-email-list').selectOption(doing);
+   await inner.locator('#board-email-position').selectOption('top');
+   await expect.poll(async()=>(await call(member.request,'GET',`boards/${board}/email`)).body).toMatchObject({list:doing,position:'top'});
+   await member.page.screenshot({path:test.info().outputPath(`board-email-${language}.png`)});
+   const was=await address.inputValue();
+   await inner.getByRole('button',{name:t.boardEmailRenew}).click();
+   await expect(inner.getByText(t.boardEmailRenewed)).toBeVisible();
+   await expect(address).not.toHaveValue(was);
+   await inner.getByRole('button',{name:t.boardEmailSend}).click();
+   await expect(inner.getByText(t.boardEmailSent)).toBeVisible();
+   await expect.poll(()=>mailsTo('manager@example.com').filter(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail ${language}`)).length,{timeout:20000}).toBe(1);
+   const sentAddress=mailsTo('manager@example.com').find(mail=>mail.subject===t.boardEmailSubject&&mail.text?.includes(`Mail ${language}`));
+   expect(sentAddress?.raw).toMatch(new RegExp(`^Content-Language: ${language}$`,'m'));
+
+   // A card emailed in lands at the top of Doing, live on the page, and its activity says it was emailed.
+   expect((await deliver(request,await address.inputValue(),{from:'manager@example.com',subject:`Emailed ${language}`,text:'From the inbox'})).status).toBe(201);
+   const doingList=inner.locator('.list').filter({has:inner.locator('.list-name',{hasText:'Doing'})});
+   await expect(doingList.locator('.card').first()).toContainText(`Emailed ${language}`);
+   await inner.locator('#board-menu-back').click();
+   await inner.locator('#menu-activity').click();
+   await expect(inner.getByText(fill(t.didCardEmailed,'مدير',`Emailed ${language}`,'Doing'))).toBeVisible();
+
+   // An Observer, who may not comment, sees the feature as disabled, and is given no address.
+   await observer.page.goto(`${frame}/b/${board}`);
+   const seen=inside(observer.page);
+   await openPanel(seen,t,'email');
+   await expect(seen.locator('#board-email-disabled')).toHaveText(t.boardEmailNoComment);
+   await expect(seen.locator('#board-email-address')).toHaveCount(0);
+   await observer.page.screenshot({path:test.info().outputPath(`board-email-observer-${language}.png`)});
+  } finally {
+   await Promise.all([admin.context.close(),member.context.close(),observer.context.close()]);
+  }
+ });
+}

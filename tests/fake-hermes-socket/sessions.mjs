@@ -29,7 +29,7 @@ export function sessionsOf(ctx) {
   commands:[...knownCommands],
   // What each command run on the socket was (slash.exec or command.dispatch), in order; a built-in's words a test sets,
   // by its name; and the Engine's own count of a Skill's use (commands.catalog's `skills`).
-  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
+  ran:/** @type {{method:string,name:string,arg:string}[]} */([]),completed:/** @type {string[]} */([]),outputs:/** @type {Map<string,string>} */(new Map()),skillUsage:/** @type {Map<string,number>} */(new Map()),
   // The profile's own quick commands (config.yaml quick_commands), listed in the category "User commands".
   quick:/** @type {Map<string,string>} */(new Map()),
   // The model's answer drawn from the tools' answers of its turn, as a model that says what its tools said (the Run fake's
@@ -113,6 +113,10 @@ export function sessionsOf(ctx) {
   // as tools/write_approval.py stage_write keeps them; and each side task asked (prompt.background, prompt.btw).
   btwAnswer:'fake reply',holdBtw:false,holdBackground:false,backgroundFirst:false,
   listedSubagents:/** @type {any[]} */([]),processes:/** @type {any[]} */([]),
+  // The shelf (#1508, tests/fake-hermes-socket/shelf.mjs): each stored session's goal and to-do list, and the process a test
+  // ends (`endProcess`).
+  goals:/** @type {Map<string,any>} */(new Map()),todos:/** @type {Map<string,{todos:any[],revision:number}>} */(new Map()),
+  endProcess:/** @type {(command:string,code:number,reason?:string)=>boolean} */(()=>false),
   pendingSkills:/** @type {Map<string,{profile:string,name:string,content:string,summary:string}>} */(new Map()),
   sides:/** @type {{method:string,text:string,task:string}[]} */([]),
   // A steer's answer a test holds (#1837, #1847): decided when the test lets it go, or taken at once and only answered late.
@@ -255,7 +259,9 @@ export function sessionCalls(ctx) {
    }
    chat.socket=ws;
    const messages=history(chat);
+   const todos=state.todos.get(stored);
    return ok({session_id:chat.live,stored_session_id:stored,message_count:messages.length,messages,info:infoOf(chat),running:chat.running,
+    ...(todos?{todo_state:todos}:{}),
     ...(continued?{auto_continue:continued}:{})}),true;
   }],
   // Read in code, not run by the probe: the live sessions of this Engine process (session.active_list,

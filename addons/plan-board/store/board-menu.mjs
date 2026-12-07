@@ -2,12 +2,13 @@ import { boardSettings, uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
 import { boardFor, boardOf, notFound, readBoard, roleOn, settingColumns, visibilities } from './access.mjs';
 import { recordActivity } from './activity.mjs';
+import { withdrawActs } from './acts.mjs';
 import { withdrawMentions } from './comments.mjs';
 import { boardCopied, listDropped } from './copies.mjs';
 import { copyFields } from './custom-fields.mjs';
 import { featureColumns } from './features.mjs';
 import { spread } from './positions.mjs';
-import { cardColumns, mirrored, nameOf } from './rows.mjs';
+import { cardColumns, mirrored, nameOf, locationColumns } from './rows.mjs';
 
 // The board menu (#1381, #1701): a board's name, description, visibility and settings, a person's star and watch, a copy,
 // closing, deleting and joining, and its archived items.
@@ -128,8 +129,8 @@ export const boardMenuStore=({inCompany})=>({
     after:{name,visibility,copiedFrom:source.id,cards:keepCards},made:async board=>{ valuesCopied=await copyFields(db,by,source.id,board); },eachList:async(from,copy,board)=>{
      if(!keepCards) return;
      for(const original of await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null order by position,created_at,id',[from])) {
-      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,created_by)
-       select company_id,$2,$3,name,position,due_at,complete,$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
+      const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,complete,${locationColumns},created_by)
+       select company_id,$2,$3,name,position,due_at,complete,${locationColumns},$4 from plan_board.cards where id=$1 returning ${cardColumns}`,[original.id,board,copy.id,by.person]);
       await valuesCopied(original.id,card.id);
       await recordActivity(db,by,{board,list:copy.id,card:card.id,kind:'card.created',after:{name:card.name,list:copy.id,position:card.position,copiedFrom:original.id}});
      }
@@ -151,6 +152,7 @@ export const boardMenuStore=({inCompany})=>({
     union select background_file from plan_board.boards where id=$1 and background_file is not null
     union select file from plan_board.comment_files where board_id=$1`,[access.id]);
    await withdrawMentions(db,'board_id',access.id);
+   await withdrawActs(db,'board_id',access.id);
    await db.query('delete from plan_board.boards where id=$1',[access.id]);
    await listDropped(db,by.company,files.map(one=>one.file));
    return {id:access.id};
@@ -222,6 +224,7 @@ export const boardMenuStore=({inCompany})=>({
      const files=await db.query(`select file from plan_board.attachments where card_id=$1 and file is not null union all
       select f.file from plan_board.comment_files f join plan_board.comments c on c.id=f.comment_id where c.card_id=$1`,[card.id]);
      await withdrawMentions(db,'card_id',card.id);
+     await withdrawActs(db,'card_id',card.id);
      await db.query('delete from plan_board.cards where id=$1',[card.id]);
      await listDropped(db,by.company,files.map(one=>one.file));
      done.push({id:card.id});

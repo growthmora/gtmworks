@@ -29,6 +29,7 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | Regenerate and edit: the session cut before a message and the words sent again (#1504) | `rerun.mjs` |
 | Import of a Claude Code or Codex log (#1498) | `import.mjs` |
 | An Agent's projects and a project's idea (#1497) | `turns/projects.mjs` |
+| The shelf above the box: background processes, the goal and the to-do list read and acted on; "Tasks completed" (#1508) | `turns/shelf.mjs` |
 | The Conversation's capabilities on a profile's Engine handle (`turns`, `projects`), spread into `lib/engine/handle.mjs` | `turns/handle.mjs` |
 
 ## The server's reads: `lib/conversation-messages.ts` and `lib/conversation-messages/`
@@ -64,9 +65,11 @@ The socket holder (ADR 0046, #1473). `lib/engine/turns.mjs` only gathers the con
 | The files a message carries (`app/reply-files.tsx`) | | `files.css` |
 | The lines in the thread: stopped, a rate limit, a retry, cut; a turn queued | `notes.tsx` | `notes.css` |
 | A command's answer in the thread | `command-line.tsx` | |
+| The "?" quick help in an empty box | `quick-help.tsx` | `conversation.css` |
 | A steer: the person's words in the running Turn, waiting or where they landed (#1499) | `steer-in.tsx` | `steer.css` |
 | The composer and the chat's own box | `composer.tsx`, `chat-composer.tsx` | `composer.css` |
 | The queue above the box: its panel, and the queue the person's browser keeps (#1500) | `queue.tsx`, `queue-store.ts` | `queue.css` |
+| The shelf above the queue: the Agent's goal, to-do list and background processes, and what the person's browser keeps of it (hidden, dismissed) (#1508) | `shelf.tsx`, `shelf-store.ts` | `shelf.css` |
 | A Conversation linked in a message (#1505): the list's row dragged or linked from its menu, and what the list and the box share | `linked-chat-row.tsx` | `app/shell/sidebar.css` |
 | A Conversation linked in a message (#1505): the tile and its preview, the drop layer, the line said as one is linked, the sent chip | `linked-chat.tsx` | `composer.css` |
 | An Agent's empty chat | | `empty-chat.css` |
@@ -96,6 +99,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The Agent's work and the served model | `conversation-turns-served.test.mjs` |
 | Reactions, branch and import | `conversation-turns-react-branch-import.test.mjs` |
 | Regenerate and edit | `conversation-turns-rerun.test.mjs` |
+| The shelf: background processes, the goal, the to-do list | `conversation-turns-shelf.test.mjs` |
 | Staged images and "@" references | `conversation-turns-attachments.test.mjs` |
 
 The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a module per family of methods under `tests/fake-hermes-socket/`, each answering its own methods (two that claim one method fail at once):
@@ -111,5 +115,6 @@ The fake Engine's chat socket: `tests/fake-hermes-socket.mjs` builds it from a m
 | A message's rows: react and branch | `rows.mjs` |
 | Projects and a side model's one answer | `fake-hermes-socket/projects.mjs` |
 | Foreign sessions imported | `foreign.mjs` |
+| The shelf: background processes, the goal and the to-do list; process.list, process.kill, session.control | `fake-hermes-socket/shelf.mjs` |
 | The fake model, labels and a diff | `model.mjs` |
 | The Engine's own words and the commands' catalogue | `words.mjs` |

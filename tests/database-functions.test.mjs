@@ -66,8 +66,10 @@ test('product calls are read through a conditional, a default and a named wrappe
   export async function gate(db, { company, check = 'fourth_fn' }) { return db.rpc(check, { c: company }); }
   await gate(db, { company });
   await gate(db, { company, check: 'fifth_fn' });
+  const kind = { name: 'act', work: 'sixth_fn' };
+  async function keep(db, kind) { return db.rpc(kind.work, {}); }
  `}]);
- assert.deepEqual([...calls.keys()].sort(), ['fifth_fn', 'first_fn', 'fourth_fn', 'second_fn', 'third_fn']);
+ assert.deepEqual([...calls.keys()].sort(), ['fifth_fn', 'first_fn', 'fourth_fn', 'second_fn', 'sixth_fn', 'third_fn']);
 });
 
 test("an Add-on's calls are read by name from its SQL, and the Plan board's Guest functions stay (#1371)", () => {

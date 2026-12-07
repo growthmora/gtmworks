@@ -14,7 +14,8 @@ import { useConversationArchive } from './conversation-archive';
 import { useConversationRename } from './conversation-rename';
 import { useGroupedConversations } from './projects';
 
-export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean};
+// `tasksDone` (#1508, B12): its Agent finished its whole to-do list while it was unread; the row says so in its time's place.
+export type Chat={id:string,title:string,at:string,pinned?:boolean,unread?:boolean,tasksDone?:boolean};
 const subscribe=()=>()=>{};
 const labels={pinned:'conversationsPinned',today:'today',yesterday:'yesterday',earlier:'earlier'} as const;
 // A pin or mark the reader just changed is drawn so at once, while the list it was made over is the one shown: the
@@ -130,9 +131,12 @@ export function useChatRows({slug,company,listed,read,current}:{slug:string,comp
  };
  const pin=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'pin',on); if(done) toast(t(on?'conversationPinnedToast':'conversationUnpinnedToast'),{icon:on?'pin':'unpin',action:undo(done,'pin',!on)}); };
  const readOne=async(chat:Chat,on:boolean)=>{ const done=await change([chat.id],'read',on); if(done) toast(t(on?'conversationMarkedReadToast':'conversationMarkedUnreadToast'),{icon:on?'markRead':'unread',action:undo(done,'read',!on)}); };
+ // Its Agent finished its whole to-do list while it was unread (#1508, B12): the row, in a project or not, says so in its
+ // time's place.
  const row=(chat:Chat,time?:ReactNode)=>{ const here=chat.id===current; return <>
   <ChatRowLink chat={chat} here={here} href={`/c/${slug}/conversations/${chat.id}`}>
-   <span className="od-truncate" dir="auto">{chat.title}</span>{time}
+   <span className="od-truncate" dir="auto">{chat.title}</span>
+   {chat.unread&&chat.tasksDone?<span className="thread-item__time thread-item__done" data-tasks-done><span className="sr-only">, </span>{t('conversationTasksDone')}</span>:time}
    {chat.unread&&<span className="sb-unread sb-unread--dot" data-new><span className="sr-only">{t('teamChatNew')}</span></span>}
   </ChatRowLink>
   <ChatRowMenu chat={chat} label={t('conversationMoreOf',chat.title)}
