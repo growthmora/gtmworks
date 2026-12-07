@@ -9,7 +9,7 @@ import { Birth } from '@/components/face-moments';
 import { ChangeLookLink } from '@/app/agent-look-window';
 import { ShellIcon } from '@/components/shell-icon';
 import { madeDay, useZone } from '@/app/agent-made';
-import { AgentSwitch } from '@/app/agent-switch';
+import { AgentSwitch, type SaveSwitch } from '@/app/agent-switch';
 import { useAgentSeersPlace } from '@/app/agent-seers-client';
 import { counted } from '@/lib/i18n.mjs';
 import { seenBy, type AgentSeers } from '@/lib/agent-seers.mjs';
@@ -37,17 +37,22 @@ function AgentRows({job,apps,children}:{job:string,apps:string[],children?:React
 // reader who may change it (Manager and up, setAgentVisible's rule) has "Choose", which opens the Members who are not
 // Administrators inside the card, each with the switch Settings › Members draws, saved and logged as there. Anyone else
 // reads the row alone; a read that fails, or a card under no provider (app/agent-seers-client), draws no row.
+// The card holds what the database last answered, so it reads again whenever that may have moved: when Shell's place
+// comes back from a refresh (the Team dialog's switches and Member changes refresh, and another Manager's change comes
+// with any), when Choose is opened, and after each of its own switches settles, kept or not, since a save whose answer
+// was lost may still have been written.
 function SeenRow({agent}:{agent:MadeAgent}) {
  const {t}=useI18n(); const {c}=useCardText(); const place=useAgentSeersPlace();
- const [seers,setSeers]=useState<AgentSeers|null>(null); const [open,setOpen]=useState(false);
- const company=place?.company, read=place?.read;
+ const [seers,setSeers]=useState<AgentSeers|null>(null); const [open,setOpen]=useState(false); const [asked,setAsked]=useState(0);
  useEffect(()=>{
-  if(!company||!read) return;
+  if(!place) return;
   let live=true;
-  read(company,agent.id).then(answer=>{ if(live) setSeers(answer); },()=>{});
+  place.read(place.company,agent.id).then(answer=>{ if(live) setSeers(answer); },()=>{});
   return ()=>{ live=false; };
- },[company,read,agent.id]);
+ },[place,agent.id,asked]);
+ const readAgain=()=>setAsked(now=>now+1);
  if(!seers||!place) return null;
+ const save:SaveSwitch=(...args)=>place.save(...args).finally(readAgain);
  const members=seers.members;
  const words=seers.seen==='admins'?c('madeAgentSeenAdmins'):seers.seen==='everyone'?c('madeAgentSeenEveryone')
   :seers.count===null?c('madeAgentSeenChosen'):c(...counted('madeAgentSeenSome',seers.count) as [string,...unknown[]]);
@@ -59,10 +64,10 @@ function SeenRow({agent}:{agent:MadeAgent}) {
  const list=`ac-seers-${agent.id}`;
  return <div className="kv__row ac-seen"><dt>{c('madeAgentSeen')}</dt><dd>
   <span className="ac-seen__line"><span data-seen={seers.seen}>{words}</span>
-   {members&&members.length>0&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={list} aria-label={c('madeAgentChooseLabel',agent.name)} onClick={()=>setOpen(!open)}>{c('madeAgentChoose')}</button>}</span>
+   {members&&members.length>0&&<button type="button" className="link-btn" aria-expanded={open} aria-controls={list} aria-label={c('madeAgentChooseLabel',agent.name)} onClick={()=>{ if(!open) readAgain(); setOpen(!open); }}>{c('madeAgentChoose')}</button>}</span>
   {members&&open&&<ul className="ac-seers" id={list}>{members.map(member=>{ const name=member.name||t('member'); return <li key={member.person}>
    <span className="ac-seers__who"><bdi>{name}</bdi><span className="ac-seers__role">{t(member.role)}</span></span>
-   <AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={name} on={member.on} label={`${name} · ${agent.name}`} save={place.save} saved={on=>turned(member.person,on)}/>
+   <AgentSwitch company={place.company} target={member.person} agent={agent.id} agentName={agent.name} personName={name} on={member.on} label={`${name} · ${agent.name}`} save={save} saved={on=>turned(member.person,on)}/>
   </li>; })}</ul>}
  </dd></div>;
 }

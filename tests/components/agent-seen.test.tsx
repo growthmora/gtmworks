@@ -7,7 +7,7 @@ import { LanguageProvider } from '@/lib/i18n-client';
 import { ToastHost } from '@/app/toast';
 import { MadeCard } from '@/app/agent-card';
 import { AgentSeersProvider } from '@/app/agent-seers-client';
-import type { AgentSeers } from '@/lib/agent-seers.mjs';
+import { seenBy, type AgentSeers } from '@/lib/agent-seers.mjs';
 import type { Language } from '@/lib/i18n.mjs';
 import '@/app/globals.css';
 import '@/app/tokens.css';
@@ -26,6 +26,18 @@ const made = { id: 'ag-reels', connection_id: 'c-1', name: 'Reels Ideas', job: '
 const team = (mona = false): AgentSeers => ({ seen: mona ? 'some' : 'admins', count: mona ? 1 : null, members: [
  { person: 'p-sara', name: 'Sara', role: 'manager', on: false }, { person: 'p-mona', name: 'Mona', role: 'contributor', on: mona },
  { person: 'p-ali', name: 'Ali', role: 'viewer', on: false }] });
+// The database the stand-ins read and write: each save the database keeps turns that Member's row, and a read answers
+// the rows as they stand, counted as lib/agent-seers counts them.
+function held(start: AgentSeers) {
+ let now = start;
+ read.mockImplementation(async () => now);
+ save.mockImplementation(async (_company, person, _agent, visible) => {
+  const members = now.members!.map(member => member.person === person ? { ...member, on: visible } : member);
+  now = { ...seenBy(members), members };
+  return '';
+ });
+ return { turn: (person: string, on: boolean) => { const members = now.members!.map(member => member.person === person ? { ...member, on } : member); now = { ...seenBy(members), members }; } };
+}
 function Page({ language = 'en', children }: { language?: Language, children: ReactNode }) {
  return <div className="gw" dir={language === 'ar' ? 'rtl' : 'ltr'}><LanguageProvider language={language}><ToastHost/>
   <LooksProvider looks={{ agents: {}, removed: {} }} change={null}><AgentSeersProvider place={{ company: 'co-1', read, save }}>{children}</AgentSeersProvider></LooksProvider></LanguageProvider></div>;
@@ -34,8 +46,7 @@ const card = () => page.getByRole('group', { name: 'Agent made: Reels Ideas' });
 const row = () => document.querySelector('.ac-seen');
 
 test('an Agent just made says Administrators only; the Administrator chooses Mona in the card and it then reads Administrators and 1 Member', async () => {
- read.mockResolvedValue(team());
- save.mockResolvedValue('');
+ held(team());
  await render(<Page><MadeCard slug="agents-test" agent={made}/></Page>);
  await expect.element(card().getByText('Who sees it')).toBeVisible();
  await expect.element(card().getByText('Administrators only')).toBeVisible();
@@ -106,8 +117,7 @@ test('a read that fails draws no row rather than a guess', async () => {
 });
 
 test('in Arabic the row, its count and Choose are worded as the reference words them', async () => {
- read.mockResolvedValue(team());
- save.mockResolvedValue('');
+ held(team());
  await render(<Page language="ar"><MadeCard slug="agents-test" agent={made}/></Page>);
  const arCard = page.getByRole('group', { name: 'وكيل اتعمل: Reels Ideas' });
  await expect.element(arCard.getByText('مين يشوفه')).toBeVisible();
@@ -117,4 +127,28 @@ test('in Arabic the row, its count and Choose are worded as the reference words 
  await expect.element(arCard.getByText('الأدمنز وعضو واحد')).toBeVisible();
  await arCard.getByRole('switch', { name: 'Ali · Reels Ideas' }).click();
  await expect.element(arCard.getByText('الأدمنز وعضوين')).toBeVisible();
+});
+
+test("the card reads again when Choose is opened, after each switch settles, and when Shell's place comes back from a refresh", async () => {
+ const db = held(team());
+ const screen = await render(<Page><MadeCard slug="agents-test" agent={made}/></Page>);
+ await expect.element(card().getByText('Administrators only')).toBeVisible();
+ // Another Manager turns Mona on: opening Choose reads it.
+ db.turn('p-mona', true);
+ await card().getByRole('button', { name: 'Choose who sees Reels Ideas' }).click();
+ await expect.element(card().getByText('Administrators and 1 Member')).toBeVisible();
+ await expect.element(card().getByRole('switch', { name: 'Mona · Reels Ideas' })).toHaveAttribute('aria-checked', 'true');
+ // A save written by the database whose answer never came back: the switch says it was not sent, and the read after it
+ // shows the row the database holds.
+ save.mockImplementationOnce(async (_company, person, _agent, visible) => { db.turn(person, visible); throw new TypeError('Failed to fetch'); });
+ const ali = card().getByRole('switch', { name: 'Ali · Reels Ideas' });
+ await ali.click();
+ await expect.element(card().getByText('Administrators and 2 Members')).toBeVisible();
+ await expect.element(ali).toHaveAttribute('aria-checked', 'true');
+ // The Team dialog turns Sara on and refreshes: Shell gives a new place, and the card reads again.
+ db.turn('p-sara', true);
+ const calls = read.mock.calls.length;
+ await screen.rerender(<Page><MadeCard slug="agents-test" agent={made}/></Page>);
+ await expect.poll(() => read.mock.calls.length).toBeGreaterThan(calls);
+ await expect.element(card().getByText('Everyone in the Company')).toBeVisible();
 });

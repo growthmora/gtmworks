@@ -5,8 +5,13 @@ import { agentSeers, seenBy } from '../lib/agent-seers.mjs';
 // #1548: who sees a made Agent, as its card says it. A database that answers each table with one fixed result, as a
 // Supabase query resolves it, and records what each read asked.
 const refused = { data: null, error: { message: 'permission denied' } };
+// A table's answer given as a function is asked with the range of each page.
 const fake = (answers, asked = []) => ({ from: table => {
- const query = { select: () => query, eq: (...args) => { asked.push([table, 'eq', ...args]); return query; }, is: () => query, neq: (...args) => { asked.push([table, 'neq', ...args]); return query; }, then: (ok, no) => Promise.resolve(answers[table] ?? { data: [], error: null }).then(ok, no) };
+ let range = null;
+ const answer = () => typeof answers[table] === 'function' ? answers[table](range) : answers[table] ?? { data: [], error: null };
+ const query = { select: () => query, eq: (...args) => { asked.push([table, 'eq', ...args]); return query; }, is: () => query, neq: (...args) => { asked.push([table, 'neq', ...args]); return query; },
+  order: column => { asked.push([table, 'order', column]); return query; }, range: (from, to) => { range = [from, to]; asked.push([table, 'range', from, to]); return query; },
+  then: (ok, no) => Promise.resolve(answer()).then(ok, no) };
  return query;
 }, rpc: (name, args) => { asked.push([name, args]); return Promise.resolve(answers[name] ?? { data: [], error: null }); } });
 const agent = { data: [{ id: 'ag-2', is_default: false }], error: null };
@@ -45,4 +50,18 @@ test('a reader who may not choose is told only what agent_audience answers every
  assert.ok(!asked.some(row => row[0] === 'member_agent_access'), 'no other Member\'s row is read');
  assert.equal(await agentSeers(fake({}), { ...facts, choose: false }), null, 'an Agent hidden from them answers nothing');
  await assert.rejects(agentSeers(fake({ agent_audience: refused }), { ...facts, choose: false }), { message: 'permission denied' });
+});
+
+test('a Company past the 1,000 rows PostgREST answers at once is read a page at a time, in order, so every Member is counted', async () => {
+ const asked = [];
+ const people = Array.from({ length: 1001 }, (_, index) => ({ person_id: `p-${String(index).padStart(4, '0')}`, role: 'contributor', people: { name: `M${index}` } }));
+ const paged = list => ([from, to]) => ({ data: list.slice(from, to + 1), error: null });
+ // Every Member but the last on the second page has the Agent: not everyone, and 1,000 counted.
+ const seers = await agentSeers(fake({ hermes_agents: agent, members: paged(people), member_agent_access: paged(people.slice(0, 1000).map(({ person_id }) => ({ person_id }))) }, asked), facts);
+ assert.equal(seers.members.length, 1001);
+ assert.deepEqual([seers.seen, seers.count], ['some', 1000]);
+ assert.equal(seers.members.find(member => member.person === 'p-1000').on, false);
+ assert.deepEqual(asked.filter(row => row[0] === 'members' && row[1] === 'range').map(row => row.slice(2)), [[0, 999], [1000, 1999]]);
+ assert.deepEqual(asked.filter(row => row[0] === 'member_agent_access' && row[1] === 'range').map(row => row.slice(2)), [[0, 999], [1000, 1999]]);
+ assert.ok(['members', 'member_agent_access'].every(table => asked.some(row => row[0] === table && row[1] === 'order' && row[2] === 'person_id')), 'each read in a stable order');
 });

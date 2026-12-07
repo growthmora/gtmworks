@@ -11,12 +11,6 @@ const fake=await fakeHermes({host,port:8642,managementPort:9119});
 // gtmworks's plugin is loaded for every profile, as an install's Engine loads it (#1056): an Agent mentioned on a Plan
 // card reads its card and comments through it (#1384).
 fake.settings.bundledPlugin=true;
-// "Make an agent called <name>" in an Administrator's Conversation with the main Agent makes that Agent through the
-// plugin's tool, so its "Agent made" card, and who sees it (#1548), can be walked on the local app.
-fake.settings.agentAsks=input=>{
- const name=/make an agent called ([^.\n]{1,60})/i.exec(input)?.[1]?.trim();
- return name?{name,speciality:`Works on ${name}.`,instructions:`You work on ${name}.`}:null;
-};
 // It opens in the Card window (#835) with a description, a comment and its Run, as the Engine keeps them.
 const card=fake.settings.kanban.task({title:'Weekly report for the team',status:'running',body:'## Steps\n- [x] Read the week’s numbers\n- [ ] Write the report\n- [ ] Send it to the team'}).id;
 fake.settings.kanban.comment(card,'Omar Abdo','Cover 29 Oct to 4 Nov, please.');
