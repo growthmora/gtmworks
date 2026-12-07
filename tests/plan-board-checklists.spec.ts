@@ -623,6 +623,55 @@ test('a move dropped next to a checklist whose add is then refused is saved amon
  } finally { await context.close(); }
 });
 
+// #1950: the English test above ran out of time at its first checklist drag (CI run 47739937274): the second checklist
+// never moved and no move was sent. The answer to its add drew the open card again between the press on its head and
+// the drag's start, so the head pressed was no longer on the page and the browser started no drag.
+test('a checklist pressed to be dragged as the answer to its add comes is still carried, and the move is saved (#1950)',async({browser})=>{
+ query(`update public.people set language='en' where id='${reviewer}'`);
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ try {
+  const board=(await call(request,'POST','boards',{name:'Pressed as answered',visibility:'private'})).body.id as string;
+  const ideas=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
+  await call(request,'POST',`cards/${card}/checklists`,{name:'A'});
+  await page.goto(`${frame}/c/${card}`);
+  const inner=inside(page);
+  const open=inner.getByRole('dialog',{name:'Brief'});
+  const checklistNamed=(name:string)=>open.locator('.checklist',{has:inner.locator('.checklist-title',{hasText:new RegExp(`^${name}$`)})});
+  await expect(open.locator('.checklist-title')).toHaveText(['A']);
+  // B added with the answer to its add held until B's head is pressed.
+  let release=()=>{};
+  const holding=new Promise<void>(resolve=>{ release=resolve; });
+  await context.route(`**/plan/addon/api/cards/${card}/checklists`,async route=>{ await holding; await route.continue(); },{times:1});
+  await open.getByRole('button',{name:en.checklist,exact:true}).click();
+  const adding=open.getByRole('dialog',{name:en.addChecklist});
+  await adding.getByRole('textbox',{name:en.checklistTitle}).fill('B');
+  await adding.getByRole('button',{name:en.addChecklistButton}).click();
+  await open.getByRole('textbox',{name:en.addItemPlaceholder}).press('Escape');
+  const mark=(await checklistNamed('B').locator('.checklist-mark').boundingBox())!;
+  const target=(await checklistNamed('A').locator('.checklist-head').boundingBox())!;
+  await page.mouse.move(mark.x+mark.width/2,mark.y+mark.height/2);
+  await page.mouse.down();
+  // The answer comes while the head is pressed, and is read: the board's card front is drawn again with it.
+  const front=inner.locator(`#canvas [data-card="${card}"]`);
+  await front.evaluate(element=>{ element.dataset.before='1'; });
+  const added=page.waitForResponse(answer=>answer.request().method()==='POST'&&answer.url().endsWith(`/cards/${card}/checklists`));
+  release();
+  expect((await added).ok()).toBe(true);
+  await expect(inner.locator(`#canvas [data-card="${card}"][data-before]`)).toHaveCount(0);
+  // Then carried by the same press above A.
+  const checklistMoved=page.waitForResponse(answer=>answer.request().method()==='PATCH'&&/\/checklists\/[^/]+$/.test(answer.url()));
+  for(let step=1;step<=5;step++) await page.mouse.move(mark.x+mark.width/2+(target.x+20-mark.x-mark.width/2)*step/5,mark.y+mark.height/2+(target.y+4-mark.y-mark.height/2)*step/5);
+  await page.mouse.up();
+  await expect(open.locator('.checklist-title')).toHaveText(['B','A']);
+  expect((await checklistMoved).status()).toBe(200);
+  await expect.poll(async()=>(await cardOf(request,board,card)).checklists.map(one=>one.name)).toEqual(['B','A']);
+  // What the answer brought is drawn once the drag ends: B has its saved id.
+  await expect(checklistNamed('B')).not.toHaveAttribute('data-checklist',/^pending-/);
+ } finally { await context.close(); }
+});
+
 test('one person\'s checklist changes appear on another\'s open card and card front within a second, without a reload (#1374)',async({browser})=>{
  const one=await signedIn(browser,'reviewer@example.com');
  const other=await signedIn(browser,'manager@example.com');

@@ -110,6 +110,7 @@ export const datesOf = card => card ? [card.start, card.due, card.repeat, card.r
 // an item's due date) are not drawn again either: their choices are the person's.
 const forms = new Set(['move', 'copy', 'fromTemplate', 'mirror', 'checklist', 'item-due']);
 export const redraw = () => {
+  if (pressed) { redrawAfterPress = true; return; }
   if (held.popover === 'dates' ? held.datesShown !== datesOf(cardOf(held.opened)?.card) : !forms.has(held.popover) && !held.editing) drawCard();
   else showFeatures();
 };
@@ -190,6 +191,22 @@ export function toggleLabel(card, label) {
 export let hovered = null;
 
 export const cardWindow = el('div', { class: 'card-backdrop', hidden: true, onpointerdown: event => { if (event.target === cardWindow) closeCard(); } });
+
+// A press in the open card is not drawn over by an answer or someone's change that comes meanwhile (#1950): what was
+// pressed stays the element the browser carries once the press becomes a drag (a checklist's head, an item), so the drag
+// starts and is dropped. What came is drawn once the press, or the drag it became, ends; after a click's own work, so the
+// button pressed is the one clicked. A mouse's drag cancels its pointer and ends with dragend; a finger's that scrolled
+// ends with touchend.
+let pressed = false, redrawAfterPress = false;
+const letGo = () => {
+  if (!pressed) return;
+  pressed = false;
+  if (redrawAfterPress) { redrawAfterPress = false; setTimeout(redraw); }
+};
+cardWindow.addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const ended of ['pointerup', 'touchend', 'touchcancel', 'dragend']) addEventListener(ended, letGo, true);
+// The page left mid-press (another window took it) gets no pointerup.
+addEventListener('blur', event => { if (event.target === window) letGo(); });
 
 /** While a card is open the board behind it is inert: no pointer, focus or reader reaches it. */
 const boardInert = on => { for (const child of boardPage.children) if (child !== cardWindow) child.inert = on; };

@@ -1,0 +1,6 @@
+{
+ "issue": 1950,
+ "date": "2026-12-07",
+ "en": { "title": "A drag in an open Plan card is not lost to a change that lands", "body": "A checklist or an item you press to drag in an open Plan card is carried even when a save or someone's change arrives at that moment; the card shows that change once you let go." },
+ "ar": { "title": "السحب جوه كارت الخطة المفتوح مش بيضيع لو وصل تغيير", "body": "التشيك ليست أو البند اللي بتدوس عليه عشان تسحبه جوه كارت الخطة المفتوح بيتسحب حتى لو وصل حفظ أو تغيير من حد في نفس اللحظة، والكارت بيعرض التغيير ده أول ما تسيب." }
+}
