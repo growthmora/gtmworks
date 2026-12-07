@@ -92,6 +92,7 @@ The Turns' tests run the socket holder on the Hermes wire fake, a file per conce
 | The Engine's requests | `conversation-turns-requests.test.mjs` |
 | Sub-agents | `conversation-turns-subagents.test.mjs` |
 | The rate limit's retry | `conversation-turns-retry.test.mjs` |
+| A model call no retry can fix, and the fake's account walk | `conversation-turns-model-cause.test.mjs` |
 | The Engine's restart | `conversation-turns-restart.test.mjs` |
 | A Turn this process did not see begin, resumed at start | `conversation-turns-resume.test.mjs` |
 | Commands, /btw, /bg and /agents | `conversation-turns-commands.test.mjs` |

@@ -296,7 +296,9 @@ export function turnsOf(ctx) {
  async function failedTurn(chat,surfaceOf,{text,error,recoverable}) {
   state.held.delete(chat.live);
   const userRow=chat.userRow;
-  const surface={layer:'provider',...surfaceOf,model:chat.served?.model??chat.model,provider_label:surfaceOf.provider??'custom'};
+  // In the probe's order: layer, code, retryable, provider, model, provider_label, then the reset when there is one.
+  const {resets_at:resets,...named}=surfaceOf;
+  const surface={layer:'provider',...named,model:chat.served?.model??chat.model,provider_label:named.provider??'custom',...(resets!==undefined?{resets_at:resets}:{})};
   const failedRow=push(chat,{role:'assistant',content:failedTurnText,display_kind:'failed_turn',display_metadata:{error,error_surface:surface}});
   emit(chat,'message.complete',{text,usage:usageOf(chat),status:'error',persisted_turn:{row_ids:[userRow,failedRow].filter(Boolean),complete:false,user_row_id:userRow,user_row_ids:[userRow].filter(Boolean)},
    error,recoverable,error_surface:surface});
