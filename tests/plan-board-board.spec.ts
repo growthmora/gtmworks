@@ -920,7 +920,7 @@ test('an image still on its way when a Plan card closes lands in the description
   const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
   let release=()=>{};
   const held=new Promise<void>(resolve=>{ release=resolve; });
-  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await held; await route.continue(); });
+  await context.route('**/plan/addon/api/cards/*/files',async route=>{ await held; await route.continue(); });
   await page.goto(`${frame}/c/${card}`);
   const inner=inside(page);
   const open=inner.getByRole('dialog',{name:'Brief'});
@@ -944,9 +944,9 @@ test('an image still on its way when a Plan card closes lands in the description
   // Closed with the image on its way, it lands in the draft kept while the card is closed.
   let releaseAgain=()=>{};
   const heldAgain=new Promise<void>(resolve=>{ releaseAgain=resolve; });
-  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  await context.unroute('**/plan/addon/api/cards/*/files');
   let arrived=0;
-  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await heldAgain; await route.continue(); arrived++; });
+  await context.route('**/plan/addon/api/cards/*/files',async route=>{ await heldAgain; await route.continue(); arrived++; });
   await open.getByRole('button',{name:en.edit,exact:true}).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n');
@@ -1000,7 +1000,7 @@ test('an image still on its way when a Plan card closes lands in the description
   await reopened.getByRole('button',{name:en.save}).click();
   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toBe(`Ask [@Ghost](mention:${ghost}) soon and later`);
  } finally {
-  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  await context.unroute('**/plan/addon/api/cards/*/files');
   await context.close();
  }
 });
