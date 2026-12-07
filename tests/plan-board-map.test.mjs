@@ -79,7 +79,28 @@ test('a place is searched by its words or its point, in the person\'s language, 
  forgetPlaces();
 });
 
+test('the same search asked twice at once asks the place search once, and requests stay a second apart however late their timers fire (#1389)',async()=>{
+ forgetPlaces();
+ /** @type {number[]} */
+ const at=[];
+ const fake=async()=>{ at.push(Date.now()); return Response.json([{lat:'1',lon:'2',name:'Somewhere'}]); };
+ const [one,two]=await Promise.all([searchPlaces('https://places.example',{q:'same',language:'en'},/** @type {any} */(fake)),searchPlaces('https://places.example',{q:'same',language:'en'},/** @type {any} */(fake))]);
+ assert.deepEqual(one,two);
+ assert.equal(at.length,1);
+ // Two more, with the event loop held past both their turns: still a second apart.
+ const both=Promise.all([searchPlaces('https://places.example',{q:'first',language:'en'},/** @type {any} */(fake)),searchPlaces('https://places.example',{q:'second',language:'en'},/** @type {any} */(fake))]);
+ const until=Date.now()+2500; while(Date.now()<until) { /* the event loop is held */ }
+ await both;
+ assert.equal(at.length,3);
+ assert.ok(at[2]-at[1]>=1000,`asked ${at[2]-at[1]} ms apart`);
+ forgetPlaces();
+});
+
 test('a place\'s point is a real one, and its name and address are trimmed (#1389)',()=>{
+ // A point that is not there is none, not the place at 0, 0.
+ assert.equal(placeFrom({lat:null,lon:null,name:'Museum'}),null);
+ assert.equal(placeFrom({lat:'',lon:'1',name:'Museum'}),null);
+ assert.deepEqual(placeFrom({lat:0,lon:'0',name:'Null Island'}),{name:'Null Island',address:'',lat:0,lng:0});
  assert.equal(placeFrom({lat:'95',lon:'0',name:'x'}),null);
  assert.equal(placeFrom({lat:'1',lon:'1',name:'',display_name:''}),null);
  assert.deepEqual(placeFrom({lat:'1',lon:'2',name:' A \n place ',display_name:'A place, Somewhere'}),{name:'A place',address:'A place, Somewhere',lat:1,lng:2});

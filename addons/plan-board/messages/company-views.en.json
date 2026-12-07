@@ -10,5 +10,6 @@
   "companyViewsNoDates": "No card on the boards you picked has a due date yet.",
   "companyViewsTable": "The cards of the boards you picked",
   "companyViewsCardOn": "{0}, on {1}",
-  "companyViewsSaved": "Showing {0} cards."
+  "companyViewsSaved": "Showing {0} cards.",
+  "companyViewsMore": "Showing the first {0} cards by due date. Pick fewer boards to see the rest."
 }

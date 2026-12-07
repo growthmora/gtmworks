@@ -2,7 +2,7 @@ import { Refused } from '../refused.mjs';
 import { lockedCard } from './access.mjs';
 import { recordActivity } from './activity.mjs';
 import { refuseOff } from './features.mjs';
-import { aboutCard, cardRead } from './rows.mjs';
+import { aboutCard, cardRead, locationColumns } from './rows.mjs';
 
 // A Plan card's location (#1389, spec #1365 stories 49 and 73): a place found by its name in the install's place search,
 // or a point pressed on the map, kept with the card as its name, its address and its point, and shown on its front and
@@ -46,7 +46,7 @@ async function placed(db,by,cardId,location) {
  const card=await lockedCard(db,by,cardId);
  await refuseOff(db,card.board,'map');
  if(card.mirror_of) throw new Refused(400,'mirrorCard');
- const [row]=await db.query('select location_name,location_address,location_lat,location_lng from plan_board.cards where id=$1',[card.id]);
+ const [row]=await db.query(`select ${locationColumns} from plan_board.cards where id=$1`,[card.id]);
  const before=keptOf(row);
  if(same(before,location)) return cardRead(db,card.id);
  await db.query('update plan_board.cards set location_name=$2,location_address=$3,location_lat=$4,location_lng=$5 where id=$1',

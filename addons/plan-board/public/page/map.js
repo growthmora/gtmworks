@@ -1,5 +1,5 @@
 import { api, el, failedWith, say, t } from './shared.js';
-import { cardWindow, drawCard, saveCard } from './card.js';
+import { cardOf, cardWindow, drawCard, saveCard } from './card.js';
 import { layers, tileMap } from './map-tiles.js';
 import { held } from './state.js';
 
@@ -20,8 +20,11 @@ export function locationBadge(card) {
 }
 
 /** A card's location set, as a place found or a point named, or taken off (null); drawn at once, then saved. */
-function placeCard(card, location) {
+function placeCard(given, location) {
   picking++;
+  // The card as the board now holds it: the board read again meanwhile holds another object for it.
+  const card = cardOf(given.id)?.card;
+  if (!card) return;
   card.location = location;
   held.popover = null;
   held.places = { q: '', found: null, asking: false, said: '' };
@@ -60,24 +63,30 @@ export const locationAction = () => el('button', { type: 'button', 'data-focus':
 
 /** Places asked of the install's place search through the gate: by words, or the place at a point. */
 async function ask(query) {
+  const mine = ++asked;
   held.places = { ...held.places, asking: true, said: t('locationSearching') };
   drawCard();
   try {
     const { places } = await api('GET', `places?${new URLSearchParams(query)}`);
+    // A search asked again meanwhile is the one shown: this answer is let go.
+    if (mine !== asked) return places;
     held.places = { ...held.places, asking: false, found: places, said: places.length ? t('locationFound', String(places.length)) : t('locationNone') };
     return places;
   } catch (error) {
+    if (mine !== asked) return null;
     held.places = { ...held.places, asking: false, found: [], said: error.status === 503 ? t('locationBusy') : error.status === 404 ? t('locationNoSearch') : failedWith(error) };
     return null;
-  } finally { if (held.popover === 'location') drawCard(); say(held.places.said); }
+  } finally { if (mine === asked) { if (held.popover === 'location') drawCard(); say(held.places.said); } }
 }
+/** How many searches were asked, so only the latest one's answer is shown. */
+let asked = 0;
 /** A point pressed on the popover's map: named by the place search when it can be, by its point when not. */
 async function pressed(card, point) {
   const lat = Math.round(point.lat * 1e6) / 1e6, lng = Math.round(point.lng * 1e6) / 1e6;
   const mine = ++picking;
   const places = await ask({ lat: String(lat), lng: String(lng) });
   // Chosen, removed, closed or pressed again meanwhile: this point is no longer the one asked for.
-  if (mine !== picking || held.popover !== 'location' || cardOfPicking !== card) return;
+  if (mine !== picking || held.popover !== 'location' || cardOfPicking?.id !== card.id) return;
   const named = places?.[0];
   placeCard(card, { name: named?.name ?? t('locationPoint', lat.toFixed(5), lng.toFixed(5)), address: named?.address ?? '', lat, lng });
 }

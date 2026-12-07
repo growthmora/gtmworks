@@ -56,6 +56,14 @@ test('an export is read whole: its lists, open and archived cards in order, labe
  // A card's location comes in at its point, named by its place (#1389), and the board has the Map on for it.
  assert.deepEqual(launch.location,{name:'Studio',address:'Cairo',lat:30.0444,lng:31.2357});
  assert.equal(ramadan.location,null);
+ // A point with a part missing, blank or of no kind is none, never 0, and never stops the import.
+ for(const coordinates of [{latitude:30,longitude:null},'30,',{latitude:{toString:'invalid'},longitude:31.2357}]) {
+  const board=lab();
+  board.cards.find((/** @type {any} */ card)=>card.name==='Launch video').coordinates=coordinates;
+  const again=readExport(board);
+  assert.equal(again.cards.find(card=>card.name==='Launch video')?.location,null,JSON.stringify(coordinates));
+  assert.deepEqual(again.missed.find(one=>one.why==='location'),{part:'cards',name:'Launch video',why:'location'});
+ }
  // What does not come in, each with why: stickers, a file elsewhere, a comment on a card the export lacks, the rest of the history.
  assert.deepEqual(read.missed,[{part:'cards',name:'Launch video',why:'stickers'},
   {part:'files',name:'old upload.png',why:'fileElsewhere'},{part:'comments',name:'Deleted card',why:'noCard'},{part:'history',name:'3',why:'history'}]);

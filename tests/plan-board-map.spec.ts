@@ -89,6 +89,10 @@ test('through the gate, a card\'s location is set and taken off while the board 
   const at=await call(member.request,'POST',`lists/${list}/cards`,{name:'Square shoot',location:{...tahrir,lat:30.0444,lng:31.2357}});
   expect(at.status).toBe(201);
   expect(entries(at.body.id)).toEqual([{kind:'card.created',before:null,after:{name:'Square shoot',list,position:at.body.position,location:{...tahrir,lat:30.0444,lng:31.2357}}}]);
+  // A copy of the board, with its cards, keeps each card's location and the Map on.
+  const copy=(await call(member.request,'POST',`boards/${board}/copy`,{name:'Shoots copy'})).body.id as string;
+  expect(query(`select string_agg(location_name,',' order by name) from plan_board.cards where board_id='${copy}' and location_name is not null`)).toBe(tahrir.name);
+  expect(query(`select map from plan_board.boards where id='${copy}'`)).toBe('t');
   // The Map is a view a person may leave the board in.
   expect(await call(member.request,'PUT',`boards/${board}/view`,{view:'map'})).toEqual({status:200,body:{id:board,view:'map'}});
 
@@ -207,7 +211,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(page.frameLocator('iframe').getByRole('application',{name:t.mapOfBoard})).toBeVisible();
 
    // ---------- Company views ----------
-   const dated=(await call(request,'POST',`lists/${list}/cards`,{name:'Dated reel',due:new Date(Date.now()+86400000).toISOString()})).body.id as string;
+   const dated=(await call(request,'POST',`lists/${list}/cards`,{name:'Dated reel',due:new Date().toISOString()})).body.id as string;
    await page.goto(`${frame}/views`);
    const views=page.frameLocator('iframe');
    await expect(views.getByRole('heading',{name:t.companyViews,level:1})).toBeVisible();

@@ -10,5 +10,6 @@
   "companyViewsNoDates": "لسه مفيش كارت على البوردات اللي اخترتها ليه ميعاد نهائي.",
   "companyViewsTable": "كروت البوردات اللي اخترتها",
   "companyViewsCardOn": "{0}، على {1}",
-  "companyViewsSaved": "بيبان {0} كارت."
+  "companyViewsSaved": "بيبان {0} كارت.",
+  "companyViewsMore": "ظاهر أول {0} كارت حسب الميعاد النهائي. اختار بوردات أقل عشان تشوف الباقي."
 }

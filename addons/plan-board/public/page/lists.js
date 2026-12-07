@@ -233,9 +233,10 @@ function completeBox(card, name) {
  * where it was; the open card is left as it is. False when the Board view is shown, which `draw` draws itself.
  */
 export function drawShownView() {
+  // Where the keyboard is, read before the view is drawn: the Map view moves its map, and a pin's focus with it, as it draws.
+  const back = keepViewFocus();
   const view = drawView();
   if (!view) return false;
-  const back = keepViewFocus();
   canvas.replaceChildren(view);
   drawHead();
   drawBar();
@@ -375,7 +376,8 @@ function badgesOf(card, mirror = null) {
     clip(), el('span', { 'aria-hidden': 'true', text: String(count) })));
   if (total) badges.push(el('span', { class: `badge checklist-badge${done === total ? ' all-done' : ''}`, role: 'img', 'aria-label': t('checklistBadge', done, total), title: t('checklistBadge', done, total) },
     el('span', { 'aria-hidden': 'true', text: '☑ ' }), el('bdi', { dir: 'ltr', text: t('cardCount', done, total) })));
-  const place = !mirror && locationBadge(card);
+  // A mirror's location is its card's, shown when the person reads that card's board (#1389).
+  const place = mirror ? !mirror.hidden && mirror.location && locationBadge({ location: mirror.location }) : locationBadge(card);
   if (place) badges.push(place);
   if (held.board.features?.voting && card.voters?.length > 0) badges.push(el('span', { class: 'badge votes', 'aria-label': votesSaid(card.voters.length), text: `▲ ${card.voters.length}` }));
   if (card.template) badges.push(el('span', { class: 'badge template', text: t('templateBadge') }));

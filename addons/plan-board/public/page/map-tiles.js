@@ -151,10 +151,12 @@ export function tileMap({ label, onPress = null, className = '' }) {
     draw();
   }
   /** The map moved and zoomed to hold the points given: one at a street's zoom, several all together, none the world. */
-  function show(points, { most = 16 } = {}) {
+  function show(given, { most = 16 } = {}) {
     if (!viewport.isConnected || !viewport.clientWidth) { draw(); return; }
     shownOnce = true;
-    if (!points.length) { zoom = 2; centre = project(20, 0, zoom); draw(); return; }
+    if (!given.length) { zoom = 2; centre = project(20, 0, zoom); draw(); return; }
+    // Each point taken on the copy of the world nearest the first, so points either side of the date line sit together.
+    const points = given.map(point => ({ ...point, lng: point.lng + 360 * Math.round((given[0].lng - point.lng) / 360) }));
     const maxZoom = Math.min(most, shown().maxZoom);
     let level = maxZoom;
     if (points.length > 1) {

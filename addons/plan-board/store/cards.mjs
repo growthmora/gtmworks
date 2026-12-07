@@ -6,7 +6,7 @@ import { idOf, lockedBoard, lockedCard, lockedList, notFound, personReads, reads
 import { recordActivity } from './activity.mjs';
 import { labelsThere, notErasing } from './copies.mjs';
 import { origin, positionOf, spreadAfter, step } from './positions.mjs';
-import { aboutCard, cardColumns, cardRead, dateOf, iso, linked, nameOf, sameDate } from './rows.mjs';
+import { aboutCard, cardColumns, cardRead, dateOf, iso, linked, nameOf, sameDate, locationColumns } from './rows.mjs';
 import { refuseOff } from './features.mjs';
 import { locationOf } from './map.mjs';
 
@@ -220,7 +220,7 @@ export async function addOne(db,by,listId,body) {
  const location=body.location===undefined?null:locationOf(body.location);
  if(location) await refuseOff(db,list.board,'map');
  const position=body.position!==undefined?positionOf(body.position):first===null?origin:body.at==='top'?first/2:last+step;
- const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,location_name,location_address,location_lat,location_lng,created_by)
+ const [card]=await db.query(`insert into plan_board.cards as c(company_id,board_id,list_id,name,position,due_at,${locationColumns},created_by)
   values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${cardColumns}`,[by.company,list.board,list.id,name,position,due,location?.name??null,location?.address??null,location?.lat??null,location?.lng??null,by.person]);
  const change=await recordActivity(db,by,{board:list.board,list:list.id,card:card.id,kind:'card.created',after:{name,list:list.id,position,...(due&&{due:iso(due)}),...(location&&{location})}});
  const spreadOut=await spreadAfter(db,change,'cards',list.id);

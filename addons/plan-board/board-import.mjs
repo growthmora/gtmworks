@@ -1,4 +1,4 @@
-import { importSource } from './contract.mjs';
+import { coordinateOf, importSource } from './contract.mjs';
 import { Refused } from './refused.mjs';
 import { locationOf } from './store/map.mjs';
 
@@ -62,7 +62,7 @@ const isObject=(/** @type {unknown} */ value)=>Boolean(value)&&typeof value==='o
  */
 function locationFrom(card) {
  const point=isObject(card.coordinates)?[card.coordinates.latitude,card.coordinates.longitude]:typeof card.coordinates==='string'?card.coordinates.split(','):[];
- const [lat,lng]=point.map(Number);
+ const [lat,lng]=point.map(coordinateOf);
  if(point.length!==2||!Number.isFinite(lat)||!Number.isFinite(lng)) return null;
  const text=(/** @type {unknown} */ value)=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
  const address=text(card.address).slice(0,500);

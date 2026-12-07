@@ -14,7 +14,7 @@ import { iso } from './rows.mjs';
 
 /** The views of Company views, the first the one a person starts in. */
 export const companyViews=Object.freeze(/** @type {const} */(['table','calendar']));
-/** The most boards a person picks, and the most cards the views show at once. */
+/** The most boards a person picks, and the most cards the views show at once (`more` says there are others). */
 const mostBoards=100, mostCards=2000;
 /** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
 // readsBoardOf names its own boards `b`, so the board passed is never aliased `b`.
@@ -32,8 +32,10 @@ async function viewsOf(db,by) {
  const boards=await db.query(`select o.id,o.name from plan_board.boards o where o.company_id=$1 and o.closed_at is null and o.drawer_of is null and ${reads('o.id')}
   order by lower(o.name),o.id limit ${mostBoards*5}`,[by.company,me]);
  const [kept]=await db.query('select boards,view from plan_board.company_views where company_id=$1 and person_id=$2',[by.company,me]);
- const offered=new Set(boards.map(board=>board.id));
- const picked=kept?kept.boards.filter((/** @type {string} */ id)=>offered.has(id)):boards.slice(0,mostBoards).map(board=>board.id);
+ // A board kept as picked stays picked while the person reads it and it is open, whether or not it is among the boards offered.
+ const picked=kept?(await db.query(`select o.id from plan_board.boards o where o.company_id=$1 and o.id=any($3::uuid[]) and o.closed_at is null and o.drawer_of is null and ${reads('o.id')}`,
+  [by.company,me,kept.boards])).map((/** @type {{id:string}} */ board)=>board.id).sort((/** @type {string} */ one,/** @type {string} */ other)=>kept.boards.indexOf(one)-kept.boards.indexOf(other))
+  :boards.slice(0,mostBoards).map(board=>board.id);
  const cards=picked.length?await db.query(`select c.id,c.name,c.start_at as start,c.due_at as due,c.complete,
    json_build_object('id',b.id,'name',b.name) as board,json_build_object('id',l.id,'name',l.name) as list,
    coalesce((select json_agg(json_build_object('name',x.name,'colour',x.colour) order by x.created_at,x.id) from plan_board.card_labels k
@@ -43,8 +45,10 @@ async function viewsOf(db,by) {
   from plan_board.cards c join plan_board.lists l on l.id=c.list_id join plan_board.boards b on b.id=c.board_id
   where c.company_id=$1 and c.board_id=any($3::uuid[]) and c.archived_at is null and l.archived_at is null and b.closed_at is null and c.mirror_of is null
    and ${reads('c.board_id')}
-  order by c.due_at nulls last,lower(b.name),b.id,l.position,c.position,c.id limit ${mostCards}`,[by.company,me,picked]):[];
- return {boards,picked,view:kept?.view??companyViews[0],cards:cards.map(card=>({...card,start:iso(card.start),due:iso(card.due)}))};
+  order by c.due_at nulls last,lower(b.name),b.id,l.position,c.position,c.id limit ${mostCards+1}`,[by.company,me,picked]):[];
+ // More than the views show at once: the page says so, so a person picks fewer boards to see the rest.
+ const more=cards.length>mostCards;
+ return {boards,picked,view:kept?.view??companyViews[0],more,cards:cards.slice(0,mostCards).map(card=>({...card,start:iso(card.start),due:iso(card.due)}))};
 }
 
 /** @param {StoreFrame} frame */

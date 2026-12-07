@@ -204,6 +204,8 @@ export const placeSearchPath='/api/places';
  * test's fake), or lacks one of its three places. @param {unknown} value
  * @returns {{tiles:string,attribution:string,link:string|null,maxZoom:number}|null}
  */
+/** A coordinate as another service writes it, a number or a number's text; NaN for anything else, missing or blank (Number would make those 0). @param {unknown} value */
+export const coordinateOf=value=>typeof value==='number'||(typeof value==='string'&&value.trim()!=='')?Number(value):NaN;
 /** Whether an address is this machine's own, where a test's fake may answer over plain http. @param {URL} url */
 export const onThisMachine=url=>url.hostname==='localhost'||/^127(\.\d{1,3}){3}$/.test(url.hostname);
 export function mapLayerOf(value) {

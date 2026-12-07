@@ -9,24 +9,33 @@ import { chip, datesBadge } from './front-parts.js';
 const body = document.getElementById('company-views-body');
 /** What the API last answered, the column the table is sorted by and which way, and the calendar's month or week. */
 let read = null, sort = { by: 'due', down: false }, calendar = { mode: 'month', around: new Date() }, saving = Promise.resolve();
+/** How many choices were made, and the boards and view last saved, which a failed save goes back to. */
+let choices = 0, confirmed = null;
 const cardHref = id => `c/${id}`, boardHref = id => `b/${id}`;
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const failed = () => body.replaceChildren(el('p', { class: 'error', role: 'alert', text: t('loadFailed') }));
 
 async function start() {
   try { read = await api('GET', 'company-views'); } catch { failed(); return; }
+  confirmed = { picked: read.picked, view: read.view };
   drawViews();
 }
 /** The boards picked or the view changed: shown at once, then saved and the cards read again. */
 function choose(change) {
-  const before = { picked: read.picked, view: read.view };
   Object.assign(read, change);
   drawViews();
-  const asked = { boards: read.picked, view: read.view };
+  const asked = { boards: read.picked, view: read.view }, mine = ++choices;
   saving = saving.then(() => api('PUT', 'company-views', asked)).then(got => {
+    if (got) confirmed = { picked: got.picked, view: got.view };
     // Only the latest choice's answer is drawn.
-    if (got && asked.view === read.view && asked.boards.join() === read.picked.join()) { read = got; drawViews(); say(t('companyViewsSaved', String(got.cards.length))); }
-  }, () => { Object.assign(read, before); drawViews(); say(t('saveFailed')); });
+    if (got && mine === choices) { read = got; drawViews(); say(t('companyViewsSaved', String(got.cards.length))); }
+  }, () => {
+    // The latest choice failed: the page goes back to what was last saved. An older one that failed is let go.
+    if (mine !== choices) return;
+    Object.assign(read, confirmed);
+    drawViews();
+    say(t('saveFailed'));
+  });
 }
 
 /** The boards to pick, each a box, with All and None. */
@@ -36,7 +45,8 @@ function drawPicker() {
     el('legend', { text: t('companyViewsBoards', String(picked.size), String(read.boards.length)) }),
     read.boards.length ? el('ul', { class: 'company-board-list' }, read.boards.map(board => el('li', {}, el('label', {},
       el('input', { type: 'checkbox', id: `pick-${board.id}`, value: board.id, checked: picked.has(board.id),
-        onchange: event => choose({ picked: read.boards.map(one => one.id).filter(id => id === board.id ? event.target.checked : picked.has(id)) }) }),
+        // A board picked that the list does not offer stays picked.
+        onchange: event => choose({ picked: event.target.checked ? [...read.picked.filter(id => id !== board.id), board.id] : read.picked.filter(id => id !== board.id) }) }),
       el('bdi', { text: board.name }))))) : el('p', { class: 'empty', text: t('companyViewsNoBoards') }),
     read.boards.length ? el('div', { class: 'row' },
       el('button', { type: 'button', id: 'pick-all', text: t('companyViewsAll'), onclick: () => choose({ picked: read.boards.slice(0, 100).map(board => board.id) }) }),
@@ -129,7 +139,9 @@ function drawCalendar() {
 function drawViews() {
   // The keyboard stays on the control it was on as the page is drawn again.
   const focused = document.activeElement?.id;
-  body.replaceChildren(el('div', { class: 'company-views-tools' }, drawPicker(), drawSwitch()), read.view === 'calendar' ? drawCalendar() : drawTable());
+  body.replaceChildren(el('div', { class: 'company-views-tools' }, drawPicker(), drawSwitch()),
+    read.more ? el('p', { class: 'note', id: 'company-more', role: 'status', text: t('companyViewsMore', String(read.cards.length)) }) : null,
+    read.view === 'calendar' ? drawCalendar() : drawTable());
   if (focused) document.getElementById(focused)?.focus();
 }
 
