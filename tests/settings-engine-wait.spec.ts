@@ -80,6 +80,16 @@ function countOpen(page:Page) {
  return seen;
 }
 
+// The pages the router asked the server to draw (an RSC request: a prefetch or a navigation), by path and sorted
+// parameters. A page opened asks for nothing to draw itself again: an Agent's page focused its own tab, whose link
+// prepared that same page, and every open drew it twice on the server (#1565).
+const addressOf=(url:string)=>{ const at=new URL(url,'http://x'); at.searchParams.delete('_rsc'); at.searchParams.sort(); return `${at.pathname}?${at.searchParams}`; };
+function drawnAgain(page:Page) {
+ const asked:string[]=[];
+ page.on('request',request=>{ if(request.headers()['rsc']==='1') asked.push(addressOf(request.url())); });
+ return asked;
+}
+
 // Each page, what gtmworks stores that it draws at once, and what fills in once the Engine answers.
 const pages:{name:string,address:string,stored:(page:Page)=>ReturnType<Page['locator']>,filled:(page:Page)=>ReturnType<Page['locator']>}[]=[
  {name:'an Agent\'s page',address:`/c/rs-learning/settings?agent=${lead}`,stored:page=>page.locator('#set-name-val'),filled:page=>page.locator('#set-desc')},
@@ -99,6 +109,7 @@ test('with every management read held until the page has drawn, each Settings pa
  await page.setViewportSize({width:1440,height:900});
  await signIn(page,'omar@example.com','/c/rs-learning/settings?section=account');
  const open=countOpen(page);
+ const asked=drawnAgain(page);
  const reading=page.locator('.sov').getByText(en('settingsPartReading'),{exact:true});
  for(const each of pages) {
   holding=holdReads();
@@ -113,6 +124,7 @@ test('with every management read held until the page has drawn, each Settings pa
   holding.release();
   await expect(reading,`${each.name}: filled in`).toHaveCount(0,{timeout:60000});
   await expect(each.filled(page).first()).toBeVisible();
+  expect(asked.filter(address=>address===addressOf(each.address)),`${each.name}: drawn once`).toEqual([]);
  }
  expect(open.most,'Engine reads open at once on one page').toBeLessThanOrEqual(4);
  expect(open.most).toBeGreaterThan(0);
