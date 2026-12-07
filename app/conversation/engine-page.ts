@@ -58,8 +58,8 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
  // is dropped. A cut whose read failed stays owed, and the next read that lands is read as that cut.
  const generation=useRef(0); const owedCut=useRef(false);
  // An older page asked while a cut is owed (#1930) waits for the next newest read of the cut's generation to land, then
- // reads from the page that read drew; these are its waiters.
- const landings=useRef<((outcome:Refreshed)=>void)[]>([]);
+ // reads from the page that read drew; these are its waiters. `newestReads` counts the newest reads still out.
+ const landings=useRef<((outcome:Refreshed)=>void)[]>([]); const newestReads=useRef(0);
  useEffect(()=>{ pageRef.current=page; },[page]);
  useEffect(()=>{ modeRef.current=mode; },[mode]);
  const read=async(offset:number):Promise<EngineRead>=>{
@@ -142,8 +142,13 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   return readNow.state==='unread'||readNow.state==='unreachable'?'again':'stop';
  };
  const refresh=async(cutNow=false):Promise<Refreshed>=>{
-  const outcome=await readNewest(cutNow);
+  newestReads.current+=1;
+  let outcome:Refreshed|'stale';
+  try { outcome=await readNewest(cutNow); } finally { newestReads.current-=1; }
   if(outcome==='stale') return 'again';
+  // A read that failed while another is still out (a tab's refresh beside the cut's own read) leaves the older page
+  // waiting for that one; the last one out answers it either way.
+  if(outcome==='again'&&owedCut.current&&newestReads.current>0) return outcome;
   const waiting=landings.current; landings.current=[];
   for(const land of waiting) land(outcome);
   return outcome;
@@ -171,8 +176,13 @@ export function useEnginePage(company:string,conversation:string,besides?:()=>vo
   try {
    // While a cut is owed (#1930), what is drawn and its cursor are from before it: an older page read from that cursor
    // would count rows the cut took and skip the ones before the cut's page. The read waits for the cut's own read to
-   // land and reads from its page's cursor; a cut whose read failed reads nothing older until a later read lands.
-   while(owedCut.current) if(await new Promise<Refreshed>(land=>landings.current.push(land))!=='read') return false;
+   // land and reads from its page's cursor. A cut whose read already failed is read again by the scroll itself, so it
+   // never waits on nothing; a read that fails again ends this scroll, and the next one asks again.
+   while(owedCut.current) {
+    const landed=new Promise<Refreshed>(land=>landings.current.push(land));
+    if(!newestReads.current) void refresh();
+    if(await landed!=='read') return false;
+   }
    let current=pageRef.current;
    if(!current?.hasMore) return false;
    // A page can hold only tool calls, tool results or hidden messages: read on until a page has something to draw, or

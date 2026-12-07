@@ -258,9 +258,9 @@ test('the typed /steer, /queue, /retry and /undo do what their buttons do, with 
  expect((await sentToEngine(conversation)).some(words=>words.startsWith('Now the headline.'))).toBe(false);
 });
 
-test('after /undo, scrolling back while the cut is still being read skips no row (#1930)',async({page})=>{
- test.setTimeout(150000);
- // 150 turns on the session, the person scrolled back a page: the older pages' cursor is past the newest page's.
+// #1930: 150 turns on a session, the person scrolled back a page, so the older pages' cursor (100) is past the newest
+// page's; the newest page's read and the older pages' reads go through `onRead`, by their offset.
+const scrolledBack=async(page:Page,onRead:(offset:string)=>Promise<'go'|'fail'>)=>{
  const session=`gtmworks-${randomUUID()}`; const conversation=fresh(omar,session);
  const start=Math.floor(Date.now()/1000)-100000;
  const messages=Array.from({length:150},(_,n)=>[{role:'user',content:`Message ${n}`,timestamp:start+n*2},{role:'assistant',content:`Reply ${n}`,finish_reason:'stop',timestamp:start+n*2+1}]).flat();
@@ -272,15 +272,28 @@ test('after /undo, scrolling back while the cut is still being read skips no row
  await expect(drawn.getByText('Reply 149',{exact:true})).toBeVisible({timeout:20000});
  await scrollBack();
  await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible({timeout:20000});
+ await page.route(url=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read',async route=>{
+  if(await onRead(new URL(route.request().url()).searchParams.get('offset')??'')==='fail') await route.abort(); else await route.continue();
+ });
+ return {drawn,scrollBack};
+};
+// The rows just before the cut's page are drawn, each once, and none of the page before the cut is left.
+const contiguous=async(drawn:ReturnType<Page['getByRole']>)=>{
+ await expect(drawn.getByText('Reply 123',{exact:true})).toBeVisible({timeout:20000});
+ await expect(drawn.getByText('Reply 149',{exact:true})).toHaveCount(0);
+ for(let n=99;n<=148;n++) await expect(drawn.getByText(`Message ${n}`,{exact:true})).toHaveCount(1);
+};
+const hold=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open}; };
+
+test('after /undo, scrolling back while the cut is still being read skips no row (#1930)',async({page})=>{
+ test.setTimeout(150000);
  // The cut's own read is held, and so is any older page read meanwhile: one read from the cursor before the cut counts
  // rows the cut took.
- const hold=()=>{ let open=()=>{}; const held=new Promise<void>(resolve=>{ open=resolve; }); return {held,open}; };
  const cut=hold(); const older=hold();
  let cutAsked=false; const olderOffsets:string[]=[];
- await page.route(url=>url.pathname==='/api/conversations'&&url.searchParams.get('intent')==='read',async route=>{
-  const offset=new URL(route.request().url()).searchParams.get('offset')??'';
+ const {drawn,scrollBack}=await scrolledBack(page,async offset=>{
   if(offset==='0') { cutAsked=true; await cut.held; } else { olderOffsets.push(offset); await older.held; }
-  await route.continue();
+  return 'go';
  });
  await run(page,'/undo');
  await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
@@ -292,9 +305,27 @@ test('after /undo, scrolling back while the cut is still being read skips no row
  await expect(drawn.getByText('Message 101',{exact:true})).toHaveCount(0,{timeout:20000});
  await expect(drawn.getByText('Reply 148',{exact:true})).toBeVisible();
  older.open();
- // The scroll asked while the cut was owed is read from the cut page's cursor once it lands: the rows just before that
- // page are drawn with no second scroll, none skipped and none twice.
- await expect(drawn.getByText('Reply 123',{exact:true})).toBeVisible({timeout:20000});
- for(let n=99;n<=148;n++) await expect(drawn.getByText(`Message ${n}`,{exact:true})).toHaveCount(1);
+ // The scroll asked while the cut was owed is read from the cut page's cursor once it lands, with no second scroll.
+ await contiguous(drawn);
  expect(olderOffsets,'no older page is read from the cursor before the cut').toEqual(['50']);
+});
+
+test('after /undo whose read failed, a scroll back reads the newest page again, then the page before it (#1930)',async({page})=>{
+ test.setTimeout(150000);
+ // The cut's own read fails: the page before the cut stays drawn, and the cut stays owed.
+ let failNewest=false; const reads:string[]=[];
+ const {drawn,scrollBack}=await scrolledBack(page,async offset=>{
+  reads.push(offset);
+  if(offset==='0'&&failNewest) { failNewest=false; return 'fail'; }
+  return 'go';
+ });
+ failNewest=true; reads.length=0;
+ await run(page,'/undo');
+ await expect(noteOf(page,'/undo').last()).toContainText('Took back your last message and its reply.',{timeout:20000});
+ await expect.poll(()=>failNewest,{timeout:20000}).toBe(false);
+ await expect(drawn.getByText('Message 101',{exact:true})).toBeVisible();
+ // A scroll with nothing being read reads the newest page itself, and then the older page from that page's cursor.
+ await scrollBack();
+ await contiguous(drawn);
+ expect(reads.filter(offset=>offset!=='0'),'no older page is read from the cursor before the cut').toEqual(['50']);
 });
