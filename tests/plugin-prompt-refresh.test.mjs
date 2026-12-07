@@ -65,6 +65,18 @@ for name, asked in (('session', {'session_id': 'abc'}), ('profile', {'profile': 
         out[name] = 'accepted'
     except ValueError:
         out[name] = 'ValueError'
+# A profile whose store cannot be written: the others are still refreshed, and the request fails naming it.
+broken = listed[2].name
+def failing(path):
+    if path.parent.name == broken:
+        raise OSError('database is locked')
+    return acquire(path)
+engine_broken = types.SimpleNamespace(profiles=engine.profiles, acquire=failing, release=engine.release)
+try:
+    prompts.refresh(None, engine=engine_broken)
+    out['broken'] = 'accepted'
+except prompts.Unrecorded as error:
+    out['broken'] = error.args[0]
 out['meta'] = {}
 for name in held:
     conn = sqlite3.connect(str(root / name / 'state.db'))
@@ -87,14 +99,16 @@ test('the plugin records one profile-wide epoch in each Agent profile, and refus
   assert.deepEqual(out.first,[{profile:main,epoch:1},{profile:agent,epoch:1}]);
   assert.deepEqual(out.second,[{profile:main,epoch:2},{profile:agent,epoch:2}]);
   // One profile-wide key in each Agent profile, never a session's; the others are untouched.
-  assert.deepEqual(out.meta[main],[['prompt_refresh.epoch','2']]);
+  // The third pass: `agent`'s store fails, `main` is still refreshed, and the request fails naming `agent`.
+  assert.deepEqual(out.broken,[agent]);
+  assert.deepEqual(out.meta[main],[['prompt_refresh.epoch','3']]);
   assert.deepEqual(out.meta[agent],[['prompt_refresh.epoch','2']]);
   assert.deepEqual(out.meta.default,[]);
   assert.deepEqual(out.meta[space],[]);
   assert.deepEqual([out.session,out.profile,out.list,out.text],['ValueError','ValueError','ValueError','ValueError']);
   // Each shared store borrowed is given back.
   assert.deepEqual(out.released,out.acquired);
-  assert.deepEqual(out.acquired,[main,agent,main,agent]);
+  assert.deepEqual(out.acquired,[main,agent,main,agent,main]);
  } finally { rmSync(folder,{recursive:true,force:true}); }
 });
 

@@ -8,7 +8,9 @@ session whose stored prompt predates it adopts once, on its next turn (agent/pro
 listener has no route to it, so the plugin's route (dashboard/plugin_api.py) records it, through the Engine's own shared
 store of each profile's state.db (hermes_state_registry), in every Agent profile of the Engine: the main Agent's
 (`co-…`) and each Agent's own (`ag-…`). A profile with no state.db yet has no session to refresh and is left as it is.
-Only the profile-wide epoch is recorded: a request that names a session, or anything else, is refused.
+Only the profile-wide epoch is recorded: a request that names a session, or anything else, is refused. A profile whose
+state.db cannot be written does not keep the others from theirs; the request then fails, naming it, so the person is
+told that open Conversations may keep the old text.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ def refresh(asked=None, *, engine=None) -> list[dict]:
         raise ValueError("only a refresh of every Agent profile's sessions is asked, with nothing named")
     engine = engine or _engine()
     done = []
+    missed = []
     for profile in engine.profiles():
         name = str(getattr(profile, "name", ""))
         if not AGENT.match(name):
@@ -40,10 +43,20 @@ def refresh(asked=None, *, engine=None) -> list[dict]:
         path = pathlib.Path(getattr(profile, "path")) / "state.db"
         if not path.is_file():
             continue
-        db = engine.acquire(path)
         try:
-            epoch = db.request_prompt_refresh(None)
-        finally:
-            engine.release(db)
+            db = engine.acquire(path)
+            try:
+                epoch = db.request_prompt_refresh(None)
+            finally:
+                engine.release(db)
+        except Exception:  # noqa: BLE001 - one profile's store must not keep the rest from their refresh
+            missed.append(name)
+            continue
         done.append({"profile": name, "epoch": epoch})
+    if missed:
+        raise Unrecorded(missed)
     return done
+
+
+class Unrecorded(RuntimeError):
+    """Some Agent profiles' refresh could not be recorded; the others' was."""

@@ -247,6 +247,8 @@ async def prompt_refresh(request: Request):
         return {"ok": True, "profiles": await run_in_threadpool(prompts.refresh, asked)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+    except prompts.Unrecorded as error:
+        raise HTTPException(status_code=500, detail={"code": "unrecorded", "profiles": error.args[0]}) from None
 
 
 class Restart(BaseModel):

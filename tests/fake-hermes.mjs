@@ -6,6 +6,7 @@ import { load } from 'js-yaml';
 import { noteRoute } from './engine-routes.mjs';
 import { managedPlatforms, managedToolsets, noAgentGets } from '../lib/agent-toolsets.mjs';
 import { sharedSkillNames } from '../lib/shared-skills.mjs';
+import { ownProfile } from '../lib/engine/skills.mjs';
 import { chatSocket, labelsOf } from './fake-hermes-socket.mjs';
 import { originOf } from './lane.mjs';
 // #422: the pinned release's line for a Run on an Engine with no model provider (api_server_runs.py, the provider-auth
@@ -1970,7 +1971,7 @@ export async function fakeHermes({port=0,managementPort=0,host='127.0.0.1'}={}) 
     if(request.method!=='POST') return send(response,405,{detail:'Method Not Allowed'});
     if(body!==null&&body!==undefined&&!(typeof body==='object'&&!Array.isArray(body)&&!Object.keys(body).length)) return send(response,422,{detail:'only a refresh of every Agent profile\'s sessions is asked, with nothing named'});
     if(settings.promptRefreshFail) return send(response,500,{detail:'Internal Server Error'});
-    const reached=[...settings.profiles.keys()].filter(name=>/^(co|ag)-[0-9a-f]{32}$/.test(name));
+    const reached=[...settings.profiles.keys()].filter(name=>ownProfile.test(name));
     settings.promptRefreshes.push(reached);
     return send(response,200,{ok:true,profiles:reached.map(profile=>({profile,epoch:settings.promptRefreshes.length}))});
    }
