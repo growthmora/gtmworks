@@ -516,9 +516,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await key('q','ض','KeyQ');
    await expect(status).toHaveText(t.filterCleared);
    await expect(fronts).toHaveCount(every);
-   // In the open card's description editor, Q, X, F and / do nothing either.
+   // In the composer's textarea, with no card open, Q, X, F and / do nothing either: Q's filter stays on.
    await key('q','ض','KeyQ');
    await expect(fronts).toHaveCount(1);
+   await three.focus();
+   await page.keyboard.press('n');
+   const composing=inner.locator('.composer textarea');
+   await expect(composing).toBeFocused();
+   for(const [latin,arabic,code] of [['x','ء','KeyX'],['q','ض','KeyQ'],['f','ب','KeyF'],['/','ظ','Slash']]) await sent(latin,arabic,code);
+   await expect(composing).toBeFocused();
+   await expect(filterPanel).toBeHidden();
+   await expect(fronts).toHaveCount(1);
+   await page.keyboard.press('Escape');
+   await expect(composing).toHaveCount(0);
+   // Nor in the open card's description editor.
    await three.focus();
    await page.keyboard.press('Enter');
    await opened.getByRole('button',{name:t.addDescription}).click();

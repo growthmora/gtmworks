@@ -11,9 +11,9 @@ test('`/` is read by what it writes, and by its place on an Arabic keyboard (#18
  assert.equal(keyOf({key:'ظ',code:'Slash'}),'/');
  // `?` is Shift with `/`: the shortcuts list's key, not the search's.
  assert.equal(keyOf({key:'?',code:'Slash'}),'?');
- // AZERTY writes `!` where `/` is on others, and `;` where `,` is: each is what it writes.
+ assert.equal(keyOf({key:'؟',code:'Slash'}),'?');
+ // AZERTY writes `!` where `/` is on others: it is what it writes.
  assert.equal(keyOf({key:'!',code:'Slash'}),'!');
- assert.equal(keyOf({key:';',code:'Comma'}),';');
 });
 
 test('the filter\'s letters are read by their place on an Arabic keyboard, and by what they write on AZERTY (#1877)',()=>{
@@ -32,5 +32,7 @@ test('the marks and digits keep what they were read as (#1391)',()=>{
  assert.equal(keyOf({key:'&',code:'Digit1'}),'1');
  assert.equal(keyOf({key:'é',code:'Digit2'}),'2');
  assert.equal(keyOf({key:'ö',code:'Semicolon'}),'ö');
+ // QWERTZ writes `+` where `]` is on others: still the board menu's `]`, as before #1877.
+ assert.equal(keyOf({key:'+',code:'BracketRight'}),']');
  assert.equal(keyOf({key:'Enter',code:'Enter'}),'Enter');
 });

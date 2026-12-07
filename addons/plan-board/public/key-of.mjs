@@ -17,12 +17,14 @@ export function keyOf(event) {
   if (/^[a-z0-9]$/.test(key ?? '')) return key;
   // `?` is Shift with `/` on a Latin keyboard: it stays itself, the shortcuts list's key (app.js), not `/`.
   if ([',', '.', '-', ']', '/', '?'].includes(key ?? '')) return key;
+  // `؟` is Shift with the `/` key on an Arabic keyboard: the shortcuts list's `?`, not the search's `/`.
+  if (key === '؟') return '?';
   if (Object.hasOwn(angles, key ?? '')) return angles[/** @type {'<'|'>'} */ (key)];
   if (/^Digit[0-9]$/.test(event.code ?? '')) return event.code?.slice(5);
   // A Latin letter that is no shortcut (ö, é) stays itself: its place is another letter's on this keyboard.
   if (/^\p{Script=Latin}$/u.test(key ?? '')) return key;
   if (/^Key[A-Z]$/.test(event.code ?? '')) return event.code?.slice(3).toLowerCase();
-  // A mark by its place only where the key writes none of the Latin keyboard's (AZERTY writes `!` where `/` is).
-  if (/^[\x20-\x7e]$/.test(key ?? '')) return key;
+  // `/` by its place only where the key writes none of the Latin keyboard's marks: AZERTY writes `!` there.
+  if (event.code === 'Slash' && /^[\x20-\x7e]$/.test(key ?? '')) return key;
   return marks[/** @type {keyof typeof marks} */ (event.code)] ?? key;
 }
