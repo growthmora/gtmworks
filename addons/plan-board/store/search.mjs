@@ -87,6 +87,7 @@ export const searchStore=({inCompany})=>({
    const cardSql=term=>{
     switch(term.op) {
      case 'text': { const at=value(anywhere(term.value)); return `(${['name',...page.descriptions?['description']:[],'checklist','comment'].map(part=>inPart[part](at)).join(' or ')})`; }
+     // `me` is the searcher, who reads the card's board; another member only while they read it (#1698).
      case 'member': return term.value.toLowerCase()==='me'?'exists(select 1 from plan_board.card_members m where m.card_id=c.id and m.person_id=$2)'
       :`exists(select 1 from plan_board.card_members m join plan_board.people n on n.person_id=m.person_id and n.company_id=$1 where m.card_id=c.id and ${memberReads('c')} and ${foldedSql('n.name')} like ${value(anywhere(term.value))})`;
      case 'label': { const at=value(term.value);
