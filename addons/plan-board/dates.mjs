@@ -68,6 +68,8 @@ const dayAhead=(from,ahead)=>{
  * zone's working week. @param {Date} at @param {number} amount @param {string} unit @param {string} zone
  */
 export function later(at,amount,unit,zone) {
+ // None at all is the moment itself: read back from a wall clock, an hour the clock goes through twice could be the other.
+ if(amount===0) return new Date(at.getTime());
  if(unit==='minutes'||unit==='hours') return new Date(at.getTime()+amount*(unit==='minutes'?60_000:3600_000));
  const clock=wallClock(at,zone);
  if(unit==='months') {

@@ -11,7 +11,7 @@ import { workdays } from '../workdays.mjs';
 // automation log, each time a rule ran. The board's Admins make, change, turn on and off and delete rules; everyone else
 // reads them. A list's menu offers its own automations (when a card is added here; sort every day or every Monday), which
 // open this panel's editor with that rule ready (list-menu.js). What a trigger and an action may be: ../../rules.mjs.
-Object.assign(held, { rules: null, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {} });
+Object.assign(held, { rules: null, ruleAgents: [], ruleLog: null, ruleDraft: null, ruleConfirm: null, ruleBoards: [], ruleBoardLists: {}, ruleSaving: false });
 const actionKinds = ['move', 'copy', 'complete', 'dueComplete', 'remove', 'join', 'leave', 'dates', 'sort', 'label', 'member', 'comment', 'mention'];
 export const sortWords = { due: 'ruleSortDue', start: 'ruleSortStart', name: 'ruleSortName', created: 'ruleSortCreated', votes: 'ruleSortVotes', inList: 'ruleSortInList',
   label: 'ruleSortLabel', field: 'ruleSortField', titleDate: 'ruleSortTitleDate' };
@@ -120,7 +120,8 @@ export async function readRules() {
 /** Another board's open lists, read once. */
 async function boardLists(id) {
   if (!held.ruleBoardLists[id]) {
-    try { held.ruleBoardLists[id] = (await api('GET', `boards/${id}`)).lists; } catch { held.ruleBoardLists[id] = []; }
+    // A board whose lists could not be read is asked again the next time it is picked.
+    try { held.ruleBoardLists[id] = (await api('GET', `boards/${id}`)).lists; } catch { return []; }
   }
   return held.ruleBoardLists[id];
 }
@@ -239,7 +240,10 @@ function drawAction(action, index) {
     row.append(choose(id('board'), t('ruleBoard'), on, [[held.board.id, held.board.name], ...held.ruleBoards.filter(board => board.role === 'admin' || board.role === 'member').map(board => [board.id, board.name])],
       async board => {
         if (board === held.board.id) delete action.board; else action.board = board;
-        action.list = (board === held.board.id ? held.board.lists : await boardLists(board))[0]?.id ?? null;
+        const lists = board === held.board.id ? held.board.lists : await boardLists(board);
+        // Another board picked while these lists were read: its own answer fills the list.
+        if ((action.board ?? held.board.id) !== board) return;
+        action.list = lists[0]?.id ?? null;
         redraw();
       }),
     choose(id('list'), t('ruleList'), action.list ?? '', listOptions(false, lists), list => { action.list = list; }),
@@ -255,7 +259,7 @@ function drawAction(action, index) {
       if (!['checklist', 'attachment', 'link'].includes(what)) delete action.title; else action.title ??= '';
     }));
     if (action.title !== undefined) row.append(el('label', { class: 'rule-field', for: id('title') }, el('span', { text: t('ruleItsTitle') }),
-      el('input', { id: id('title'), type: 'text', maxlength: '256', value: action.title, oninput: event => { action.title = event.target.value; } })));
+      el('input', { id: id('title'), type: 'text', maxlength: action.what === 'checklist' ? '512' : '256', value: action.title, oninput: event => { action.title = event.target.value; } })));
     if (action.what === 'label') row.append(choose(id('label'), t('labels'), action.label ?? '', held.board.labels.map(label => [label.id, labelText(label)]), label => { action.label = label; }));
   }
   if (action.do === 'dates') {
@@ -316,11 +320,14 @@ export function sortKeyFields(prefix, key, again = redraw) {
  * Admin's clock; its menu `closed`, the Automation panel opens on the board's rules, saying it runs.
  */
 export async function sortListRule(list, asked, close) {
+  // One rule for one press: a second press while the first is saved makes no second rule.
+  if (held.ruleSaving) return;
   const trigger = { kind: 'schedule', every: asked.every, ...asked.every === 'week' ? { days: [1] } : {}, time: '09:00', zone: zone(), list: list.id };
+  held.ruleSaving = true;
   try {
     await api('POST', `boards/${boardId}/rules`, { name: t(asked.every === 'day' ? 'ruleSortDailyNamed' : 'ruleSortMondayNamed', list.name).slice(0, 100),
       trigger, actions: [{ do: 'sort', by: asked.by, order: asked.order, ...asked.field ? { field: asked.field } : {} }] });
-  } catch (error) { say(reasonSaid(error.reason)); return; }
+  } catch (error) { say(reasonSaid(error.reason)); return; } finally { held.ruleSaving = false; }
   close();
   held.ruleDraft = null;
   showPanel('automation');
@@ -330,14 +337,22 @@ export async function sortListRule(list, asked, close) {
 
 async function saveRule() {
   const draft = held.ruleDraft;
-  const name = draft.name.trim() || triggerSaid(draft.trigger).slice(0, 100);
+  // One rule for one press: a second press while the first is saved sends nothing.
+  if (held.ruleSaving) return;
+  held.ruleSaving = true;
   try {
+    // A name said from a trigger the gate would refuse (a date cleared) is not said: the gate's refusal is shown instead.
+    let name = draft.name.trim();
+    if (!name) try { name = triggerSaid(draft.trigger).slice(0, 100); } catch { name = t('ruleNew'); }
     if (draft.id) await api('PATCH', `rules/${draft.id}`, { name, trigger: draft.trigger, actions: draft.actions });
     else await api('POST', `boards/${boardId}/rules`, { name, trigger: draft.trigger, actions: draft.actions });
-    held.ruleDraft = null; held.menuSaid = t(draft.id ? 'ruleSaved' : 'ruleMadeRunning');
+    held.menuSaid = t(draft.id ? 'ruleSaved' : 'ruleMadeRunning');
+    // Another draft opened while this one was saved stays open.
+    if (held.ruleDraft !== draft) { await readRules(); return; }
+    held.ruleDraft = null;
     await readRules();
     document.getElementById('rule-new')?.focus();
-  } catch (error) { held.menuSaid = reasonSaid(error.reason); redraw(); }
+  } catch (error) { held.menuSaid = reasonSaid(error.reason); redraw(); } finally { held.ruleSaving = false; }
 }
 
 function drawEditor(body) {

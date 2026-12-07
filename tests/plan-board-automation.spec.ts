@@ -156,10 +156,12 @@ test('through the gate, a board\'s Admin makes rules of every trigger and action
   // A run that is refused changes nothing: the label put on first is undone with the start date after its due date.
   await call(admin.request,'DELETE',`rules/${there.body.id}`);
   await call(admin.request,'DELETE',`rules/${back.body.id}`);
-  const failing=await make({name:'Too late',trigger:{kind:'card',event:'created',list:ideas},actions:[{do:'label',label:ready},{do:'dates',which:'start',amount:30,unit:'days',zone:'UTC'}]});
-  const dated=(await call(member.request,'POST',`lists/${ideas}/cards`,{name:'Dated'})).body.id as string;
+  // The card has its due date before it reaches Ideas, so the rule cannot hear it any sooner.
+  const failing=await make({name:'Too late',trigger:{kind:'card',event:'moved',list:ideas},actions:[{do:'label',label:ready},{do:'dates',which:'start',amount:30,unit:'days',zone:'UTC'}]});
+  const dated=(await call(member.request,'POST',`lists/${review}/cards`,{name:'Dated'})).body.id as string;
   const tomorrow=new Date(Date.now()+86_400_000).toISOString();
   expect((await call(member.request,'PATCH',`cards/${dated}`,{dates:{start:null,due:tomorrow,repeat:null,reminder:null}})).status).toBe(200);
+  expect((await call(member.request,'PATCH',`cards/${dated}`,{list:ideas,position:1})).status).toBe(200);
   await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===failing.body.id)??null,{timeout:20000})
    .toMatchObject({card:dated,outcome:'failed',why:'startAfterDue',did:[]});
   expect((await cardOf(admin.request,dated)).labels).toEqual([]);
@@ -217,12 +219,16 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   const cards:string[]=[];
   for(const name of names) cards.push((await call(admin.request,'POST',`lists/${list}/cards`,{name})).body.id);
 
-  // Every Monday at 09:00 in Cairo: it runs next on a Monday at 07:00 UTC.
+  // Every Monday at 09:00 in Cairo: it runs next on a Monday at 09:00 on Cairo's clock, whichever offset that day has.
   const monday=await call(member.request,'POST',`boards/${board}/rules`,{name:'Monday sort',trigger:{kind:'schedule',every:'week',days:[1],time:'09:00',zone:'Africa/Cairo',list},actions:[{do:'sort',by:'name'}]});
   expect(monday.status).toBe(201);
   const next=new Date(monday.body.nextAt);
-  expect([next.getUTCDay(),next.getUTCHours(),next.getUTCMinutes()]).toEqual([1,7,0]);
+  const cairo=(at:Date)=>new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at);
+  expect(cairo(next)).toBe('Mon 09:00');
   expect(next.getTime()).toBeGreaterThan(Date.now());
+  // Saved again as it is, its keys in another order, by another Admin: nothing changed, so its maker stays.
+  const resent=await call(admin.request,'PATCH',`rules/${monday.body.id}`,{trigger:{list,zone:'Africa/Cairo',time:'09:00',days:[1],every:'week',kind:'schedule'},actions:[{order:'asc',by:'name',do:'sort'}]});
+  expect([resent.status,resent.body.maker.id]).toEqual([200,people.manager]);
   // Its time come, it sorts the list by name, and runs again a week on.
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${monday.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===monday.body.id).length,{timeout:20000}).toBe(1);
@@ -260,7 +266,9 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   for(const card of cards) await call(admin.request,'PATCH',`cards/${card}`,{complete:false});
 
   // A due date a day away: labelled once, and not again on the next passes.
-  const due=await call(member.request,'POST',`boards/${board}/rules`,{name:'Due soon',trigger:{kind:'due',amount:1,unit:'days',zone:'UTC'},actions:[{do:'label',label:urgent}]});
+  const due=await call(member.request,'POST',`boards/${board}/rules`,{name:'Due soon',trigger:{kind:'due',amount:1,unit:'days',zone:'UTC'},actions:[{do:'label',label:urgent},
+   // The due date it sets, still within its day, does not set it going again: a rule's change sets no rule going.
+   {do:'dates',which:'due',on:'later',amount:2,unit:'hours',zone:'UTC'}]});
   expect((await call(admin.request,'PATCH',`cards/${cards[0]}`,{dates:{start:null,due:new Date(Date.now()+3*3600_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
   expect((await call(admin.request,'PATCH',`cards/${cards[1]}`,{dates:{start:null,due:new Date(Date.now()+5*86_400_000).toISOString(),repeat:null,reminder:null}})).status).toBe(200);
   await expect.poll(async()=>(await cardOf(admin.request,cards[0])).labels,{timeout:20000}).toEqual([urgent]);

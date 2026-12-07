@@ -119,12 +119,12 @@ export async function commentOn(db,by,cardId,text) {
 
 /**
  * A card's comments copied onto its copy, as a rule's "copy with comments" makes it (#1392): each by whom and when it was
- * written, an Agent's still its own; they mention nobody again, and the files an Agent handed stay with the first.
+ * written, an Agent's still its own, with whom it mentions (so it is edited as the first is); they notify nobody again, and the files an Agent handed stay with the first.
  * @param {Connection} db @param {string} from @param {string} to
  */
 export async function copyComments(db,from,to) {
- await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,made_at,edited_at,agent_id,mention_id)
-  select c.company_id,n.board_id,n.id,c.person_id,c.body,c.made_at,c.edited_at,c.agent_id,c.mention_id
+ await db.query(`insert into plan_board.comments(company_id,board_id,card_id,person_id,body,mentions,agents,made_at,edited_at,agent_id,mention_id)
+  select c.company_id,n.board_id,n.id,c.person_id,c.body,c.mentions,c.agents,c.made_at,c.edited_at,c.agent_id,c.mention_id
   from plan_board.comments c, plan_board.cards n where c.card_id=$1 and n.id=$2 order by c.made_at,c.id`,[from,to]);
 }
 

@@ -180,11 +180,18 @@ test('a calendar rule also runs on the nth or last weekday of the month, the las
 });
 
 test('a rule removes a checklist, a file attachment or a link by its title, and copies a card with its comments when asked (#1392)',()=>{
- assert.deepEqual(actionsOf([{do:'remove',what:'checklist',title:'  Launch   steps '},{do:'remove',what:'attachment',title:'Brief.pdf'},{do:'remove',what:'link',title:'The brief',label:list}]),
-  [{do:'remove',what:'checklist',title:'Launch steps'},{do:'remove',what:'attachment',title:'Brief.pdf'},{do:'remove',what:'link',title:'The brief'}]);
+ assert.deepEqual(actionsOf([{do:'remove',what:'checklist',title:'  Launch   steps '},{do:'remove',what:'attachment',title:' Brief.pdf'},{do:'remove',what:'link',title:'The  brief',label:list}]),
+  // A checklist's name keeps its inner spaces, as checklists are named; an attachment's are collapsed, as its are.
+  [{do:'remove',what:'checklist',title:'Launch   steps'},{do:'remove',what:'attachment',title:'Brief.pdf'},{do:'remove',what:'link',title:'The brief'}]);
  refused(()=>actionsOf([{do:'remove',what:'link',title:' '}]),'titleInvalid');
  refused(()=>actionsOf([{do:'remove',what:'checklist'}]),'titleInvalid');
  refused(()=>actionsOf([{do:'remove',what:'attachment',title:'x'.repeat(257)}]),'titleInvalid');
  assert.deepEqual(actionsOf([{do:'copy',list,at:'top',comments:true},{do:'copy',list,at:'bottom',comments:'yes'},{do:'move',list,at:'top',comments:true}]),
   [{do:'copy',list,at:'top',comments:true},{do:'copy',list,at:'bottom'},{do:'move',list,at:'top'}]);
+});
+
+test('no time at all after a run is the run\'s own moment, even in the hour a clock goes through twice (#1392)',async()=>{
+ const { later }=await import('../addons/plan-board/dates.mjs');
+ const at=new Date('2026-11-01T06:30:00Z');
+ for(const unit of ['minutes','days','workdays','weeks','months']) assert.equal(later(at,0,unit,'America/New_York').toISOString(),at.toISOString());
 });

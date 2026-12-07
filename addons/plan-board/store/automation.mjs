@@ -68,6 +68,12 @@ const lockedRule=async(db,by,id)=>{
  return rule;
 };
 
+/**
+ * A rule's trigger and actions as text that is the same whenever they are: the database keeps an object's keys in its own
+ * order, so each object's are sorted; arrays keep theirs, an action's place being part of the rule. @param {unknown} value
+ */
+const same=value=>JSON.stringify(value,(_key,one)=>one&&typeof one==='object'&&!Array.isArray(one)?Object.fromEntries(Object.entries(one).sort(([a],[b])=>a<b?-1:a>b?1:0)):one);
+
 /** @param {StoreFrame} frame */
 export const automationStore=({inCompany})=>({
 
@@ -131,7 +137,7 @@ export const automationStore=({inCompany})=>({
    // Turned on, it runs as whoever turned it on: what it does is checked again as theirs (an Agent picked for them alone).
    const what=body.trigger!==undefined?await checked(db,by,rule.board,body.trigger,body.actions)
     :turnedOn?await checked(db,by,rule.board,rule.trigger,rule.actions):{trigger:rule.trigger,actions:rule.actions};
-   const redone=body.trigger!==undefined&&JSON.stringify(what)!==JSON.stringify({trigger:rule.trigger,actions:rule.actions});
+   const redone=body.trigger!==undefined&&same(what)!==same({trigger:rule.trigger,actions:rule.actions});
    if(name===rule.name&&!redone&&enabled===(rule.enabled&&!rule.stopped)) return ruleRead(db,rule.id);
    // A rule turned on again acts on what happens from then on, not on what happened while it was off.
    await db.query(`update plan_board.rules set name=$2,trigger=$3::jsonb,actions=$4::jsonb,list_id=$5,enabled=$6,stopped=case when $6 then null else stopped end,

@@ -149,8 +149,10 @@ export function actionsOf(value) {
    case 'remove': {
     const what=oneOf(asked.what,removables,'actionInvalid');
     if(titled.includes(what)) {
-     const title=typeof asked.title==='string'?asked.title.replace(/\s+/g,' ').trim():'';
-     if(!title||[...title].length>256) throw new Refused(400,'titleInvalid');
+     // Kept as each is named: a checklist's name keeps its inner spaces (store/rows.mjs nameOf), an attachment's has them
+     // collapsed (store/attachments.mjs), so an exact match finds what the person sees.
+     const title=typeof asked.title!=='string'?'':what==='checklist'?asked.title.replace(/\s*[\r\n]+\s*/g,' ').trim():asked.title.replace(/\s+/g,' ').trim();
+     if(!title||[...title].length>(what==='checklist'?512:256)) throw new Refused(400,'titleInvalid');
      return {do:kind,what,title};
     }
     return what==='label'?{do:kind,what,label:idIn(asked.label,'labelInvalid')}:{do:kind,what};
