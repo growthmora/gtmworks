@@ -1,5 +1,6 @@
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 import { cataloguesOf } from '../addons/plan-board/messages.mjs';
-import { workdays } from '../addons/plan-board/public/workdays.mjs';
 import { test, expect, freshSeed, laneRows } from './fresh-seed';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -389,6 +390,9 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await panel.locator('#rule-every').selectOption('month');
    await panel.locator('#rule-month-on').selectOption('lastWorking');
    const day=(n:number)=>new Intl.DateTimeFormat(language==='ar'?'ar-EG':'en',{weekday:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,1+n)));
+   // Read as the Add-on reads it, an ES module of its own: a static import would hand a transformed copy to every later
+   // file of this worker that loads the Add-on's store.
+   const {workdays}=await import(pathToFileURL(resolve('addons/plan-board/public/workdays.mjs')).href) as typeof import('../addons/plan-board/public/workdays.mjs');
    const week=workdays(zone);
    await expect(panel.locator('#rule-workdays')).toHaveText(fill(t.ruleWorkdaysAre,day(week[0]),day(week[4]),zone));
    // Its action can set the due date to tomorrow at 18:00: a day asks no amount.

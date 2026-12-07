@@ -28,7 +28,7 @@ import { stickerOff } from './stickers.mjs';
 /** @typedef {import('../rules.mjs').Trigger} Trigger */
 /** @typedef {import('../rules.mjs').Action} Action */
 /** @typedef {ReturnType<typeof import('./frame.mjs').storeFrame>} StoreFrame */
-/** @typedef {{id:string,board:string,name:string,trigger:Trigger,actions:Action[],maker:string,seen?:string,next_at?:Date|null}} Rule */
+/** @typedef {{id:string,board:string,name:string,trigger:Trigger,actions:Action[],maker:string,seen?:string,next_at?:Date|null,changed?:string}} Rule */
 
 /** How many activity entries a card rule reads in one pass, and how many due cards it acts on. */
 const pageOfEntries=200, pageOfDues=50;
@@ -210,7 +210,7 @@ export const ruleRunsStore=({inCompany,pool})=>{
  /** Each Company whose Plan board is on: a Company turned off runs no rule. @returns {Promise<string[]>} */
  const companiesOn=async()=>(await pool.query(`select c.company_id from plan_board.companies c where public.plan_board_on(c.company_id,null)`)).rows.map(row=>row.company_id);
  /** The rules of a Company that are on and not stopped, of one trigger's kind. @param {string} company @param {string} kind */
- const rulesOf=(company,kind,more='')=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.seen,r.maker from plan_board.rules r join plan_board.boards b on b.id=r.board_id
+ const rulesOf=(company,kind,more='')=>inCompany({company},db=>db.query(`select r.id,r.board_id as board,r.trigger,r.seen,r.maker,r.changed_at::text as changed from plan_board.rules r join plan_board.boards b on b.id=r.board_id
   where r.enabled and r.stopped is null and r.trigger->>'kind'=$1 and b.closed_at is null${more} order by r.made_at,r.id`,[kind]),{snapshot:true});
 
  return {
@@ -241,7 +241,8 @@ export const ruleRunsStore=({inCompany,pool})=>{
        await runRule(company,rule,{card:entry.card,still:(_db,now)=>Number(now.seen)<Number(entry.id)&&heard(now.trigger,entry,now.maker),after:async db=>{ await db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,entry.id]); }});
        runs++;
       }
-      if(last) await inCompany({company},db=>db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1',[rule.id,last]));
+      // The page is read past only by the rule as it was read: one changed meanwhile reads it again as it now stands.
+      if(last) await inCompany({company},db=>db.query('update plan_board.rules set seen=greatest(seen,$2) where id=$1 and changed_at=$3::timestamptz',[rule.id,last,rule.changed]));
      } catch(error) { console.error(`Running a card rule failed: ${/** @type {Error} */(error).message}`); }
     }
     for(const rule of await rulesOf(company,'due').catch(()=>[])) {
