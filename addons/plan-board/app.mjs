@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { areaRoutes } from './areas.mjs';
 import { fileAt, keptHeaders } from './assets.mjs';
+import { refuseForeignFrames } from './frame-ancestors.mjs';
 import { cameThroughGate, cameWithMail, emailInPath, guest, largestMessage, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, companyViewsPage, guestsPage, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
@@ -346,6 +347,8 @@ export function planBoardServer({key,store}) {
   missing(response);
  }
  const server=createServer((request,response)=>{
+  // No other site frames any of it (frame-ancestors.mjs, #1954).
+  refuseForeignFrames(response);
   answer(request,response).catch(error=>{
    // The store's missing page from anywhere a route does not answer it itself: a page or a read made while the Plan board
    // was being turned off for the Company is refused as the gate now refuses it (db.mjs inCompany, #1628).

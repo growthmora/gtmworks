@@ -775,3 +775,12 @@ test('a visitor opens a public board\'s Plan card at its own address, and gets t
  // A Member of the Company opens either card at its address.
  for(const card of [openCard,planCard]) assert.equal((await ask(`/c/${card}`,gate())).status,200,card);
 });
+
+test('every answer of the Add-on refuses to be framed by another site: a page, the API, its files and the missing page (#1954)',async()=>{
+ for(const [path,headers,status] of [['/',gate(),200],['/api/me',gate(),200],['/app.css',gate(),200],['/',{},404],[`/b/${plan.id}`,{},404]]) {
+  const answer=await ask(path,headers);
+  assert.equal(answer.status,status,path);
+  assert.equal(answer.headers.get('content-security-policy'),"frame-ancestors 'self'",path);
+  assert.equal(answer.headers.get('x-frame-options'),'SAMEORIGIN',path);
+ }
+});
