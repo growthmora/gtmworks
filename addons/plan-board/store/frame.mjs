@@ -19,7 +19,7 @@ export const companyLock="hashtextextended('plan_board company '||$1::uuid::text
  * public board's address and is no Member of the Company, has no person and the Role `visitor`.
  * An Agent mentioned on a Plan card acts for the person who mentioned it (#1384): `agent` and `mention` name it and the
  * mention its Run answers.
- * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null}} Asker
+ * @typedef {{person:string,company:string,role:string,page?:string,onSince?:string|null,agent?:string|null,mention?:string|null,importHosts?:string[]}} Asker
  */
 /**
  * One change as it is sent to everyone on its board: its activity entry, the page it came from, and, when the store
