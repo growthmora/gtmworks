@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { laneHermes } from './lane-hermes';
@@ -15,7 +15,6 @@ import { pdf, png } from '../docs/engine-probes/conversation-socket/attach-files
 test.use({permissions:['microphone','clipboard-read','clipboard-write'],launchOptions:{args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}});
 
 const query=(sql:string)=>execFileSync('npx',['--no-install','supabase','db','query',sql,'-o','json','--agent','no'],{encoding:'utf8'});
-const list=(sql:string)=>{ const read=JSON.parse(query(sql)) as Record<string,unknown>[]|{rows:Record<string,unknown>[]}; return Array.isArray(read)?read:read.rows; };
 const company='10000000-0000-0000-0000-000000000001';
 const nour='20000000-0000-0000-0000-000000000002';
 const profile=`co-${company.replaceAll('-','')}`;
@@ -48,9 +47,10 @@ test.afterEach(()=>{
 
 type LiveChat={stored:string,live:string,running:boolean};
 const liveOf=(stored:string)=>([...fake.settings.chat.live.values()] as LiveChat[]).find(chat=>chat.stored===stored);
-const storedOf=(conversation:string)=>String(list(`select hermes_session_id from public.conversations where id='${conversation}'`)[0]?.hermes_session_id??'');
-const running=(conversation:string)=>{ try { return liveOf(storedOf(conversation))?.running===true; } catch { return false; } };
-const release=(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(storedOf(conversation))!.live),'the Turn was held').toBe(true); };
+// The fake Engine answers from this process, so the database is read without blocking it (tests/fresh-seed.ts, #1229).
+const storedOf=async(conversation:string)=>String((await laneRowsAsync<{hermes_session_id:string|null}>(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id??'');
+const running=async(conversation:string)=>liveOf(await storedOf(conversation))?.running===true;
+const release=async(conversation:string)=>{ expect(fake.settings.chat.release(liveOf(await storedOf(conversation))!.live),'the Turn was held').toBe(true); };
 // A new private Conversation of Nour's with Lead: no session yet, so its first message makes one on the Engine.
 const fresh=()=>{
  const conversation=randomUUID();
@@ -70,14 +70,15 @@ const opening=async(page:Page,conversation:string)=>{
 };
 // The Turn runs on the Engine and the page follows it: its Step done, Lead working.
 const working=async(page:Page,conversation:string,steps='Used 1 tool')=>{
- await expect.poll(()=>running(conversation),{timeout:20000}).toBe(true);
+ // A Conversation's first message opens its session on the Engine, which a cold app server takes longer to do.
+ await expect.poll(()=>running(conversation),{timeout:30000}).toBe(true);
  await expect(live(page).locator('.steps__toggle')).toHaveText(steps,{timeout:20000});
  await expect(stop(page)).toBeVisible({timeout:20000});
 };
 // The page reloaded while the Turn runs: the request is still the person's message, the live progress is read again
 // (the Steps so far, Lead still working), and the Turn itself never stopped.
 const reloadMidTurn=async(page:Page,conversation:string,request:RegExp,steps='Used 1 tool')=>{
- expect(running(conversation),'the Turn runs before the reload').toBe(true);
+ expect(await running(conversation),'the Turn runs before the reload').toBe(true);
  await page.reload();
  await expect(said(page).filter({hasText:request})).toHaveCount(1,{timeout:20000});
  await working(page,conversation,steps);
@@ -91,13 +92,18 @@ test('1. Writing: a long message with a pasted image and a PDF is kept when the 
  expect(long.length).toBeGreaterThan(3000);
  const words=`${long}\nCALL skills_list {}\nHOLD\nREPLY I read the brief and the photo: three posts are ready.`;
  await box(page).fill(words);
- // An image pasted from the clipboard, and a PDF from the picker.
- await page.evaluate(base64=>{
-  const data=new DataTransfer(); data.items.add(new File([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],'image.png',{type:'image/png'}));
-  document.querySelector('.composer textarea')!.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));
+ // An image copied to the system clipboard and pasted with the keyboard, and a PDF chosen from "+" → "Attach a file".
+ await page.evaluate(async base64=>{
+  const image=new Blob([Uint8Array.from(atob(base64),c=>c.charCodeAt(0))],{type:'image/png'});
+  await navigator.clipboard.write([new ClipboardItem({'image/png':image})]);
  },png().toString('base64'));
+ await box(page).focus();
+ await page.keyboard.press('ControlOrMeta+v');
  const brief=pdf(['Brief: Tidewater cold brew launches in May','Page two']);
- await page.locator('.composer input[type=file]').setInputFiles({name:'brief.pdf',mimeType:'application/pdf',buffer:brief});
+ const chooser=page.waitForEvent('filechooser');
+ await page.locator('.composer').getByRole('button',{name:/^More:/}).click();
+ await page.getByRole('menuitem',{name:'Attach a file'}).click();
+ await (await chooser).setFiles({name:'brief.pdf',mimeType:'application/pdf',buffer:brief});
  const tiles=(on:Page)=>on.locator('.composer .att');
  await expect(tiles(page)).toHaveCount(2);
  await expect(tiles(page).filter({hasText:'brief.pdf'})).toHaveCount(1);
@@ -131,7 +137,7 @@ test('1. Writing: a long message with a pasted image and a PDF is kept when the 
  await expect(sent.locator('.msg-files .file-chip').filter({hasText:'brief.pdf'})).toHaveCount(1);
  await expect(sent.locator('.msg-files .file-thumb img')).toHaveCount(1);
  expect(fake.settings.chat.attached.find((each:{name:string})=>each.name==='brief.pdf')).toMatchObject({kind:'file',bytes:brief.length});
- release(conversation);
+ await release(conversation);
  await expect(replies(again).last()).toContainText('three posts are ready',{timeout:30000});
  await expect(live(again)).toHaveCount(0);
  await expect(box(again)).toHaveValue('');
@@ -153,7 +159,7 @@ test('2. Commands and Skills: "/" lists the Agent\'s Skills, one is picked and r
  await box(page).press('Enter');
  await working(page,conversation);
  await reloadMidTurn(page,conversation,/\/launch-report for the March launch/);
- release(conversation);
+ await release(conversation);
  await expect(replies(page).last()).toContainText('The launch report is written.',{timeout:30000});
  await expect(said(page).locator('.bubble')).toHaveText(['/launch-report for the March launch']);
 });
@@ -175,11 +181,14 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  const panel=page.getByRole('region',{name:'Queued messages'});
  await expect(panel.locator('.queue__head')).toContainText('1 queued');
  // The Agent goes on: its Step ends and the steer lands after it, as the person's own message.
- release(conversation);
- await expect(page.locator('.msg.steer-in')).toContainText('Make it shorter, one line per post.',{timeout:20000});
+ await release(conversation);
+ const steer=page.locator('.msg.steer-in');
+ await expect(steer).toHaveAttribute('data-steer','landed',{timeout:20000});
+ await expect(steer).toContainText('Make it shorter, one line per post.');
  await working(page,conversation);
  await reloadMidTurn(page,conversation,/Write the ad copy for the spring sale\./);
- await expect(page.locator('.msg.steer-in')).toContainText('Make it shorter, one line per post.');
+ await expect(steer).toHaveAttribute('data-steer','landed',{timeout:20000});
+ await expect(steer).toContainText('Make it shorter, one line per post.');
  await expect(panel.locator('.queue__head')).toContainText('1 queued',{timeout:20000});
  // Stop: the Turn ends at once, and the queue waits, paused, with the message in it.
  await stop(page).click();
@@ -187,7 +196,8 @@ test('3. Queue and steering: while the Agent works it is steered another way, a 
  await expect(stop(page)).toHaveCount(0,{timeout:20000});
  await expect(panel).toContainText('Paused');
  await expect(said(page).filter({hasText:'Write the ad copy for the spring sale.'})).toHaveCount(1);
- const sentToEngine=()=>(fake.settings.sessions.get(storedOf(conversation))?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
+ const stored=await storedOf(conversation);
+ const sentToEngine=()=>(fake.settings.sessions.get(stored)?.messages??[]).filter((row:{role?:string})=>row.role==='user').map((row:{content?:unknown})=>String(row.content));
  expect(sentToEngine().some(words=>words.includes('Then the summer sale')),'the queued message waits').toBe(false);
  // Resumed, the queued message runs as its own Turn: nothing of the request was lost.
  await panel.getByRole('button',{name:'Resume'}).click();
@@ -234,7 +244,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  await box(page).press('Enter');
  await working(page,conversation);
  await reloadMidTurn(page,conversation,new RegExp(arabic));
- release(conversation);
+ await release(conversation);
  await expect(replies(page).last()).toContainText(reply,{timeout:30000});
  // Read aloud: the Engine's own speech route speaks the reply's words, and the page plays them.
  const speaks=()=>fake.settings.managementRequests.filter(request=>request.path===`/api/audio/speak?profile=${profile}`);
@@ -265,7 +275,7 @@ test('5. Reading a reply: the Steps read under Hermes\'s own labels, one opens t
  // One Step opens to its detail: what it was called with.
  await live(page).getByRole('button',{name:'Google Sheets · read rows'}).click();
  await expect(live(page).locator('.sdet')).toContainText('Pricing sheet',{timeout:20000});
- release(conversation);
+ await release(conversation);
  const reply=replies(page).last();
  await expect(reply.getByRole('heading',{name:'Pricing summary'})).toBeVisible({timeout:30000});
  const table=reply.getByRole('table');
@@ -299,7 +309,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  await page.getByRole('button',{name:'Rerun from this prompt'}).click();
  await working(page,conversation);
  await reloadMidTurn(page,conversation,/Draft a shorter welcome email\./);
- release(conversation);
+ await release(conversation);
  await expect(replies(page)).toHaveCount(1,{timeout:30000});
  await expect(replies(page).first()).toContainText('Your first cold brew is on us.');
  await expect(page.getByText('Second email: the brewing guide.')).toHaveCount(0);
@@ -313,7 +323,7 @@ test('6. Acting on a message: a reply is copied, a sent message edited and rerun
  const branch=new URL(page.url()).pathname.split('/').at(-1)!;
  await expect(replies(page)).toHaveCount(1,{timeout:20000});
  await expect(replies(page).first()).toContainText('Your first cold brew is on us.');
- expect(list(`select person_id,agent_id from public.conversations where id='${branch}'`)[0]).toMatchObject({person_id:nour,agent_id:lead});
+ expect((await laneRowsAsync(`select person_id,agent_id from public.conversations where id='${branch}'`))[0]).toMatchObject({person_id:nour,agent_id:lead});
 });
 
 // The Search box hears Ctrl K once its listener is on the page (as tests/command-search.spec.ts presses it).
@@ -343,7 +353,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  // The Agent worked since Nour last looked: the row says so on its own.
  await expect(row.locator('a.is-unread')).toHaveCount(1,{timeout:20000});
  // A reload while the Turn runs keeps the name and the pin.
- expect(running(conversation)).toBe(true);
+ expect(await running(conversation)).toBe(true);
  await page.reload();
  await expect(page.locator('.thread-group--pin')).toContainText('Webinar invite',{timeout:20000});
  // Searched for, it is found and opens on its request and its live Turn.
@@ -357,7 +367,7 @@ test('7. The list: a Conversation is renamed, pinned, marked unread, searched fo
  await expect(said(page).filter({hasText:'Plan the webinar invite.'})).toHaveCount(1,{timeout:20000});
  await working(page,conversation);
  await reloadMidTurn(page,conversation,/Plan the webinar invite\./);
- release(conversation);
+ await release(conversation);
  await expect(replies(page).last()).toContainText('The webinar invite is planned.',{timeout:30000});
  // Read now, it is marked unread from the list, and stays so after a reload.
  await page.goto('/c/rs-learning/home');

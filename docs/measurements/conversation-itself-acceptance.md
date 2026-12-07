@@ -22,13 +22,16 @@ carries the spec, the date written on #1460.
   it go, so the reload falls inside the Turn and no step waits a fixed time.
 - **When a task passes.** As the spec says: every step is done inside gtmworks, and the request, the live progress and
   the reply are all there after a reload in the middle of the Turn. After each reload the test finds the person's
-  message, the Steps so far and Lead still working, and checks on the fake Engine that the Turn never stopped.
+  message, the Steps so far and Lead still working, and checks on the fake Engine that the Turn never stopped. Six of
+  the reloaded Turns then end in their reply. Task 3's reloaded Turn is stopped on purpose, as the task asks: after the
+  reload it checks the request, the landed steer and the queue, then Stop and Resume, and the reply it reads is the
+  queued message's own Turn.
 
 ## The seven tasks
 
 | # | Task | Baseline (#1461) | At acceptance | What the page did | The reload mid-Turn |
 |---|---|---|---|---|---|
-| 1 | Writing | failed at "paste an image" | **passed** | A 3,220-character message, an image pasted from the clipboard and a PDF from "+" go in the box. The page is closed; a new page on the Conversation brings back the words and both files with "Restored your unsent message". Sent, the PDF reaches the Engine as the person's bytes and both files show under the message. | The message with its PDF and image, one Step done, Lead working; the reply after. |
+| 1 | Writing | failed at "paste an image" | **passed** | A 3,220-character message, an image copied to the system clipboard and pasted with the keyboard, and a PDF chosen from "+" → "Attach a file", go in the box. The page is closed; a new page on the Conversation brings back the words and both files with "Restored your unsent message". Sent, the Engine is handed a file named brief.pdf of the PDF's size (the fake Engine keeps no copy of the bytes to compare) and both files show under the message. | The message with its PDF and image, one Step done, Lead working; the reply after. |
 | 2 | Commands and Skills | failed at "type / and see the list" | **passed** | "/" lists the Agent's Skills in their own group; "/laun" narrows to `/launch-report`, picked as a chip; "for the March launch" is added and sent; the Engine runs it as the Skill's own command, and the reply comes. | `/launch-report for the March launch` as the person's message, its Step, Lead working. |
 | 3 | Queue and steering | failed at "steer" | **passed** | While Lead works, Steer sends "Make it shorter" into the Turn: it waits, then lands after the Step as the person's own message. A message sent meanwhile waits above the box, "1 queued". Stop ends the Turn at once; the queue says Paused and its message has not reached the Engine. Resume runs it as its own Turn. | The request, the landed steer, "1 queued" and the live Step; then Stop. |
 | 4 | Voice | failed at "hear the reply read aloud" | **passed** | The Agent's profile listens in Arabic (`stt.language: ar`, read by the box as recording starts). Ctrl+Shift+Space starts and stops dictation and the Arabic words land in the box; sent, the reply comes; Read aloud asks the Engine's speech route to speak the reply's words, hands its sound to the page's player and shows "Reading aloud". | The Arabic message, its Step, Lead working. |
