@@ -200,8 +200,10 @@ test('pending links list their label, Role, maker and end; Cancel stops one at o
  const mona={name:'Mona Adel',email:'mona-951@example.test',password:'mona-adel-password'};
  await signIn(page,'omar@example.com','/c/rs-learning/work/board');
  const dialog=await openTeam(page);
- // The table starts with no link waiting: the links the earlier tests made are used.
- await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(0);
+ // Once the table is read, one link waits: the one the existing Member opened above, left unused; the others are used.
+ // The table is drawn only after its read, so the count waits for the link: a count of none passed only before it (#1348).
+ await expect(dialog.getByText('Invite link',{exact:true})).toHaveCount(1);
+ await expect(dialog.getByRole('row').filter({hasText:'Existing member'}).getByText('Invite link',{exact:true})).toBeVisible();
  const first=await makeLink(page,dialog,'Mona Adel','viewer','SEO');
  // The made panel closes, and the table lists the link with its label, Role, maker and end.
  await dialog.locator('section[aria-labelledby="lnk-h"]').getByRole('button',{name:'Done'}).click();
