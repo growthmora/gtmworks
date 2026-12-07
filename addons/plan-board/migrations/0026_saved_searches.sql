@@ -1,5 +1,5 @@
 -- Saved searches (#1865, spec #1365): the search page's searches a person saved, theirs alone. A saved search is the
--- page's query as its form writes it, the words and the page's filters in the form's order (../public/saved-search.mjs),
+-- page's query as its form writes it, the words and the page's filters in the form's order (../public/saved-searches.mjs),
 -- named by its words; at most 50 a person (store/saved-searches.mjs). About people: a person's own saved searches
 -- (ADR 0045). Every row carries its Company and the same forced policy as 0002_lists_cards_activity.sql; a person is
 -- named by their id in gtmworks (plan_board.people).

@@ -9,6 +9,8 @@ import { listColumns } from './rows.mjs';
 /** @typedef {import('./frame.mjs').Connection} Connection */
 export const notFound=()=>new Refused(404,'notFound');
 /** An id from an address, or the missing page. @param {string} id */
+/** The person asking: anyone with a standing in the Company, a Guest included, no visitor; else the missing page. @param {import('./frame.mjs').Asker} by */
+export const personAsking=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
 export const idOf=id=>{ if(!uuid.test(id)) throw notFound(); return id.toLowerCase(); };
 /**
  * Whether the person `p` (a row of plan_board.people) reads the board `board` names, in SQL (#1370): any board but a

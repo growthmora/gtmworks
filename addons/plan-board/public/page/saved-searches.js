@@ -1,8 +1,8 @@
 import { api, el, say, t } from './shared.js';
-import { mostSavedSearches, savedSearchOf } from '../saved-search.mjs';
+import { mostSavedSearches, savedSearchOf } from '../saved-searches.mjs';
 
 // Saved searches on the search page (#1865): the person saves the search the page is on, its words and the page's
-// filters as its address holds them (../saved-search.mjs), and sees their saved searches, each a link that opens the
+// filters as its address holds them (../saved-searches.mjs), and sees their saved searches, each a link that opens the
 // search page on it, with a button to delete it. They are the person's own (store/saved-searches.mjs).
 const save = document.getElementById('search-save');
 const isSaved = document.getElementById('search-is-saved');
@@ -14,9 +14,12 @@ const current = savedSearchOf(new URLSearchParams(location.search));
 /** The person's saved searches, as last read. */
 let saved = [];
 
-/** The button, or "This is a saved search" when the search the page is on is saved; neither while the box is empty. */
+/**
+ * The button, or "This is a saved search" when the search the page is on is saved; neither while the box is empty or
+ * holds other words than the search the page is on, which Search would search first.
+ */
 function drawSave() {
-  const searching = Boolean(current.words) && Boolean(input.value.trim());
+  const searching = Boolean(current.words) && input.value.trim() === current.words;
   const kept = saved.some(one => one.query === current.query);
   save.hidden = !searching || kept;
   isSaved.hidden = !searching || !kept;
@@ -44,10 +47,10 @@ if (save && section) {
     let answer;
     try { answer = await api('POST', 'saved-searches', { query: current.query }); }
     catch (error) { say(t(error?.reason === 'tooManySavedSearches' ? 'savedSearchTooMany' : 'savedSearchSaveFailed', String(mostSavedSearches))); return; }
-    const { made, ...one } = answer;
+    const { already, ...one } = answer;
     if (!saved.some(other => other.id === one.id)) saved = [...saved, one];
     drawList();
-    say(t(made ? 'savedSearchSaved' : 'savedSearchIsSaved'));
+    say(t(already ? 'savedSearchIsSaved' : 'savedSearchSaved'));
     // The button is gone: the focus goes to what took its place.
     isSaved.focus();
   });

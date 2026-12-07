@@ -45,13 +45,15 @@ test('through the gate, a person\'s saved searches are their own: kept once each
   // around them, then the filters in the form's order, the board's id in small letters, a default left out.
   const first=await call(member.request,'POST','saved-searches',{query:`?sort=due&q=+reel%20plan+&board=${board.toUpperCase()}&closed=1&descriptions=0&starred=`});
   expect(first.status).toBe(201);
-  expect(first.body).toMatchObject({query:`q=reel+plan&board=${board}&closed=1&descriptions=0&sort=due`,words:'reel plan',made:true});
+  expect(first.body).toMatchObject({query:`q=reel+plan&board=${board}&closed=1&descriptions=0&sort=due`,words:'reel plan',already:false});
   // The same search saved again, however its address was written, is kept once.
   const again=await call(member.request,'POST','saved-searches',{query:`q=reel%20plan&descriptions=1&descriptions=0&board=${board}&closed=1&sort=due`});
-  expect(again).toEqual({status:200,body:{...first.body,made:false}});
+  expect(again).toEqual({status:200,body:{...first.body,already:true}});
   expect(await savedOf(member.request)).toEqual([first.body.query]);
   // What a search refuses, a save refuses: no words, a filter it does not know, a search too long.
-  for(const [asked,refused] of [['q=+','savedSearchInvalid'],['q=reel&updated=decade','filterInvalid'],['q=reel&board=nope','filterInvalid'],[`q=${'a'.repeat(501)}`,'searchTooLong']] as const) {
+  for(const [asked,refused] of [['q=+','savedSearchInvalid'],['q=reel&updated=decade','filterInvalid'],['q=reel&board=nope','filterInvalid'],[`q=${'a'.repeat(501)}`,'searchTooLong'],
+   // Within the search's 500 characters, but longer than a saved search keeps once each is percent-encoded.
+   [`q=${'😀'.repeat(400)}`,'savedSearchInvalid']] as const) {
    expect(await call(member.request,'POST','saved-searches',{query:asked}),asked).toEqual({status:400,body:{error:refused}});
   }
   expect(await call(member.request,'POST','saved-searches',{query:7})).toEqual({status:400,body:{error:'savedSearchInvalid'}});
@@ -141,7 +143,9 @@ for(const language of ['en','ar'] as const) {
    await expect(inner.locator('#search-cards .search-card-name')).toHaveText([`Reel first ${tag}`]);
    await expect(save).toBeVisible();
    await expect(inner.locator('#search-is-saved')).toBeHidden();
-   // An empty box offers no save.
+   // Words typed and not yet searched offer no save, and neither does an empty box.
+   await field.fill(`second ${tag}`);
+   await expect(save).toBeHidden();
    await field.fill('');
    await expect(save).toBeHidden();
    // The saved search opens the search page on its words and its filters, and finds what it found.

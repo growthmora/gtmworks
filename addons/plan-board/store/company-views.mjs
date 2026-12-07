@@ -1,6 +1,6 @@
-import { uuid, visitor } from '../contract.mjs';
+import { uuid } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { notFound, readsBoardOf } from './access.mjs';
+import { notFound, personAsking, readsBoardOf } from './access.mjs';
 import { iso } from './rows.mjs';
 
 // Company views (#1389, spec #1365 story 74): a table or a calendar of the open Plan cards across the boards a person
@@ -19,8 +19,7 @@ const mostBoards=100, mostCards=2000;
 /** Whether the person reads the board the SQL `board` names, as plan_board.people $1 (Company) and $2 (person). @param {string} board */
 // readsBoardOf names its own boards `b`, so the board passed is never aliased `b`.
 const reads=board=>`exists(select 1 from plan_board.people p where p.company_id=$1 and p.person_id=$2 and ${readsBoardOf(board)})`;
-/** The person asking: anyone with a standing in the Company, no visitor. @param {Asker} by */
-const person=by=>{ if(!by.person||by.role===visitor) throw notFound(); return by.person; };
+const person=personAsking;
 
 /**
  * The person's Company views: the boards they may pick (open, not a Drawer, read by them), those they picked, the
