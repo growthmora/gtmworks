@@ -44,6 +44,21 @@ test('a rate-limited first message is retried too, the session cut to nothing be
  assert.deepEqual(rows(session),['user REPLY first try','assistant first try']);
 });
 
+// #1953: a Node timer counts on the process's monotonic clock and can fire before Date.now() reaches its target (a
+// millisecond in one of twenty, more under load); the Engine reads the reset on the wall clock and refuses a retry sent
+// before it. Here every timer of half a second or more fires after half its time, so the retry's fires well before the
+// reset (the holder's short waits are left alone): the retry waits out what is left of the reset, and is not refused.
+test('a retry whose timer fires before the reset waits for it, so the Engine does not refuse it again (#1953)',async t=>{
+ const conversation=randomUUID();
+ const {session}=await openTurns(connection,{conversation,session:null});
+ const original=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',(run,ms,...rest)=>original(run,ms>=500?ms/2:ms,...rest));
+ await sendTurn({conversation,text:'LIMIT 1\nREPLY not refused at the reset'});
+ await ended(conversation,2);
+ assert.deepEqual(read(conversation),['turn','end failed','turn','not ','refused ','at ','the ','reset','end done']);
+ assert.deepEqual(rows(session),['user REPLY not refused at the reset','assistant not refused at the reset']);
+});
+
 test('a message staging an image lets the scheduled retry go first, so the retry never carries its image (#1501, Codex)',async()=>{
  const conversation=randomUUID();
  await openTurns(connection,{conversation,session:null});

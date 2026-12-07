@@ -84,7 +84,14 @@ function openSocket({token=KEY,capabilities=true,onRequest=null}={}) {
  return socket;
 }
 const completes=(socket,session)=>socket.events.filter(event=>event.session_id===session&&event.type==='message.complete');
-const waitTurn=async(socket,session,before)=>(await until(()=>completes(socket,session)[before],`a turn of ${session} ends`)).payload;
+// A turn is read once it has settled, not at its message.complete: the Engine sends the session's title and the
+// session.info that says it is idle after that end, in frames of their own (#1953).
+const settled=(socket,session,before)=>{
+ const own=socket.events.filter(event=>event.session_id===session);
+ const end=own.filter(event=>event.type==='message.complete')[before];
+ return end&&own.slice(own.indexOf(end)+1).some(event=>event.type==='session.info'&&event.payload?.running===false)?end:null;
+};
+const waitTurn=async(socket,session,before)=>(await until(()=>settled(socket,session,before),`a turn of ${session} to settle`)).payload;
 async function turn(socket,session,text) {
  const before=completes(socket,session).length;
  const submitted=await socket.must('prompt.submit',{session_id:session,text});
