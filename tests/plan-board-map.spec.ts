@@ -25,8 +25,9 @@ const tahrir={name:'Tahrir Square',address:'Tahrir Square, Cairo, Egypt'};
 /** Every path the fakes were asked for, and the place search's own. */
 const asked:string[]=[];
 let tiles:Server, places:Server;
-/** A search for "slow" is held by the fake until a spec lets it answer. */
-let letSlowAnswer=()=>{};
+/** Searches for "slow" held by the fake until a spec lets them answer. */
+const slowHeld:Array<()=>void>=[];
+const letSlowAnswer=()=>{ for(const answer of slowHeld.splice(0)) answer(); };
 // A transparent pixel, every tile of the fake.
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64');
 
@@ -42,7 +43,7 @@ test.beforeAll(async({},testInfo)=>{
    const found=/museum/i.test(url.searchParams.get('q')??'')?[{lat:String(museum.lat),lon:String(museum.lng),name:museum.name,display_name:museum.address}]:[];
    response.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(found));
   };
-  if(/slow/i.test(url.searchParams.get('q')??'')) letSlowAnswer=answer; else answer();
+  if(/slow/i.test(url.searchParams.get('q')??'')) slowHeld.push(answer); else answer();
  });
  await new Promise<void>(resolve=>tiles.listen(8647,photosHostOf(),()=>resolve()));
  await new Promise<void>(resolve=>places.listen(8648,photosHostOf(),()=>resolve()));
@@ -159,7 +160,7 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    // A search that answers after its popover was closed and opened again is let go: the popover opened afresh stays empty.
    await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language}`);
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
-   await expect.poll(()=>asked.filter(one=>one.startsWith('place /search')).length).toBeGreaterThan(0);
+   await expect.poll(()=>slowHeld.length).toBe(1);
    await open.getByRole('button',{name:t.location,exact:true}).click();
    await expect(popover).toHaveCount(0);
    await open.getByRole('button',{name:t.location,exact:true}).click();
@@ -171,6 +172,20 @@ for(const [language,t] of [['en',en],['ar',ar]] as const) {
    await expect(inner.locator('#status')).toHaveText('');
    await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
    await expect(popover.getByRole('searchbox',{name:t.locationSearch})).toHaveValue('');
+   // Closed by Escape instead, a search answering while the popover is closed says nothing either.
+   await popover.getByRole('searchbox',{name:t.locationSearch}).fill(`slow museum ${language} closed`);
+   await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
+   await expect(popover.getByRole('button',{name:t.search})).toBeDisabled();
+   await popover.getByRole('searchbox',{name:t.locationSearch}).press('Escape');
+   await expect(popover).toHaveCount(0);
+   const closed=page.waitForResponse(response=>response.url().includes('places?q=slow')&&response.url().includes('closed'));
+   await expect.poll(()=>slowHeld.length).toBe(1);
+   letSlowAnswer();
+   await closed;
+   await inner.locator('html').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   await expect(inner.locator('#status')).toHaveText('');
+   await open.getByRole('button',{name:t.location,exact:true}).click();
+   await expect(popover.getByRole('button',{name:new RegExp(museum.name)})).toHaveCount(0);
    await popover.getByRole('searchbox',{name:t.locationSearch}).fill('museum');
    await popover.getByRole('searchbox',{name:t.locationSearch}).press('Enter');
    await popover.getByRole('button',{name:new RegExp(museum.name)}).click();

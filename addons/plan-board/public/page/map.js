@@ -38,7 +38,6 @@ let picking = 0;
 function newTurn() {
   picking++;
   asked++;
-  if (held.places.asking) say('');
   held.places = { q: '', found: null, asking: false, said: '' };
 }
 /** The Location popover opened afresh, or closed. */
@@ -74,17 +73,19 @@ async function ask(query) {
   const mine = ++asked;
   held.places = { ...held.places, asking: true, said: t('locationSearching') };
   drawCard();
+  // A search asked again meanwhile is the one shown, and a popover closed meanwhile (by Escape, its close button or
+  // another popover) shows none: this answer is let go, and says nothing.
+  const late = () => mine !== asked || held.popover !== 'location';
   try {
     const { places } = await api('GET', `places?${new URLSearchParams(query)}`);
-    // A search asked again meanwhile is the one shown: this answer is let go.
-    if (mine !== asked) return places;
+    if (late()) return places;
     held.places = { ...held.places, asking: false, found: places, said: places.length ? t('locationFound', String(places.length)) : t('locationNone') };
     return places;
   } catch (error) {
-    if (mine !== asked) return null;
+    if (late()) return null;
     held.places = { ...held.places, asking: false, found: [], said: error.status === 503 ? t('locationBusy') : error.status === 404 ? t('locationNoSearch') : failedWith(error) };
     return null;
-  } finally { if (mine === asked) { if (held.popover === 'location') drawCard(); say(held.places.said); } }
+  } finally { if (!late()) { drawCard(); say(held.places.said); } }
 }
 /** How many searches were asked, and turns of the popover, so only the latest search's answer is shown, and only in its own popover. */
 let asked = 0;
