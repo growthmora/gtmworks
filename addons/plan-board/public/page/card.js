@@ -1,7 +1,7 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
 import { drawCardActs } from './acts.js';
 import { boardId, listOf, write } from './board.js';
-import { coverOf, draw, drawFront, frontFocus, progressOf, votesSaid } from './lists.js';
+import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
 import { drawPopover } from './card-popovers.js';
 import { drawAttachments, drawViewer, readMyStickers, upload } from './attachments.js';
@@ -76,7 +76,18 @@ export function closeCard(push = true) {
   if (push) address(`b/${boardId}`);
   drawCard();
   const front = canvas.querySelector(`[data-card="${was}"]`);
-  (front ?? (held.windowKept?.isConnected ? held.windowKept : null))?.focus();
+  (front ?? keptAgain())?.focus();
+}
+/**
+ * Where the keyboard was when the card opened. The Table or the Calendar (#1387) drawn again meanwhile puts the same
+ * control back, found by its `data-key`; a card no longer shown there leaves the keyboard on the view's own button.
+ */
+function keptAgain() {
+  const kept = held.windowKept;
+  if (!kept || kept.isConnected) return kept;
+  const key = kept.closest?.('[data-key]')?.dataset.key;
+  return (key && canvas.querySelector(`[data-key="${CSS.escape(key)}"]`))
+    || (canvas.dataset.view && canvas.dataset.view !== 'board' ? document.querySelector('#view-switch [aria-pressed="true"]') : null);
 }
 
 /**
@@ -144,6 +155,9 @@ function keepPositions(card, made) {
 }
 /** A card front drawn again in its place, as its card now is (its cover, badges and stickers). */
 export function redrawFront(card) {
+  // The Table or the Calendar view (#1387) is drawn again whole, keeping its order and the keyboard where it was; the
+  // open card stays still, so a press that leaves its title still lands on what was pressed.
+  if (canvas.dataset.view && canvas.dataset.view !== 'board') { if (!held.dragging) drawShownView(); return; }
   const was = canvas.querySelector(`[data-card="${card.id}"]`);
   if (!was || held.dragging) return;
   const onFront = was.contains(document.activeElement) ? frontFocus() : null;
