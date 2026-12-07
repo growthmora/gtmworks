@@ -258,11 +258,31 @@ test('through the gate, calendar and due rules run on the Add-on\'s clock, and a
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${reached.body.id}'`);
   await expect.poll(order,{timeout:20000}).toEqual(['Post 2027-01-05','Undated B','Undated A','Post 03/01/2027','Post 31/04/2027']);
 
-  // Every day, on each card of the list: each is marked complete.
+  // Every day, on each card of the list: each is marked complete. A card of another board mirrored into the list is that
+  // board's, and is left as it is: the run is done on the list's own cards, not refused for the mirror.
+  const elsewhere=(await call(admin.request,'POST','boards',{name:'Elsewhere',visibility:'private'})).body.id as string;
+  const theirList=(await call(admin.request,'POST',`boards/${elsewhere}/lists`,{name:'Ideas'})).body.id as string;
+  const original=(await call(admin.request,'POST',`lists/${theirList}/cards`,{name:'Shared post'})).body.id as string;
+  const mirror=await call(admin.request,'POST',`cards/${original}/mirror`,{board,list,position:1});
+  expect(mirror.status).toBe(201);
   const daily=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the day',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list},actions:[{do:'complete',on:true}]});
   query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${daily.body.id}'`);
   await expect.poll(async()=>(await logOf(admin.request,board)).filter(one=>one.rule===daily.body.id).length,{timeout:20000}).toBe(1);
+  expect((await logOf(admin.request,board)).find(one=>one.rule===daily.body.id)).toMatchObject({outcome:'done',did:['complete','complete','complete']});
   for(const card of cards) expect((await cardOf(admin.request,card)).complete).toBe(true);
+  expect((await cardOf(admin.request,original)).complete).toBe(false);
+  expect((await call(admin.request,'PATCH',`cards/${mirror.body.id}`,{archived:true})).status).toBe(200);
+  // A list moved to another board is no longer this board's rule's to change: its run fails, saying why, and the card the
+  // list took with it is left as it is.
+  const leaving=(await call(admin.request,'POST',`boards/${board}/lists`,{name:'Leaving'})).body.id as string;
+  const left=(await call(admin.request,'POST',`lists/${leaving}/cards`,{name:'Gone with it'})).body.id as string;
+  const away=await call(member.request,'POST',`boards/${board}/rules`,{name:'Close the leaving',trigger:{kind:'schedule',every:'day',time:'18:00',zone:'UTC',list:leaving},actions:[{do:'complete',on:true}]});
+  expect(away.status).toBe(201);
+  expect((await call(admin.request,'PATCH',`lists/${leaving}`,{board:elsewhere,position:1})).status).toBe(200);
+  query(`update plan_board.rules set next_at=now()-interval '1 second' where id='${away.body.id}'`);
+  await expect.poll(async()=>(await logOf(admin.request,board)).find(one=>one.rule===away.body.id),{timeout:20000}).toMatchObject({outcome:'failed',why:'listGone'});
+  expect((await cardOf(admin.request,left)).complete).toBe(false);
+  await call(member.request,'PATCH',`rules/${away.body.id}`,{enabled:false});
   await call(member.request,'PATCH',`rules/${daily.body.id}`,{enabled:false});
   for(const card of cards) await call(admin.request,'PATCH',`cards/${card}`,{complete:false});
 

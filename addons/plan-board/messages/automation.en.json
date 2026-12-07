@@ -111,6 +111,7 @@
   "ruleMention": "mention {0}: “{1}”",
   "ruleAnAgent": "an Agent",
   "ruleCardGone": "the card is no longer on the board",
+  "ruleListGone": "its list is no longer on the board",
   "ruleReadOnly": "its maker may not change cards here",
   "ruleLeftBoard": "its maker left the board",
   "ruleLeftCompany": "its maker left the Company",

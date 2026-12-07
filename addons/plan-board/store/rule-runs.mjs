@@ -181,11 +181,15 @@ export const ruleRunsStore=({inCompany,pool})=>{
   let why=null;
   try {
    if(calendar&&rule.trigger.kind==='schedule') {
-    // Its actions in their order: a sort once, on the list, at its place; each other on each card the list had.
+    // Its actions in their order: a sort once, on the list, at its place; each other on each card the list had. The list
+    // is acted on only while it is on the rule's board: one moved to another board is no longer this rule's to change. A
+    // mirror is its own board's card, changed there, as every whole-list read of the board leaves it out (calendar.mjs).
     const list=rule.trigger.list;
-    const cards=(await db.query('select id from plan_board.cards where list_id=$1 and archived_at is null and not template order by position,id',[list])).map(row=>row.id);
+    const [here]=await db.query('select 1 from plan_board.lists where id=$1 and board_id=$2',[list,rule.board]);
+    if(!here) throw new Refused(404,'listGone');
+    const cards=(await db.query('select id from plan_board.cards where list_id=$1 and board_id=$2 and archived_at is null and not template and mirror_of is null order by position,id',[list,rule.board])).map(row=>row.id);
     for(const action of rule.actions) {
-     if(action.do==='sort') { await sortList(db,by,list,sortAsked(action)); did.push('sort'); }
+     if(action.do==='sort') { await sortList(db,by,list,sortAsked(action),rule.board); did.push('sort'); }
      else for(const one of cards) did.push(didOf(action,await actOn(db,by,one,action,agentNames,rule.board)));
     }
    } else if(card) {
