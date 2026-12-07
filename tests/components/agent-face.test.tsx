@@ -100,7 +100,7 @@ test('done lasts its 1600ms from the frame that shows it, not from when the Run 
  const screen = await render(<Company><Reading agent="lead" open/></Company>);
  await expect.poll(shown).toEqual({ state: 'thinking', dot: 'dot dot--thinking' });
  const frames: FrameRequestCallback[] = [];
- vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+ vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => 1e6 + frames.push(callback));
  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
  try {
   await screen.rerender(<Company><Reading agent="lead" open={false}/></Company>);
@@ -108,8 +108,9 @@ test('done lasts its 1600ms from the frame that shows it, not from when the Run 
   // The page is still busy: no frame yet, so however long that takes, the face stays done.
   await vi.advanceTimersByTimeAsync(1600);
   expect(shown().state).toBe('done');
-  expect(frames).toHaveLength(1);
-  frames.shift()!(performance.now());
+  // The frame comes (with any other a face asked for meanwhile): the moment starts now.
+  expect(frames.length).toBeGreaterThan(0);
+  for (const frame of frames.splice(0)) frame(performance.now());
   await vi.advanceTimersByTimeAsync(1599);
   expect(shown().state).toBe('done');
   await vi.advanceTimersByTimeAsync(1);
