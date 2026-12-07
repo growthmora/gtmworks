@@ -776,10 +776,12 @@ MAIN_ROUTINE = ("This tool puts a recurring task on another Agent of the team. R
 # Agent's team chat, never this private Conversation, which is no Bot Chat and so receives no Routine's result.
 ASK_WHERE = ("A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true. "
              "When the person did not say where the result goes, ask them before adding the task.")
+# After a task is made with its result kept with it: the rule for the next task, never a reason to add this one again.
+ASK_WHERE_NEXT = (" For a task added later: " + ASK_WHERE + " Never add this task again: it is made.")
 DELIVERY_NOTE = ("The result of each run is kept with the task: anyone on the team sees its last result under {agent} in "
                  "Settings › Recurring tasks. It reaches no chat by itself, this one included: for it to reach {agent}'s "
                  "team chat, an Administrator or a Manager turns on \"Send the result to the team chat\" on the task there. Tell the "
-                 "person exactly this, and never that the result reaches this chat or any other channel. " + ASK_WHERE)
+                 "person exactly this, and never that the result reaches this chat or any other channel." + ASK_WHERE_NEXT)
 TEAM_CHAT_NOTE = ("The result of each run arrives in {agent}'s team chat, where everyone who works with {agent} reads it "
                   "and {agent} answers it: in the menu, under Team chat, \"Team chat with {agent}\". Its last result is also "
                   "kept with the task under {agent} in Settings › Recurring tasks. It never arrives in this private "

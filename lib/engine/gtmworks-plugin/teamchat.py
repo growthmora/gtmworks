@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,10 +41,15 @@ def _rpc(method: str, params: dict):
     key = os.environ.get("HERMES_DASHBOARD_SESSION_TOKEN", "")
     port = os.environ.get("HERMES_DASHBOARD_PORT") or "9119"
     address = f"ws://{_host('HERMES_DASHBOARD_HOST')}:{port}/api/ws?{urllib.parse.urlencode({'token': key})}"
+    # One deadline for the whole call, as bot-chat.mjs keeps one timer: a listener that keeps sending other frames ends it.
+    until = time.monotonic() + CALL_TIME
     with connect(address, open_timeout=CALL_TIME, close_timeout=2) as socket:
         ready = False
         while True:
-            frame = json.loads(socket.recv(timeout=CALL_TIME))
+            left = until - time.monotonic()
+            if left <= 0:
+                return None
+            frame = json.loads(socket.recv(timeout=left))
             if not ready:
                 if frame.get("method") == "event" and (frame.get("params") or {}).get("type") == "gateway.ready":
                     ready = True

@@ -355,4 +355,5 @@ test('the rule and the note send a result asked for in the chat to the team chat
  const {team_rule,routine}=run();
  assert.match(team_rule,/a result asked for in the chat goes to that Agent's team chat, so set to_team_chat to true; when the person did not say where, ask them first/);
  assert.match(routine.note,/A result asked for in the chat goes to the Agent's team chat: add the task with to_team_chat set to true\. When the person did not say where the result goes, ask them before adding the task\./);
+ assert.match(routine.note,/For a task added later: .* Never add this task again: it is made\./,'never a second task for the one made');
 });
