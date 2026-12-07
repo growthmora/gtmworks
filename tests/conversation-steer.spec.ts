@@ -1,4 +1,4 @@
-import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { test, expect, freshSeed, laneRowsAsync, type Page } from './fresh-seed';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -37,7 +37,7 @@ test.beforeAll(async({},testInfo)=>{
  end $$;`);
 });
 test.afterAll(async()=>{ await fake.close(); });
-test.afterEach(()=>{ Object.assign(fake.settings,{questions:()=>[],approvals:()=>[],liveSteps:()=>[],livePace:10,liveHold:false,reply:(input:string)=>`Reply to: ${input}`}); });
+test.afterEach(()=>{ Object.assign(fake.settings,{questions:()=>[],approvals:()=>[],liveSteps:()=>[],livePace:10,liveHold:false,writingHold:false,reply:(input:string)=>`Reply to: ${input}`}); });
 
 // A Conversation of `person` already on the Engine, opened on its empty session.
 const opened=async(page:Page,{person=omar,email='omar@example.com'}={})=>{
@@ -58,6 +58,14 @@ const openedLong=async(page:Page,turns:number)=>{
 };
 const send=async(page:Page,text:string)=>{ const box=page.getByLabel('Message',{exact:true}); await box.fill(text); await box.press('Enter'); };
 const reply=(page:Page)=>page.locator('.msg[data-author=agent]').last();
+// #1947: a settled Permission card is the live Run's alone, drawn until that Run ends (#878): the Engine's session keeps
+// nothing of the request. A test that reads how the card settled holds the Run after its reply's first word
+// (`writingHold`), reads the card, then lets the Run write the rest; otherwise a Run that ends at once takes the card with it.
+const writeOn=()=>fake.settings.releaseWriting(fake.settings.runs.at(-1)!.id);
+// #1947: the server holds a Run on the Conversation's row only once the Engine answered its start
+// (lib/conversation-start.mjs), so a tab that reads the row before then is told no Run works. Read without blocking the
+// worker the fake Engine answers from (#1404).
+const rowHolds=(conversation:string,run:string)=>expect.poll(async()=>(await laneRowsAsync<{open_runs:string[]|null}>(`select open_runs from public.conversations where id='${conversation}'`))[0]?.open_runs??[],{timeout:20000}).toContain(run);
 
 test('Stop ends the open Run, and the stopped turn keeps its steps, its words and its note in the Conversation',async({page,context})=>{
  test.setTimeout(150000);
@@ -161,6 +169,8 @@ test('the Agent\'s question appears as its card, a pick or typed words reach tha
  await expect(page.getByRole('group',{name:'What is the course called?'})).toBeVisible({timeout:20000});
  const starts=fake.settings.counts().runStart??0;
  await send(page,'Accounting 101');
+ // #1947: the box lets the words go once the Run took them; a press it dropped, or an answer refused, keeps them there.
+ await expect(page.getByLabel('Message',{exact:true})).toHaveValue('',{timeout:20000});
  await expect(reply(page)).toHaveText(/Now the name: Accounting 101/,{timeout:30000});
  expect(fake.settings.counts().runStart??0,'the answer started no Run').toBe(starts);
  expect(counted(),'nothing of it was written to the database').toEqual(before);
@@ -244,18 +254,21 @@ test('a request to act offers "Allow once" and "Don\'t allow", "Always allow" to
  await opened(page);
  fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
  fake.settings.reply=(input,answers,choices)=>`${input}: ${choices.join(', ')}`;
+ fake.settings.writingHold=true;
  await send(page,'Please clean up');
  const card=page.getByRole('group',{name:'Approval request: recursive delete'});
  await expect(card).toBeVisible({timeout:20000});
  await expect(card.getByRole('button')).toHaveText(['Don’t allow','Always allow','Allow once']);
  await card.getByRole('button',{name:'Allow once'}).click();
  await expect(card.locator('.card__outcome')).toContainText('Allowed once');
+ writeOn();
  await expect(reply(page)).toHaveText(/Please clean up: once/,{timeout:30000});
  await send(page,'Again clean up');
  const again=page.getByRole('group',{name:'Approval request: recursive delete'});
  await expect(again).toBeVisible({timeout:20000});
  await again.getByRole('button',{name:'Don’t allow'}).click();
  await expect(again.locator('.card__outcome')).toContainText('Not allowed');
+ writeOn();
  await expect(reply(page)).toHaveText(/Again clean up: deny/,{timeout:30000});
 });
 
@@ -283,12 +296,14 @@ test('a request left unanswered until the Engine stops waiting shows as not allo
  await opened(page);
  fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
  fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
+ fake.settings.writingHold=true;
  await send(page,'Please clean up');
  const card=page.getByRole('group',{name:'Approval request: recursive delete'});
  await expect(card).toBeVisible({timeout:20000});
  expect(fake.settings.expireApproval(fake.settings.runs.at(-1)!.id)).toBe(true);
  await expect(card.locator('.card__outcome')).toContainText('Not allowed',{timeout:20000});
  await expect(card.getByRole('button')).toHaveCount(0);
+ writeOn(); fake.settings.writingHold=false;
  await expect(reply(page)).toHaveText(/Reply to: Please clean up/,{timeout:30000});
  await send(page,'Pick a city');
  const asked=page.getByRole('group',{name:'Which city?'});
@@ -305,9 +320,11 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
  await expect(other.getByLabel('Message',{exact:true})).toBeVisible({timeout:20000});
  fake.settings.approvals=input=>input.includes('clean')?[{description:'recursive delete',command:'rm -rf build'}]:[];
  fake.settings.liveHold=true;
+ fake.settings.writingHold=true;
  await send(page,'Please clean up');
  await expect.poll(()=>fake.settings.runs.at(-1)?.input).toBe('Please clean up');
- // The other tab follows the same Run once it reads the row again.
+ // The other tab follows the same Run once it reads the row again, which holds the Run once the Engine started it.
+ await rowHolds(conversation,fake.settings.runs.at(-1)!.id);
  await other.reload();
  fake.settings.release(fake.settings.runs.at(-1)!.id);
  const here=page.getByRole('group',{name:'Approval request: recursive delete'});
@@ -317,12 +334,14 @@ test('a card answered in one tab closes in the person\'s other tab',async({page,
  await here.getByRole('button',{name:'Allow once'}).click();
  await expect(there.locator('.card__outcome')).toContainText('Allowed once',{timeout:20000});
  await expect(there.getByRole('button')).toHaveCount(0);
+ writeOn(); fake.settings.writingHold=false;
  // A question too: picked in this tab, its card shows the pick in the other.
  fake.settings.approvals=()=>[];
  fake.settings.questions=input=>input.includes('city')?[{question:'Which city?',choices:['Cairo','Giza']}]:[];
  await expect(reply(page)).toHaveText(/Reply to: Please clean up/,{timeout:30000});
  await send(page,'Pick a city');
  await expect.poll(()=>fake.settings.runs.at(-1)?.input).toBe('Pick a city');
+ await rowHolds(conversation,fake.settings.runs.at(-1)!.id);
  await other.reload();
  fake.settings.release(fake.settings.runs.at(-1)!.id);
  const asked=other.getByRole('group',{name:'Which city?'});
