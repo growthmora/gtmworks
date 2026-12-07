@@ -57,8 +57,8 @@ sandbox_image=@SANDBOX@
 # restore accepts .engines/* (each Engine's key, #385)
 # restore accepts engines|engines/* (each Company's Engine data, #386)
 op=\${1:-install}
-# The step that holds the lock migrated the database before this run met it (#1596).
-[ -z "\${HOLDER_MIGRATES:-}" ] || [ "$op" != update ] || cp "$FIXTURE/migrations/\${release_image##*:}" "$DB_FILE"
+# A run that met the lock held marks it, so a test's lock holder can act only after that (#1596).
+[ -z "\${LOCK_REFUSED_MARK:-}" ] || trap '[ $? -ne 75 ] || : > "$LOCK_REFUSED_MARK"' EXIT
 ${lockBlock}[ ! -f .install-restore ] || printf 'held\\n' >> "$RESTORE_LOG"
 printf '%s %s\\n' "\${release_image##*:}" "$*" >> "$INSTALLER_LOG"
 case "$op" in
@@ -1571,8 +1571,10 @@ test('the updater carries out an Add-on an Administrator asked for, and writes h
 });
 
 // A process that holds a lock file, as a running install (.install.lock) or a person's update (update.lock) does.
-const holdLock=async(t,file)=>{
- const holder=spawn('sh',['-c','exec 9>"$1"; flock -n 9 || exit 1; echo held; exec sleep 60','sh',file]);
+// With `until`, it lets go once that file exists, first copying `migrate` ([from,to]) as a step that migrated would.
+const holdLock=async(t,file,{until='',migrate=['','']}={})=>{
+ const script='exec 9>"$1"; flock -n 9 || exit 1; echo held; [ -n "$2" ] || exec sleep 60; while [ ! -f "$2" ]; do sleep 0.1; done; [ -z "$3" ] || cp "$3" "$4"';
+ const holder=spawn('sh',['-c',script,'sh',file,until,...migrate]);
  t.after(()=>holder.kill('SIGKILL'));
  await new Promise(resolve=>holder.stdout.once('data',resolve));
  return {release:async()=>{ const gone=new Promise(resolve=>holder.once('exit',resolve)); holder.kill('SIGKILL'); await gone; }};
@@ -1640,15 +1642,6 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  assert.deepEqual(m.updates(),['read ','checked ','due ']);
  assert.equal(m.row(),'button=t auto=t state=idle due=t');
  unchanged('automatic');
- // The update itself meets the lock (no backup before it), with the schema unchanged: the previous release's files go
- // back, putting them back meets the lock too, and the update exits 75 so it is asked again.
- m.clear();
- const direct=m.gtmworks(['update','--no-backup'],{extra});
- assert.equal(direct.status,75,direct.stdout+direct.stderr);
- assert.match(direct.stderr,/^Another install step held the install lock, so the update to v1\.10\.0 did not run\.$/m);
- assert.match(direct.stderr,/^The previous release's files are back; another install step still holds the install lock\. Run gtmworks update again once it finishes\.$/m);
- assert.doesNotMatch(direct.stderr,/keeps serving/);
- unchanged('gtmworks update');
  // The next run with the lock free updates.
  await install.release();
  m.setRow('button=t auto=f state=requested due=f');
@@ -1657,17 +1650,52 @@ test('gtmworks\'s own update that meets a held install lock changes nothing and 
  assert.deepEqual(m.updates(),['read ','updating ','updated v1.10.0']);
 });
 
-test('an update that meets the install lock after the step holding it migrated the database fails (exit 1), not asked again (#1596)', async t => {
+// The update itself meets the lock (gtmworks update --no-backup, no backup before it). What the step that held the lock
+// did is judged under that lock, once it lets go: nothing can move the schema between the check and the files going back.
+test('an update whose installer meets the install lock waits for it, then judges the schema under it (#1596)', async t => {
+ const m=machine(t);
+ ok(m.line(['--version','v1.2.3']));
+ const mark=join(m.root,'lock-refused');
+ const update=extra=>{ m.clear(); return m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',GTMWORKS_INSTALL_LOCK_WAIT:'10',LOCK_REFUSED_MARK:mark,...extra}}); };
+ const files=tag=>{
+  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,`${tag}/install.sh`),'utf8'),`${tag}'s installer is in place`);
+  assert.equal(m.file('docker-compose.install.yml'),readFileSync(join(m.env.FIXTURE,`${tag}/docker-compose.install.yml`),'utf8'));
+ };
+ // The holder lets go after the installer met it, with the schema as it was: the previous release's files go back, its
+ // installer runs under the lock again, and the update exits 75 so it is asked again.
+ await holdLock(t,join(m.dir,'.install.lock'),{until:mark});
+ const back=update();
+ assert.equal(back.status,75,back.stdout+back.stderr);
+ assert.match(back.stderr,/^Another install step held the install lock, so the update to v1\.10\.0 did not run\.$/m);
+ assert.match(back.stderr,/^gtmworks v1\.2\.3 keeps serving, on its own files again\.$/m);
+ files('v1.2.3');
+ assert.equal(m.file('.gtmworks-version'),'v1.2.3\n');
+ assert.equal(existsSync(join(m.dir,'.gtmworks-pending')),false);
+ assert.deepEqual(m.installer(),[`${hex('a')} update`],'only the previous release\'s installer ran, under the lock');
+ // The holder migrates after the installer met it, then lets go: the files never go back over that schema.
+ rmSync(mark);
+ await holdLock(t,join(m.dir,'.install.lock'),{until:mark,migrate:[join(m.env.FIXTURE,'migrations',hex('c')),m.env.DB_FILE]});
+ const moved=update();
+ assert.equal(moved.status,1,moved.stdout+moved.stderr);
+ assert.match(moved.stderr,/^Its migrations may have been applied before it failed, so this install stays on v1\.10\.0: run gtmworks install to finish it\.$/m);
+ files('v1.10.0');
+ assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ assert.deepEqual(m.installer(),[]);
+});
+
+test('an update whose installer meets an install lock held past its own wait leaves its files for gtmworks install (#1596)', async t => {
  const m=machine(t);
  ok(m.line(['--version','v1.2.3']));
  await holdLock(t,join(m.dir,'.install.lock'));
  m.clear();
- const run=m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',HOLDER_MIGRATES:'1'}});
- assert.equal(run.status,1,run.stdout+run.stderr);
- // The schema is no longer the one the previous release served on: its files never go back over it.
- assert.match(run.stderr,/Its migrations may have been applied before it failed, so this install stays on v1\.10\.0: run gtmworks install to finish it\./);
- assert.equal(m.file('.gtmworks-version'),'v1.10.0\n');
+ const held=m.gtmworks(['update','--no-backup'],{extra:{INSTALL_LOCK_WAIT:'1',GTMWORKS_INSTALL_LOCK_WAIT:'1'}});
+ assert.equal(held.status,1,held.stdout+held.stderr);
+ assert.match(held.stderr,/^Another install step still holds the install lock, so this update cannot tell what it changed: v1\.10\.0's files stay in place\. Run gtmworks install once it finishes\.$/m);
+ // An update the machine stopped in the middle of looks the same, and gtmworks install finishes it.
  assert.equal(m.file('install.sh'),readFileSync(join(m.env.FIXTURE,'v1.10.0/install.sh'),'utf8'));
+ assert.match(m.file('.gtmworks-pending'),/^v1\.10\.0$/m);
+ assert.equal(m.file('.install-release'),`${ref('v1.2.3')}\n`);
+ assert.deepEqual(m.installer(),[]);
 });
 
 test('a request that names a version or anything else changes nothing beyond the normal update', t => {

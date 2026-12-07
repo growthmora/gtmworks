@@ -21,7 +21,8 @@
 # the digest just pulled and the work sandbox image pushed by the same run.
 #
 # Tests only: GTMWORKS_RELEASES replaces GitHub Releases with a base URL (file:// in CI) that holds releases.json (a list
-# of {"tag_name": "vX.Y.Z"}) and <tag>/<file> for each release; GTMWORKS_GET replaces the address of main's get.sh.
+# of {"tag_name": "vX.Y.Z"}) and <tag>/<file> for each release; GTMWORKS_GET replaces the address of main's get.sh;
+# GTMWORKS_INSTALL_LOCK_WAIT shortens the seconds an update waits for the install lock after its installer met it held.
 set +x
 set -eu
 # Read whole before anything runs: a pipe that breaks off, or a copy replaced on disk, cannot run half a script.
@@ -38,6 +39,7 @@ owner_record=${XDG_STATE_HOME:-${HOME:-/nonexistent}/.local/state}/gtmworks/inst
 # One update at a time on this machine: the folder the install record lives in, so two folders that share this machine's
 # Docker project wait for each other. install.sh has a lock of its own for its run; this one covers the whole update.
 update_lock=${owner_record%/*}/update.lock
+install_lock_wait=${GTMWORKS_INSTALL_LOCK_WAIT:-60}
 get_url=${GTMWORKS_GET:-https://raw.githubusercontent.com/$repository/main/scripts/get.sh}
 line="curl -fsSL https://raw.githubusercontent.com/$repository/main/scripts/get.sh | sh"
 
@@ -648,22 +650,34 @@ update_to() {
   place_release "$stage"
   if run_installer update; then :; else
     status=$?
-    # 75: this update's installer could not take its lock and ran nothing, but the step that held the lock may have run
-    # on the files this update placed. What it left is judged as any failure's is, and the update keeps 75, so the updater
-    # asks it again (#1596), only while the previous release's files are back on the schema it was serving on.
-    if [ "$status" -eq 75 ]; then say "Another install step held the install lock, so the update to $target did not run." >&2
-    else say "The update to $target failed (exit $status)." >&2; fi
+    # 75: this update's installer could not take its lock and ran nothing, but the step that held it may have run on the
+    # files this update placed, migrations included (#1596). The update waits for that lock itself, and under it judges
+    # the schema and puts the previous release's files back, so nothing moves the schema between the two. It keeps 75, so
+    # the updater asks it again, only while the previous release's files are back on the schema it was serving on.
+    if [ "$status" -eq 75 ]; then
+      say "Another install step held the install lock, so the update to $target did not run." >&2
+      exec 6>.install.lock
+      if ! flock -w "$install_lock_wait" 6; then
+        exec 6>&-
+        say "Another install step still holds the install lock, so this update cannot tell what it changed: $target's files stay in place. Run gtmworks install once it finishes." >&2
+        [ -z "$archive" ] || say "Backup: $archive" >&2
+        exit 1
+      fi
+    else
+      say "The update to $target failed (exit $status)." >&2
+    fi
     now=$(database_migrations) || now='(unreadable)'
     if [ "$now" = "$applied" ]; then
       # Its migrations rolled back, so the previous release's files go back with the schema it was serving on.
       previous_files_back
+      [ "$status" -ne 75 ] || exec 6>&-
       returned=0
       run_installer update > "$stage/return.log" 2>&1 || returned=$?
       if [ "$returned" -eq 0 ]; then
         say "gtmworks ${previous:-(the previous release)} keeps serving, on its own files again." >&2
       elif [ "$returned" -eq 75 ] && [ "$status" -eq 75 ]; then
         cat "$stage/return.log" >&2
-        say "The previous release's files are back; another install step still holds the install lock. Run gtmworks update again once it finishes." >&2
+        say "The previous release's files are back; another install step holds the install lock again. Run gtmworks update again once it finishes." >&2
       else
         cat "$stage/return.log" >&2
         say "Putting the previous release's files back did not finish: run gtmworks install." >&2
@@ -673,8 +687,8 @@ update_to() {
       # Its migrations may have run, so the data may now be $target's: the install is recorded as $target, and a repair
       # (gtmworks install) finishes $target rather than putting back a release older than the data.
       record_target "$target"
+      [ "$status" -ne 75 ] || { exec 6>&-; status=1; }
       say "Its migrations may have been applied before it failed, so this install stays on $target: run gtmworks install to finish it." >&2
-      [ "$status" -ne 75 ] || status=1
     fi
     [ -z "$archive" ] || say "Backup: $archive" >&2
     exit "$status"
