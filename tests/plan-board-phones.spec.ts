@@ -79,7 +79,7 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
    * Held still on `what` until it is picked up, then carried to `where` gives a point on the screen; while `where` says
    * nothing (its place is off the screen), the finger waits at the screen's edge toward `side`, so the page scrolls to it.
    */
-  async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right') {
+  async carry(what:Locator,where:()=>Promise<{x:number,y:number}|null>,side?:'left'|'right'|'down') {
    const box=(await what.boundingBox())!;
    at={x:box.x+box.width/2,y:box.y+Math.min(box.height/2,20)};
    await touch('touchStart',at.x,at.y);
@@ -90,8 +90,8 @@ function finger(page:Page,cdp:CDPSession,inner:FrameLocator) {
     const point=await where();
     // Found: off the edge at once, so the board stops, then onto it where it now is.
     if(point) { await glide(point,1); const settled=await steady(where); if(!settled) continue; await glide(settled,4); await nextFrame(page); await touch('touchEnd'); return; }
-    const edge=side==='left'?6:width-6;
-    if(side&&at.x!==edge) await glide({x:edge,y:at.y},4);
+    const edge=side==='down'?{x:at.x,y:page.viewportSize()!.height-6}:{x:side==='left'?6:width-6,y:at.y};
+    if(side&&(at.x!==edge.x||at.y!==edge.y)) await glide(edge,4);
     else await nextFrame(page);
    }
    await page.screenshot({path:test.info().outputPath('carry-failed.png')});
@@ -135,7 +135,7 @@ for(const language of ['en','ar'] as const) {
    const one=await card(ideas,'One');
    await card(ideas,'Two');
    await card(doing,'Three');
-   const today=dayIn(0), later=dayIn(new Date(`${today}T12:00:00Z`).getUTCDate()>25?-2:2);
+   const today=dayIn(0);
    const reel=await card(doing,'Reel',{due:`${today}T10:00:00.000Z`});
    const steps=(await call(request,'POST',`cards/${one}/checklists`,{name:'Steps'})).body.made.id as string;
    for(const item of ['Draft','Edit','Post']) expect((await call(request,'POST',`checklists/${steps}/items`,{name:item})).status).toBe(201);
@@ -270,11 +270,18 @@ for(const language of ['en','ar'] as const) {
    const calendar=inner.locator('.calendar-view');
    await expect(calendar.locator(`[data-day="${today}"] .cal-card`)).toHaveText(['Reel']);
    await fitsThePhone(inner);
-   const target=calendar.locator(`[data-day="${later}"]`);
-   await target.scrollIntoViewIfNeeded();
-   await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),async()=>{ const box=await target.boundingBox(); return box?{x:box.x+box.width/2,y:box.y+box.height/2}:null; });
-   await expect(calendar.locator(`[data-day="${later}"] .cal-card`)).toHaveText(['Reel']);
-   await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(later);
+   // The month's last day is below the phone's screen: carried down to it, the view scrolls until it is under the finger.
+   const days=calendar.locator('[data-day]'), count=await days.count();
+   const last=days.nth((await days.nth(count-1).getAttribute('data-day'))===today?count-2:count-1);
+   const lastDay=(await last.getAttribute('data-day'))!;
+   await inner.locator('#canvas').evaluate(element=>{ element.scrollTop=0; });
+   await calendar.locator(`[data-day="${today}"] .cal-card`).scrollIntoViewIfNeeded();
+   const height=page.viewportSize()!.height;
+   const below=async()=>{ const box=await last.boundingBox(); return box&&box.y>=60&&box.y+box.height<=height-60?{x:box.x+box.width/2,y:box.y+box.height/2}:null; };
+   expect(await below()).toBeNull();
+   await hand.carry(calendar.locator(`[data-day="${today}"] .cal-card .cal-open`),below,'down');
+   await expect(calendar.locator(`[data-day="${lastDay}"] .cal-card`)).toHaveText(['Reel']);
+   await expect.poll(()=>query(`select to_char(due_at at time zone '${zone}','YYYY-MM-DD') from plan_board.cards where id='${reel}'`)).toBe(lastDay);
    await page.screenshot({path:test.info().outputPath(`calendar-${language}.png`)});
    await switcher.getByRole('button',{name:t.viewBoard}).tap();
 

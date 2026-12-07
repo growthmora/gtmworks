@@ -21,6 +21,9 @@ document.addEventListener('contextmenu', event => { if (held.dragging) event.pre
  */
 export function whenHeld(event, pick) {
   if (event.pointerType !== 'touch') { pick(false); return; }
+  // One finger carries at a time: a second finger's press (never the primary pointer while the first is down) picks
+  // nothing up, so one carry's end cannot clear another's.
+  if (!event.isPrimary) return;
   const x = event.clientX, y = event.clientY;
   const stop = () => {
     clearTimeout(timer);
@@ -31,6 +34,7 @@ export function whenHeld(event, pick) {
   const moved = move => { if (move.pointerId === event.pointerId && Math.hypot(move.clientX - x, move.clientY - y) > stillWithin) stop(); };
   const timer = setTimeout(() => {
     stop();
+    if (held.dragging) return;
     // The finger has not lifted: from here on its moves carry, and none scrolls (the drag sets held.dragging at once).
     navigator.vibrate?.(15);
     pick(true);
@@ -52,7 +56,9 @@ export function scrollNearEdges(boxes, at, scrolled) {
     let moved = false;
     for (const { element, axis } of boxes()) {
       if (!element) continue;
-      const box = element.getBoundingClientRect();
+      // Its edges as they are on the screen: a box taller or wider than the screen (the page itself) scrolls at the screen's.
+      const whole = element.getBoundingClientRect();
+      const box = { left: Math.max(whole.left, 0), right: Math.min(whole.right, innerWidth), top: Math.max(whole.top, 0), bottom: Math.min(whole.bottom, innerHeight) };
       const [point, start, end] = axis === 'x' ? [x, box.left, box.right] : [y, box.top, box.bottom];
       // Only while the pointer is over the box, across it.
       const across = axis === 'x' ? y >= box.top && y <= box.bottom : x >= box.left && x <= box.right;
@@ -79,10 +85,11 @@ export function fingerDrag(element, drop) {
   element.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary || event.target.closest('button, input, textarea, select, a, label')) return;
     whenHeld(event, () => {
-      if (!element.isConnected) return;
+      if (!element.isConnected || held.dragging) return;
       const box = element.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
       const ghost = element.cloneNode(true);
-      ghost.classList.add('ghost');
+      // Over the open card, which stands above the board (touch-drag.css).
+      ghost.classList.add('ghost', 'over-card');
       ghost.style.width = `${box.width}px`;
       document.body.append(ghost);
       element.classList.add('is-drag-src');

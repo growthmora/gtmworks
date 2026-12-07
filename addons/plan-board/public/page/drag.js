@@ -20,8 +20,11 @@ export function startDrag(event, source, kind) {
 }
 function carry(event, source, kind, touch) {
   const startX = event.clientX, startY = event.clientY;
-  let ghost = null, offsetX = 0, offsetY = 0, at = { x: startX, y: startY }, stopScrolling = () => {};
+  let ghost = null, offsetX = 0, offsetY = 0, at = { x: startX, y: startY }, stopScrolling = () => {}, pickedFrom = null;
   const begin = () => {
+    // Where it was picked up: let go there again, nothing is saved (a hold that never moved keeps its place among cards
+    // a filter hides).
+    pickedFrom = { parent: source.parentElement, next: source.nextElementSibling };
     const box = source.getBoundingClientRect();
     offsetX = startX - box.left; offsetY = startY - box.top;
     ghost = source.cloneNode(true);
@@ -34,7 +37,9 @@ function carry(event, source, kind, touch) {
     document.body.classList.add('dragging');
     held.dragging = true;
     ghost.style.transform = `translate(${at.x - offsetX}px, ${at.y - offsetY}px) rotate(2deg)`;
-    stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'x' }, ...(kind === 'card' ? [{ element: source.closest('[data-cards]'), axis: 'y' }] : [])],
+    // A finger cannot scroll while it carries, so near the board's side or a list's end they scroll for it; a mouse or a
+    // pen drags as before.
+    if (touch) stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'x' }, ...(kind === 'card' ? [{ element: source.closest('[data-cards]'), axis: 'y' }] : [])],
       () => at, () => { if (kind === 'card') placeCard(at.x, at.y); else placeList(at.x); });
   };
   const move = moved => {
@@ -88,7 +93,9 @@ function carry(event, source, kind, touch) {
     // The click that ends a drag on a list's name does not also start renaming it.
     held.dragged = true;
     setTimeout(() => { held.dragged = false; }, 0);
-    if (ended.type === 'pointercancel') return draw();
+    // Cancelled, drawn again under it (its source is gone), or let go where it was picked up: nothing is saved.
+    if (ended.type === 'pointercancel' || !source.isConnected) return draw();
+    if (source.parentElement === pickedFrom.parent && source.nextElementSibling === pickedFrom.next) return draw();
     if (kind === 'card') dropCard(source); else dropList(source);
   };
   window.addEventListener('pointermove', move);

@@ -11,7 +11,9 @@ import { appLook } from '@/lib/app-look.mjs';
 export const dynamic='force-dynamic';
 export async function GET(request:NextRequest) {
  const slug=request.nextUrl.searchParams.get('company')??'';
- if(!/^[a-z0-9-]{1,64}$/.test(slug)) return new NextResponse(null,{status:404});
+ // A Company's slug as Companies are made: letters, digits and hyphens, longer than 80 when made from a long name
+ // (complete_setup adds eight of its id), so only its letters are held to.
+ if(!/^[a-z0-9-]{1,512}$/.test(slug)) return new NextResponse(null,{status:404});
  const language=request.nextUrl.searchParams.get('lang')==='ar'?'ar':'en';
  const {t}=i18n(language);
  const frame=`/c/${slug}/plan`;
