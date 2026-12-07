@@ -18,6 +18,7 @@ import { dictating, ReadRepliesLine, ReadRepliesSwitch, requestOf, stopReading }
 import { markDictating, useLiveVoice } from './live-voice';
 import { AgentFace } from '@/components/agent-face';
 import { playMoment } from '@/components/face-life';
+import { messageTooLong } from '@/lib/message-length.mjs';
 import { conversationFilesProblem, imageTypes, isThumbnail, maxBytes, maxFiles, maxLinks, pasteAttachChars, pastedContentName, turnFileRefusal, turnFilesProblem } from '@/lib/attachments.mjs';
 import { DropLayer, FilePreview, FileTile, LinkField, LinkPreview, LinkTile, pastedImage, sizeLabel } from './composer-attachments';
 import { PreviewDialog } from './preview-dialog';
@@ -258,9 +259,9 @@ type SuggestionList={token:{type:string,q:string,start:number,end:number},items:
 // Why a chosen image, or a set of them, cannot go with this message: the one line under the box (design-reference has
 // no such line, since it takes any file; the Engine reads images only).
 const refusalOf=(problem:'type'|'count'|'size'|'request')=>problem==='type'?'attachTypeRefused':problem==='count'?'attachCountRefused':problem==='size'?'attachSizeRefused':'attachRequestRefused';
-// The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once, or
-// with its session's queue full. A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
-const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull']);
+// The refusals of a send that a later one can get through (#877): the Engine not reached, at its cap of Runs at once,
+// with its session's queue full, or holding an image it could not let go (#1761). A refusal of gtmworks's own (a Viewer, a Conversation not theirs) has no Try again.
+const notSent=new Set(['conversationHermesFailed','conversationEngineBusy','conversationQueueFull','conversationImageStray']);
 const failureOf=(sent:Sent)=>typeof sent==='string'?sent:null;
 // `slash` (#1490): the box of a private Conversation, whose "/" also lists the Engine's commands and the Agent's Skills the
 // person may run (SlashSource). A Skill picked from it is a chip at the box's top (design-reference-conversation:
@@ -332,7 +333,11 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const stillBlocked=!!blocked&&leading.toLowerCase()===blocked.name.toLowerCase();
  const clashes=(list:SlashList|null,name:string)=>!!slash&&!!list&&[...list.commands,...list.skills].some(entry=>entry.name===name);
  const clash=(files.length>0||links.length>0||linking.chats.length>0)&&clashes(slashList,leading);
- const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0)&&!stillBlocked&&!clash;
+ // Words past the limit as they would be sent (#1585, lib/message-length.mjs): the line under the box names the limit,
+ // Send is off and the words stay, as for files. A box that takes any file says to attach them as one.
+ const tooLong=messageTooLong(withPicked(text));
+ const tooLongLine=attachAny?'conversationTooLongFile':'conversationTooLong';
+ const canSend=(!!text.trim()||files.length>0||links.length>0||chips.length>0||references.length>0||linking.chats.length>0)&&!stillBlocked&&!clash&&!tooLong;
  const sendButton=useRef<HTMLButtonElement>(null); const flights=useSendFlights(); const flying=useRef(false);
  // design-reference: syncComposer's is-morph. When the button turns between the send arrow and the stop square, the new
  // icon pops in, once; typing with the button unchanged, and the first draw, play nothing. The mark goes once it has
@@ -378,7 +383,7 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  const reading=useRef(false); const [readingFiles,setReadingFiles]=useState(false);
  // Steer (#1499; design-reference-conversation: .composer__steer): while a Turn runs and the box holds words, they can go
  // into that Turn, read by the Agent after its current Step. Words only: a file, a link, a reference or a Skill goes as a message.
- const steerable=!!steer&&!!text.trim()&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
+ const steerable=!!steer&&!!text.trim()&&!tooLong&&!files.length&&!links.length&&!linking.chats.length&&!chips.length&&!references.length&&!stillBlocked&&!readingFiles;
  // "?" alone in the box opens the quick help (#1509, A40), in a private Conversation, whose commands it lists as "/" does
  // (read again each time it opens). Closed, it stays closed while the "?" stays; any other words let it open again.
  const helping=!!slash&&(text==='?'||text==='؟')&&!helpShut&&!busy&&!editing;
@@ -823,6 +828,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   if(fromBox) said=withPicked(said);
   if(!(said.trim()||carried.length||linked.length||chats.length)||busy||flying.current||reading.current) return;
   if(fromBox&&(stillBlocked||clash)) return;
+  // Words past the limit are not sent; an early message's come back to the box, whose line then says why.
+  if(messageTooLong(said)) { if(!fromBox&&said!==text) setText(said+after); return; }
   // Files or links with a "/" sent before the list has come: it is read first, so a command never goes with an attachment.
   // The send is held meanwhile (a second Enter sends nothing, and the box takes no words), and let go if it is refused.
   if(fromBox&&(carried.length||linked.length||chats.length)&&slash&&!slashList&&leading.startsWith('/')) {
@@ -907,6 +914,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
  // The floating box watches this element: live voice replaces it, and the box drawn again after is a new one.
  const boxRef=useCallback((node:HTMLDivElement|null)=>{ box.current=node; attachBox?.(node); },[attachBox]);
  if(live.panel) return live.panel;
+ // The line under the box: words past the limit say so while they are there; otherwise the last refusal.
+ const line=tooLong?tooLongLine:error;
  return <>{openFile&&<FilePreview key={opened} file={openFile} agent={agent} close={closePreview} remove={()=>remove(files.indexOf(openFile))} putBack={words=>putBack(openFile,words)}/>}
   {openLink&&<LinkPreview key={opened} link={openLink} agent={agent} close={closePreview} remove={()=>removeLink(openLink)}/>}
   {openChat&&<LinkedChatPreview key={opened} chat={openChat} agent={agent} close={closePreview} remove={()=>{ setOpened(null); linking.remove(openChat.id); touched(); field.current?.focus(); }}/>}
@@ -961,8 +970,8 @@ export function MessageBox({placeholder,label,send,stop,steer,sendLabel,editing,
   </div>
   {/* A message the Engine could not take stays in the box (#877): the line says why it was not sent, and Try again
      sends it again with the same key, so a Run the Engine did start is the one it replays. */}
-  {error&&<p role="alert" className="composer-error" data-outcome={notSent.has(error)?'not-sent':undefined}>{t(error,maxFiles)}
-   {notSent.has(error)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
+  {line&&<p role="alert" className="composer-error" data-outcome={notSent.has(line)?'not-sent':undefined}>{t(line,maxFiles)}
+   {notSent.has(line)&&canSend&&<> <button type="button" className="link-btn" disabled={busy} onClick={()=>void submit()}>{t('conversationSendAgain')}</button></>}</p>}
   {leftOut&&<p role="alert" className="composer-error">{leftOut.text}{leftOut.link&&<> <button type="button" className="composer-error__link" onClick={event=>{ event.stopPropagation(); setPlusOpen(false); setLinkField(true); }}>{t('attachLinkInstead')}</button></>}</p>}
   {dictation.error&&<p role="alert" className="composer-error">{t(dictation.error)}{dictation.help}</p>}
   {dragging&&<DropLayer/>}
@@ -1073,7 +1082,7 @@ function PlusMenu({open,setOpen,agents,commands,attach,anyFile=false,pickFile,in
  return <>
   {open&&<div className="menu" role="menu" aria-label={t('chatMore')} ref={menu} onKeyDown={keys}>
    {agents.length>0&&<div className="menu__label">{t('plusCallAgent')}</div>}
-   {agents.map(agent=><button key={agent.id} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`@${agent.name} `)}>
+   {agents.map(agent=><button key={agent.id} type="button" className="menu__item menu__item--agent" role="menuitem" title={agent.name} onClick={()=>pick(`@${agent.name} `)}>
     <span aria-hidden="true"><AgentFace agent={agent.id} size={20}/></span><bdi className="menu__t">{agent.name}</bdi><bdi className="menu__hint">@{agent.name}</bdi></button>)}
    {commands.length>0&&<><div className="menu__sep" role="separator"/><div className="menu__label">{t('plusCommands')}</div></>}
    {commands.map(command=><button key={command.command} type="button" className="menu__item" role="menuitem" onClick={()=>pick(`${command.command} `)}>

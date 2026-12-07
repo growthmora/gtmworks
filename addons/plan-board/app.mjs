@@ -80,10 +80,10 @@ export function planBoardServer({key,store}) {
   return new URLSearchParams(Buffer.concat(parts).toString('utf8'));
  }
 
- /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {NonNullable<ReturnType<typeof cameThroughGate>>} at */
  // A board opened, or a card on it, is the latest of the person's recently viewed boards (#1395). Only a note for Home:
  // a failure to write it is logged and the board still opens.
  const viewed=(by,board)=>store.viewed?.(by,board).catch(error=>console.error(error));
+ /** The person's own choices, colour-blind mode and the split screen they left (#1394), as a page starts with them. @param {import('./contract.mjs').GateAt} at */
  const settingsOf=async at=>at.person&&store.settings?await store.settings({person:at.person,company:at.company,role:at.role,onSince:at.onSince}):{colourBlind:false,layout:null};
  /**
   * A message the install received (#1396), passed on by the gate with no person (contract.mjs emailInPath): a card in a
@@ -188,7 +188,13 @@ export function planBoardServer({key,store}) {
   // comment.
   if(at.agent&&at.act) return routed(actTools,by,path,request,response,{agent:true});
   if(at.agent) return routed(agentTools,by,path,request,response,{agent:true});
-  // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything is answered them.
+  // The page's own files (assets.mjs), at their own address and under the assets name, are answered before a Guest's
+  // arrival: a board's page asks for each of its modules, and each would take the Guest's lock again (#1772).
+  const found=reading?fileAt(path):null;
+  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
+   .end(request.method==='HEAD'?undefined:found.file.body);
+  // A Guest lands on the boards the Guest links they claimed were made for (#1371) before anything else is answered them:
+  // a page or the API, so a Guest's first board request still settles their boards.
   if(at.role===guest&&store.arrived) await store.arrived(by);
   // What a board brought in holds of whoever claimed its Guest link (#1398) becomes theirs, a Guest's or, made a Member
   // before they came, a Member's.
@@ -331,19 +337,16 @@ export function planBoardServer({key,store}) {
    }
   }
   // A Plan card's file (#1373), shown in its description: for anyone who reads its board, a visitor a public board's. Only
-  // an image the store read from its own bytes is ever served, and as nothing but that image.
+  // an image the gate read from its own bytes is ever kept, and it is answered as nothing but that image: sent by the gate
+  // from storage in this answer's place (#1719), or while one carried from before is not written there yet, its bytes.
   const filed=reading&&/^\/files\/([^/]+)$/.exec(path);
   if(filed&&store.file) {
    const file=await store.file(by,filed[1]);
    if(!file) return missing(response);
-   return response.writeHead(200,{'Content-Type':file.type,'Content-Length':file.bytes.length,'Cache-Control':'private, no-cache','X-Content-Type-Options':'nosniff',
-    'Content-Security-Policy':"default-src 'none'; sandbox",'Content-Disposition':`inline; filename*=UTF-8''${encodeURIComponent(file.name)}`})
-    .end(request.method==='HEAD'?undefined:file.bytes);
+   if('send' in file) return response.writeHead(200,fileAnswer(file,file.send,false)).end();
+   return response.writeHead(200,{...fileAnswer(file,null,false),'Content-Length':file.bytes.length}).end(request.method==='HEAD'?undefined:file.bytes);
   }
   if(await routed(routes,by,path,request,response,{receiving:at.receiving})) return;
-  const found=reading?fileAt(path):null;
-  if(found) return response.writeHead(200,{'Content-Type':found.file.type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...found.kept?keptHeaders:{}})
-   .end(request.method==='HEAD'?undefined:found.file.body);
   missing(response);
  }
  const server=createServer((request,response)=>{

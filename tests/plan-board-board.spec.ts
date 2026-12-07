@@ -17,6 +17,9 @@ const en=catalogues.en;
 const ar=catalogues.ar;
 const query=(sql:string)=>execFileSync('docker',['exec','-i',dbContainerOf(),'psql','-U','supabase_admin','-d','postgres','-v','ON_ERROR_STOP=1','-qc',sql],{encoding:'utf8'});
 const fill=(said:string,...values:string[])=>said.replace(/\{(\d+)\}/g,(_,index)=>values[Number(index)]??'');
+const company='10000000-0000-0000-0000-000000000001';
+/** The files of a Company in the storage bucket (#1375, #1719). */
+const stored=(of=company)=>laneRows(`select name from storage.objects where bucket_id='plan-board' and name like '${of}/%' order by name`).map(row=>String(row.name).split('/')[1]);
 
 test.describe.configure({mode:'serial'});
 test.beforeAll(async({},testInfo)=>{ freshSeed(testInfo); });
@@ -350,9 +353,9 @@ test('through the gate, a Plan card\'s title, members, labels and dates are set,
 
 /** A PNG of one pixel, as a person pastes it. */
 const pixel=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c63f8cfc0f01f00050001ff89993d1d0000000049454e44ae426082','hex');
-/** A file put on a card through the gate, as the description's editor sends it: its own bytes, its name in the address. */
+/** A file put on a card through the gate, as the description's editor sends it (#1719): its own bytes, its name in the upload header. */
 async function upload(request:APIRequestContext,card:string,name:string,bytes:Buffer,type='image/png',prefix=addon) {
- const answer=await request.fetch(`${prefix}/api/cards/${card}/files?name=${encodeURIComponent(name)}`,{method:'POST',headers:{'content-type':type},data:bytes});
+ const answer=await request.fetch(`${prefix}/api/cards/${card}/files`,{method:'POST',headers:{'content-type':type,'x-plan-board-upload':encodeURIComponent(name)},data:bytes});
  return {status:answer.status(),body:await answer.json().catch(()=>null)};
 }
 
@@ -368,13 +371,16 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
   const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Launch'})).body;
   expect(card.description).toBe('');
   const since=(await activity(request,board))[0].id;
-  // An image pasted into the editor is the card's file, under the Add-on's own address, read from its own bytes.
+  // An image pasted into the editor is the card's file, under the Add-on's own address, read from its own bytes, and
+  // kept in the install's storage under the Company at its id, as an attachment is (#1719).
   const image=await upload(request,card.id,'cover.png',pixel);
   expect(image).toMatchObject({status:201,body:{name:'cover.png',type:'image/png',size:pixel.length}});
   expect(image.body.address).toBe(`files/${image.body.id}`);
+  expect(stored()).toContain(image.body.id);
   const served=await request.get(`${addon}/${image.body.address}`);
   expect(served.status()).toBe(200);
-  expect(served.headers()).toMatchObject({'content-type':'image/png','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox, frame-ancestors 'self'"});
+  expect(served.headers()).toMatchObject({'content-type':'image/png','x-content-type-options':'nosniff','content-security-policy':"sandbox; default-src 'none'; img-src 'self', frame-ancestors 'self'",
+   'content-disposition':"inline; filename*=UTF-8''cover.png"});
   expect(Buffer.from(await served.body()).equals(pixel)).toBe(true);
   // What every slash command writes, a mention, an emoji and the image, kept exactly as written: line ends as \n, the
   // spaces and the blank lines a person typed.
@@ -444,6 +450,83 @@ test('through the gate, a Plan card\'s description is kept as the Markdown writt
    expect((await signedOut.request.get(`${addon}/files/0b0a0000-0000-4000-8000-00000000dead`)).status()).toBe(404);
   } finally { await signedOut.close(); }
  } finally { await Promise.all([context.close(),viewer.context.close(),other.context.close()]); }
+});
+
+test('a Plan card\'s description images are kept in the install\'s storage: copied with their card as files of their own, deleted with their card or board, and those from before carried there (#1719)',async({browser})=>{
+ const {context,page}=await signedIn(browser,'reviewer@example.com');
+ const request=page.request;
+ type Read={lists:Array<{id:string,cards:Array<{id:string,description:string}>}>};
+ const imagesOf=(read:Read,list:string)=>read.lists.find(one=>one.id===list)!.cards.map(card=>/files\/([0-9a-f-]{36})/.exec(card.description)![1]);
+ const bytesAt=async(id:string)=>Buffer.from(await (await request.get(`${addon}/files/${id}`)).body());
+ try {
+  const board=(await call(request,'POST','boards',{name:'Stored'})).body.id as string;
+  const list=(await call(request,'POST',`boards/${board}/lists`,{name:'Ideas'})).body.id as string;
+  const card=(await call(request,'POST',`lists/${list}/cards`,{name:'Source'})).body.id as string;
+  // Stored in the bucket under the Company, and nothing of it in the Add-on's schema but its row.
+  const image=(await upload(request,card,'dot.png',pixel)).body as {id:string,address:string};
+  expect(stored()).toContain(image.id);
+  expect(laneRows(`select count(*)::int as n from information_schema.columns where table_schema='plan_board' and table_name='files' and column_name='bytes'`)).toEqual([{n:0}]);
+  await call(request,'PATCH',`cards/${card}`,{description:`![dot.png](${image.address})`});
+  // A card copied, then its list: each copy's image is a file of its own in the storage, the bucket's copy of the source's.
+  const cardCopy=(await call(request,'POST',`cards/${card}/copy`,{name:'Copy',list,position:2**52,keep:[]})).body.id as string;
+  const listCopy=(await call(request,'POST',`lists/${list}/copy`,{name:'Ideas again'})).body.id as string;
+  const read=(await call(request,'GET',`boards/${board}`)).body as Read;
+  const copiedOne=/files\/([0-9a-f-]{36})/.exec(read.lists.find(one=>one.id===list)!.cards.find(one=>one.id===cardCopy)!.description)![1];
+  const copies=[copiedOne,...imagesOf(read,listCopy)];
+  expect(new Set([image.id,...copies]).size).toBe(4);
+  for(const copy of copies) expect((await bytesAt(copy)).equals(pixel)).toBe(true);
+  await expect.poll(()=>copies.every(copy=>stored().includes(copy)),{timeout:20000}).toBe(true);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where company_id='${company}'`),{timeout:20000}).toEqual([{n:0}]);
+  // The source card deleted from the board's archive: its image is listed with it, and the worker deletes it alone;
+  // every copy's image still shows.
+  expect((await call(request,'PATCH',`cards/${card}`,{archived:true})).status).toBe(200);
+  expect((await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[card]})).body.cards).toEqual([card]);
+  expect(laneRows(`select count(*)::int as n from plan_board.files where id='${image.id}'`)).toEqual([{n:0}]);
+  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(image.id);
+  expect(stored()).toEqual(expect.arrayContaining(copies));
+  for(const copy of copies) expect((await bytesAt(copy)).equals(pixel)).toBe(true);
+  expect((await request.get(`${addon}/${image.address}`)).status()).toBe(404);
+  // A copy made and its source deleted at once, as the worker may not have written the copy yet: the source is kept
+  // until it has (plan_board_files_to_drop, supabase/tests/plan_board_file_drops.sql), and the copy shows throughout.
+  const quick=(await call(request,'POST',`lists/${listCopy}/cards`,{name:'Quick'})).body.id as string;
+  const quickImage=(await upload(request,quick,'dot.png',pixel)).body as {id:string,address:string};
+  await call(request,'PATCH',`cards/${quick}`,{description:`![dot.png](${quickImage.address})`});
+  const quickCopy=(await call(request,'POST',`cards/${quick}/copy`,{name:'Quick copy',list:listCopy,position:2**53,keep:[]})).body.id as string;
+  await call(request,'PATCH',`cards/${quick}`,{archived:true});
+  await call(request,'POST',`boards/${board}/archived`,{act:'delete',cards:[quick]});
+  expect((await request.get(`${addon}/${quickImage.address}`)).status()).toBe(404);
+  const quickRead=(await call(request,'GET',`boards/${board}`)).body as Read;
+  const quickOwn=/files\/([0-9a-f-]{36})/.exec(quickRead.lists.find(one=>one.id===listCopy)!.cards.find(one=>one.id===quickCopy)!.description)![1];
+  expect((await bytesAt(quickOwn)).equals(pixel)).toBe(true);
+  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(quickImage.id);
+  expect(stored()).toContain(quickOwn);
+  expect((await bytesAt(quickOwn)).equals(pixel)).toBe(true);
+  // A closed board deleted takes its cards' description images with it.
+  expect((await call(request,'PATCH',`boards/${board}`,{closed:true})).status).toBe(200);
+  expect((await call(request,'DELETE',`boards/${board}`)).status).toBe(200);
+  await expect.poll(()=>copies.concat(quickOwn).filter(copy=>stored().includes(copy)),{timeout:20000}).toEqual([]);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_drops where company_id='${company}' and not upload`),{timeout:20000}).toEqual([{n:0}]);
+
+  // An image put in a description before #1719 was bytes in the Add-on's schema: its migration handed each to the files
+  // waiting to be written (0026_description_files.sql). It shows at once, and the worker carries it to the
+  // storage, where it is read from after.
+  const kept=(await call(request,'POST','boards',{name:'Before'})).body.id as string;
+  const keptList=(await call(request,'POST',`boards/${kept}/lists`,{name:'Ideas'})).body.id as string;
+  const keptCard=(await call(request,'POST',`lists/${keptList}/cards`,{name:'Old'})).body.id as string;
+  const old='0b0a0000-0000-4000-8000-0000000017f9';
+  query(`insert into plan_board.files(id,company_id,board_id,card_id,name,type,size,added_by) values ('${old}','${company}','${kept}','${keptCard}','old.png','image/png',${pixel.length},'${reviewer}');
+   insert into public.plan_board_file_writes(company_id,file,type,bytes) values ('${company}','${old}','image/png',decode('${pixel.toString('hex')}','hex'))`);
+  await call(request,'PATCH',`cards/${keptCard}`,{description:`![old.png](files/${old})`});
+  expect((await bytesAt(old)).equals(pixel)).toBe(true);
+  await expect.poll(()=>stored(),{timeout:20000}).toContain(old);
+  await expect.poll(()=>laneRows(`select count(*)::int as n from public.plan_board_file_writes where file='${old}'`),{timeout:20000}).toEqual([{n:0}]);
+  const carried=await request.get(`${addon}/files/${old}`);
+  expect([carried.status(),carried.headers()['content-type']]).toEqual([200,'image/png']);
+  expect(Buffer.from(await carried.body()).equals(pixel)).toBe(true);
+  await call(request,'PATCH',`boards/${kept}`,{closed:true});
+  await call(request,'DELETE',`boards/${kept}`);
+  await expect.poll(()=>stored(),{timeout:20000}).not.toContain(old);
+ } finally { await context.close(); }
 });
 
 // ---------- in the browser ----------
@@ -837,7 +920,7 @@ test('an image still on its way when a Plan card closes lands in the description
   const card=(await call(request,'POST',`lists/${ideas}/cards`,{name:'Brief'})).body.id as string;
   let release=()=>{};
   const held=new Promise<void>(resolve=>{ release=resolve; });
-  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await held; await route.continue(); });
+  await context.route('**/plan/addon/api/cards/*/files',async route=>{ await held; await route.continue(); });
   await page.goto(`${frame}/c/${card}`);
   const inner=inside(page);
   const open=inner.getByRole('dialog',{name:'Brief'});
@@ -861,9 +944,9 @@ test('an image still on its way when a Plan card closes lands in the description
   // Closed with the image on its way, it lands in the draft kept while the card is closed.
   let releaseAgain=()=>{};
   const heldAgain=new Promise<void>(resolve=>{ releaseAgain=resolve; });
-  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  await context.unroute('**/plan/addon/api/cards/*/files');
   let arrived=0;
-  await context.route('**/plan/addon/api/cards/*/files?*',async route=>{ await heldAgain; await route.continue(); arrived++; });
+  await context.route('**/plan/addon/api/cards/*/files',async route=>{ await heldAgain; await route.continue(); arrived++; });
   await open.getByRole('button',{name:en.edit,exact:true}).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n');
@@ -917,7 +1000,7 @@ test('an image still on its way when a Plan card closes lands in the description
   await reopened.getByRole('button',{name:en.save}).click();
   await expect.poll(async()=>(await call(request,'GET',`boards/${board}`)).body.lists[0].cards[0].description).toBe(`Ask [@Ghost](mention:${ghost}) soon and later`);
  } finally {
-  await context.unroute('**/plan/addon/api/cards/*/files?*');
+  await context.unroute('**/plan/addon/api/cards/*/files');
   await context.close();
  }
 });
