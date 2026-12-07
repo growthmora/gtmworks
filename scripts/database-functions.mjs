@@ -184,16 +184,24 @@ export function codedCalls(sources) {
  const add = (/** @type {string} */ name, /** @type {string} */ where) => calls.set(name, [...(calls.get(name) || []), where]);
  const lineAt = (/** @type {string} */ text, /** @type {number} */ index) => text.slice(0, index).split('\n').length;
  /** @type {{name:string,index:number,property:string,default:string[]}[]} */ const wrappers = [];
+ // A call that names its function by an object's property (`db.rpc(kind.work)`, #1385) calls each name that property is
+ // given anywhere (`work:'plan_board_act_work'`).
+ /** @type {{property:string,where:string}[]} */ const properties = [];
  for (const { file, text } of sources) {
   for (const match of text.matchAll(/\.rpc\(\s*/g)) {
    const open = match.index + match[0].length - 1;
    const first = callArguments(text, open)[0] || '';
    for (const name of nameLiterals(first)) add(name, `${file}:${lineAt(text, match.index)}`);
+   const dotted = /^\s*[A-Za-z_$][\w$]*\.([A-Za-z_$][\w$]*)\s*$/.exec(first);
+   if (dotted) properties.push({ property: dotted[1], where: `${file}:${lineAt(text, match.index)}` });
    if (!/^\s*[A-Za-z_$][\w$]*\s*$/.test(first)) continue;
    const holder = enclosingFunction(text, match.index);
    const binding = nameBinding(holder, first.trim());
    if (holder && binding) wrappers.push({ name: holder.name, ...binding });
   }
+ }
+ for (const { property, where } of properties) for (const { text } of sources) {
+  for (const match of text.matchAll(new RegExp(`\\b${property}\\s*:\\s*(['"\`])([a-z][a-z0-9_]*)\\1`, 'g'))) add(match[2], where);
  }
  for (const wrapper of wrappers) for (const { file, text } of sources) {
   for (const match of text.matchAll(new RegExp(`\\b${wrapper.name}\\s*\\(`, 'g'))) {

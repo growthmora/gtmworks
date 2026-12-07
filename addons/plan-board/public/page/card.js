@@ -1,4 +1,5 @@
 import { api, boardPage, canChange, canvas, colours, colourWords, el, say, t, visitor } from './shared.js';
+import { drawCardActs } from './acts.js';
 import { boardId, listOf, write } from './board.js';
 import { coverOf, draw, drawFront, drawShownView, frontFocus, progressOf, votesSaid } from './lists.js';
 import { drawDescription } from './description.js';
@@ -302,7 +303,7 @@ export function drawCard() {
   const box = el('section', { class: 'card-window', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'card-title', tabindex: '-1', 'data-open-card': card.id,
     onkeydown: event => cardKeys(event, card, list, found.archived) },
     coverBand, head, archivedNote, badge, title, watchingMark, el('div', { class: 'card-fields' }, members, labels, dates, votes), drawCardFields(card, live), drawDescription(card, live), drawChecklists(card),
-    drawAttachments(card), actions, cardMenu, held.popover && drawPopover(card, list), historyBox,
+    drawAttachments(card), actions, cardMenu, drawCardActs(card, live), held.popover && drawPopover(card, list), historyBox,
     held.viewing && drawViewer(card), held.droppingOver && live ? el('div', { class: 'drop-here', text: t('dropFiles') }) : null);
   if (live) {
     // Files dragged onto the open card are attached to it, and so is a file pasted while it is open (#1375); one its
