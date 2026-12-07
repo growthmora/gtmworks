@@ -199,15 +199,23 @@ test('a chat longer than one page opens on its newest and reads earlier messages
 
 test('pressing an Agent opens the Member\'s private Conversation, which still has live steps and Stop',async({page})=>{
  test.setTimeout(120000);
- fake.settings.liveHold=true; fake.settings.liveSteps=input=>input.includes('private')?[{tool:'web_search',preview:'leads'}]:[];
+ const runs=fake.settings.runs.length;
  await signIn(page,'omar@example.com','/c/rs-learning/chat');
  await page.locator('.sidebar .agent-tile').filter({hasText:'Mona'}).click();
  await expect(page).toHaveURL(/\/c\/rs-learning\/chat\/[0-9a-f-]{36}$/);
- await send(page,'A private hello');
+ // The private Conversation's message is a Turn on the Engine's socket, not a Run (#1511): its own lines call a tool and
+ // then hold the Turn before its reply (tests/fake-hermes-socket.mjs: CALL, HOLD), so its Step and Stop are seen live.
+ await send(page,'A private hello\nCALL web_search {"query":"leads"}\nHOLD');
  await expect(page).toHaveURL(/\/c\/rs-learning\/conversations\/[0-9a-f-]{36}$/);
- await expect(page.locator('.composer__send.is-stop')).toBeVisible();
- const held=fake.settings.runs.at(-1)!;
- fake.settings.liveHold=false; fake.settings.release(held.id);
- await expect(page.locator('.steps').last()).toContainText('web_search');
- await expect(page.locator('.msg[data-author=agent] .bubble').last()).toBeVisible();
+ const conversation=page.url().split('/').at(-1)!;
+ const live=()=>{ const stored=String(JSON.parse(query(`select hermes_session_id from public.conversations where id='${conversation}'`))[0]?.hermes_session_id);
+  return ([...fake.settings.chat.live.values()] as {stored:string,live:string,running:boolean}[]).find(chat=>chat.stored===stored); };
+ try {
+  await expect(page.locator('.composer__send.is-stop')).toBeVisible({timeout:20000});
+  await expect(page.locator('li[data-live] .steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
+  await expect.poll(()=>live()?.running,{timeout:20000}).toBe(true);
+ } finally { const held=live(); if(held) fake.settings.chat.release(held.live); }
+ await expect(page.locator('.msg[data-author=agent] .bubble').last()).toContainText('Got it.',{timeout:20000});
+ await expect(page.locator('.msg[data-author=agent] .steps__toggle').last()).toContainText('Used 1 tool',{timeout:20000});
+ expect(fake.settings.runs.length,'no Run was started').toBe(runs);
 });

@@ -115,7 +115,7 @@ test('it is listed among the main Agent\'s Routines and paused, resumed, re-time
  expect(job()!.schedule.expr).toBe('15 9 * * *');
  // The main Agent's own page names no Good morning.
  await page.goto(`/c/rs-learning/settings?section=agents&agent=${mona}`);
- await expect(settings(page).locator('#set-desc, #set-name-val').first()).toBeVisible();
+ await expect(settings(page).locator('#set-desc, #set-name, #set-name-val').first()).toBeVisible();
  await expect(settings(page).locator('#set-checkin')).toHaveCount(0);
  await expect(settings(page).getByText('Good morning',{exact:true})).toHaveCount(0);
  await page.goto('/c/rs-learning/settings?section=routines');

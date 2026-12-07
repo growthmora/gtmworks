@@ -1,7 +1,7 @@
 import { roleOf } from '../public/card-role.mjs';
 import { guest } from '../contract.mjs';
 import { Refused } from '../refused.mjs';
-import { accessOf } from './access.mjs';
+import { accessOf, memberReads } from './access.mjs';
 
 // How the store reads its rows for the page (#1368, #1372, #1375, #1379, #1701): the columns of a list, a Plan card and
 // a label, a card as the page draws it, a mirror's card as its reader may see it, and a name, a date and a card's
@@ -30,7 +30,7 @@ const locationRead="case when c.location_lat is null then null else json_build_o
 // they were placed (#1375). With its number on the board, whether it is a template, the card it mirrors and who voted on
 // it (#1379). With how many comments it has, for its front's badge (#1378). With its value of each of its board's Custom
 // Fields, by the field's id (#1386): a text, a number written as text, a date, true for a ticked checkbox, or an option's id.
-// With its location, or null (#1389, store/map.mjs).
+// With its location, or null (#1389, store/map.mjs). Its members are those who read its board now (#1698, memberReads).
 export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at as "start",c.due_at as "due",c.complete,
  ${locationRead},
  c.repeat,c.reminder,c.description,c.number,c.template,c.mirror_of as "mirrorOf",
@@ -38,7 +38,7 @@ export const cardColumns=`c.id,c.list_id as "list",c.name,c.position,c.start_at 
  coalesce((select array_agg(v.person_id order by v.voted_at,v.person_id) from plan_board.card_votes v where v.card_id=c.id),'{}') as voters,
  coalesce((select json_object_agg(v.field_id,coalesce(to_json(v.text_value),to_json(v.number_value::text),to_json(${isoSql('v.date_value')}),to_json(v.checked),to_json(v.option_id)))
   from plan_board.card_field_values v where v.card_id=c.id),'{}'::json) as fields,
- coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id),'{}') as members,
+ coalesce((select array_agg(m.person_id order by m.added_at,m.person_id) from plan_board.card_members m where m.card_id=c.id and ${memberReads('c')}),'{}') as members,
  coalesce((select array_agg(x.label_id order by l.created_at,l.id) from plan_board.card_labels x join plan_board.labels l on l.id=x.label_id where x.card_id=c.id),'{}') as labels,
  coalesce((select json_agg(json_build_object('id',k.id,'name',k.name,'position',k.position,'items',
   coalesce((select json_agg(json_build_object('id',i.id,'name',i.name,'position',i.position,'checked',i.checked,'member',i.person_id,'due',${isoSql('i.due_at')})

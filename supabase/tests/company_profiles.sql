@@ -45,18 +45,17 @@ select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,
 select lives_ok($$select public.record_company_profile('10000000-0000-0000-0000-000000000003','co-10000000000000000000000000000003')$$,'Aleem''s profile is recorded');
 reset role;
 update public.company_profiles set skills_shared=true where company_id='10000000-0000-0000-0000-000000000003';
--- An open Run of Aleem's Lead holds the move: its Conversation's row holds the Engine Run, its last message ten minutes
--- old, so only the Run holds it.
-insert into public.conversations(id,company_id,person_id,agent_id,agent_name,open_runs,last_message_at) select 'c0000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',id,name,
- array['run_open'],now()-interval '10 minutes'
+-- A Conversation of Aleem's Lead written in a minute ago holds the move: its Turn may still run (#1511).
+insert into public.conversations(id,company_id,person_id,agent_id,agent_name,last_message_at) select 'c0000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001',id,name,
+ now()-interval '1 minute'
  from public.hermes_agents where company_id='10000000-0000-0000-0000-000000000003';
 set local role service_role;
-select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'an open run holds the move');
+select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),0,'a Conversation just written in holds the move');
 reset role;
--- The Run ends with its reply, and five quiet minutes pass.
-update public.conversations set open_runs='{}',last_message_at=now()-interval '6 minutes' where id='c0000000-0000-0000-0000-000000000003';
+-- Five quiet minutes pass.
+update public.conversations set last_message_at=now()-interval '6 minutes' where id='c0000000-0000-0000-0000-000000000003';
 set local role service_role;
-select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once the run ended, Aleem''s Lead moves');
+select is(public.move_company_profile('10000000-0000-0000-0000-000000000003'),1,'once its Conversation is quiet, Aleem''s Lead moves');
 reset role;
 select is((select string_agg(a.profile||':'||a.name||':'||a.is_default,',') from public.hermes_agents a where a.company_id='10000000-0000-0000-0000-000000000003'),
  'co-10000000000000000000000000000003:Lead:true','Aleem''s main agent now runs on Aleem''s own profile');

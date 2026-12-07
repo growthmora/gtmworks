@@ -51,7 +51,6 @@
 .gw .details .lib-hint { margin: 0; padding-inline: var(--s3); font-size: var(--gw-fs-xs); line-height: 1.6; color: var(--gw-text-3); text-wrap: pretty; }
 .gw .details .lib-crumbs { display: flex; align-items: center; gap: 2px; min-height: 22px; padding-inline: 6px; color: var(--gw-text-3); }
 .gw .details .lib-crumbs .gw-icon { width: 14px; height: 14px; }
-[dir="rtl"] .gw .details .lib-crumbs .gw-icon, .gw[dir="rtl"] .details .lib-crumbs .gw-icon { transform: scaleX(-1); }
 .gw .details .lib-crumbs .link-btn { margin-inline-start: -6px; }
 .gw .details .lib-crumbs__cur { margin: 0; padding: 2px 6px; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-semibold); color: var(--gw-text-1); }
 .gw .details .lib-crumbs__cur .muted { font-weight: var(--gw-fw-regular); }

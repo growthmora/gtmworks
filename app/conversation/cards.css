@@ -120,12 +120,16 @@
    with a check in the reference's outcome line. The card keeps the standard card frame, not the lettered card's border. */
 .gw .ask1__head { display: grid; gap: 2px; padding: 14px 16px 0; }
 .gw .ask1__q { font-size: var(--gw-fs-base); font-weight: var(--gw-fw-semibold); line-height: 1.6; color: var(--gw-text-1); overflow-wrap: anywhere; white-space: pre-line; }
-.gw .ask1__opts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+.gw .ask1__opts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 12px 16px 0; }
 .gw .ask1__or { margin: 0; padding: 8px 16px 16px; font-size: var(--gw-fs-xs); line-height: 1.5; color: var(--gw-text-3); }
+/* A choice longer than the card wraps inside its chip (#1638), as the reference's wrapping chip does (.cx-quick .chip):
+   the chip is at most the options row's width and grows from 34px. Its radius is a fixed 18px rather than full, which
+   still rounds a one-line 34px chip into the reference's pill but keeps a tall chip's corners off its first and last
+   lines. */
 .gw .reply-card .chip {
-  display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--gw-r-full);
-  background: var(--gw-bg-pane); font-size: var(--gw-fs-sm);
-  line-height: 1; color: var(--gw-text-1); white-space: nowrap; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
+  display: inline-flex; align-items: center; box-sizing: border-box; min-height: 34px; max-width: 100%; padding: 6px 12px; border-radius: var(--gw-r-bubble);
+  background: var(--gw-bg-pane); font-size: var(--gw-fs-sm); text-align: start;
+  line-height: 1.5; color: var(--gw-text-1); white-space: normal; overflow-wrap: anywhere; transition: background-color var(--gw-dur-fast) var(--gw-ease-out);
 }
 @media (hover: hover) { .gw .reply-card .chip:hover { background: var(--gw-bg-elevated-hover); } }
 .gw .reply-card--ask1.is-resolved .card__outcome { padding-top: 8px; }
