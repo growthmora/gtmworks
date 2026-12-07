@@ -152,19 +152,37 @@ export function DescriptionEdit({company,card,body,ui,c,onSaved}:{company:string
  </section>;
 }
 
-/** The publishing date: the row's own date field (design-reference-card: cwSideHTML's dateRaw row), cleared to none. */
+/**
+ * The publishing date (design-reference-card: cwSideHTML's #cw-date-b row and its 'cw-date' action): a quiet button with
+ * the date in the interface's language, or only the calendar symbol, that opens the browser's picker on a hidden date
+ * field. A browser that cannot open the picker gets the row's raw date field in the button's place. Cleared is none.
+ */
 export function DateRow({company,card,publishOn,c,label,onSaved}:{company:string,card:string,publishOn:string|null,c:Say,label:string,onSaved:Done}) {
+ const {locale}=useI18n();
  const [said,setSaid]=useState(''); const [value,setValue]=useState<{on:string|null,value:string}|null>(null);
+ const [raw,setRaw]=useState(false);
+ const field=useRef<HTMLInputElement>(null); const opener=useRef<HTMLButtonElement>(null);
  if(value&&value.on!==publishOn) setValue(null);
+ useEffect(()=>{ if(raw) field.current?.focus(); },[raw]);
  async function save(next:string) {
   setValue({on:publishOn,value:next}); setSaid('');
   const answer=await changeCard(company,card,{publishOn:next});
   if(answer.ok) { onSaved(answer); return; }
   setValue(null); setSaid(c('cwSaveFailed'));
  }
+ function open() {
+  try { field.current!.showPicker(); } catch { setRaw(true); }
+ }
+ const shown=value?.value??publishOn??'';
+ const words=shown?new Date(`${shown}T12:00:00Z`).toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}):'';
+ const change=(next:string)=>{ void save(next); if(!raw) opener.current?.focus(); };
  return <>
-  <div className="cwp"><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name="calendar"/></span><label className="sr-only" htmlFor="cw-date">{label}</label>
-   <input type="date" className="set-input cw-input" id="cw-date" value={value?.value??publishOn??''} title={label} onChange={event=>void save(event.target.value)}/></div>
+  {raw?<div className="cwp"><span className="cwp__ic" title={label} aria-hidden="true"><ShellIcon name="calendar"/></span><label className="sr-only" htmlFor="cw-date">{label}</label>
+   <input ref={field} type="date" className="set-input cw-input" id="cw-date" value={shown} title={label} onChange={event=>change(event.target.value)}/></div>
+   :<div className="cwp cwp--date">
+    <button ref={opener} type="button" className={`cwp__b${shown?'':' is-empty'}`} id="cw-date-b" aria-label={c('cwDateIs',words||c('cwNone'))} title={label} onClick={open}>
+     <span className="cwp__ic"><ShellIcon name="calendar"/></span>{shown?<span className="num">{words}</span>:<span className="cwp__add">{c('cwAdd')}</span>}</button>
+    <input ref={field} type="date" className="cwp__date" id="cw-date" value={shown} tabIndex={-1} aria-hidden="true" onChange={event=>change(event.target.value)}/></div>}
   {said&&<p className="cw-said is-bad" role="alert">{said}</p>}
  </>;
 }
