@@ -225,7 +225,7 @@ test('a board\'s socket watches before it reads the board: a demotion committed 
  const read=store.board;
  // The store hands the board's watchers `during` while the socket's board read is in flight: committed after the read
  // took the person's role (Admin) and before it answered.
- const readWhile=during=>{ store.board=async(by,id)=>{ const board=await read(by,id); for(const change of during) watching.get(id)?.change(change); return board; }; };
+ const readWhile=during=>{ store.board=async(by,id)=>{ const board=await read(by,id); assert.ok(watching.has(id),'the board is watched while it is read'); for(const change of during) watching.get(id).change(change); return board; }; };
  try {
   for(const kind of ['member.role','member.removed']) {
    readWhile([entry(1,kind)]);
