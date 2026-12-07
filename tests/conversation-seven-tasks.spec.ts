@@ -246,7 +246,7 @@ test('4. Voice: a message dictated in Arabic is sent, and the reply is read alou
  await reloadMidTurn(page,conversation,new RegExp(arabic));
  await release(conversation);
  await expect(replies(page).last()).toContainText(reply,{timeout:30000});
- // Read aloud: the Engine's own speech route speaks the reply's words, and the page plays them.
+ // Read aloud: the Engine's own speech route is asked for the reply's words, and the page asks a player to play.
  const speaks=()=>fake.settings.managementRequests.filter(request=>request.path===`/api/audio/speak?profile=${profile}`);
  const asked=speaks().length;
  await replies(page).last().getByRole('button',{name:'Read aloud'}).click();
