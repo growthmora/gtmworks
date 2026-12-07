@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { areaRoutes } from './areas.mjs';
+import { areaRoutes, pageAreasModule } from './areas.mjs';
 import { cameThroughGate, guest, visitor, visitorPath } from './contract.mjs';
 import { liveSocket } from './live.mjs';
 import { boardPage, guestsPage, here, homePage, importPage, invitationPage, makesBoards, mePage, privatePage, searchPage, version, wordsOf, writes } from './pages.mjs';
@@ -53,6 +53,10 @@ const files=Object.fromEntries([
  ...readdirSync(join(here,'public/page')).filter(name=>/^[a-z-]+\.js$/.test(name)).map(name=>[`/page/${name}`,types.js]),
  ...ownStickers.map(name=>[`/stickers/${name}.svg`,'image/svg+xml'])]
  .map(([path,type])=>[path,{type,body:readFileSync(join(here,'public',path.slice(1)))}]));
+// And page/areas.js, which no file holds: a board's page areas imported in the order they start (areas.mjs, #1829). An
+// area that says its start wrongly leaves it missing, so a board's page does not start, and says why; the Add-on's
+// other pages, its API and its worker go on (tests/plan-board-areas.test.mjs fails such an area before it ships).
+try { files['/page/areas.js']={type:types.js,body:Buffer.from(pageAreasModule())}; } catch(error) { console.error(error); }
 
 /** @param {import('node:http').ServerResponse} response */
 const missing=response=>{ response.writeHead(404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Not found'); };

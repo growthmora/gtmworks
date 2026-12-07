@@ -4,6 +4,9 @@ import { redraw as redrawCard } from './card.js';
 import { draw } from './lists.js';
 import { held } from './state.js';
 
+/** When the person's own AI acts start on a board's page (#1385, #1829): after the board's templates, read once and while one works. */
+export const starts = { when: 'after-menu', after: ['templates'] };
+
 // The AI acts on a Plan card (#1385, spec #1365, ADR 0045 item 5): summarise it (on the card's back), suggest a checklist
 // (in Add checklist), make a cover image (in Cover), and make a card from an image (in a list's card composer), where
 // the REA reading of Trello places each. Each is done by the Company's main Agent in a Run of its own; its result is

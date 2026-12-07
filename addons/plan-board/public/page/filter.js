@@ -8,6 +8,9 @@ import { labelText } from './activity-words.js';
 import { chip } from './front-parts.js';
 import { filterChoices, filterCount, filterOf, filterOn, filterValue, noFilter, shownBy } from '../card-filter.mjs';
 
+/** When this area starts: its button goes first among the board's tools and its banner under the board's head, above the closed board's (../../areas.mjs pageAreas). */
+export const starts = { when: 'after-menu' };
+
 // The board's filter (#1390, spec #1365 story 75): the Filter button in the board's head opens it; its choices are
 // ../card-filter.mjs's, which says which cards it shows. While it is on, the button says how many options are chosen and
 // a banner over the board how many cards are shown of how many, with Clear filters. It is kept in the board's address

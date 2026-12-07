@@ -10,6 +10,9 @@ import { undoable } from './undo-kinds.js';
 import { held } from './state.js';
 import { shown } from './filter.js';
 
+/** When this area starts: with the board's own parts, after the card keys, which take theirs first (../../areas.mjs pageAreas). */
+export const starts = { when: 'board', after: ['card-keys'] };
+
 // The board's keyboard shortcuts (#1391, spec #1365 story 77), as the REA reading's shortcuts page lists them, beside the
 // ones each area keeps (card-keys.js: the arrows, Space, E and `;`; bulk.js: Shift with a press; comments.js: `@` and
 // Ctrl+Enter; drag.js: Shift with the wheel; app.js: ?). A letter is read by its key's place on the keyboard as well as by
