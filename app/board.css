@@ -433,7 +433,7 @@
 .gw .board-view .ib__v { max-width: 168px; font-weight: var(--gw-fw-semibold); }
 .gw .board-view .ib[aria-expanded="true"] { background: var(--gw-bg-active); color: var(--gw-text-1); }
 .gw .board-view .ib:focus-visible { outline: 2px solid var(--gw-focus); outline-offset: 2px; }
-.gw .board-view .bf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline-start: 0; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
+.gw .board-view .bf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); bottom: auto; inset-inline: 0 auto; width: 260px; max-height: min(420px, 60vh); overflow-y: auto; }
 .gw .board-view .bf-menu .menu__item[aria-checked="true"] { background: var(--gw-bg-active); }
 .gw .board-view .bf-menu .menu__t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gw .board-view .col.is-blocked .col__body:has(> .col__note) { opacity: 1; }
