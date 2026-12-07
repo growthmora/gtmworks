@@ -75,11 +75,13 @@ export function liveSocket(server,{key,store}) {
    if(boardAsked!==null&&!board?.reads||socket.destroyed) { unwatch(); return socket.destroyed?undefined:refuse(socket,404); }
    const accept=createHash('sha1').update(`${offered}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-   // A socket that would fall more than `largestBehind` behind is closed: its page opens another and reads the board.
+   // A socket that is behind, and would fall more than `largestBehind` behind, is closed: its page opens another and
+   // reads the board. One with nothing queued takes a frame whatever its size (#1664): it is not behind, and a change
+   // larger than the limit would otherwise close every page of the board.
    const send=(/** @type {unknown} */ message)=>{
     if(socket.destroyed||socket.writableEnded) return;
     const framed=frame(1,Buffer.from(JSON.stringify(message)));
-    if(socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
+    if(socket.writableLength>0&&socket.writableLength+framed.length>largestBehind) { socket.destroy(); return; }
     socket.write(framed);
    };
    // The board's invite link and its requests to join are its Admins' alone (#1370), so is each change of them. A change
