@@ -9,7 +9,7 @@ import type { ConversationStatus } from './conversation-filter.mjs';
 
 type Database=Awaited<ReturnType<typeof supabase>>;
 type Translate=(key:string,...values:unknown[])=>string;
-type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null,};
+type Row={id:string,agent_id:string|null,agent_name:string,hermes_session_id:string|null,created_at:string,last_message_at:string|null,pinned_at:string|null,read_at:string|null};
 
 // One of the person's Conversations as the sidebar and All conversations list it (#881): its row joined with its
 // session in the Engine's list. The title is the session's title, else its preview (the opening words of its first

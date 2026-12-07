@@ -85,8 +85,6 @@ await Promise.all([
  // A Conversation's row whose session is gone from its Engine, as when its Agent was deleted, is forgotten by the same
  // slow check for drift, every five minutes (#881).
  loop('Conversation rows',()=>keepConversationRows(db,{}),60000),
- // A Run an Engine Conversation's row holds is let go once the Engine says it ended, when nobody had the Conversation open
- // to see its end, so the Agent's face stops showing it working (#882).
  // An Agent the main Agent made with the plugin's tool and the Conversation did not see made is added to the Company's
  // list by the slow check for drift, every five minutes (#885, lib/made-agents.mjs).
  selfHosted&&loop('Made Agents',()=>keepMadeAgents(db,{}),60000),

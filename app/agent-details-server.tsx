@@ -38,15 +38,15 @@ export async function agentDetails(db:Db,{company,agent,name:named,slug,me,role:
  ]);
  const writer=canCreateCard({role});
  const rows=(logRows||[]) as LogRow[];
- const run=open.length?{mine:!!mine?.length}:null;
+ const turn=open.length?{mine:!!mine?.length}:null;
  const [{of:faceOf},people]=await Promise.all([stateRead,logPeople(db,company)]);
  const recent=latestActivity(rows,feedSince());
 
- const activity=run||recent.length?<ul className="panel-card">
-   {run&&<li className="panel-row dp-now"><span className="panel-row__text">
+ const activity=turn||recent.length?<ul className="panel-card">
+   {turn&&<li className="panel-row dp-now"><span className="panel-row__text">
     <span className="panel-row__t"><span className="dot dot--working" aria-hidden="true"/>{t('agentWorkingNow')}</span>
     {/* A Turn of the reader's own Conversation is theirs; a teammate's says only that it is a teammate's (#141, #883). */}
-    {!run.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
+    {!turn.mine&&<span className="panel-row__d">{t('agentOnTeammateRequest')}</span>}
    </span></li>}
    {recent.map(row=><li key={row.id} className="panel-row"><span className="panel-row__text">
     <span className="panel-row__t"><FeedText row={row} people={people} t={t} language={language}/></span>

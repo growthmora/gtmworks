@@ -45,7 +45,7 @@ export const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));b[6]=
 // cross that takes it off and gives the focus back, and Send is on with a file and no text. `attach` names whether this composer may carry them. What may
 // be attached is decided once for the composer and the route
 // (lib/attachments.mjs, conversationFilesProblem), and a refused pick says why in one line under the box.
-// `anyFile`: the box's Turns run on the Engine's socket (#1494; design-reference-conversation: 1-box-draft-attachments),
+// `anyFile`: an existing Conversation's box, whose Turns run on the Engine's socket (#1494, #1511; design-reference-conversation: 1-box-draft-attachments),
 // so it takes any file, by the picker, by dropping files anywhere on the Conversation, and by pasting an image; a paste
 // longer than pasteAttachChars becomes one "Pasted content" file; and the "+" menu adds a link. Each is a tile over the
 // words (app/composer-attachments.tsx) whose preview opens in the strip over the box. A file past the limits is left out,
