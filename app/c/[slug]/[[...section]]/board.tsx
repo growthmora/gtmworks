@@ -13,7 +13,7 @@ import { CardWindow } from '@/app/card-window';
 import { useBoard, useWaitingCards, type BoardCard, type BoardLine } from '@/app/board-read';
 import { BoardCardBody, useCardLabel } from '@/app/board-card';
 import { ArchivedList, useArchive } from '@/app/board-archive';
-import { BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
+import { BoardFilterMenu, BoardFilters, everything, shown, type BoardFilter } from '@/app/board-filters';
 import { lineChoices, lineSlugOfKey } from '@/lib/board-views.mjs';
 import { moveCard } from '@/app/card-move';
 import { toast } from '@/app/toast';
@@ -84,7 +84,9 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const [showArchived,setShowArchived]=useState(false); const [query,setQuery]=useState(''); const [searching,setSearching]=useState(false);
  const [archivedTotal,setArchivedTotal]=useState<number|null>(null); const [version,setVersion]=useState(0); const searchField=useRef<HTMLInputElement>(null);
  const archiving=useArchive({company,cards:cards??[],onBoard:accept,onChange:()=>setVersion(now=>now+1)});
- useEffect(()=>{ const to=focusTo==='toggle'?selectToggle:focusTo==='all'?selectAll:focusTo==='act'?selectAct:null; to?.current?.focus(); },[focusTo,selected]);
+ // On a phone "Select several cards" lives in the Filter menu (#1780), so ending select mode goes back to that menu's button.
+ useEffect(()=>{ const to=focusTo==='toggle'?selectToggle:focusTo==='all'?selectAll:focusTo==='act'?selectAct:null;
+  const there=to?.current; if(there&&!there.getClientRects().length&&focusTo==='toggle') document.getElementById('bf-all')?.focus(); else there?.focus(); },[focusTo,selected]);
  useEffect(()=>{ if(searching) searchField.current?.focus(); },[searching]);
  const startSelecting=()=>{ archiving.clearLeft(); setSelected(new Set()); setFocusTo('all'); };
  const endSelecting=()=>{ setSelected(null); setFocusTo('toggle'); };
@@ -134,19 +136,23 @@ export default function Board({company,slug,writer,reviewer=false,me='',creating
  const views=<nav className="tabs segmented" aria-label={t('boardViews')}>{[['board',t('board')],['calendar',t('calendar')],['list',t('list')]].map(([path,name])=>
   <Link key={path} data-slot="button" data-active={path==='board'} aria-current={path==='board'?'page':undefined} className={`button ${path==='board'?'active':''}`} href={`${base}/${path}`}>{name}</Link>)}</nav>;
  return <div className="work-root"><div className={`board-view${own?' approvals':''}`} data-focus={own?'waiting':undefined}>
-  <header className="page-head"><div className="od-field"><h1 className="page-title">{t('marketingBoard')}</h1><p className="page-sub">{t('boardSubtitle')}</p></div><div className="work-toolbar" data-canonical-toolbar="work">{views}</div></header>
+  {/* The top bar already names the board, so its heading is for a screen reader only; the views open the board's one
+      row of tools, where the reference puts its segmented control (#1780; design-reference-card: renderBoard). */}
+  <h1 className="sr-only">{t('marketingBoard')}</h1>
   <div className="board-tools">
-   {!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}
+   <div className="work-toolbar" data-canonical-toolbar="work">{views}</div>
+   <span className="bt-desk">{!showArchived&&<BoardFilters cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter}/>}</span>
+   {!selected&&<BoardFilterMenu cards={cards??[]} lines={lines} filter={filter} onFilter={setFilter} archived={{on:showArchived,count:archivedTotal,toggle:toggleArchived}} select={writer?startSelecting:undefined}/>}
    {!writer&&<span className="board-tools__summary" role="note"><BoardIcon name="eye"/>{t('boardReadOnly')}</span>}
    {showArchived&&(searching||query?<div className="bt-search is-open"><ShellIcon name="search"/><label className="sr-only" htmlFor="bf-q">{t('boardSearchArchived')}</label>
     <input ref={searchField} type="search" id="bf-q" autoComplete="off" dir="auto" placeholder={t('boardSearchArchived')} value={query} maxLength={200} onChange={event=>setQuery(event.target.value)}
      onBlur={()=>{ if(!query) setSearching(false); }} onKeyDown={event=>{ if(event.key==='Escape'&&!query) { event.preventDefault(); setSearching(false); } }}/></div>
     :<button type="button" className="ib" aria-label={t('boardSearchArchived')} title={t('boardSearchArchived')} onClick={()=>setSearching(true)}><ShellIcon name="search"/></button>)}
-   <button type="button" className="ib" aria-pressed={showArchived} aria-label={archivedTotal==null?t('boardArchived'):t('boardArchivedCount',archivedTotal)} title={t('boardArchived')} onClick={toggleArchived}>
+   <button type="button" className="ib bt-desk" aria-pressed={showArchived} aria-label={archivedTotal==null?t('boardArchived'):t('boardArchivedCount',archivedTotal)} title={t('boardArchived')} onClick={toggleArchived}>
     <ShellIcon name="archive"/>{showArchived&&archivedTotal!=null&&<span className="num">{archivedTotal}</span>}</button>
-   {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
+   {writer&&!showArchived&&!selected&&<button ref={selectToggle} type="button" className="ib bt-desk" aria-label={t('boardSelectCards')} title={t('boardSelectCards')} onClick={startSelecting}><ShellIcon name="multiSel"/></button>}
    <BoardPager/>
-   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" disabled={!hydrated} onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
+   {writer&&<button ref={opener} type="button" className="btn btn--primary btn--sm bt-new" aria-haspopup="dialog" aria-label={t('newCard')} title={t('newCard')} disabled={!hydrated} onClick={()=>setMaking(true)}><ShellIcon name="plus"/><span className="bt-new__t">{t('newCard')}</span></button>}
   </div>
   {selected&&<div className="bsel" role="region" aria-label={t('boardSelecting')}>
    <span className="bsel__n" aria-live="polite">{t('boardSelectedCount','\u0000').split('\u0000')[0]}<b className="num">{selected.size}</b>{t('boardSelectedCount','\u0000').split('\u0000')[1]}</span>

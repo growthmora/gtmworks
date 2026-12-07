@@ -39,13 +39,8 @@
 .gw .board-view .od-rail > * { flex: none; scroll-snap-align: start; }
 .gw .board-view .gw-icon { width: var(--b-icon, 18px); height: var(--b-icon, 18px); }
 
-/* ---------- page head ---------- */
-.gw .board-view .page-head { display: flex; align-items: flex-end; gap: var(--s4); padding: var(--s8) var(--s8) var(--s4); flex-wrap: wrap; }
-.gw .board-view .page-head .od-field { display: grid; gap: 2px; min-width: 0; }
-.gw .board-view .page-title { margin: 0; font-size: var(--gw-fs-xl); line-height: 1.4; font-weight: var(--gw-fw-semibold); letter-spacing: normal; }
-.gw .board-view .page-sub { margin: 0; font-size: var(--gw-fs-base); color: var(--gw-text-2); text-wrap: pretty; }
-/* The views (board, calendar, list) and a new card: the product's own, quiet beside the title. */
-.gw .board-view .work-toolbar { margin: 0 0 0 0; margin-inline-start: auto; display: flex; align-items: center; gap: var(--s2); }
+/* ---------- the views: Board, Calendar, List, at the start of the board's one row of tools (#1780) ---------- */
+.gw .board-view .work-toolbar { margin: 0; display: flex; align-items: center; gap: var(--s2); flex: none; }
 .gw .board-view .work-toolbar .tabs { display: flex; gap: 2px; margin: 0; padding: 2px; border-radius: var(--gw-r-full); box-shadow: var(--gw-border-2) 0 0 0 0.5px inset; overflow: visible; }
 .gw .board-view .work-toolbar .tabs .button { min-height: 30px; height: 30px; padding: 0 var(--s3); border: 0; border-radius: var(--gw-r-full); background: transparent; box-shadow: none; font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); color: var(--gw-text-2); }
 .gw .board-view .work-toolbar .tabs .button.active { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
@@ -59,7 +54,7 @@
 }
 
 /* ---------- tools: card type, agent filter, waiting summary, column pager ---------- */
-.gw .board-view .board-tools { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s8) var(--s4); flex-wrap: wrap; min-width: 0; }
+.gw .board-view .board-tools { display: flex; align-items: center; gap: var(--s3); padding: var(--s6) var(--s8) var(--s4); flex-wrap: wrap; min-width: 0; }
 .gw .board-view .segmented { display: flex; gap: 2px; }
 .gw .board-view .segmented button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 10px; min-height: 0; border-radius: var(--gw-r-full); font-size: var(--gw-fs-sm); font-weight: var(--gw-fw-regular); line-height: 18px; color: var(--gw-text-2); }
 .gw .board-view .segmented button[aria-pressed="true"] { background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
@@ -233,15 +228,27 @@
 }
 @media (pointer: coarse) { .gw .kcard[data-card-id] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .gw .kcard a { -webkit-user-drag: none; } }
 @media (max-width: 1023px) {
-  .gw .board-view .page-head, .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s5); }
+  .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s5); }
 }
 @media (max-width: 767px) {
   .gw .board-view { --b-col-w: 264px; }
-  .gw .board-view .page-head { padding: var(--s5) var(--s4) var(--s3); }
+  /* One row of tools on a phone (#1780; design-reference-card: .bt-desk, .bt-filter, .bt-new__t when narrow): the filters,
+     Archived and "Select several cards" are one Filter menu, a finger swipes the columns so the pager goes, and New card
+     shows its plus. */
+  .gw .board-view .board-tools { padding-block: var(--s3); gap: var(--s2); flex-wrap: nowrap; }
+  .gw .board-view .board-tools .bt-desk, .gw .board-view .board-tools .board-nav { display: none !important; }
+  /* The Filter menu opens under the whole row, across the phone's width. */
+  .gw .board-view .board-tools { position: relative; }
+  .gw .board-view .board-tools .bf-pick.bt-filter { display: inline-flex; position: static; }
+  .gw .board-view .bt-filter .bf-menu { inset-inline: var(--s4); top: calc(100% - var(--s2)); bottom: auto; width: auto; }
   .gw .board-view .board-tools, .gw .board-view .board-cols { padding-inline: var(--s4); }
+  .gw .board-view .bt-new { flex: none; width: 44px; padding: 0; }
+  /* The Calendar's and the List's own filters take the line under the switch and New card. */
+  .gw .board-view--page .board-tools { flex-wrap: wrap; row-gap: var(--s3); }
+  .gw .board-view--page .board-tools .work-filters { order: 1; flex-basis: 100%; }
+  .gw .board-view .bt-new__t { display: none; }
   .gw .board-view .board-cols { scroll-padding-inline: var(--s4); }
   .gw .board-view .board-nav__pos { display: none; }
-  .gw .board-view .work-toolbar { margin-inline-start: 0; }
   .gw .board-view--page .board-body { padding: 0 var(--s4) var(--s6); }
   /* 44px touch targets on a phone, where the reference draws smaller controls. */
   .gw .board-view .board-nav .circle-btn, .gw .board-view .col__head .add-btn { width: 44px; height: 44px; }
@@ -415,6 +422,9 @@
    shows its value once one is chosen, with its menu under it; a column that is the work's own dims while a Card carried
    over it would land there, and says why. */
 .gw .board-view .bf-pick { position: relative; display: inline-flex; }
+/* The desktop's own filters and the phone's one Filter menu (#1780): each shows at its own width only. */
+.gw .board-view span.bt-desk { display: contents; }
+.gw .board-view .bf-pick.bt-filter { display: none; }
 .gw .board-view .ib { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
 .gw .board-view .ib.is-val { padding-inline: 8px 12px; background: var(--gw-bg-tertiary); color: var(--gw-text-1); }
 .gw .board-view .ib__v { max-width: 168px; font-weight: var(--gw-fw-semibold); }

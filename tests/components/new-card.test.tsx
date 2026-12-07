@@ -191,9 +191,9 @@ test('in Arabic the line choice reads «خط العمل» and «الشركة ك�
 });
 
 // The list and the calendar read the board (#845); their socket to the board's live stream never opens here.
-for (const view of ['list', 'calendar'] as const) test(`on the ${view}, + New card leads to New card on the board`, async () => {
+for (const view of ['list', 'calendar'] as const) test(`on the ${view}, New card leads to New card on the board`, async () => {
  engine(); vi.stubGlobal('WebSocket', class extends EventTarget { close() {} });
  const screen = await render(<LanguageProvider language="en"><LooksProvider looks={{ agents: {}, removed: {} }}><BoardViews company={company} slug="rs-learning" view={view} writer/></LooksProvider></LanguageProvider>);
- await expect.element(screen.getByRole('link', { name: '+ New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
+ await expect.element(screen.getByRole('link', { name: 'New card' })).toHaveAttribute('href', '/c/rs-learning/work/new');
 });
 

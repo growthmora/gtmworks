@@ -216,7 +216,7 @@ test('both views draw their frame before the board answers, and keep the last go
  let answerNow = () => {};
  state.hold = new Promise(done => { answerNow = done; });
  const screen = await show('calendar');
- await expect.element(screen.getByRole('heading', { name: 'Marketing board', level: 1 })).toBeVisible();
+ await expect.element(screen.getByRole('heading', { name: 'Marketing board', level: 1 })).toBeInTheDocument();
  await expect.element(screen.getByRole('status')).toHaveTextContent('Reading the board…');
  expect(document.querySelectorAll('.calendar .day__n')).toHaveLength(31);
  answerNow();
