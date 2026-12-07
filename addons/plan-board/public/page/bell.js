@@ -173,13 +173,19 @@ async function subscription() {
   const registration = await navigator.serviceWorker.getRegistration(worker().href);
   return registration ? registration.pushManager.getSubscription() : null;
 }
+// On a phone (#1397) the same push is the phone's notifications, said so; an iPhone's browser pushes only to the Plan
+// board added to its home screen, so there it says how to add it.
+const phone = matchMedia('(pointer: coarse)').matches;
+const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const said = name => t(phone ? name.replace(/^desktop/, 'phone') : name);
 async function showDesktop(saying) {
   let state = 'unavailable';
   if (pushable) state = Notification.permission === 'denied' ? 'blocked' : (await subscription().catch(() => null)) && Notification.permission === 'granted' ? 'on' : 'off';
   desktop.dataset.state = state;
   desktop.hidden = state === 'unavailable' || state === 'blocked';
-  desktop.textContent = t(state === 'on' ? 'desktopOff' : 'desktopOn');
-  desktopSaid.textContent = saying ?? (state === 'on' ? t('desktopIsOn') : state === 'blocked' ? t('desktopBlocked') : state === 'unavailable' ? t('desktopUnavailable') : '');
+  desktop.textContent = said(state === 'on' ? 'desktopOff' : 'desktopOn');
+  const unavailable = phone && !installed && /iPhone|iPad|iPod/.test(navigator.userAgent) ? t('phoneInstallFirst') : said('desktopUnavailable');
+  desktopSaid.textContent = saying ?? (state === 'on' ? said('desktopIsOn') : state === 'blocked' ? t('desktopBlocked') : state === 'unavailable' ? unavailable : '');
 }
 /** A registration's worker once it is active (a page outside its scope, as the frame's home `…/addon` is, waits for it
  * here: `navigator.serviceWorker.ready` only settles for a page the worker controls). */
@@ -209,15 +215,15 @@ async function turnDesktop() {
       // The browser stops first, so a reply that is lost cannot leave it subscribed and told again on the next page.
       const made = await subscription();
       if (made) { const { endpoint } = made; await made.unsubscribe(); await api('DELETE', 'push', { endpoint }); }
-      await showDesktop(t('desktopTurnedOff'));
+      await showDesktop(said('desktopTurnedOff'));
       return;
     }
     // The browser asks the person first; nothing is subscribed unless they allow it.
     const allowed = await Notification.requestPermission();
     if (allowed !== 'granted') { await showDesktop(allowed === 'denied' ? t('desktopBlocked') : ''); return; }
     await subscribe();
-    await showDesktop(t('desktopIsOn'));
-  } catch { await showDesktop(t('desktopFailed')).catch(() => {}); }
+    await showDesktop(said('desktopIsOn'));
+  } catch { await showDesktop(said('desktopFailed')).catch(() => {}); }
   finally { desktop.disabled = false; }
 }
 

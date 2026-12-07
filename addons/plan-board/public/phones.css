@@ -1,0 +1,20 @@
+/* The Plan board on a phone (#1397): what a narrow screen and a finger need beyond each area's own look. Each area keeps
+   its own phone rules in its file; these are the ones that cross areas. */
+
+/* On a finger's screen: a long press picks a list, a Plan card, a calendar's card, a checklist or its item up
+   (page/touch-drag.js), so it selects no text and opens no phone menu; the board's keyboard hint is left out; and the
+   small controls are a finger's size. */
+@media (pointer: coarse) {
+  .card, .list-head, .expand, .cal-card, .checklist-head, .item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .hint#shortcuts-hint { display: none; }
+  .list-menu-button { width: 44px; height: 44px; }
+  .item-handle { min-width: 24px; padding-block: var(--pb-space-xs); font-size: var(--pb-fs-sm); text-align: center; }
+}
+
+@media (max-width: 640px) {
+  /* The Share dialog and the board menu cover the board's head on a phone, so the visibility control beside its name
+     stays under them, as the rest of the head does (on a wide screen it stays above where the two meet, app.css). */
+  .visibility-button { z-index: auto; }
+  /* The Table keeps each card's name readable and scrolls sideways, as its other columns do. */
+  .board-table tbody th { min-width: 160px; }
+}

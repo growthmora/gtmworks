@@ -5,6 +5,7 @@ import { initials, localDate, openCard, personOf, saveCard, zone } from './card.
 import { saved } from './changes.js';
 import { day } from './activity-words.js';
 import { held } from './state.js';
+import { whenHeld } from './touch-drag.js';
 
 // The Calendar view (#1387, spec #1365 story 70): the board's Plan cards on the days they are due and its checklist items
 // on theirs, by month or by week, with Previous, Next and Today. A Member drags a card to another day, or presses Alt and
@@ -79,13 +80,18 @@ function moveDue(card, key) {
   say(t('dueMovedTo', card.name, day(card.due)));
 }
 /** A card carried by the pointer to another day, and its due date moved to the day it is let go on. */
+// A finger picks it up when held still on it a moment (touch-drag.js, #1397).
 function dragCard(event, card, chip) {
-  if (event.button !== 0 || event.pointerType === 'touch') return;
+  if (event.button !== 0) return;
+  whenHeld(event, touch => carryToDay(event, card, chip, touch));
+}
+function carryToDay(event, card, chip, touch) {
   const startX = event.clientX, startY = event.clientY;
   let ghost = null, over = null;
   const follow = moved => {
+    if (moved.pointerId !== event.pointerId) return;
     if (!ghost) {
-      if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5 || !chip.isConnected) return;
+      if ((!touch && Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) || !chip.isConnected) return;
       const box = chip.getBoundingClientRect();
       ghost = chip.cloneNode(true);
       ghost.removeAttribute('data-key');
@@ -97,17 +103,18 @@ function dragCard(event, card, chip) {
       held.dragging = true;
     }
     ghost.style.transform = `translate(${moved.clientX}px, ${moved.clientY}px)`;
-    over?.classList.remove('drop-here');
+    over?.classList.remove('drop-day');
     over = document.elementsFromPoint(moved.clientX, moved.clientY).find(one => one.matches?.('[data-day]')) ?? null;
-    over?.classList.add('drop-here');
+    over?.classList.add('drop-day');
   };
   const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
     window.removeEventListener('pointermove', follow);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     if (!ghost) return;
     ghost.remove();
-    over?.classList.remove('drop-here');
+    over?.classList.remove('drop-day');
     document.body.classList.remove('dragging');
     held.dragging = false;
     // Others' changes held while it was dragged, once the move is on its way.
@@ -120,6 +127,7 @@ function dragCard(event, card, chip) {
   window.addEventListener('pointermove', follow);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
+  if (touch) follow(event);
 }
 
 /** A card added on a day, from its composer: at the end of the list chosen, due that day at noon. */

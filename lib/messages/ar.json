@@ -102,6 +102,7 @@
   "channelNotSpecified": "القناة غير محددة",
   "board": "اللوحة",
   "planBoard": "بورد الخطة",
+  "planBoardInstalled": "بوردات الخطة بتاعة شركتك على الشاشة الرئيسية لموبايلك.",
   "planRunTitle": "تشغيل {0} في بورد الخطة",
   "planRunAskedBy": "منشنه {0}",
   "planRunBack": "ارجع للتعليق",

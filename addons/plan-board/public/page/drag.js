@@ -3,18 +3,24 @@ import { idle, listOf, write } from './board.js';
 import { draw, warnPast } from './lists.js';
 import { placeListAt } from './list-menu.js';
 import { held } from './state.js';
+import { scrollNearEdges, whenHeld } from './touch-drag.js';
 
 /** When this area starts among the board page's (../../areas.mjs pageAreas). */
 export const starts = { when: 'board' };
 
 // Dragging a list or a Plan card, and moving through a wide board (#1368, #1701).
+// A finger picks a list or a card up when held still on it a moment (touch-drag.js, #1397), and carried near the board's
+// side or a list's top or bottom, the board or the list scrolls, so it reaches a list or a place off the screen.
 export function startDrag(event, source, kind) {
-  if (event.button !== 0 || event.pointerType === 'touch') return;
+  if (event.button !== 0) return;
   if (kind === 'list' && event.target.closest('input, .list-menu-button')) return;
   // A card front's own controls (its complete box, edit button and links) and a press with Shift, which selects it, drag nothing (#1378).
   if (kind === 'card' && (event.shiftKey || event.target.closest('.front-act'))) return;
+  whenHeld(event, touch => carry(event, source, kind, touch));
+}
+function carry(event, source, kind, touch) {
   const startX = event.clientX, startY = event.clientY;
-  let ghost = null, offsetX = 0, offsetY = 0;
+  let ghost = null, offsetX = 0, offsetY = 0, at = { x: startX, y: startY }, stopScrolling = () => {};
   const begin = () => {
     const box = source.getBoundingClientRect();
     offsetX = startX - box.left; offsetY = startY - box.top;
@@ -27,8 +33,13 @@ export function startDrag(event, source, kind) {
     source.classList.add('is-drag-src');
     document.body.classList.add('dragging');
     held.dragging = true;
+    ghost.style.transform = `translate(${at.x - offsetX}px, ${at.y - offsetY}px) rotate(2deg)`;
+    stopScrolling = scrollNearEdges(() => [{ element: canvas, axis: 'x' }, ...(kind === 'card' ? [{ element: source.closest('[data-cards]'), axis: 'y' }] : [])],
+      () => at, () => { if (kind === 'card') placeCard(at.x, at.y); else placeList(at.x); });
   };
   const move = moved => {
+    if (moved.pointerId !== event.pointerId) return;
+    at = { x: moved.clientX, y: moved.clientY };
     if (!ghost) {
       if (Math.hypot(moved.clientX - startX, moved.clientY - startY) < 5) return;
       // The board was drawn again since the press (someone else's change): the press drags nothing.
@@ -60,10 +71,12 @@ export function startDrag(event, source, kind) {
   };
   // Let go, the list or the card is saved where it was dropped; a drag the browser cancels saves nothing and puts it back.
   const end = ended => {
+    if (ended.pointerId !== event.pointerId) return;
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);
     window.removeEventListener('pointercancel', end);
     if (!ghost) return;
+    stopScrolling();
     ghost.remove();
     document.body.classList.remove('dragging');
     held.dragging = false;
@@ -78,6 +91,8 @@ export function startDrag(event, source, kind) {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', end);
   window.addEventListener('pointercancel', end);
+  // A finger held still has picked it up already, where it is.
+  if (touch) { if (source.isConnected) begin(); else end({ pointerId: event.pointerId, type: 'pointercancel' }); }
 }
 function dropCard(source) {
   const id = source.dataset.card, to = source.closest('[data-cards]').dataset.cards;
