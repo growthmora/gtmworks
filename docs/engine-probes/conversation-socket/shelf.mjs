@@ -63,6 +63,8 @@ await main(async()=>{
  const own=()=>socket.events.filter(event=>event.session_id===a.session_id);
  const short1=JSON.stringify({command:'sleep 4; echo built; exit 3',background:true,notify_on_complete:true});
  const long=JSON.stringify({command:'sleep 600',background:true});
+ // Counted before the Turn: the short command, and the Turn its end begins, may finish before the Turn's answer is read.
+ const base=ends(socket,a.session_id).length;
  const started=await turn(socket,a.session_id,`m-${randomUUID().slice(0,8)}\nCALL terminal ${short1}\nCALL terminal ${long}\nREPLY started two`);
  answer('20.1','the Turn that started two background commands ends',`"${short(started.complete.text)}"`);
  const spawned=own().filter(event=>event.type==='tool.complete'&&event.payload.name==='terminal').map(event=>event.payload.result);
@@ -71,7 +73,7 @@ await main(async()=>{
  answer('20.2','process.list {session_id} answers',`${listed.processes.length} processes; a row holds ${keysOf(listed.processes[0])}`);
  answer('20.2','their state while they run',listed.processes.map(row=>`${short(row.command)}: status ${row.status}, exit_code ${row.exit_code}, notify_on_complete ${row.notify_on_complete}`).join(' | '));
  answer('20.2','a row\'s session_id is the process\'s own id, as terminal answered it',listed.processes.every(row=>spawned.some(result=>result.session_id===row.session_id)));
- const before=ends(socket,a.session_id).length;
+ const before=base+1;
  const exited=await until(async()=>{ const now=await socket.must('process.list',{session_id:a.session_id}); const row=now.processes.find(each=>/exit 3/.test(each.command)); return row?.status==='exited'?row:null; },'the short command ends');
  answer('20.3','once it ended',`status ${exited.status}, exit_code ${exited.exit_code}, output_tail "${short(exited.output_tail)}", completion_reason ${exited.completion_reason}`);
  await until(()=>ends(socket,a.session_id).length>before,'the Turn the Engine begins');

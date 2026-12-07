@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { actOnGoal, followShelf, forgetTurns, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents } from '../lib/engine/turns.mjs';
-import { fake, connection, until, ended, onTheFakeEngine } from './conversation-turns-helpers.mjs';
+import { actOnGoal, followShelf, forgetTurns, openTurn, openTurns, readShelf, runCommand, sendTurn, stopProcess, tasksDone, turnEvents } from '../lib/engine/turns.mjs';
+import { fake, connection, until, ended, liveOf, onTheFakeEngine } from './conversation-turns-helpers.mjs';
 
 // The socket holder (lib/engine/turns.mjs, #1473) on the Hermes wire fake (tests/conversation-turns-helpers.mjs). The
 // shelf above the box (#1508; docs/engine-probes/conversation-socket.md section 13): the Agent's background processes,
@@ -85,4 +85,24 @@ test('the to-do list updates as the Agent writes it, is read again after a reloa
  await openTurns(connection,{conversation,session,resumeOnly:true});
  assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done','done','dropped']);
  assert.equal(tasksDone(conversation),true);
+});
+
+test('a to-do list written while the socket was away, whose event the playback no longer holds, is read from the session the socket resumes',async()=>{
+ const {conversation,session}=await opened();
+ const todos=[{id:'1',content:'Draft the posts',status:'in_progress'}];
+ await sendTurn({conversation,text:`${call('tool_call',{name:'todo_list',arguments:{todos}})}\nREPLY planned`});
+ await ended(conversation);
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['now']);
+ // A Turn is followed when the socket drops, so the holder's socket comes back and resumes the session on its own.
+ await sendTurn({conversation,text:'DELAY 1\nREPLY after the drop'});
+ await until(()=>openTurn(conversation),'the Turn to open');
+ for(const ws of fake.settings.chat.sockets) ws.terminate();
+ await until(()=>fake.settings.chat.sockets.size===0,'the socket to close');
+ // The Engine's list moves on with no event left to play back, as when its ring passed the update.
+ fake.settings.chat.todos.set(session,{todos:[{...todos[0],status:'completed'}],revision:5});
+ fake.settings.chat.release(liveOf(session).live);
+ await ended(conversation,2);
+ // The session's resume answer holds the list.
+ await until(()=>tasksDone(conversation),'the resumed list');
+ assert.deepEqual((await shelfOf(conversation)).shelf.todos.map(todo=>todo.state),['done']);
 });
