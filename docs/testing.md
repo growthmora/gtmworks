@@ -111,14 +111,15 @@ A manual run (`gh workflow run ci.yml`) runs what its own bullet in the list bel
   each lane is a whole local Supabase stack and an app server of its own (`tests/lane.mjs`, `scripts/local-db.sh`,
   `scripts/web.sh`), so spec files run side by side and never share data.
   Each functional spec file starts from the seed (`tests/fresh-seed.ts`); tests inside one file still run in order.
-  The order is functional, then first run; the chat's open time and the faces' frame rate (project `alone`,
-  `chat-steps.spec.ts` and `face-frames.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
+  The order is functional, then first run; the chat's open time, a sent message's draw and the faces' frame rate (project `alone`,
+  `chat-steps.spec.ts`, `message-drawn.spec.ts` and `face-frames.spec.ts`, one worker and no other browser beside it, #346, #697) and the navigation time budgets (project `measured`) are empty here: they run in
   their own jobs with the machine to themselves (`chat-open`, #421, and `budgets`), and a failure in one group skips none
   of the next.
 - `chat-open` is the chat's open time (#346, #421) with a machine to itself, on a pull request too: `./ci.sh chat-open`
   starts one lane's stack, builds the app, and runs `npx playwright test --project=alone --no-deps`, so the test in
   `tests/chat-steps.spec.ts` measures the click-to-steps time with no other browser, stack or worker beside it. The
-  budget is one second (vault decision 0042) and is never raised. On the same quiet machine `tests/face-frames.spec.ts`
+  budget is one second (vault decision 0042) and is never raised. `tests/message-drawn.spec.ts` measures a sent message
+  drawn within 200 ms of the press there too (#756); on a shard four lanes made it 204-274 ms (#1438, #1945). On the same quiet machine `tests/face-frames.spec.ts`
   measures sixteen moving faces on a CPU slowed four times: 50 frames a second or more, and no long task of their own
   (#697). A change to it runs it with the browser suite's own area,
   on a draft as on a ready pull request, and `check` is red when its job failed or was cancelled or was skipped while

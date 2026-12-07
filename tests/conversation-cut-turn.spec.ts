@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { watchPage, printIfFailed } from './diag-timeline';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -17,6 +18,8 @@ const lead=randomUUID();
 let fake:Awaited<ReturnType<typeof fakeHermes>>;
 
 test.describe.configure({mode:'serial'});
+test.beforeEach(async({page},info)=>{ await watchPage(page,info); });
+test.afterEach(async({},info)=>{ printIfFailed(info); });
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -107,12 +110,6 @@ test('the same turn while its Run still works is drawn as working, never as cut 
  test.setTimeout(150000);
  await opened(page,[]);
  fake.settings.livePace=2500;
- const t0=Date.now(); const log:string[]=[]; let last='';
- const iv=setInterval(()=>{ const now=`runs=${fake.settings.runs.map((r:any)=>`${r.id.slice(-6)}:${r.turnStarted?'S':''}${r.liveEnded?'E':''}`).join(',')} msgs=${[...fake.settings.sessions.values()].map((x:any)=>x.messages.map((m:any)=>m.role[0]+(m.content?'+':'')).join('')).join('/')}`; if(now!==last) log.push(`${Date.now()-t0} ${now}`); last=now; },50);
- page.on('console',m=>{ if(m.text().startsWith('DIAG')) log.push(`${Date.now()-t0} ${m.text()}`); });
- page.on('request',r=>{ if(r.url().includes('/api/conversation')) log.push(`${Date.now()-t0} REQ ${r.method()} ${r.url().replace(/^.*\/api\//,'').slice(0,60)}`); });
- page.on('requestfinished',r=>{ if(r.url().includes('/api/conversation')) log.push(`${Date.now()-t0} END ${r.url().replace(/^.*\/api\//,'').slice(0,60)}`); });
- await page.addInitScript(()=>{ let prev=''; new MutationObserver(()=>{ const sum=[...document.querySelectorAll('.turns > li')].map(l=>(l.getAttribute('data-kind')??'')+'/'+(l.hasAttribute('data-live')?'L':'')+'/'+(l.getAttribute('data-author')??'')+[...l.querySelectorAll('[data-outcome]')].map(o=>'!'+o.getAttribute('data-outcome')).join('')+':'+(l.textContent??'').slice(0,30)).join(' | ')+[...document.querySelectorAll('.transcript [data-outcome]')].filter(o=>!o.closest('.turns')).map(o=>' ##'+o.getAttribute('data-outcome')).join(''); if(sum!==prev){ prev=sum; console.log('DIAG '+Math.round(performance.now())+' '+sum); } }).observe(document,{subtree:true,childList:true,characterData:true}); });
  fake.settings.liveSteps=()=>[{tool:'web_search',preview:'leads'},{tool:'read_file',preview:'leads.csv'},{tool:'terminal',preview:'sort'}];
  await send(page,'Sort the leads');
  await expect(page.locator('li[data-live] .steps__toggle')).toBeVisible({timeout:20000});
@@ -126,7 +123,6 @@ test('the same turn while its Run still works is drawn as working, never as cut 
  // Every look until the reply lands counts a cut note or a "No reply" drawn meanwhile.
  let drawnAsCut=0;
  await expect.poll(async()=>{ drawnAsCut+=await page.locator('[data-outcome=cut],[data-outcome=no-reply]').count(); return reply.count(); },{timeout:60000,intervals:[200]}).toBe(1);
- clearInterval(iv); console.log(`DRAWN ${drawnAsCut}\n`+log.join('\n'));
  expect(drawnAsCut,'no cut note while the Run works').toBe(0);
  await expect(reply.locator('.steps__toggle')).toHaveText(/^Used 3 tools/);
  await expect(page.locator('.msg[data-author=agent]').last()).toHaveText(/Reply to: And the old ones/,{timeout:60000});

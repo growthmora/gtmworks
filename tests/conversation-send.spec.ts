@@ -1,4 +1,5 @@
 import { test, expect, freshSeed, type Page } from './fresh-seed';
+import { watchPage, printIfFailed } from './diag-timeline';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fakeHermes } from './fake-hermes.mjs';
@@ -28,6 +29,8 @@ const oldRecord=['conversation_messages','conversation_attachments','conversatio
 const counted=()=>list(`select ${oldRecord.map(table=>`(select count(*) from public.${table}) as ${table}`).join(',')}`)[0];
 
 test.describe.configure({mode:'serial'});
+test.beforeEach(async({page},info)=>{ await watchPage(page,info); });
+test.afterEach(async({},info)=>{ printIfFailed(info); });
 test.beforeAll(async({},testInfo)=>{
  freshSeed(testInfo);
  fake=await laneHermes();
@@ -44,7 +47,7 @@ test.beforeAll(async({},testInfo)=>{
 });
 test.afterAll(async()=>{ await stopFake(); });
 test.afterEach(()=>{
- fake.settings.liveHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.runsAtOnce=0; fake.settings.sessionQueueLimit=32;
+ fake.settings.liveHold=false; fake.settings.stepHold=false; fake.settings.livePace=10; fake.settings.liveSteps=()=>[]; fake.settings.runsAtOnce=0; fake.settings.sessionQueueLimit=32;
  fake.settings.ending='completed'; fake.settings.failure=undefined;
  for(const run of fake.settings.runs) if(!run.released) fake.settings.release(run.id);
 });
@@ -60,6 +63,9 @@ test('a first message makes the Conversation\'s row on a session gtmworks chose,
  page.on('request',request=>{ if(engineHosts.includes(new URL(request.url()).host)) reached.push(request.url()); });
  page.on('response',async response=>{ if(!response.url().includes('/api/conversation')) return; const body=await response.text().catch(()=>''); if(body.includes(fake.settings.key)) keyed.push(response.url()); });
  fake.settings.liveHold=true; fake.settings.livePace=1200;
+ // The Step is held while it runs until the page drew it: the live read of a cold server's first page can open after a
+ // Step of 1.2 s already ended, and is then right to draw it done at once (#1880).
+ fake.settings.stepHold=true;
  fake.settings.liveSteps=input=>input.includes('launch')?[{tool:'web_search',preview:'accounting courses Cairo'}]:[];
  await signIn(page,'omar@example.com',`/c/rs-learning/chat/${lead}`);
  await send(page,'Plan the launch');
@@ -79,6 +85,7 @@ test('a first message makes the Conversation\'s row on a session gtmworks chose,
  // Each Step as it starts, then as it ends; then the reply as it is written, a word at a time.
  const now=page.locator('[data-live] .activity__t');
  await expect(now).toHaveText('web_search · accounting courses Cairo…',{timeout:20000});
+ fake.settings.releaseStep(run.id);
  const live=page.locator('li[data-live]');
  await expect(live.locator('.steps__toggle')).toHaveText('Used 1 tool',{timeout:20000});
  const writing=live.locator('[data-writing]');
